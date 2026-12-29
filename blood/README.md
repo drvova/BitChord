@@ -47,6 +47,11 @@ still the full one, and nothing here changes it.
   here, so mixes, equalizer and online songs all go there, and its volume is the slider's. It is a few seconds behind:
   so are pause and skip, and the lyrics run ahead of it. Not on Windows, and an iPhone finds none until Apple grants
   the app multicast.
+- The same on a Chromecast, or a group of them, without Google's library: about eight seconds behind, because it
+  wants that much in hand. Pausing it, setting its volume or closing it from elsewhere is noticed here. It shows
+  "BitChord" and not the song's name or cover, and the sound goes there uncompressed. Its certificate can't be checked,
+  as each makes its own, so only addresses at home are called. Linux needs OpenSSL 3 or 1.1 for it. So far it has only
+  met a stand-in for a Chromecast, not a real one, and the Mac and iPhone side hasn't run at all.
 - A proxy, HTTP or SOCKS5, with a login where it wants one. Everything goes through it or not at all, except Google's
   sign-in page on the phones, which is the system's browser, and speakers at home.
 - A look for a newer version once a day, among this repository's releases with a tag like `blood-v0.2`. It opens the page.
@@ -96,7 +101,7 @@ still the full one, and nothing here changes it.
 - Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
   The watch's queue has no covers.
 - Backups to Google Drive, which need a key that belongs to the Kotlin app. Telling YouTube what you played.
-- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, files over SMB, and moving covers.
+- Songs from Tidal, JioSaavn and the like, bit-perfect USB, files over SMB, and moving covers.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 

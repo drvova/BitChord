@@ -1,0 +1,249 @@
+/// YouTube Music told of what is played, so that the listener's history and recommendations there follow:
+/// `PlaybackTracker.kt`. Three things make a play: that it began, that it went on for some seconds, and
+/// which parts were heard, at last with a word that this was all. They carry one number, the play's own.
+/// Only songs that were heard here, only for who is signed in, and nothing of it ever touches the music.
+namespace bitchord.app
+
+struct Report {
+    /// Grows with every start of a song, and the one that was seen to.
+    turn: u64 = 0
+    seen: u64 = 0
+    /// The next start is only the way back to the start of the same song.
+    again: bool = false
+    /// That one has not been heard yet.
+    fresh: bool = false
+    /// The plays YouTube Music isn't done with. The last is under way while `open`.
+    plays: Vec<Told> = []
+    open: bool = false
+    /// `Line.now` at the last look, and whether there was sound then.
+    looked: i64 = 0
+    sounding: bool = false
+    /// The number of YouTube's player, and where to look for it when the page doesn't say.
+    stamp: str = ""
+    script: str = ""
+    /// One thing is asked at a time, for the play with this number.
+    request: u32 = 0
+    asked: Errand = .Page
+    about: str = ""
+}
+@derive(Copy, Eq, Show)
+priv enum Errand { Page, Script, Where, Began, WentOn, Heard }
+
+struct Told {
+    video: str
+    /// The number all its pings carry, and who heard it, as `Session.save`.
+    nonce: str
+    who: str
+    /// None until YouTube said where to.
+    to: Option<bitchord.report.Tracking> = .None
+    began: bool = false
+    went_on: bool = false
+    /// The part that is being heard, in seconds of the song, and how many were heard in all.
+    from: f64
+    at: f64
+    heard: f64 = 0.0
+    /// The parts it is to be told of.
+    parts: Vec<(u64, u64)> = []
+    over: bool = false
+    /// The number of the player was looked for again after YouTube named nothing.
+    renewed: bool = false
+    tries: u64 = 0
+    /// Not again before this, by `Line.now`. `rests` when that is a while.
+    after: i64 = 0
+    rests: bool = false
+}
+/// `REPORT_INTERVAL_SECONDS`, `OPEN_ATTEMPTS` and `OPEN_RETRY_DELAY_MS`; and how long to leave it after those.
+priv const PART_SECONDS: u64 = 30
+priv const ATTEMPTS: u64 = 3
+priv const AGAIN_MS: i64 = 2000
+priv const REST_MS: i64 = 30_000
+/// A jump that is longer than this, over what the clock says, was a seek and not a slow tick or a skipped silence.
+priv const JUMP: f64 = 2.0
+/// Going back to a song's start this early goes on with the same play, and a song passed over this early
+/// before it could be told of is no play at all.
+priv const EARLY: f64 = 3.0
+/// Plays that wait, and parts of one: more is a network that isn't there, or somebody playing with the slider.
+priv const MOST_PLAYS: u64 = 8
+priv const MOST_PARTS: u64 = 40
+
+/// Ticks are needed for what is left to say. While music plays they come anyway.
+fn Report.busy(r: Report, playing: bool) -> bool {
+    if r.request != 0 || (r.open && r.sounding && !playing) { return true }
+    for i in 0..r.plays.len() { if !r.plays[i].rests && r.plays[i].due() { return true } }
+    false
+}
+priv fn Told.due(p: Told) -> bool { p.over || !p.began || p.goes_on() || (p.parts.len() > 0 && p.asks_time()) }
+/// YouTube named an address for what was heard, or hasn't said yet.
+priv fn Told.asks_time(p: Told) -> bool { if p.to is .Some(to) { !to.watch.is_empty() } else { true } }
+priv fn Told.goes_on(p: Told) -> bool { if p.to is .Some(to) { !p.went_on && p.heard >= to.atr_after.to_f64() } else { false } }
+
+fn tend_report(mut s: State, now: i64) needs { bitchord.net.Net, bitchord.net.Line } {
+    if s.report.plays.len() > 0 {
+        // Somebody else signed in, or it isn't wanted any more: not a word more, then.
+        let who = s.who.save()
+        if !s.reports() || s.report.plays[0].who != who { forget_report(mut s) }
+    }
+    follow_play(mut s, now)
+    speak(mut s, now)
+    s.report.looked = now
+}
+fn State.reports(s: State) -> bool { s.tells && s.keeps && s.who.on() }
+priv fn forget_report(mut s: State) {
+    if s.report.request != 0 { s.online.dropped.push(s.report.request) }
+    s.report.request = 0
+    s.report.plays = []
+    s.report.open = false
+}
+
+/// Notes what of the playing song is heard.
+priv fn follow_play(mut s: State, now: i64) needs { bitchord.net.Line } {
+    let song = s.song()
+    let video = if song is .Some(i) { number(s.songs[i]) } else { "" }
+    if s.report.turn != s.report.seen {
+        s.report.seen = s.report.turn
+        s.report.fresh = true
+        if s.report.open {
+            let p = s.report.plays[s.report.plays.len() - 1].clone()
+            if p.video == video && (s.report.again || p.at <= EARLY) { s.report.fresh = false } else { close_play(mut s) }
+        }
+        s.report.again = false
+    }
+    if s.report.open && (s.report.plays[s.report.plays.len() - 1].video != video || (s.now.ended && !s.loading)) { close_play(mut s) }
+    let sounds = s.now.playing && !s.now.waiting && !s.loading && !s.now.live && song is .Some(_)
+    let place = s.now.position
+    if sounds && s.report.fresh {
+        s.report.fresh = false
+        // Files of one's own have no such number, and aren't YouTube's business.
+        if s.reports() && bitchord.report.video(video) {
+            let nonce = bitchord.report.nonce(bitchord.net.Line.fresh())
+            if !nonce.is_empty() {
+                s.report.plays.push(Told { video: video.clone(), nonce, who: s.who.save(), from: place, at: place })
+                s.report.open = true
+                if s.report.plays.len() > MOST_PLAYS { s.report.plays = s.report.plays.slice(1, s.report.plays.len()).clone() }
+            }
+        }
+    } else if s.report.open && !s.loading {
+        let last = s.report.plays.len() - 1
+        let was = s.report.plays[last].at
+        let passed = std.num.max(now - s.report.looked, 0).to_f64() / 1000.0
+        let most = if s.report.sounding { passed * std.f64.max(s.speed, 1.0) + JUMP } else { 0.5 }
+        let moved = place - was
+        if moved < -0.5 || moved > most {
+            s.report.plays[last].cut(false)
+            s.report.plays[last].from = place
+        } else if moved > 0.0 { s.report.plays[last].heard += moved }
+        s.report.plays[last].at = place
+        let whole = std.num.max(place.to_i64() - s.report.plays[last].from.to_i64(), 0).to_u64()
+        if whole >= PART_SECONDS || !s.now.playing { s.report.plays[last].cut(false) }
+    }
+    s.report.sounding = sounds
+}
+
+/// Puts what was heard since the last part with the ones to be told, in whole seconds. The last one goes there
+/// even when it is empty, for the word that it is the last.
+priv fn Told.cut(mut p: Told, last: bool) {
+    let from = std.f64.max(p.from, 0.0).to_u64()
+    let to = std.num.max(std.f64.max(p.at, 0.0).to_u64(), from)
+    if (to == from && !last) || (p.parts.len() >= MOST_PARTS && !last) { return }
+    p.from = to.to_f64()
+    let n = p.parts.len()
+    // One that waits grows, but for the first: that may be on its way.
+    if n > 1 && p.parts[n - 1].1 == from { p.parts[n - 1] = (p.parts[n - 1].0, to) } else { p.parts.push((from, to)) }
+}
+
+priv fn close_play(mut s: State) {
+    s.report.open = false
+    s.report.sounding = false
+    let last = s.report.plays.len() - 1
+    let p = s.report.plays[last].clone()
+    let telling = s.report.request != 0 && s.report.asked == .Began && s.report.about == p.nonce
+    if !p.began && !telling && p.heard < EARLY { s.report.plays.truncate(last); return }
+    p.cut(true)
+    p.over = true
+    p.tries = 0
+    p.after = 0
+    p.rests = false
+    s.report.plays[last] = move p
+}
+
+/// Takes in an answer, or asks the next thing.
+priv fn speak(mut s: State, now: i64) needs { bitchord.net.Net } {
+    if s.report.request != 0 {
+        let answer = match bitchord.net.Net.check(s.report.request) { .Waiting => return, .Failed => [], .Back { body } => body }
+        s.report.request = 0
+        for i in 0..s.report.plays.len() { if s.report.plays[i].nonce == s.report.about { take_in(mut s, i, answer, now); return } }
+        return
+    }
+    for i in 0..s.report.plays.len() {
+        let p = s.report.plays[i].clone()
+        if now < p.after || !p.due() { continue }
+        // Nothing is left to say of it.
+        if p.over && p.began && !p.goes_on() && (p.parts.len() == 0 || !p.asks_time()) { let_go(mut s, i); return }
+        let (url, body, errand): (str, str, Errand) = ("", "", .Page)
+        if p.to is .Some(to) {
+            if !p.began { url = bitchord.report.playback(to.playback, p.nonce); errand = .Began }
+            else if p.goes_on() { url = bitchord.report.atr(to.atr, p.nonce); errand = .WentOn }
+            else {
+                let last = p.parts.len() == 1
+                url = bitchord.report.watched(to.watch, p.nonce, p.parts[0].0, p.parts[0].1, last && !s.now.playing, last && p.over)
+                errand = .Heard
+            }
+        } else if s.report.stamp.is_empty() {
+            if s.report.script.is_empty() { url = "${bitchord.catalog.ORIGIN}/" } else { url = s.report.script.clone(); errand = .Script }
+        } else {
+            let asking = bitchord.report.ask(p.video, s.report.stamp, s.who)
+            url = asking.0.clone()
+            body = asking.1.clone()
+            errand = .Where
+        }
+        s.report.asked = errand
+        s.report.about = p.nonce.clone()
+        // 0 when too much is under way: the next tick will do.
+        s.report.request = bitchord.net.Net.start(url, body, p.who)
+        return
+    }
+}
+
+priv fn take_in(mut s: State, i: u64, answer: [u8], now: i64) {
+    let p = s.report.plays[i].clone()
+    let good = answer.len > 0
+    let done = false
+    match s.report.asked {
+        .Page => {
+            let page = std.text.from_utf8_lossy(answer)
+            s.report.stamp = bitchord.report.stamp(page)
+            s.report.script = if s.report.stamp.is_empty() { bitchord.report.script(page) } else { "" }
+            good = !s.report.stamp.is_empty() || !s.report.script.is_empty()
+        }
+        .Script => {
+            s.report.stamp = bitchord.report.stamp_of(std.text.from_utf8_lossy(answer))
+            s.report.script = ""
+            good = !s.report.stamp.is_empty()
+        }
+        .Where => match bitchord.report.read(answer) {
+            .Where { to } => { p.went_on = to.atr.is_empty(); p.to = .Some(to.clone()) }
+            // The player may be a newer one by now. Otherwise that was its word.
+            .Declined => if p.renewed { done = true } else { p.renewed = true; s.report.stamp = "" }
+            .Nothing => good = false
+        }
+        .Began => p.began = good
+        .WentOn => p.went_on = good
+        .Heard => if good { p.parts = p.parts.slice(1, p.parts.len()).clone() }
+    }
+    if good { p.tries = 0; p.after = 0; p.rests = false } else {
+        p.tries += 1
+        p.after = now + AGAIN_MS
+        if p.tries >= ATTEMPTS {
+            // The rest can do without it, and what is over is let go. A song that plays on has time.
+            if s.report.asked == .WentOn { p.went_on = true; p.after = 0 } else if p.over { done = true } else { p.after = now + REST_MS; p.rests = true }
+            p.tries = 0
+        }
+    }
+    if done { let_go(mut s, i) } else { s.report.plays[i] = move p }
+}
+priv fn let_go(mut s: State, i: u64) {
+    if i + 1 == s.report.plays.len() { s.report.open = false }
+    let left: Vec<Told> = []
+    for j in 0..s.report.plays.len() { if j != i { left.push(s.report.plays[j].clone()) } }
+    s.report.plays = move left
+}

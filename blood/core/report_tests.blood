@@ -1,0 +1,46 @@
+/// The answers here are written by hand after what `Innertube.kt` reads. None was recorded from YouTube.
+namespace bitchord.report_tests
+
+priv const ANSWER: str = "{\"playabilityStatus\":{\"status\":\"OK\"},\"playbackTracking\":{\"videostatsPlaybackUrl\":{\"baseUrl\":\"https://s.youtube.com/api/stats/playback?docid=abc&el=detailpage\"},\"videostatsWatchtimeUrl\":{\"baseUrl\":\"https://s.youtube.com/api/stats/watchtime?docid=abc\"},\"atrUrl\":{\"baseUrl\":\"https://s.youtube.com/api/stats/atr?docid=abc&ver=2&c=WEB_REMIX\",\"elapsedMediaTimeSeconds\":7}}}"
+
+test "report: reads where the pings go, and trusts only YouTube's own addresses" {
+    let .Where { to } = bitchord.report.read(std.bytes.of_str(ANSWER)) else { assert false; return }
+    assert to.playback.ends_with("el=detailpage") && to.watch.contains("/watchtime?") && to.atr.contains("/atr?") && to.atr_after == 7
+    let quoted = bitchord.report.read(std.bytes.of_str(ANSWER.replace(":7}", ":\"9\"}")))
+    assert if quoted is .Where { to } { to.atr_after == 9 } else { false }
+    let plain = bitchord.report.read(std.bytes.of_str(ANSWER.replace(",\"elapsedMediaTimeSeconds\":7", "")))
+    assert if plain is .Where { to } { to.atr_after == 5 } else { false }
+    // One address that isn't YouTube's is as none.
+    let odd = bitchord.report.read(std.bytes.of_str(ANSWER.replace("https://s.youtube.com/api/stats/watchtime", "https://s.youtube.com.evil.test/api/stats/watchtime")))
+    assert if odd is .Where { to } { to.watch == "" } else { false }
+    assert bitchord.report.read(std.bytes.of_str(ANSWER.replace("https://s.youtube.com/api/stats/playback", "http://s.youtube.com/api/stats/playback"))) == .Declined
+    assert bitchord.report.read(std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"UNPLAYABLE\"}}")) == .Declined
+    for x in ["", "[]", "{}", "<html>", "{\"playbackTracking\":"] { assert bitchord.report.read(std.bytes.of_str(x)) == .Nothing }
+}
+
+test "report: asks as the listener and as the current player" {
+    let who = bitchord.account.Session { cookie: "SAPISID=a", user: "me", visitor: "v" }
+    let (url, body) = bitchord.report.ask("dQw4w9WgXcQ", "20458", who)
+    assert url == "https://music.youtube.com/youtubei/v1/player?prettyPrint=false"
+    let doc = std.json.Doc.parse_bytes(std.bytes.of_str(body))?
+    assert doc.root().is_object() && body.contains("\"onBehalfOfUser\":\"me\"") && body.contains("\"clientName\":\"WEB_REMIX\"") && body.contains("\"signatureTimestamp\":20458}") && body.contains("watch?v=dQw4w9WgXcQ\"") && !body.contains("SAPISID")
+}
+
+test "report: finds the player's number on the page, or in the player" {
+    assert bitchord.report.stamp("ytcfg.set({\"A\":1,\"STS\":20458,\"B\":2})") == "20458"
+    for x in ["", "\"STS\":", "\"STS\":null", "\"STS\":123", "\"STS\":1234567"] { assert bitchord.report.stamp(x) == "" }
+    assert bitchord.report.script("{\"PLAYER_JS_URL\":\"\\/s\\/player\\/0004de42\\/player_ias.vflset\\/en_US\\/base.js\"}") == "https://music.youtube.com/s/player/0004de42/player_ias.vflset/en_US/base.js"
+    for x in ["", "\"jsUrl\":\"https://evil.test/base.js\"", "\"jsUrl\":\"/s/player/x"] { assert bitchord.report.script(x) == "" }
+    assert bitchord.report.stamp_of("a={signatureTimestamp:20459,b:1}") == "20459" && bitchord.report.stamp_of("nothing") == ""
+}
+
+test "report: the pings say what was heard, and nothing twice" {
+    let n = bitchord.report.nonce("000102030405060708090a0b0c0d3eff")
+    assert n.starts_with("abcdefghijklmn") && n.ends_with("-_") && bitchord.report.nonce("") == "" && bitchord.report.nonce("d1") == ""
+    let first = bitchord.report.playback("https://s.youtube.com/api/stats/playback?docid=abc&el=detailpage&hl=de", n)
+    assert first.contains("&el=detailpage&hl=de&ver=2&c=WEB_REMIX&cver=${bitchord.catalog.VERSION}&cpn=$n&cplayer=UNIPLAYER") && !first.contains("hl=en") && first.ends_with("&cr=US")
+    assert bitchord.report.atr("https://s.youtube.com/api/stats/atr?docid=abc", n) == "https://s.youtube.com/api/stats/atr?docid=abc&cpn=$n"
+    assert bitchord.report.watched("https://s.youtube.com/api/stats/watchtime", n, 30, 61, false, false).ends_with("&st=30&et=61&cmt=61&state=playing")
+    assert bitchord.report.watched("https://s.youtube.com/api/stats/watchtime", n, 61, 61, false, true).ends_with("&st=61&et=61&cmt=61&state=paused&final=1")
+    assert bitchord.report.video("dQw4w9WgXcQ") && !bitchord.report.video("one") && !bitchord.report.video("dQw4w9Wg cQ") && !bitchord.report.video("")
+}

@@ -273,7 +273,7 @@ priv fn cookie_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
             for i in 0..STEPS.len { v.col_ix(i, ui.Box {}) { mut v => words(mut v, "text", "${i + 1}. ${STEPS[i]}", 15.0, REGULAR, white(s, 0.85)) } }
             let field = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.cookie.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
             v.field("cookie", "Paste the Cookie header here", s.cookie, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .Cookie { text } }
-            words(mut v, "care", if s.note.is_empty() { "It signs in to your Google account, so give it to nobody. BitChord keeps it on this computer and sends it only to YouTube Music." } else { s.note }, 13.0, REGULAR, muted(s))
+            words(mut v, "care", if s.note.is_empty() { "It signs in to your Google account, so give it to nobody. BitChord keeps it on this computer and sends it only to YouTube." } else { s.note }, 13.0, REGULAR, muted(s))
             pill(s, mut v, "use", "Sign in", width - 40.0, .UseCookie)
         }
     }

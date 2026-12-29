@@ -58,6 +58,7 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
             line_to(s, mut v, "page", "Your listening", .Level, "", .History { days: 30 })
             rule(s, mut v, 0, 56.0)
             switch_row(s, mut v, "keep", "Remember what I play", .Pencil, s.keeps, .KeepHistory)
+            if s.who.on() { rule(s, mut v, 5, 56.0); switch_row(s, mut v, "tell", "Add it to my YouTube Music history", .RowQueue, s.tells && s.keeps, if s.keeps { .TellYouTube } else { .Nothing }) }
             rule(s, mut v, 1, 56.0)
             line_to(s, mut v, "brainz", "ListenBrainz", .RowPerson, if s.history.token.is_empty() { "Off" } else if s.history.owner.is_empty() { "Connecting" } else { s.history.owner.clone() }, if s.history.token.is_empty() { .Pick { part: .Token } } else { .Brainz { on: false } })
             rule(s, mut v, 2, 56.0)
@@ -67,7 +68,7 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
             rule(s, mut v, 4, 56.0)
             line_to(s, mut v, "forget", "Forget it all", .Bin, "", .Pick { part: .Forget })
         } }
-        footer(s, mut v, "history footer", if s.history.token.is_empty() && s.fm.session.is_empty() { "It stays on this device." } else { "Choose a connected one again to disconnect." })
+        footer(s, mut v, "history footer", "${if s.reports() { "YouTube Music is told of its own songs, as you. " } else { "" }}${if !s.history.token.is_empty() || !s.fm.session.is_empty() { "Choose a connected one again to disconnect." } else if s.reports() { "The rest stays on this device." } else { "It stays on this device." }}")
         heading(s, mut v, "server heading", "MUSIC ON A SERVER")
         v.col("server", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
             line_to(s, mut v, "webdav", "WebDAV", .RowDisc, s.server_line(), if s.server.address.is_empty() { .Pick { part: .Server } } else { .LeaveServer })

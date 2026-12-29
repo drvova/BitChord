@@ -18,12 +18,17 @@ still the full one, and nothing here changes it.
 - Queue, shuffle, repeat, search and seeking, with a crossfade between songs.
 - Lyrics from an `.lrc` file next to the song, word by word when it has word times.
 - Seven equalizer sliders, with BitChord's presets.
+- Looks like the Kotlin app: its typefaces, icons, colours and sizes, the floating tab bar and mini player, and
+  the full-screen player with colours taken from the cover. The cover comes from the song's MP3 or FLAC tag, or
+  from `cover.jpg` or the like beside it. A song without one gets a coloured tile.
 
 ## What it does not do yet
 
 - YouTube Music: search, streaming, sign-in, library and downloads. Spotify import, Discord and Listen Together.
 - Automix. The planner is ported, but not the song analysis that feeds it, so songs get a plain crossfade.
-- Tags, cover art, and M4A, OGG or Opus files.
+- The blur in the Kotlin app: its glass bars are solid here, and lyrics away from the current line fade without
+  blurring. The player's output button is an equalizer button.
+- Titles and artists from tags, and M4A, OGG or Opus files.
 - Android background playback. There is no media service or notification, so Android can stop the music once
   the app is out of sight. On either phone, a hidden app stops choosing songs: at most the next one plays.
 - TV and Wear OS.
@@ -33,15 +38,18 @@ still the full one, and nothing here changes it.
 Install Blood 0.0.26, the version `workspace.blood` names, and run these in this folder.
 
 ```sh
-blood check && blood lint && blood test
+blood check && blood test
+blood lint   # exits 1 on its warnings, and there are a few
 ```
 
 **Desktop.** The window opens on `~/Music`, or on the folder you name.
 
 ```sh
-blood build bitchord.desktop.main -o bitchord
-./bitchord ~/some/folder
+desktop/build.sh
+target/desktop/bitchord ~/some/folder
 ```
+
+Keep the `fonts` folder beside the program. Without it, text is in the system's typeface.
 
 Linux also needs [wgpu-native](https://github.com/gfx-rs/wgpu-native) where the C compiler finds it.
 
@@ -69,4 +77,4 @@ in the Files app.
 
 `android/android/`, `android/mac/` and the `android/ui_*.h` files are unchanged copies from Blood 0.0.26's
 `pkg/ui` (MIT), because its build only reads C files inside the package. Copy them again when Blood is
-updated. `audio/vendor/miniaudio.h` is miniaudio 0.11.22 (public domain or MIT-0).
+updated. `ios/host.m` adds what Blood's iOS host leaves out; look at it again then too. `audio/vendor/miniaudio.h` is miniaudio 0.11.22 (public domain or MIT-0).

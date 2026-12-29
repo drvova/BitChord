@@ -41,7 +41,7 @@ static struct {
         float out[CURVE], in[CURVE];
     } mix;
     Biquad eq[SLOTS];
-    float preamp, reduction;
+    float preamp, reduction, volume, heard;
 } g;
 
 // Reads up to `n` stereo frames and pads the rest with silence.
@@ -119,8 +119,10 @@ static void equalise(float *out, uint32_t n) {
         float l = out[i * 2] * g.preamp, r = out[i * 2 + 1] * g.preamp;
         float peak = fmaxf(fabsf(l), fabsf(r)), wanted = peak > ceiling ? ceiling / peak : 1.0f;
         g.reduction = wanted < g.reduction ? wanted : g.reduction + (wanted - g.reduction) * release;
-        out[i * 2] = l * g.reduction;
-        out[i * 2 + 1] = r * g.reduction;
+        // The volume glides, over some 10 ms, so that moving it does not crackle.
+        g.heard += (g.volume - g.heard) * 0.002f;
+        out[i * 2] = l * g.reduction * g.heard;
+        out[i * 2 + 1] = r * g.reduction * g.heard;
     }
 }
 
@@ -150,7 +152,7 @@ int32_t bc_audio_open(bool with_device) {
     if (!g.ready) {
         if (ma_mutex_init(&g.lock) != MA_SUCCESS) return -1;
         g.ready = true;
-        g.preamp = g.reduction = 1;
+        g.preamp = g.reduction = g.volume = g.heard = 1;
         for (int i = 0; i < SLOTS; i++) g.eq[i].b0 = 1;
     }
     if (g.has_device) return 0;
@@ -265,6 +267,14 @@ bool bc_audio_eq(const float *c, size_t n, float preamp) {
     g.preamp = preamp;
     ma_mutex_unlock(&g.lock);
     return true;
+}
+
+// How loud everything is, from 0 to 1.
+void bc_audio_volume(float gain) {
+    if (!g.ready || !(gain >= 0) || gain > 1) return;
+    ma_mutex_lock(&g.lock);
+    g.volume = gain;
+    ma_mutex_unlock(&g.lock);
 }
 
 // Where the live song is, how long it is, and how many handovers there have been. Bit 0 is

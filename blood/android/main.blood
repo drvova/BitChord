@@ -4,6 +4,11 @@ namespace bitchord.android
 /// The app's own folder on shared storage: it needs no permission, and a computer can copy into it.
 priv const MUSIC: str = "/storage/emulated/0/Android/data/com.music.bitchord.blood/files/Music"
 
+/// Room for the status bar and the gesture bar, which are drawn over the app. Blood 0.0.26 doesn't
+/// tell a `NativeActivity` how tall they are, so this is what most phones need.
+priv const ABOVE: f32 = 36.0
+priv const UNDER: f32 = 18.0
+
 /// Private to the app.
 priv const SETTINGS: str = "/data/data/com.music.bitchord.blood/files/settings"
 
@@ -18,6 +23,8 @@ pub fn open(_snapshot: [u8]) -> u64 {
         surface: ui.android.Surface.new<bitchord.app.Msg>(256, .Dark)
         phone: bitchord.app.Phone.new(MUSIC, SETTINGS)
     }
+    app.phone.state.above = ABOVE
+    app.phone.state.under = UNDER
     match std.hot.try_box_new<App>(move app) { .Ok(handle) => handle, .Err(_) => 0 }
 }
 
@@ -36,7 +43,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
     provide { std.sys.Host } { provide { bitchord.audio.Player, ui.WindowHost } {
         // So there is a folder to copy songs into. Without it the library is just empty.
         if !app.phone.opened { let _ = try { std.sys.Fs.make_dir_all(MUSIC)?; true } catch { std.sys.IoError { .. } => false } }
-        app.phone.handle(mut app.surface.inner.window)
+        app.phone.handle(mut app.surface.inner.window, handle)
         if kind == ui.engine.EV_TICK || kind == ui.engine.EV_RESIZE { app.surface.frame_with(app.phone, handle, bitchord.app.Phone.draw) }
     } }
     let requests = app.surface.requests(bitchord.app.typing(app.surface.inner.window), false)

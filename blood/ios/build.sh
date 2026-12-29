@@ -13,18 +13,19 @@ case ${1:-sim} in
 esac
 out=target/$target
 app=$out/BitChord.app
-mkdir -p "$app"
+mkdir -p "$app/fonts"
 
 blood build bitchord.ios --emit staticlib --target "$target" --emit-header "$out/BloodApp.h" -o "$out/libbitchord.a"
 xcrun --sdk "$sdk" clang -target "$triple" -std=gnu23 -fobjc-arc -O2 \
     -I "$out" -I "$BLOOD_SRC/pkg/ui" -I "$BLOOD_SRC/pkg/ui/ios" -I "$BLOOD_SRC/pkg/ui/mac" \
-    ios/main.m ios/player.m "$BLOOD_SRC/pkg/ui/ios/BloodViewController.m" "$BLOOD_SRC/pkg/ui/mac/metal_mac.m" \
+    ios/main.m ios/player.m ios/host.m "$BLOOD_SRC/pkg/ui/mac/metal_mac.m" \
     "$out/libbitchord.a" \
     -framework UIKit -framework Metal -framework QuartzCore -framework CoreText -framework CoreGraphics \
     -framework ImageIO -framework UniformTypeIdentifiers -framework CoreVideo -framework IOSurface \
     -framework AVFoundation -framework AudioToolbox -framework CoreFoundation \
     -o "$app/BitChord"
 cp ios/Info.plist "$app/"
+for cut in regular medium semibold bold; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$app/fonts/"; done
 
 if [ "$sdk" = iphonesimulator ]; then
     codesign --force --sign - "$app"

@@ -1,0 +1,151 @@
+/// Every picture on screen, uploaded to the window: icons, a small cover for each song, and the
+/// large one behind the player. `tend` does a little at a time, so a big library doesn't hold up the window.
+namespace bitchord.app
+
+/// Text faces, bound by `faces`. The Kotlin theme draws each weight one cut lighter than it names;
+/// these are the cuts it ends up with.
+pub const REGULAR: u8 = 16
+pub const MEDIUM: u8 = 17
+pub const SEMIBOLD: u8 = 18
+pub const BOLD: u8 = 19
+/// A face's slot, the file it is in, and the system weight that stands in for it.
+pub const FACES: [(u8, str, u8); 4] = [
+    (REGULAR, "sf_pro_display_regular.otf", 0), (MEDIUM, "sf_pro_display_medium.otf", 1)
+    (SEMIBOLD, "sf_pro_display_semibold.otf", 2), (BOLD, "sf_pro_display_bold.otf", 3)
+]
+
+/// The window holds 256 pictures. This leaves room for the icons and the player.
+priv const MAX_COVERS: u64 = 200
+/// The largest a small cover is drawn, in points.
+pub const THUMB: f32 = 54.0
+priv const HERO_PX: u32 = 1080
+
+priv struct Cover { key: u64, thumb: ui.ImageId }
+
+/// The current song's cover and the colours around it.
+pub struct Stage {
+    priv path: str = ""
+    /// The song has a cover of its own.
+    pub covered: bool = false
+    pub hero: ui.ImageId = ui.ImageId { raw: 0 }
+    pub thumb: ui.ImageId = ui.ImageId { raw: 0 }
+    /// The song's colours, for the whole player and for the right half of a wide one.
+    pub field: ui.ImageId = ui.ImageId { raw: 0 }
+    pub right: ui.ImageId = ui.ImageId { raw: 0 }
+    /// What lies over the cover, to fade it into them.
+    pub below: ui.ImageId = ui.ImageId { raw: 0 }
+    pub beside: ui.ImageId = ui.ImageId { raw: 0 }
+}
+
+pub struct Gallery {
+    priv scale: f32 = 0.0
+    priv icons: Vec<ui.ImageId> = []
+    priv covers: Vec<Cover> = []
+    /// Which cover each song has, for as many songs as have been looked at.
+    priv of_song: Vec<u64> = []
+    pub stage: Stage = Stage {}
+    priv trash: Vec<ui.ImageId> = []
+}
+
+pub fn Gallery.icon(g: Gallery, i: Icon) -> ui.ImageId {
+    for at in 0..g.icons.len() { if ICONS[at] == i { return g.icons[at] } }
+    ui.ImageId.none()
+}
+
+/// The thinnest line that is still drawn, in points.
+pub fn Gallery.hairline(g: Gallery) -> f32 { if g.scale > 0.0 && g.scale < 2.0 { 1.0 / g.scale } else { 0.5 } }
+
+/// The small cover for a song in the library.
+pub fn Gallery.thumb(g: Gallery, song: u64) -> ui.ImageId {
+    if song < g.of_song.len() && g.of_song[song] < g.covers.len() { g.covers[g.of_song[song]].thumb } else { ui.ImageId.none() }
+}
+
+/// Forgets the library's covers, for when the songs change.
+pub fn Gallery.clear(mut g: Gallery) {
+    for c in g.covers { g.trash.push(c.thumb) }
+    g.covers = []
+    g.of_song = []
+}
+
+priv fn Gallery.drop_stage(mut g: Gallery) {
+    for id in [g.stage.hero, g.stage.thumb, g.stage.field, g.stage.right, g.stage.below, g.stage.beside] { g.trash.push(id) }
+    g.stage = Stage {}
+}
+
+priv fn put(host: u64, p: image.Image) -> ui.ImageId needs { ui.WindowHost } {
+    ui.ImageId { raw: ui.WindowHost.image(host, 0, p.pixels, p.w.to_u64(), p.h.to_u64()).to_u32() }
+}
+
+/// Tells covers apart: FNV-1a over the length and a few thousand of the bytes.
+priv fn fingerprint(b: [u8]) -> u64 {
+    let h: u64 = 14695981039346656037 ^ b.len
+    let step = b.len / 4096 + 1
+    for i in 0..b.len / step { h = (h ^ b[i * step].to_u64()).wrapping_mul(1099511628211) }
+    h
+}
+
+/// Does the next bit of picture work. True when there is more; call it again soon.
+pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: Option<u64>, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
+    if host == 0 { return false }
+    for id in g.trash { if !id.is_none() { let _ = ui.WindowHost.release_image(host, id.raw.to_u64()) } }
+    g.trash = []
+
+    let display: [ui.DisplayMetrics; 1] = [ui.DisplayMetrics.zero()]
+    let scale: f32 = if ui.WindowHost.window_display(host, mut display) == 1 && display[0].scale >= 0.5 { display[0].scale } else { 2.0 }
+    if scale != g.scale {
+        for id in g.icons { g.trash.push(id) }
+        g.icons = []
+        for i in ICONS { g.icons.push(draw_icon(i, scale, host)) }
+        // No surface to draw on yet, as on a phone before its first layout.
+        if g.icons[0].is_none() { g.icons = []; return true }
+        g.clear()
+        g.drop_stage()
+        g.scale = scale
+        return true
+    }
+
+    let small = std.f32.ceil(THUMB * scale).to_u32()
+    if current is .Some(song) && songs[song].path != g.stage.path {
+        g.drop_stage()
+        g.stage = set_stage(songs[song], small, host)
+        return true
+    }
+    let song = g.of_song.len()
+    if song >= songs.len() { return false }
+    let art = bitchord.cover.find(songs[song].path)
+    let seed = bitchord.mix.pair_hash(songs[song].title, "") % 12
+    let key = if art is .Some(bytes) { fingerprint(bytes) } else { seed }
+    for i in 0..g.covers.len() { if g.covers[i].key == key { g.of_song.push(i); return true } }
+    // Past the limit a song shows the plain tile the list draws without one.
+    if g.covers.len() >= MAX_COVERS { g.of_song.push(std.u64.MAX); return true }
+    let picture = if art is .Some(bytes) { bitchord.cover.square(bytes, small) ?? bitchord.cover.stand_in(seed, small) } else { bitchord.cover.stand_in(seed, small) }
+    g.of_song.push(g.covers.len())
+    g.covers.push(Cover { key, thumb: put(host, picture) })
+    true
+}
+
+priv fn draw_icon(i: Icon, scale: f32, host: u64) -> ui.ImageId needs { ui.WindowHost } {
+    let side = std.f32.round(i.pt() * scale).to_u64()
+    let doc = i.svg()
+    let drawn = try { svg.render(std.bytes.of_str(doc), side, side)? } catch { _ => return ui.ImageId.none() }
+    ui.ImageId { raw: ui.WindowHost.image(host, 0, drawn.pixels, drawn.width, drawn.height).to_u32() }
+}
+
+priv fn set_stage(song: bitchord.library.Song, small: u32, host: u64) -> Stage needs { ui.WindowHost, std.sys.Fs } {
+    let seed = bitchord.mix.pair_hash(song.title, "")
+    let own: Option<image.Image> = if bitchord.cover.find(song.path) is .Some(bytes) { bitchord.cover.square(bytes, HERO_PX) } else { .None }
+    let covered = own is .Some(_)
+    let hero = own ?? bitchord.cover.stand_in(seed % 12, 256)
+    let mesh = bitchord.cover.mesh(hero, seed)
+    let thumb = try { image.resize(hero, small, small)? } catch { _ => bitchord.cover.stand_in(seed % 12, small) }
+    Stage {
+        path: song.path.clone()
+        covered
+        hero: put(host, hero)
+        thumb: put(host, thumb)
+        field: put(host, bitchord.cover.field(mesh, 0, bitchord.cover.MESH))
+        right: put(host, bitchord.cover.field(mesh, bitchord.cover.MESH / 2, bitchord.cover.MESH))
+        below: put(host, bitchord.cover.below_cover(mesh))
+        beside: put(host, bitchord.cover.beside_cover(mesh))
+    }
+}

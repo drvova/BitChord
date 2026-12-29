@@ -1,16 +1,4 @@
 #import "BloodViewController.h"
-#include "ui_types.h"
-
-// Blood 0.0.26's iOS host leaves these two out. Weak, so that a later host's own take their place.
-// A view controller has no click-through window to shape, and `gpu_fence` is not waited on.
-__attribute__((weak)) uint64_t blood_ui_set_overlay_hits(uint64_t host, const ClipRect *rects, uint64_t count, uint64_t blocking) {
-    (void)host; (void)rects; (void)count; (void)blocking;
-    return 1;
-}
-__attribute__((weak)) uint64_t blood_ui_gpu_fence(uint64_t host, uint64_t token) {
-    (void)host; (void)token;
-    return 0;
-}
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property(nonatomic) UIWindow *window;

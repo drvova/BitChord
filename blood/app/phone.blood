@@ -7,6 +7,8 @@ pub struct Phone {
     pub state: State
     pub inbox: Vec<Msg> = []
     pub opened: bool = false
+    /// The app's own typefaces are bound.
+    priv dressed: bool = false
 }
 
 pub fn Phone.new(music_dir: str, settings: str) -> Phone {
@@ -22,19 +24,29 @@ pub fn Phone.keep(mut p: Phone, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cm
 }
 
 /// Handles everything collected, in order.
-pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>) needs { bitchord.audio.Player, std.sys.Fs } {
+pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { bitchord.audio.Player, std.sys.Fs, ui.WindowHost } {
     if !p.opened {
         p.opened = true
         let _ = bitchord.audio.Player.open(true)
     }
-    if p.inbox.len() == 0 { return }
+    if !p.dressed {
+        p.dressed = true
+        // Inside the app. A face that can't be bound yet, or at all, is the system's.
+        for f in FACES { if ui.WindowHost.font(host, f.0.to_u64(), std.bytes.of_str("fonts/${f.1}"), 0) != 1 { p.dressed = false } }
+    }
+    let changed = p.inbox.len() > 0
     let waiting = std.mem.replace(mut p.inbox, [])
     let wake = false
     for msg in waiting { if update(mut p.state, msg.clone()) { wake = true } }
     if wake {
         ui.dispatch_with(mut scene, mut p, .Tick, Phone.draw) { mut _p, move _msg, move cmds => cmds.after(std.time.millis(TICK_MS), .Tick); move cmds }
     }
-    scene.invalidate()
+    // Without a message too: a phone that was just opened has icons to load.
+    let more = p.state.tend(host)
+    if more {
+        ui.dispatch_with(mut scene, mut p, .Tick, Phone.draw) { mut _p, move _msg, move cmds => cmds.after(std.time.millis(1), .Paint); move cmds }
+    }
+    if changed || more { scene.invalidate() }
 }
 
 /// Bytes of keyboard session to ask the host for: some while the search field is in use.

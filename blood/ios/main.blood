@@ -35,7 +35,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         ui.ios.route_with(mut app.surface.window, mut app.phone, ev, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
     }
     provide { std.sys.Host } { provide { bitchord.audio.Player, ui.WindowHost } {
-        app.phone.handle(mut app.surface.window)
+        app.phone.handle(mut app.surface.window, handle)
         app.surface.frame_with(app.phone, handle, bitchord.app.Phone.draw)
     } }
     let requests = app.surface.requests(bitchord.app.typing(app.surface.window), false)
@@ -53,16 +53,19 @@ test "ios: typing replaces the search, and the keyboard follows the field" {
     let handle = open([])
     assert handle != 0
     let answers: Vec<u32> = []
-    // Touch the search field, type, then touch the equalizer tab, which has no field.
+    let typed = ""
+    // Open the search page, touch its field, type, then touch the library's tab, which has no field.
     let events: Vec<(u32, i32, i32, str)> = [
-        (ui.engine.EV_RESIZE, 390, 760, ""), (ui.engine.EV_DOWN, 180, 88, ""), (ui.engine.EV_UP, 180, 88, ""),
+        (ui.engine.EV_RESIZE, 390, 760, ""), (ui.engine.EV_DOWN, 310, 714, ""), (ui.engine.EV_UP, 310, 714, ""),
+        (ui.engine.EV_DOWN, 180, 84, ""), (ui.engine.EV_UP, 180, 84, ""),
         (ui.engine.EV_PREEDIT, 0, 0, "q"), (ui.engine.EV_COMMIT, 0, 0, "qu"), (ui.engine.EV_TICK, 390, 760, ""),
-        (ui.engine.EV_DOWN, 325, 730, ""), (ui.engine.EV_UP, 325, 730, ""), (ui.engine.EV_COMMIT, 0, 0, "late"),
+        (ui.engine.EV_DOWN, 80, 714, ""), (ui.engine.EV_UP, 80, 714, ""), (ui.engine.EV_COMMIT, 0, 0, "late"),
     ]
-    for e in events { answers.push(event(handle, e.0, 0, e.1 * 16, e.2 * 16, 1_000_000_000, true, std.bytes.of_str(e.3)) & ui.ios.REQ_WANTS_KEYBOARD) }
+    for e in events { answers.push(event(handle, e.0, 0, e.1 * 16, e.2 * 16, 1_000_000_000, true, std.bytes.of_str(e.3)) & ui.ios.REQ_WANTS_KEYBOARD); if e.0 == ui.engine.EV_COMMIT && e.3 == "qu" { typed = searched(handle) } }
     let keyboard = "$answers"
-    assert keyboard == "[0, 0, 2, 2, 2, 2, 0, 0, 0]"
-    assert searched(handle) == "qu"
+    assert keyboard == "[0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0]"
+    // Leaving the page clears the search, and what a hidden field sends is ignored.
+    assert typed == "qu" && searched(handle).is_empty()
     assert close(handle)
     assert event(handle, ui.engine.EV_TICK, 0, 0, 0, 0, true, []) == 0
 }

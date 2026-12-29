@@ -1,92 +1,128 @@
-/// The app's icons. Drawn rather than taken from a font, so every platform shows the same shape.
+/// The Kotlin app's own icons: the paths in `BitChordIcons.kt` and `ic_player_*.xml`, as SVG.
 namespace bitchord.app
 
-@derive(Copy, Eq)
-priv enum Icon { Play, Pause, Next, Back, Shuffle, Repeat, Songs, Note, Sliders, Again }
-
-/// Draws in a unit square, scaled to the icon's size.
-@derive(Copy)
-priv struct Pen { size: f32, color: ui.Color }
-
-priv fn Pen.at(p: Pen, x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x * p.size, y * p.size) }
-
-priv fn Pen.line(p: Pen, mut c: ui.canvas.Ctx, x0: f32, y0: f32, x1: f32, y1: f32, width: f32) {
-    c.line(p.at(x0, y0), p.at(x1, y1), ui.canvas.StrokeStyle { width: std.num.max(1.5, p.size * width), ink: p.color, caps: ui.CAP_ROUND })
+@derive(Copy, Eq, Show)
+pub enum Icon {
+    TabLibrary, TabEqualizer, TabSearch
+    Play, Pause, Back, Next, MiniPlay, MiniPause, MiniNext, RoundPlay
+    Lyrics, LyricsOn, Tune, TuneOn, Queue, QueueOn
+    Shuffle, ShuffleOn, Repeat, RepeatOn, RepeatOne, Mix, MixOn
+    Quiet, Loud, Bars, Paused, Check, Chevron, Again, Note, RowTune
 }
 
-/// A solid triangle with its corners rounded by a stroke around it, which also smooths its edges.
-priv fn Pen.wedge(p: Pen, mut c: ui.canvas.Ctx, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32) {
-    c.tri_solid(p.at(x0, y0), p.at(x1, y1), p.at(x2, y2), p.color, 0)
-    p.line(mut c, x0, y0, x1, y1, 0.09)
-    p.line(mut c, x1, y1, x2, y2, 0.09)
-    p.line(mut c, x2, y2, x0, y0, 0.09)
-}
+/// Every icon, in the order the gallery keeps them.
+pub const ICONS: [Icon; 33] = [
+    .TabLibrary, .TabEqualizer, .TabSearch
+    .Play, .Pause, .Back, .Next, .MiniPlay, .MiniPause, .MiniNext, .RoundPlay
+    .Lyrics, .LyricsOn, .Tune, .TuneOn, .Queue, .QueueOn
+    .Shuffle, .ShuffleOn, .Repeat, .RepeatOn, .RepeatOne, .Mix, .MixOn
+    .Quiet, .Loud, .Bars, .Paused, .Check, .Chevron, .Again, .Note, .RowTune
+]
 
-priv fn Pen.dot(p: Pen, mut c: ui.canvas.Ctx, x: f32, y: f32, across: f32) { p.line(mut c, x - 0.01, y, x + 0.01, y, across) }
-
-priv fn paint(shape: Icon, p: Pen, mut c: ui.canvas.Ctx) {
-    match shape {
-        .Play => p.wedge(mut c, 0.24, 0.12, 0.88, 0.5, 0.24, 0.88)
-        .Pause => {
-            p.line(mut c, 0.3, 0.2, 0.3, 0.8, 0.2)
-            p.line(mut c, 0.7, 0.2, 0.7, 0.8, 0.2)
-        }
-        .Next => {
-            p.wedge(mut c, 0.1, 0.2, 0.66, 0.5, 0.1, 0.8)
-            p.line(mut c, 0.86, 0.2, 0.86, 0.8, 0.12)
-        }
-        .Back => {
-            p.wedge(mut c, 0.9, 0.2, 0.34, 0.5, 0.9, 0.8)
-            p.line(mut c, 0.14, 0.2, 0.14, 0.8, 0.12)
-        }
-        .Shuffle => {
-            p.line(mut c, 0.06, 0.26, 0.26, 0.26, 0.09)
-            p.line(mut c, 0.26, 0.26, 0.66, 0.74, 0.09)
-            p.line(mut c, 0.66, 0.74, 0.92, 0.74, 0.09)
-            p.line(mut c, 0.06, 0.74, 0.26, 0.74, 0.09)
-            p.line(mut c, 0.26, 0.74, 0.36, 0.62, 0.09)
-            p.line(mut c, 0.56, 0.38, 0.66, 0.26, 0.09)
-            p.line(mut c, 0.66, 0.26, 0.92, 0.26, 0.09)
-            for y in [0.26f32, 0.74] {
-                p.line(mut c, 0.8, y - 0.12, 0.93, y, 0.09)
-                p.line(mut c, 0.8, y + 0.12, 0.93, y, 0.09)
-            }
-        }
-        .Repeat => {
-            p.line(mut c, 0.1, 0.48, 0.1, 0.26, 0.09)
-            p.line(mut c, 0.1, 0.26, 0.9, 0.26, 0.09)
-            p.line(mut c, 0.78, 0.12, 0.9, 0.26, 0.09)
-            p.line(mut c, 0.78, 0.4, 0.9, 0.26, 0.09)
-            p.line(mut c, 0.9, 0.52, 0.9, 0.74, 0.09)
-            p.line(mut c, 0.9, 0.74, 0.1, 0.74, 0.09)
-            p.line(mut c, 0.22, 0.6, 0.1, 0.74, 0.09)
-            p.line(mut c, 0.22, 0.88, 0.1, 0.74, 0.09)
-        }
-        .Songs => for i in 0..3u64 {
-            let y = 0.22 + i.to_f32() * 0.28
-            p.dot(mut c, 0.12, y, 0.12)
-            p.line(mut c, 0.34, y, 0.92, y, 0.09)
-        }
-        .Note => {
-            p.dot(mut c, 0.25, 0.8, 0.28)
-            p.dot(mut c, 0.76, 0.68, 0.28)
-            p.line(mut c, 0.36, 0.78, 0.36, 0.22, 0.08)
-            p.line(mut c, 0.87, 0.66, 0.87, 0.1, 0.08)
-            p.line(mut c, 0.36, 0.22, 0.87, 0.1, 0.14)
-        }
-        .Sliders => for i in 0..3u64 {
-            let y = 0.2 + i.to_f32() * 0.3
-            p.line(mut c, 0.08, y, 0.92, y, 0.08)
-            p.dot(mut c, if i == 1 { 0.68 } else { 0.32 }, y, 0.22)
-        }
-        .Again => {
-            c.arc(p.at(0.5, 0.52), p.size * 0.36, -0.6, 4.4, ui.canvas.StrokeStyle { width: std.num.max(1.5, p.size * 0.09), ink: p.color, caps: ui.CAP_ROUND })
-            p.line(mut c, 0.82, 0.08, 0.82, 0.32, 0.09)
-            p.line(mut c, 0.58, 0.32, 0.82, 0.32, 0.09)
-        }
+/// How large an icon is drawn, in points. Each is rasterised for that size and never stretched.
+pub fn Icon.pt(i: Icon) -> f32 {
+    match i {
+        .TabLibrary | .TabEqualizer | .TabSearch => 28.0
+        .Play | .Pause => 74.0
+        .Back | .Next => 53.0
+        .MiniPlay | .MiniPause => 32.0
+        .MiniNext => 25.0
+        .RoundPlay => 34.0
+        .Lyrics | .LyricsOn | .Tune | .TuneOn | .Queue | .QueueOn => 26.0
+        .Shuffle | .ShuffleOn | .Repeat | .RepeatOn | .RepeatOne | .Mix | .MixOn | .RowTune | .Again => 24.0
+        .Note => 96.0
+        .Check => 22.0
+        .Quiet | .Loud | .Bars | .Paused | .Chevron => 20.0
     }
 }
 
-priv fn icon(mut v: ui.View<Msg>, key: str, shape: Icon, size: f32, color: ui.Color) {
-    v.canvas_static(key, ui.Size { w: size, h: size }) { mut c => paint(shape, Pen { size, color }, mut c) }
+priv fn solid(d: str, ink: str) -> str { "<path d=\"$d\" fill=\"$ink\"/>" }
+priv fn cut(d: str, ink: str) -> str { "<path d=\"$d\" fill=\"$ink\" fill-rule=\"evenodd\"/>" }
+priv fn line(d: str, width: str, ink: str) -> str {
+    "<path d=\"$d\" fill=\"none\" stroke=\"$ink\" stroke-width=\"$width\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+}
+
+priv fn both(a: str, b: str) -> str { "$a$b" }
+
+priv const PLAY: str = "M406.6,242.0 L699.6,433.1 A56,56 0 0 1 699.6,526.9 L406.6,718.0 A56,56 0 0 1 320.0,671.0 L320.0,289.0 A56,56 0 0 1 406.6,242.0 Z"
+priv const PAUSE: str = "M325,240 L405,240 A40,40 0 0 1 445,280 L445,680 A40,40 0 0 1 405,720 L325,720 A40,40 0 0 1 285,680 L285,280 A40,40 0 0 1 325,240 Z M555,240 L635,240 A40,40 0 0 1 675,280 L675,680 A40,40 0 0 1 635,720 L555,720 A40,40 0 0 1 515,680 L515,280 A40,40 0 0 1 555,240 Z"
+priv const NEXT: str = "M144.5,207.9 L462.0,434.4 A56,56 0 0 1 462.0,525.6 L144.5,752.1 A56,56 0 0 1 55.9,706.5 L55.9,253.5 A56,56 0 0 1 144.5,207.9 Z M563.7,207.9 L881.3,434.4 A56,56 0 0 1 881.3,525.6 L563.7,752.1 A56,56 0 0 1 475.2,706.5 L475.2,253.5 A56,56 0 0 1 563.7,207.9 Z"
+priv const BACK: str = "M814.2,207.9 L496.7,434.4 A56,56 0 0 0 496.7,525.6 L814.2,752.1 A56,56 0 0 0 902.7,706.5 L902.7,253.5 A56,56 0 0 0 814.2,207.9 Z M398.3,207.9 L80.7,434.4 A56,56 0 0 0 80.7,525.6 L398.3,752.1 A56,56 0 0 0 486.8,706.5 L486.8,253.5 A56,56 0 0 0 398.3,207.9 Z"
+priv const LIBRARY: str = "M154 27.24Q156 0.24 185 0.24H322Q352 0.24 353 27.24ZM116 87.24Q121 56.24 150 56.24H356Q385 56.24 390 87.24ZM133 500.24Q66 500.24 66 434.24V187.24Q66 121.24 133 121.24H378Q446 121.24 446 187.24V434.24Q446 500.24 385 500.24Z"
+priv const SEARCH: str = "M219 374.24Q151 374.24 102.5 325.74Q54 277.24 54 209.24Q54 141.24 102.5 92.74Q151 44.24 219 44.24Q287 44.24 335.5 92.74Q384 141.24 384 209.24Q384 264.24 350 309.24L451 410.24Q458 417.24 458 427.24Q458 438.24 451 445.24Q444 452.24 434 452.24Q423 452.24 416 445.24L315 343.24Q271 374.24 219 374.24ZM128 300.24Q166 338.24 219 338.24Q272 338.24 310 300.24Q348 262.24 348 209.24Q348 156.24 310 118.24Q272 80.24 219 80.24Q166 80.24 128 118.24Q90 156.24 90 209.24Q90 262.24 128 300.24Z"
+priv const NOTE: str = "M19.952 1.651a.75.75 0 0 1 .298.599V16.303a3 3 0 0 1-2.176 2.884l-1.32.377a2.553 2.553 0 1 1-1.403-4.909l2.311-.66a1.5 1.5 0 0 0 1.088-1.442V6.994l-9 2.572v9.737a3 3 0 0 1-2.176 2.884l-1.32.377a2.553 2.553 0 1 1-1.402-4.909l2.31-.66a1.5 1.5 0 0 0 1.088-1.442V5.25a.75.75 0 0 1 .544-.721l10.5-3a.75.75 0 0 1 .658.122Z"
+
+priv fn dot(x: str, y: str, r: str, ink: str) -> str { "<circle cx=\"$x\" cy=\"$y\" r=\"$r\" fill=\"$ink\"/>" }
+
+/// Three sliders, for what the Kotlin app takes from SF Symbols.
+priv fn sliders(ink: str) -> str {
+    both(
+        line("M3.5 6.5H13M18.4 6.5H20.5M3.5 12H5.6M11 12H20.5M3.5 17.5H13M18.4 17.5H20.5", "1.8", ink)
+        line("M13.2 6.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M5.8 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M13.2 17.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "1.8", ink)
+    )
+}
+priv fn quote(ink: str) -> str {
+    both(
+        line("M6 3.5L18 3.5Q21 3.5 21 6.5L21 15Q21 18 18 18L10 18L6 21L6 18Q3 18 3 15L3 6.5Q3 3.5 6 3.5Z", "2", ink)
+        solid("M7.6 8L10.6 8L10.6 11.1Q10.6 13.2 8.1 13.7L8.1 12.3Q9.3 12 9.3 11L7.6 11ZM12.8 8L15.8 8L15.8 11.1Q15.8 13.2 13.3 13.7L13.3 12.3Q14.5 12 14.5 11L12.8 11Z", ink)
+    )
+}
+priv fn list(ink: str) -> str {
+    both(line("M8 6L21 6M8 12L21 12M8 18L21 18", "2", ink), "${dot("3.1", "6", "1.25", ink)}${dot("3.1", "12", "1.25", ink)}${dot("3.1", "18", "1.25", ink)}")
+}
+priv fn shuffle(ink: str) -> str {
+    line("M4 8.4L7.4 8.4L15.6 15.6L20 15.6M17.9 13.5L20 15.6L17.9 17.7M4 15.6L7.4 15.6L9.9 13.4M13.1 10.6L15.6 8.4L20 8.4M17.9 6.3L20 8.4L17.9 10.5", "2", ink)
+}
+priv fn repeat(ink: str) -> str {
+    line("M4.5 11.2C4.5 9.4 5.9 8 7.7 8L19.5 8M17.3 5.8L19.5 8L17.3 10.2M19.5 12.8C19.5 14.6 18.1 16 16.3 16L4.5 16M6.7 13.8L4.5 16L6.7 18.2", "2", ink)
+}
+priv fn repeat_one(ink: str) -> str {
+    both(
+        line("M4.5 11.2C4.5 9.4 5.9 8 7.7 8L15.6 8M13.4 5.8L15.6 8L13.4 10.2M19.5 12.8C19.5 14.6 18.1 16 16.3 16L4.5 16M6.7 13.8L4.5 16L6.7 18.2", "2", ink)
+        line("M18.1 6.6L19.6 5.6L19.6 10.4", "1.6", ink)
+    )
+}
+priv fn mix(ink: str) -> str {
+    both(
+        line("M11.7 16.5a5.65 5.65 0 1 1 0 -9", "2", ink)
+        cut("M9.4 12a5.8 5.8 0 0 1 11.6 0a5.8 5.8 0 0 1 -11.6 0ZM13.8 12a1.4 1.4 0 0 1 2.8 0a1.4 1.4 0 0 1 -2.8 0Z", ink)
+    )
+}
+
+priv const WHITE: str = "#ffffff"
+/// `Color.Black.copy(alpha = 0.9f)`, on a control that is on, is drawn over white; this is that.
+priv const BLACK: str = "#1a1a1a"
+
+/// The icon as an SVG document.
+pub fn Icon.svg(i: Icon) -> str {
+    let (view, body) = match i {
+        .TabLibrary => ("0 0 512 512", solid(LIBRARY, WHITE))
+        .TabSearch => ("0 0 512 512", solid(SEARCH, WHITE))
+        .TabEqualizer | .Tune | .RowTune => ("0 0 24 24", sliders(WHITE))
+        .TuneOn => ("0 0 24 24", sliders(BLACK))
+        .Play | .MiniPlay | .Paused => ("0 0 960 960", solid(PLAY, WHITE))
+        .RoundPlay => ("0 0 960 960", solid(PLAY, "#000000"))
+        .Pause | .MiniPause => ("0 0 960 960", solid(PAUSE, WHITE))
+        .Next | .MiniNext => ("0 0 960 960", solid(NEXT, WHITE))
+        .Back => ("0 0 960 960", solid(BACK, WHITE))
+        .Lyrics => ("0 0 24 24", quote(WHITE))
+        .LyricsOn => ("0 0 24 24", quote(BLACK))
+        .Queue => ("0 0 24 24", list(WHITE))
+        .QueueOn => ("0 0 24 24", list(BLACK))
+        .Shuffle => ("0 0 24 24", shuffle(WHITE))
+        .ShuffleOn => ("0 0 24 24", shuffle(BLACK))
+        .Repeat => ("0 0 24 24", repeat(WHITE))
+        .RepeatOn => ("0 0 24 24", repeat(BLACK))
+        .RepeatOne => ("0 0 24 24", repeat_one(BLACK))
+        .Mix => ("0 0 24 24", mix(WHITE))
+        .MixOn => ("0 0 24 24", mix(BLACK))
+        .Quiet => ("0 0 24 24", solid("M7 9.6v4.8q0 .6 .6 .6h3l4.2 4.2q1.2 1 1.2-.5V5.300q0-1.5-1.2-.5L10.6 9h-3q-.6 0-.6 .6Z", WHITE))
+        .Loud => ("0 0 24 24", both(solid("M3 9.6v4.800q0 .6 .6 .6h3l4.2 4.200q1.2 1 1.2-.5V5.300q0-1.5-1.2-.5L6.6 9h-3q-.6 0-.6 .6Z", WHITE), line("M15 9.200a4 4 0 0 1 0 5.600M17.8 6.400a8 8 0 0 1 0 11.2", "1.8", WHITE)))
+        .Bars => ("0 0 24 24", line("M4 10.500V13.500M8 7V17M12 3.500V20.500M16 7V17M20 10.500V13.5", "2", WHITE))
+        .Check => ("0 0 24 24", line("M5 12.800L9.8 17.400L19 7", "2.4", WHITE))
+        .Chevron => ("0 0 24 24", line("M9.5 6.200L15.3 12L9.5 17.8", "2.2", WHITE))
+        .Again => ("0 0 24 24", line("M19 12a7 7 0 1 1 -2.2 -5.100M17.4 3.400L17.2 7.200L13.4 7", "2", WHITE))
+        .Note => ("0 0 24 24", cut(NOTE, WHITE))
+    }
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"$view\">$body</svg>"
 }

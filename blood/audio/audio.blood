@@ -11,6 +11,7 @@ pub extern service Player {
     fn play(on: bool) = "bc_audio_play"
     fn seek(at: f64) = "bc_audio_seek"
     fn eq(coefficients: [f32], preamp: f32) -> bool = "bc_audio_eq"
+    fn volume(gain: f32) = "bc_audio_volume"
     fn state(mut position: f64, mut duration: f64, mut handovers: u32) -> u32 = "bc_audio_state"
     fn render(mut out: [f32]) = "bc_audio_render"
 }

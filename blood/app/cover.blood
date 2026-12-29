@@ -1,0 +1,313 @@
+/// Cover art: finding it in a song or its folder, and the colours the player takes from it.
+namespace bitchord.cover
+
+/// The most of a song's own tags that is read. Larger ones are passed over.
+priv const MAX_TAGS: u64 = 12_000_000
+priv const MAX_IMAGE: u64 = 24_000_000
+
+priv fn be(b: [u8], at: u64, n: u64) -> u64 {
+    let out: u64 = 0
+    for i in at..at + n { out = out * 256 + b[i].to_u64() }
+    out
+}
+
+/// ID3's sizes keep the top bit of each byte clear.
+priv fn synchsafe(b: [u8], at: u64) -> u64 {
+    let out: u64 = 0
+    for i in at..at + 4 { out = out * 128 + (b[i] & 127).to_u64() }
+    out
+}
+
+priv fn starts(b: [u8], at: u64, with: str) -> bool {
+    if at + with.len() > b.len { return false }
+    for i in 0..with.len() { if b[at + i] != with.byte(i) { return false } }
+    true
+}
+
+/// How many bytes to read from the front of a song to hold its tags, from its first ten.
+pub fn tags_len(head: [u8]) -> u64 {
+    if head.len >= 10 && starts(head, 0, "ID3") { 10 + synchsafe(head, 6) } else { 0 }
+}
+
+/// Where in `tag`, a whole ID3v2 tag, its picture's bytes are.
+pub fn id3_picture(tag: [u8]) -> Option<(u64, u64)> {
+    if tag.len < 10 || !starts(tag, 0, "ID3") { return .None }
+    let version = tag[3]
+    if version < 2 || version > 4 { return .None }
+    let end = std.num.min(tag.len, 10 + synchsafe(tag, 6))
+    let at: u64 = 10
+    // An extended header, which 2.3 measures without its own four bytes.
+    if version > 2 && tag[5] & 64 != 0 && at + 4 <= end { at += if version == 4 { synchsafe(tag, at) } else { be(tag, at, 4) + 4 } }
+    let head: u64 = if version == 2 { 6 } else { 10 }
+    let best: Option<(u64, u64)> = .None
+    while at + head <= end && tag[at] != 0 {
+        let size = match version { 2 => be(tag, at + 3, 3), 3 => be(tag, at + 4, 4), _ => synchsafe(tag, at + 4) }
+        let from = at + head
+        if size == 0 || size > end - from { break }
+        let stop = from + size
+        if starts(tag, at, if version == 2 { "PIC" } else { "APIC" }) {
+            if picture_body(tag, from, stop, version == 2) is .Some((data, front)) {
+                if front { return .Some((data, stop)) }
+                if best is .None { best = .Some((data, stop)) }
+            }
+        }
+        at = stop
+    }
+    best
+}
+
+/// Where the image starts in a picture frame, and whether it is the front cover.
+priv fn picture_body(tag: [u8], from: u64, stop: u64, short: bool) -> Option<(u64, bool)> {
+    if stop - from < 6 { return .None }
+    let wide = tag[from] == 1 || tag[from] == 2
+    let at = from + 1
+    if short { at += 3 } else {
+        while at < stop && tag[at] != 0 { at += 1 }
+        at += 1
+    }
+    if at >= stop { return .None }
+    let front = tag[at] == 3
+    at += 1
+    // The description ends in one zero, or two on an even step when it is UTF-16.
+    if wide {
+        while at + 1 < stop && !(tag[at] == 0 && tag[at + 1] == 0) { at += 2 }
+        at += 2
+    } else {
+        while at < stop && tag[at] != 0 { at += 1 }
+        at += 1
+    }
+    if at < stop { .Some((at, front)) } else { .None }
+}
+
+/// Where in a FLAC picture block the image is.
+pub fn flac_picture(block: [u8]) -> Option<(u64, u64)> {
+    let at: u64 = 4
+    for _ in 0..2 {
+        if at + 4 > block.len { return .None }
+        let n = be(block, at, 4)
+        if n > block.len - at - 4 { return .None }
+        at += 4 + n
+    }
+    at += 16
+    if at + 4 > block.len { return .None }
+    let n = be(block, at, 4)
+    at += 4
+    if n == 0 || n > block.len - at { return .None }
+    .Some((at, at + n))
+}
+
+/// The image kept in the song at `path`, still encoded.
+pub fn embedded(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    try {
+        let file = std.sys.Fs.open(path, .Read)?
+        defer std.sys.Fs.close_quiet(move file)
+        let size = std.sys.Fs.size(file)?
+        if size < 42 { return .None }
+        let head = std.sys.Fs.read_exact_at(file, 0, 10)?
+        let skip = tags_len(head)
+        if skip > MAX_TAGS || skip + 8 > size { return .None }
+        if skip > 0 {
+            let tag = std.sys.Fs.read_exact_at(file, 0, skip)?
+            if id3_picture(tag) is .Some((from, to)) { return .Some(tag.slice(from, to)) }
+        }
+        let magic = std.sys.Fs.read_exact_at(file, skip, 4)?
+        if !starts(magic, 0, "fLaC") { return .None }
+        let at = skip + 4
+        while at + 4 <= size {
+            let h = std.sys.Fs.read_exact_at(file, at, 4)?
+            let n = be(h, 1, 3)
+            at += 4
+            if n > size - at { break }
+            if h[0] & 127 == 6 {
+                let block = std.sys.Fs.read_exact_at(file, at, n)?
+                if flac_picture(block) is .Some((from, to)) { return .Some(block.slice(from, to)) }
+            }
+            if h[0] & 128 != 0 { break }
+            at += n
+        }
+        .None
+    } catch { std.sys.IoError { .. } => .None }
+}
+
+priv const BESIDE: [str; 8] = ["cover.jpg", "cover.png", "folder.jpg", "folder.png", "front.jpg", "Cover.jpg", "Folder.jpg", "cover.jpeg"]
+
+/// The image file in the folder `dir`, by the names music programs use.
+pub fn in_folder(dir: str) -> Option<str> needs { std.sys.Fs } {
+    for name in BESIDE {
+        let path = std.path.join(dir, name)
+        let there = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+        if there { return .Some(path) }
+    }
+    .None
+}
+
+/// The song's cover, still encoded: its own, or its folder's.
+pub fn find(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    if embedded(path) is .Some(own) { return .Some(own.clone()) }
+    let .Some(file) = in_folder(std.path.parent(path) ?? ".") else { return .None }
+    try {
+        let bytes = std.sys.Fs.read_regular_bounded(file, MAX_IMAGE)?
+        .Some(std.bytes.Bytes.into_vec(move bytes))
+    } catch { std.sys.IoError { .. } => .None }
+}
+
+/// The middle square of a decoded cover, `side` pixels across and opaque.
+pub fn square(bytes: [u8], side: u32) -> Option<image.Image> {
+    let whole = try { image.decode(bytes, image.Caps.default())? } catch { _ => return .None }
+    let edge = std.num.min(whole.w, whole.h)
+    if edge == 0 { return .None }
+    let left = ((whole.w - edge) / 2).to_u64()
+    let top = ((whole.h - edge) / 2).to_u64()
+    let pixels: Vec<u8> = Vec.with_capacity(edge.to_u64() * edge.to_u64() * 4)
+    for y in 0..edge.to_u64() {
+        let from = ((top + y) * whole.w.to_u64() + left) * 4
+        pixels.append_cloned(whole.pixels.slice(from, from + edge.to_u64() * 4))
+    }
+    let cut = image.Image { w: edge, h: edge, pixels: move pixels }
+    let out = try { image.resize(cut, side, side)? } catch { _ => return .None }
+    for i in 0..out.pixels.len() / 4 { out.pixels[i * 4 + 3] = 255 }
+    .Some(move out)
+}
+
+/// A cover for a song without one: a soft diagonal between two shades of a colour of its own.
+pub fn stand_in(seed: u64, side: u32) -> image.Image {
+    let hue = (seed % 12).to_f32() / 12.0
+    let pixels: Vec<u8> = Vec.with_capacity(side.to_u64() * side.to_u64() * 4)
+    for y in 0..side { for x in 0..side {
+        let t = (x + y).to_f32() / (side * 2).to_f32()
+        let c = from_hsl(hue + t * 0.09, 0.42, 0.46 - t * 0.30)
+        for v in c { pixels.push(v) }
+        pixels.push(255)
+    } }
+    image.Image { w: side, h: side, pixels: move pixels }
+}
+
+priv fn byte(x: f32) -> u8 { std.f32.round(std.f32.clamp(x, 0.0, 255.0)).to_u8() }
+
+/// `h` goes round once from 0 to 1.
+priv fn from_hsl(h: f32, s: f32, l: f32) -> [u8; 3] {
+    let chroma = (1.0 - std.f32.abs(2.0 * l - 1.0)) * s
+    [channel(h, chroma, l), channel(h + 2.0 / 3.0, chroma, l), channel(h + 1.0 / 3.0, chroma, l)]
+}
+
+priv fn channel(h: f32, chroma: f32, l: f32) -> u8 {
+    let up = std.f32.clamp(std.f32.abs(std.f32.fract(h + 1.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0)
+    byte((l + chroma * (up - 0.5)) * 255.0)
+}
+
+/// `lifted` in `ArtworkMeshBackdrop.kt`: a little more vivid, and never quite black.
+priv fn lifted(r: f32, g: f32, b: f32) -> [f32; 3] {
+    let hi = std.f32.max(r, std.f32.max(g, b)) / 255.0
+    let lo = std.f32.min(r, std.f32.min(g, b)) / 255.0
+    let l = (hi + lo) / 2.0
+    let d = hi - lo
+    if d < 0.0001 { let v = std.f32.max(l, FLOOR) * 255.0; return [v, v, v] }
+    let s = d / (1.0 - std.f32.abs(2.0 * l - 1.0))
+    let h = if hi * 255.0 == r { (g - b) / 255.0 / d } else if hi * 255.0 == g { (b - r) / 255.0 / d + 2.0 } else { (r - g) / 255.0 / d + 4.0 }
+    let c = from_hsl(h / 6.0, std.f32.min(s * VIBRANCE, 1.0), std.f32.max(l, FLOOR))
+    [c[0].to_f32(), c[1].to_f32(), c[2].to_f32()]
+}
+
+priv const VIBRANCE: f32 = 1.12
+priv const FLOOR: f32 = 0.045
+priv const GRID: u64 = 6
+/// The mesh is this many texels each way; the screen stretches it.
+pub const MESH: u64 = 32
+
+/// The cover's colours as a soft field, `MESH` by `MESH` by three: `meshOf` in
+/// `ArtworkMeshBackdrop.kt`. Its top row is the cover's bottom edge, so the two meet unseen; the
+/// rows below are turned about by `seed` so they don't mirror the cover.
+pub fn mesh(source: image.Image, seed: u64) -> Vec<f32> {
+    let sums: Vec<f64> = Vec.filled(GRID * GRID * 4, 0.0f64)
+    let w = source.w.to_u64()
+    let h = source.h.to_u64()
+    let step = std.num.max<u64>(std.num.min(w, h) / 128, 1)
+    for y in 0..h / step { for x in 0..w / step {
+        let cell = (((h - 1 - y * step) * GRID / h) * GRID + x * step * GRID / w) * 4
+        let at = (y * step * w + x * step) * 4
+        for c in 0..3u64 { sums[cell + c] += source.pixels[at + c].to_f64() }
+        sums[cell + 3] += 1.0
+    } }
+    let grid: Vec<[f32; 3]> = []
+    let shift = seed / 2 % GRID
+    for row in 0..GRID { for x in 0..GRID {
+        let from = if row == 0 { x } else { ((if seed % 2 == 0 { GRID - 1 - x } else { x }) + shift) % GRID }
+        let at = (row * GRID + from) * 4
+        let n = std.f64.max(sums[at + 3], 1.0)
+        grid.push(lifted((sums[at] / n).to_f32(), (sums[at + 1] / n).to_f32(), (sums[at + 2] / n).to_f32()))
+    } }
+    let out: Vec<f32> = Vec.with_capacity(MESH * MESH * 3)
+    for ty in 0..MESH { for tx in 0..MESH {
+        let (y0, y1, wy) = between(ty)
+        let (x0, x1, wx) = between(tx)
+        for c in 0..3u64 {
+            let top = std.f32.lerp(grid[y0 * GRID + x0][c], grid[y0 * GRID + x1][c], wx)
+            let low = std.f32.lerp(grid[y1 * GRID + x0][c], grid[y1 * GRID + x1][c], wx)
+            out.push(std.f32.lerp(top, low, wy))
+        }
+    } }
+    for _ in 0..3u64 { out = blur(blur(out, 3), MESH * 3) }
+    out
+}
+
+/// The two grid cells a texel is between, and how far from the first.
+priv fn between(t: u64) -> (u64, u64, f32) {
+    let f = std.f32.clamp((t.to_f32() + 0.5) / MESH.to_f32() * GRID.to_f32() - 0.5, 0.0, (GRID - 1).to_f32())
+    let a = f.to_u64()
+    (a, std.num.min(a + 1, GRID - 1), smooth(f - a.to_f32()))
+}
+
+priv fn smooth(x: f32) -> f32 { let t = std.f32.clamp(x, 0.0, 1.0); t * t * (3.0 - 2.0 * t) }
+
+/// Each value averaged with its neighbours `stride` away, staying inside the field.
+priv fn blur(m: Vec<f32>, stride: u64) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(m.len())
+    for y in 0..MESH { for x in 0..MESH { for c in 0..3u64 {
+        let at = (y * MESH + x) * 3 + c
+        let along = if stride == 3 { x } else { y }
+        let before = if along > 0 { m[at - stride] } else { m[at] }
+        let after = if along + 1 < MESH { m[at + stride] } else { m[at] }
+        out.push((before + m[at] + after) / 3.0)
+    } } }
+    out
+}
+
+/// How far the cover fades into its colours: `HERO_FADE_FRACTION`.
+priv const FADE: f32 = 0.42
+
+/// `smootherStep`, over the last `FADE` of the way.
+priv fn fading(t: f32) -> f32 {
+    let x = std.f32.clamp((t - (1.0 - FADE)) / FADE, 0.0, 1.0)
+    x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
+}
+
+/// The mesh as pixels: its columns `from` up to `to`.
+pub fn field(m: Vec<f32>, from: u64, to: u64) -> image.Image {
+    let out: Vec<u8> = []
+    for y in 0..MESH { for x in from..to {
+        for c in 0..3u64 { out.push(byte(m[(y * MESH + x) * 3 + c])) }
+        out.push(255)
+    } }
+    image.Image { w: (to - from).to_u32(), h: MESH.to_u32(), pixels: move out }
+}
+/// What lies over a cover above the seam: the mesh's top row, coming in towards the bottom.
+pub fn below_cover(m: Vec<f32>) -> image.Image {
+    let out: Vec<u8> = []
+    for y in 0..96u64 { for x in 0..MESH {
+        for c in 0..3u64 { out.push(byte(m[x * 3 + c])) }
+        out.push(byte(fading(y.to_f32() / 95.0) * 255.0))
+    } }
+    image.Image { w: MESH.to_u32(), h: 96, pixels: move out }
+}
+/// What lies over a cover in the left half: the mesh's own left half, coming in towards the middle.
+pub fn beside_cover(m: Vec<f32>) -> image.Image {
+    let out: Vec<u8> = []
+    for y in 0..MESH { for i in 0..96u64 {
+        // Evened out along the row, so the fade is finer than the mesh.
+        let f = i.to_f32() / 95.0 * (MESH / 2 - 1).to_f32()
+        let a = f.to_u64()
+        for c in 0..3u64 { out.push(byte(std.f32.lerp(m[(y * MESH + a) * 3 + c], m[(y * MESH + a + 1) * 3 + c], f - a.to_f32()))) }
+        out.push(byte(fading(i.to_f32() / 95.0) * 255.0))
+    } }
+    image.Image { w: 96, h: MESH.to_u32(), pixels: move out }
+}

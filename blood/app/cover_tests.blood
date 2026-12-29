@@ -1,0 +1,66 @@
+namespace bitchord.cover_tests
+
+priv fn put(mut b: std.bytes.Bytes, bytes: [u8]) { for x in bytes { b.push_byte(x) } }
+
+/// An ID3 tag of `version` holding a title, then a back cover "BACK", then a front cover "FRONT".
+priv fn tag(version: u8) -> Vec<u8> {
+    let body = std.bytes.Bytes.new()
+    for (name, short, data) in [("TIT2", "TT2", "\u{0}Hi"), ("APIC", "PIC", "4BACK"), ("APIC", "PIC", "3FRONT")] {
+        let d = std.bytes.Bytes.new()
+        if name == "TIT2" { d.push_str(data) } else {
+            // UTF-16, with a description, so the image starts after a two-byte zero.
+            d.push_byte(1)
+            d.push_str(if version == 2 { "JPG" } else { "image/jpeg" })
+            if version != 2 { d.push_byte(0) }
+            d.push_byte(data.byte(0) - '0')
+            put(mut d, [255, 254, 65, 0, 0, 0])
+            d.push_str(data[1..data.len()])
+        }
+        let n = d.len().to_u8()
+        if version == 2 { body.push_str(short); put(mut body, [0, 0, n]) } else { body.push_str(name); put(mut body, [0, 0, 0, n, 0, 0]) }
+        body.push_bytes(std.bytes.Bytes.into_vec(move d))
+    }
+    put(mut body, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    let out = std.bytes.Bytes.new()
+    out.push_str("ID3")
+    put(mut out, [version, 0, 0, 0, 0, (body.len() / 128).to_u8(), (body.len() % 128).to_u8()])
+    out.push_bytes(std.bytes.Bytes.into_vec(move body))
+    std.bytes.Bytes.into_vec(move out)
+}
+
+test "cover: finds the front cover in every ID3v2, and survives a cut-off tag" {
+    for version in [2u8, 3, 4] {
+        let t = tag(version)
+        assert bitchord.cover.tags_len(t) == t.len()
+        let .Some((from, to)) = bitchord.cover.id3_picture(t) else { assert false; return }
+        assert t.slice(from, to) == std.bytes.of_str("FRONT")
+        for n in 0..t.len() { let _ = bitchord.cover.id3_picture(t.slice(0, n)) }
+    }
+}
+
+test "cover: reads a FLAC picture block, and survives one with wrong lengths" {
+    let b = std.bytes.Bytes.new()
+    put(mut b, [0, 0, 0, 3, 0, 0, 0, 9])
+    b.push_str("image/png")
+    put(mut b, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 7, 8, 9])
+    let block = std.bytes.Bytes.into_vec(move b)
+    let .Some((from, to)) = bitchord.cover.flac_picture(block) else { assert false; return }
+    assert block.slice(from, to) == [7, 8, 9]
+    for n in 0..block.len() { assert bitchord.cover.flac_picture(block.slice(0, n)) == .None }
+    for at in 0..block.len() { let bad = block.clone(); bad[at] = 255; let _ = bitchord.cover.flac_picture(bad) }
+}
+
+test "cover: the mesh meets the cover at its bottom edge, and the fade ends solid" {
+    // Red on top, blue at the bottom.
+    let pixels: Vec<u8> = []
+    for y in 0..60u64 { for _ in 0..60u64 { if y < 30 { pixels.push(220); pixels.push(20); pixels.push(20) } else { pixels.push(20); pixels.push(20); pixels.push(220) }; pixels.push(255) } }
+    let m = bitchord.cover.mesh(image.Image { w: 60, h: 60, pixels }, 5)
+    assert m.len() == bitchord.cover.MESH * bitchord.cover.MESH * 3
+    assert m[2] > 180.0 && m[0] < 60.0
+    let last = (bitchord.cover.MESH - 1) * bitchord.cover.MESH * 3
+    assert m[last] > 180.0 && m[last + 2] < 60.0
+    let fade = bitchord.cover.below_cover(m)
+    assert fade.pixels[3] == 0 && fade.pixels[fade.pixels.len() - 1] == 255
+    let across = bitchord.cover.beside_cover(m)
+    assert across.pixels[3] == 0 && across.pixels[95 * 4 + 3] == 255
+}

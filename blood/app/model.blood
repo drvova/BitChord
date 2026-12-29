@@ -2,7 +2,11 @@
 namespace bitchord.app
 
 @derive(Copy, Eq, Show)
-pub enum Tab { Songs, Playing, Equalizer }
+pub enum Tab { Library, Equalizer, Search }
+
+/// What the open player shows.
+@derive(Copy, Eq, Show)
+pub enum Panel { Cover, Lyrics, Queue }
 
 @derive(Eq, Show)
 pub enum Msg {
@@ -10,6 +14,16 @@ pub enum Msg {
     Open
     Tick
     Show { tab: Tab }
+    /// Opens the player over the page, and puts it away.
+    Expand
+    Fold
+    /// Shows a panel, or the cover again when it is already on show.
+    Turn { panel: Panel }
+    /// Everything on the page, from the top or mixed up.
+    PlayAll { shuffled: bool }
+    Volume { to: f32 }
+    /// There are pictures still to load. The shell answers it with `State.tend`.
+    Paint
     Search { text: str }
     /// A song in the library, played from the list on screen.
     Play { song: u64 }
@@ -35,7 +49,14 @@ pub struct State {
     pub songs: Vec<bitchord.library.Song> = []
     pub shown: Vec<u64> = []
     pub query: str = ""
-    pub tab: Tab = .Songs
+    pub tab: Tab = .Library
+    pub open: bool = false
+    pub panel: Panel = .Cover
+    pub gallery: Gallery = Gallery {}
+    /// What the system draws over the top and bottom of the screen, in points.
+    pub above: f32 = 0.0
+    pub under: f32 = 0.0
+    pub volume: f32 = 1.0
     pub queue: bitchord.queue.Queue
     pub now: bitchord.audio.Now = bitchord.audio.Now {}
     pub lyrics: Vec<bitchord.lyrics.Line> = []
@@ -48,6 +69,8 @@ pub struct State {
     pub problem: Option<str> = .None
     /// A `Tick` is on its way.
     priv ticking: bool = false
+    /// A `Paint` is on its way.
+    priv painting: bool = false
     priv seed: u64 = 1
 }
 
@@ -96,7 +119,21 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             s.ticking = false
             tick(mut s)
         }
-        .Show { tab } => s.tab = tab
+        .Show { tab } => { s.tab = tab; s.open = false; if tab != .Search && !s.query.is_empty() { s.query = ""; filter(mut s) } }
+        .Expand => { s.open = s.song() is .Some(_); s.panel = .Cover }
+        .Fold => s.open = false
+        .Turn { panel } => s.panel = if s.panel == panel { .Cover } else { panel }
+        .PlayAll { shuffled } => if s.shown.len() > 0 {
+            s.queue.replace(s.shown, if shuffled { s.seed * 7919 % s.shown.len() } else { 0 }, s.seed)
+            if s.queue.shuffled != shuffled { s.queue.toggle_shuffle(s.seed) }
+            start(mut s)
+        }
+        .Volume { to } => {
+            s.volume = std.f32.clamp(to, 0.0, 1.0)
+            // Loudness is heard on a curve; the square is close to it.
+            bitchord.audio.Player.volume(s.volume * s.volume)
+        }
+        .Paint => s.painting = false
         .Search { text } => { s.query = move text; filter(mut s) }
         .Play { song } => {
             let at: u64 = 0
@@ -138,6 +175,13 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
     let wake = s.now.playing && !s.ticking
     if wake { s.ticking = true }
     wake
+}
+
+/// Loads the next few pictures into the window `host`. True asks for a `Paint` right away.
+pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
+    let more = s.gallery.tend(s.songs, s.song(), host) && !s.painting
+    if more { s.painting = true }
+    more
 }
 
 priv fn equalise(s: State) needs { bitchord.audio.Player } {
@@ -239,6 +283,8 @@ priv fn rescan(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     s.now = bitchord.audio.now()
     s.lyrics = []
     s.songs = []
+    s.open = false
+    s.gallery.clear()
     walk(s.music_dir, 0, mut s.songs)
     s.songs.sort_by_key(|x| "${x.artist}\n${x.title}")
     filter(mut s)

@@ -7,14 +7,15 @@ cd "$(dirname "$0")/.."
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
 out=${1:-target/android}
-mkdir -p "$out/lib/arm64-v8a" "$out/res/mipmap-xxxhdpi"
+mkdir -p "$out/lib/arm64-v8a" "$out/res/mipmap-xxxhdpi" "$out/assets/fonts"
 
 blood build bitchord.android --emit cdylib --target android-arm64 -o "$out/lib/arm64-v8a/libapp.so"
 
-# The Kotlin app's own icon, so there is one copy of it.
+# The Kotlin app's own icon and typefaces, so there is one copy of each.
+for cut in regular medium semibold bold; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$out/assets/fonts/"; done
 cp ../app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp "$out/res/mipmap-xxxhdpi/"
 "$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
-"$tools/aapt2" link -I "$platform/android.jar" --manifest android/AndroidManifest.xml -o "$out/unaligned.apk" "$out/res.zip"
+"$tools/aapt2" link -I "$platform/android.jar" --manifest android/AndroidManifest.xml -A "$out/assets" -o "$out/unaligned.apk" "$out/res.zip"
 # Stored, not compressed, and on a 16 KB boundary: Android maps the library straight from the APK.
 (cd "$out" && zip -q -0 unaligned.apk lib/arm64-v8a/libapp.so)
 "$tools/zipalign" -f -P 16 4 "$out/unaligned.apk" "$out/bitchord.apk"

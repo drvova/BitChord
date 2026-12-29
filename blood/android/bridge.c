@@ -25,6 +25,9 @@ extern void bitchord_android_beat(uint64_t handle, uint32_t order, double second
 extern uint64_t bitchord_android_card(uint64_t handle, uint8_t *out, size_t len);
 extern uint64_t bitchord_android_queue(uint64_t handle, uint8_t *out, size_t len);
 extern uint64_t bitchord_android_picture(uint64_t handle, uint8_t *out, size_t len);
+extern uint64_t bitchord_android_watch(uint64_t handle, const uint8_t *news, size_t news_len, uint8_t *out, size_t len);
+extern uint64_t bitchord_android_source(uint64_t handle, uint64_t id, uint8_t *out, size_t len);
+extern uint64_t bitchord_android_cover(uint64_t handle, uint64_t at, uint8_t *out, size_t len);
 
 uint64_t bitchord_opened(const uint8_t *snapshot, size_t len) { return app = blood_android_open(snapshot, len); }
 bool bitchord_closed(uint64_t handle) {
@@ -47,6 +50,26 @@ static jbyteArray fetch(JNIEnv *env, uint64_t (*from)(uint64_t, uint8_t *, size_
 static jbyteArray card(JNIEnv *env, jclass c) { (void)c; return fetch(env, bitchord_android_card, 16 << 10); }
 static jbyteArray queue(JNIEnv *env, jclass c) { (void)c; return fetch(env, bitchord_android_queue, 64 << 10); }
 static jbyteArray picture(JNIEnv *env, jclass c) { (void)c; return fetch(env, bitchord_android_picture, 8 << 20); }
+// The ones that take something as well. `what` is what they were asked; only the main thread is ever here.
+static const uint8_t *news;
+static size_t news_len;
+static uint64_t what;
+static uint64_t ask_watch(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_watch(h, news, news_len, b, n); }
+static uint64_t ask_source(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_source(h, what, b, n); }
+static uint64_t ask_cover(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_cover(h, what, b, n); }
+static jbyteArray watch(JNIEnv *env, jclass c, jbyteArray said) {
+    (void)c;
+    jbyte *b = said ? (*env)->GetByteArrayElements(env, said, NULL) : NULL;
+    if (!b) return NULL;
+    news = (const uint8_t *)b;
+    news_len = (size_t)(*env)->GetArrayLength(env, said);
+    jbyteArray out = fetch(env, ask_watch, 256 << 10);
+    news_len = 0;
+    (*env)->ReleaseByteArrayElements(env, said, b, JNI_ABORT);
+    return out;
+}
+static jbyteArray source(JNIEnv *env, jclass c, jlong id) { (void)c; what = (uint64_t)id; return fetch(env, ask_source, 16 << 10); }
+static jbyteArray cover(JNIEnv *env, jclass c, jint at) { (void)c; what = (uint64_t)(uint32_t)at; return fetch(env, ask_cover, 8 << 20); }
 // Has the window look at itself again: what it does when it gets the focus, which it has.
 static void poke(JNIEnv *env, jclass c) {
     (void)env; (void)c;
@@ -78,7 +101,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     // The library exports nothing else, so Java is told where these are.
     const JNINativeMethod ways[] = {
         {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"queue", "()[B", (void *)queue}, {"picture", "()[B", (void *)picture},
-        {"poke", "()V", (void *)poke},
+        {"poke", "()V", (void *)poke}, {"watch", "([B)[B", (void *)watch}, {"source", "(J)[B", (void *)source}, {"cover", "(I)[B", (void *)cover},
     };
     (*env)->RegisterNatives(env, (*env)->GetObjectClass(env, a->clazz), ways, sizeof ways / sizeof *ways);
     blood_host_on_create(a, saved, size);

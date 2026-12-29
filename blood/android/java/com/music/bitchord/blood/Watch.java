@@ -52,7 +52,7 @@ final class Watch {
         }
     }
 
-    private static void seen(Context app, CapabilityInfo info) { near(app, !info.getNodes().isEmpty()); }
+    private static void seen(Context app, CapabilityInfo info) { Wrist.seen(info.getNodes()); near(app, !info.getNodes().isEmpty()); }
 
     static void near(Context app, boolean is) {
         if (is && !near) { near = true; said = ""; show(app, MainActivity.on == null ? null : MainActivity.Card.read()); }
@@ -64,6 +64,9 @@ final class Watch {
         if (!near) return;
         AudioManager audio = c.getSystemService(AudioManager.class);
         int volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC), most = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        boolean there = card != null && card.onWatch();
+        // Its own is what its crown turns, when it is what plays.
+        if (there && Wrist.most > 0) { volume = Wrist.level; most = Wrist.most; }
         long now = SystemClock.elapsedRealtime();
         String song = "", text = volume + "/" + most;
         boolean runs = card != null && card.playing() && !card.loading();
@@ -87,6 +90,7 @@ final class Watch {
         m.putLong("position_at", System.currentTimeMillis());
         m.putInt("volume", volume);
         m.putInt("volume_max", most);
+        m.putBoolean("watch_speaker", there);
         if (card != null) {
             m.putString("media_id", song);
             m.putString("title", card.title);
@@ -120,7 +124,10 @@ final class Watch {
         near = true;
         MainActivity app = MainActivity.on;
         MainActivity.Card card = app == null ? null : MainActivity.Card.read();
-        if (what.equals("volume")) {
+        if (what.equals("volume") && card != null && card.onWatch()) {
+            int by = (int) number(value, 0);
+            if (by != 0) Wrist.volume(c, by > 0 ? "+" + by : "" + by);
+        } else if (what.equals("volume")) {
             AudioManager audio = c.getSystemService(AudioManager.class);
             int to = audio.getStreamVolume(AudioManager.STREAM_MUSIC) + (int) number(value, 0);
             try {
@@ -136,6 +143,9 @@ final class Watch {
             case "seek": if (number(value, -1) >= 0) app.order(MainActivity.SEEK, number(value, 0) / 1000.0); break;
             case "skip_to": if (number(value, -1) >= 0) app.order(MainActivity.JUMP, number(value, 0)); break;
             case "queue": queue(c, card); return;
+            case "speaker_watch": Wrist.start(c); Wrist.outputs(c); break;
+            case "select_output": Wrist.select(c, (int) number(value, 0)); Wrist.outputs(c); break;
+            case "outputs": Wrist.outputs(c); return;
             default: said = "";
         }
         show(c, MainActivity.on == null ? null : MainActivity.Card.read());
@@ -145,7 +155,6 @@ final class Watch {
         byte[] raw = MainActivity.queue();
         if (raw == null) return;
         String[] lines = new String(raw, StandardCharsets.UTF_8).split("\n");
-        PutDataMapRequest r = PutDataMapRequest.create(ROOT + "queue");
         ArrayList<DataMap> rows = new ArrayList<>();
         for (int i = 1; i < lines.length; i++) {
             String[] cells = lines[i].split("\t", -1);
@@ -156,16 +165,21 @@ final class Watch {
             row.putString("artist", cells[2]);
             rows.add(row);
         }
-        DataMap m = r.getDataMap();
-        m.putDataMapArrayList("items", rows);
-        m.putInt("current_index", (int) number(lines[0], 0));
-        m.putString("queue_media_id", card.title + "\n" + card.artist + "\n" + card.duration);
-        // Always a change, so asking twice for the same queue still lands.
-        m.putLong("position_at", System.currentTimeMillis());
-        send(c, r);
+        int at = (int) number(lines[0], 0);
+        String song = card.title + "\n" + card.artist + "\n" + card.duration;
+        new Rows(rows, () -> {
+            PutDataMapRequest r = PutDataMapRequest.create(ROOT + "queue");
+            DataMap m = r.getDataMap();
+            m.putDataMapArrayList("items", rows);
+            m.putInt("current_index", at);
+            m.putString("queue_media_id", song);
+            // Always a change, so asking twice for the same queue still lands.
+            m.putLong("position_at", System.currentTimeMillis());
+            send(c, r);
+        }).go();
     }
 
-    private static void send(Context c, PutDataMapRequest r) {
+    static void send(Context c, PutDataMapRequest r) {
         Wearable.getDataClient(c.getApplicationContext()).putDataItem(r.asPutDataRequest().setUrgent())
             .addOnFailureListener(e -> Log.w("BitChord", "not told the watch", e));
     }
@@ -176,21 +190,9 @@ final class Watch {
 
     /** Makes the watch's cover, and picks its colours: one from each corner, which is where its background puts them. */
     private static void paint(byte[] cover) {
-        if (cover == null) return;
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(cover, 0, cover.length, o);
-        o.inJustDecodeBounds = false;
-        o.inSampleSize = 1;
-        while (Math.min(o.outWidth, o.outHeight) / o.inSampleSize >= ART * 2) o.inSampleSize *= 2;
-        Bitmap whole = BitmapFactory.decodeByteArray(cover, 0, cover.length, o);
-        if (whole == null) return;
-        int side = Math.min(whole.getWidth(), whole.getHeight());
-        Bitmap square = Bitmap.createBitmap(whole, (whole.getWidth() - side) / 2, (whole.getHeight() - side) / 2, side, side);
-        Bitmap small = Bitmap.createScaledBitmap(square, ART, ART, true);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        small.compress(Bitmap.CompressFormat.JPEG, 85, out);
-        art = out.toByteArray();
+        Bitmap small = square(cover, ART);
+        if (small == null) return;
+        art = jpeg(small, 85);
         int half = ART / 2;
         int[] dots = new int[half * half];
         colors = new ArrayList<>();
@@ -198,6 +200,27 @@ final class Watch {
             small.getPixels(dots, 0, half, corner % 2 * half, corner / 2 * half, half, half);
             colors.add(blend(dots));
         }
+    }
+
+    /** The middle of a cover, `side` pixels across, or null. */
+    static Bitmap square(byte[] cover, int side) {
+        if (cover == null) return null;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(cover, 0, cover.length, o);
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = 1;
+        while (Math.min(o.outWidth, o.outHeight) / o.inSampleSize >= side * 2) o.inSampleSize *= 2;
+        Bitmap whole = BitmapFactory.decodeByteArray(cover, 0, cover.length, o);
+        if (whole == null) return null;
+        int from = Math.min(whole.getWidth(), whole.getHeight());
+        Bitmap square = Bitmap.createBitmap(whole, (whole.getWidth() - from) / 2, (whole.getHeight() - from) / 2, from, from);
+        return Bitmap.createScaledBitmap(square, side, side, true);
+    }
+    static byte[] jpeg(Bitmap b, int quality) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, quality, out);
+        return out.toByteArray();
     }
 
     /** The mean, in which a strong colour counts for more than a grey. */

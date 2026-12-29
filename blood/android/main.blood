@@ -105,6 +105,39 @@ pub fn picture(handle: u64, mut out: [u8]) -> u64 {
     give(cover, mut out)
 }
 
+/// News from the watch and about the phone's outputs goes in, and what to tell the watch comes out: `Phone.watch`,
+/// after an "ok". Nothing comes out of an app that isn't open yet, and then the news is for another time.
+@export("bitchord_android_watch")
+pub fn watch(handle: u64, news: [u8], mut out: [u8]) -> u64 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let said = ""
+    if app.phone.opened {
+        provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket } {
+            said = "ok\n${app.phone.watch(std.text.from_utf8_slice(news) ?? "")}"
+        } }
+    }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    give(std.bytes.of_str(said), mut out)
+}
+
+/// Where the bytes are of a song the watch was given: `State.bytes_of`.
+@export("bitchord_android_source")
+pub fn source(handle: u64, id: u64, mut out: [u8]) -> u64 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let place = provide { std.sys.Host } { app.phone.state.bytes_of(id) }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    give(std.bytes.of_str(place), mut out)
+}
+
+/// The cover of the song at `at` in the queue: `Phone.row_cover`.
+@export("bitchord_android_cover")
+pub fn cover(handle: u64, at: u64, mut out: [u8]) -> u64 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let got = provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket } { app.phone.row_cover(at) } }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    give(got, mut out)
+}
+
 /// Nothing: the settings are in a file of their own.
 @export("blood_android_snapshot")
 pub fn snapshot(_handle: u64, mut _out: [u8]) -> u64 { 0 }

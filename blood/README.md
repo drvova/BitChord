@@ -69,7 +69,14 @@ still the full one, and nothing here changes it.
 - Android TV, with the same APK and a remote: the arrows go to the nearest control, OK presses it, and Back leads to the
   tabs, to Home and out. The arrow keys do the same on a desktop, where `BITCHORD_TV=1` shows the television's layout.
 - Wear OS, with the Kotlin app's own watch app: the song, its cover and colours, play, skip, seek, like, shuffle, repeat, the
-  queue and the phone's volume on the crown. The app has to be open on the phone.
+  queue with its covers, and the phone's volume on the crown. The app has to be open on the phone.
+- Playing on the watch's own speaker or headphones, chosen on the watch or among the phone's outputs. The phone passes the
+  songs on, those on the device and online ones, so it has to stay in reach, and the buttons on both work. The sound is
+  plain there: no equalizer, mixing, speed or levelling. Live broadcasts and parties come back to the phone. The watch's own
+  player decides which files it can play, and one it can't stops there. Asked from the watch while the phone app is out of
+  sight and silent, Android may not let the phone go on, and then the song stays on the phone, paused.
+- Picking the phone's output from the watch: its speaker, a cable, Bluetooth. The phone's own list has the same ones.
+- Updating the watch app from the phone's settings, once it was installed from a computer.
 - Radio: the queue goes on with songs like the last one.
 - Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
 - Lyrics for online songs, from LyricsPlus, which knows many songs word by word, then [LRCLIB](https://lrclib.net), then
@@ -93,8 +100,7 @@ still the full one, and nothing here changes it.
 - Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
-- Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
-  The watch's queue has no covers.
+- Installing the watch app from the phone the first time. That takes a computer.
 - Backups to Google Drive, which need a key that belongs to the Kotlin app. Telling YouTube what you played.
 - Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, files over SMB, and moving covers.
 - A watch app for iPhones.
@@ -138,7 +144,11 @@ The watch app needs platform 36 as well, and has to be built after the phone's, 
 ```sh
 android/wear.sh
 adb -s <watch> install target/android/bitchord-watch.apk
+adb -s <phone> install -r target/android/bitchord.apk
 ```
+
+The second one now has the watch app in it. Installed on the phone, it offers a newer build to the watch in the settings,
+under "BitChord for Wear OS", and the watch asks before it installs it.
 
 **iOS** 17.4 or newer, on a Mac with Xcode and a checkout of Blood at the same version:
 

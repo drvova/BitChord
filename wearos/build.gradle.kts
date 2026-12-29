@@ -42,7 +42,6 @@ android {
         // The phone's version — see the root build.gradle.kts.
         versionCode = rootProject.extra["bitchordVersionCode"] as Int
         versionName = rootProject.extra["bitchordVersionName"] as String
-        resValue("bool", "picks_output", "true")
     }
 
     sourceSets {
@@ -66,8 +65,6 @@ android {
             dimension = "env"
             applicationId = "com.music.bitchord.blood"
             resValue("string", "app_name", "BitChord (Blood)")
-            // It can't send its music here, and picks its output itself.
-            resValue("bool", "picks_output", "false")
         }
     }
 

@@ -45,7 +45,9 @@ public final class PlaybackService extends Service {
     private AudioFocusRequest focus;
     private PowerManager.WakeLock awake;
     private WifiManager.WifiLock wifi;
-    private boolean focused, resume, noisy;
+    private boolean focused, resume, noisy, held;
+    /** The volume keys turn the watch's volume. */
+    private android.media.VolumeProvider far;
     private String shown = "";
     private Bitmap art;
     /** The song `art` is for, and how often its cover has been looked for. */
@@ -118,7 +120,7 @@ public final class PlaybackService extends Service {
     @Override public void onDestroy() {
         on = null;
         starting = false;
-        hold(false);
+        hold(false, false);
         audio.abandonAudioFocusRequest(focus);
         session.release();
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -139,26 +141,32 @@ public final class PlaybackService extends Service {
     }
 
     /** What is held only while a song plays. */
-    private void hold(boolean playing) {
+    private void hold(boolean playing, boolean here) {
         if (playing) { awake.acquire(PATIENCE); wifi.acquire(); } else { awake.release(); wifi.release(); }
-        if (playing == noisy) return;
-        noisy = playing;
-        if (playing) registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        held = playing;
+        // On the watch it is no matter what is pulled out of the phone.
+        here &= playing;
+        if (here == noisy) return;
+        noisy = here;
+        if (here) registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         else unregisterReceiver(unplugged);
     }
 
     /** Brings everything outside the app up to date. Called several times a second. */
     void show(MainActivity.Card card) {
         long now = SystemClock.elapsedRealtime();
-        boolean playing = card != null && card.playing();
-        if (playing) quiet = now;
+        boolean playing = card != null && card.playing(), here = card == null || !card.onWatch();
+        // The watch has only this phone to get its songs from.
+        if (playing || !here) quiet = now;
         if (card == null || now - quiet > PATIENCE) { stopSelf(); return; }
-        if (playing && !focused) {
+        if (!here && focused) { audio.abandonAudioFocusRequest(focus); focused = resume = false; }
+        volume(here);
+        if (playing && here && !focused) {
             focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             // During a call, say.
             if (!focused) { order(MainActivity.HUSH, 0); return; }
         }
-        if (playing || noisy) hold(playing);
+        if (playing || held) hold(playing, here);
         tell(card, now);
         String song = about(card);
         if (!song.equals(artOf)) { artOf = song; art = null; looks = 0; }
@@ -177,6 +185,20 @@ public final class PlaybackService extends Service {
         if (art != null) about.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
         session.setMetadata(about.build());
         getSystemService(NotificationManager.class).notify(ID, notification(card));
+    }
+
+    private void volume(boolean here) {
+        if (here || Wrist.most <= 0) {
+            if (far != null && here) { far = null; session.setPlaybackToLocal(focus.getAudioAttributes()); }
+            return;
+        }
+        if (far == null || far.getMaxVolume() != Wrist.most) {
+            far = new android.media.VolumeProvider(android.media.VolumeProvider.VOLUME_CONTROL_ABSOLUTE, Wrist.most, Wrist.level) {
+                @Override public void onSetVolumeTo(int to) { Wrist.volume(PlaybackService.this, "=" + to); }
+                @Override public void onAdjustVolume(int by) { if (by != 0) Wrist.volume(PlaybackService.this, by > 0 ? "+" + by : "" + by); }
+            };
+            session.setPlaybackToRemote(far);
+        } else if (far.getCurrentVolume() != Wrist.level) far.setCurrentVolume(Wrist.level);
     }
 
     /** The cover of a song, once it is here. */

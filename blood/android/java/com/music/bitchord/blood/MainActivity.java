@@ -21,6 +21,10 @@ public final class MainActivity extends NativeActivity {
     static native byte[] queue();
     static native byte[] picture();
     static native void poke();
+    /** See Wrist. */
+    static native byte[] watch(byte[] news);
+    static native byte[] source(long id);
+    static native byte[] cover(int at);
 
     /** The one that is open, if any. */
     static MainActivity on;
@@ -32,6 +36,7 @@ public final class MainActivity extends NativeActivity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         on = this;
+        Wrist.open(this);
         Watch.open(this);
     }
 
@@ -49,6 +54,7 @@ public final class MainActivity extends NativeActivity {
 
     @Override protected void onDestroy() {
         handler.removeCallbacks(look);
+        Wrist.close(this);
         if (on == this) on = null;
         stopService(new Intent(this, PlaybackService.class));
         Watch.show(this, null);
@@ -95,10 +101,11 @@ public final class MainActivity extends NativeActivity {
         handler.removeCallbacks(look);
         meter();
         if (away) beat(NONE, 0);
+        if (Wrist.turn(this) && !away && hasWindowFocus()) poke();
         Card card = Card.read();
         PlaybackService service = PlaybackService.on;
         if (service != null) service.show(card);
-        else if (card != null && card.playing()) PlaybackService.start(this);
+        else if (card != null && (card.playing() || card.onWatch())) PlaybackService.start(this);
         Watch.show(this, card);
         Widget.show(this, card, service == null ? null : service.cover(card));
         if (!away) handler.postDelayed(look, 500);
@@ -142,7 +149,9 @@ public final class MainActivity extends NativeActivity {
         boolean repeats() { return (bits & 16) != 0; }
         boolean repeatsSong() { return (bits & 32) != 0; }
         /** How many seconds of it go by in one. */
-        float speed() { return bits >> 8 == 0 ? 1f : (bits >> 8) / 100f; }
+        float speed() { int n = bits >> 8 & 255; return n == 0 ? 1f : n / 100f; }
+        /** The watch plays it, and the phone is silent. */
+        boolean onWatch() { return (bits & 65536) != 0; }
         boolean liked() { return (bits & 128) != 0; }
         boolean hasNext() { return (bits & 64) != 0; }
 

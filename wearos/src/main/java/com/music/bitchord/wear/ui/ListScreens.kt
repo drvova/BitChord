@@ -133,7 +133,6 @@ private fun QueueCell(row: QueueRow, isCurrent: Boolean, isPast: Boolean, onClic
 /** Shuffle, repeat and love, with the state each is in on the phone. */
 @Composable
 fun MoreScreen(np: NowPlaying?, link: PhoneLink, onOpenOutput: () -> Unit) {
-    val picksOutput = LocalContext.current.resources.getBoolean(R.bool.picks_output)
     val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
     val onWatch by link.watchSpeaker.collectAsStateWithLifecycle()
     ScreenScaffold(scrollState = state) { padding ->
@@ -144,7 +143,7 @@ fun MoreScreen(np: NowPlaying?, link: PhoneLink, onOpenOutput: () -> Unit) {
             modifier = Modifier.background(Color.Black),
         ) {
             item(key = "header") { Header(stringResource(R.string.more)) }
-            if (picksOutput) item(key = "output") {
+            item(key = "output") {
                 ToggleCell(
                     icon = if (onWatch) R.drawable.ic_watch else R.drawable.ic_phone,
                     label = stringResource(R.string.output),

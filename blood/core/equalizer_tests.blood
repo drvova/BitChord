@@ -1,0 +1,46 @@
+namespace bitchord.eq_tests
+
+test "a flat curve costs nothing" {
+    let c = bitchord.eq.manual_curve([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    assert c.preamp_db == 0.0
+}
+
+test "a boost gives back half of its summed peak" {
+    let c = bitchord.eq.manual_curve([6.0, 6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    // neighbours overlap, so the peak is above either band's own 6 dB
+    assert c.preamp_db < -3.0 && c.preamp_db > -6.0
+}
+
+test "a cut needs no room" {
+    assert bitchord.eq.manual_curve([-6.0, -4.0, -1.5, 0.0, 0.0, 0.0, 0.0]).preamp_db > -0.2
+}
+
+test "a bell is at its full gain on its centre, a shelf at half" {
+    let bell = bitchord.eq.section_gain_db(bitchord.eq.LAYOUT[3], 6.0, 1.0, 1000.0)
+    assert std.f32.abs(bell - 6.0) < 0.001
+    let shelf = bitchord.eq.section_gain_db(bitchord.eq.LAYOUT[0], 6.0, 1.0, 60.0)
+    assert std.f32.abs(shelf - 3.0) < 0.001
+    assert std.f32.abs(bitchord.eq.section_gain_db(bitchord.eq.LAYOUT[0], 6.0, 1.0, 1.0) - 6.0) < 0.05
+}
+
+test "the tone pad tilts by equal and opposite amounts and clamps" {
+    let c = bitchord.eq.tone_curve(9, -9, true)
+    assert c.gains_db[7] == -6.0 && c.gains_db[9] == 6.0 && c.gains_db[8] == -6.0
+}
+
+test "every preset is recognised by its own bands" {
+    let all = bitchord.eq.presets()
+    for i in 0..all.len() { assert bitchord.eq.matching_preset(all[i].bands) == .Some(i) }
+    assert bitchord.eq.matching_preset([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]) == .None
+}
+
+test "the limiter catches a peak at once and lets go slowly" {
+    let l = bitchord.eq.PeakLimiter.new(48000)
+    assert l.gain_for(0.5) == 1.0
+    let hit = l.gain_for(1.97)
+    assert std.f32.abs(hit * 1.97 - bitchord.eq.CEILING) < 0.0001
+    let after = l.gain_for(0.1)
+    assert after > hit && after < 0.6
+    for _ in 0..48000u64 { let _ = l.gain_for(0.1) }
+    assert l.gain_for(0.1) > 0.99
+}

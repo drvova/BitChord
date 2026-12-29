@@ -1,0 +1,211 @@
+/// Automix's transition styles, as data: lanes for the outgoing and the incoming track, each a few
+/// keyframes over the blend's 0..1 progress. A new style is an entry here, not playback code.
+///
+/// Ported from `playback/smart/MixStyles.kt`. Copyright (C) 2026 Kushagra Singh, GPL v3 or later.
+namespace bitchord.mix
+
+@derive(Copy, Eq, Show, Hash)
+pub enum StyleId {
+    Seam, Crossfade, SoftLanding, FilterHandover, EchoOut
+    BassSwap, FilterSweep, EarlyHandover, QuickSwap, BeatEchoOut
+}
+
+pub fn StyleId.slug(id: StyleId) -> str {
+    match id {
+        .Seam => "seam"
+        .Crossfade => "crossfade"
+        .SoftLanding => "soft-landing"
+        .FilterHandover => "filter-handover"
+        .EchoOut => "echo-out"
+        .BassSwap => "bass-swap"
+        .FilterSweep => "filter-sweep"
+        .EarlyHandover => "early-handover"
+        .QuickSwap => "quick-swap"
+        .BeatEchoOut => "beat-echo-out"
+    }
+}
+
+/// The fader (0..1), the EQ bands (dB), the high-pass and low-pass cutoffs (Hz), the echo send.
+@derive(Copy, Eq, Show)
+pub enum Lane { Gain, Low, Mid, High, Hp, Lp, Echo }
+
+/// How a lane travels from the previous key to this one.
+@derive(Copy, Eq, Show)
+pub enum Ease { Linear, In, Out, Cos, Sin }
+
+@derive(Copy, Eq, Show)
+pub struct Key { pub at: f64, pub value: f64, pub ease: Ease }
+
+pub struct LaneKeys { pub lane: Lane, pub keys: Vec<Key> }
+
+pub struct Style {
+    pub id: StyleId
+    pub name: str
+    /// The incoming track is stretched onto the outgoing one's tempo.
+    pub beat_matched: bool = false
+    /// Placed on the outgoing song's bars.
+    pub on_grid: bool = false
+    /// Longest and shortest length in outgoing bars, for on-grid styles.
+    pub bars: u64 = 0
+    pub min_bars: u64 = 0
+    /// Length for off-grid styles.
+    pub seconds: f64 = 8.0
+    /// Where in the blend the incoming song starts playing.
+    pub in_starts_at: f64 = 0.0
+    pub bass_swap_at: Option<f64> = .None
+    pub out: Vec<LaneKeys>
+    pub into: Vec<LaneKeys>
+}
+
+priv const KILL: f64 = -12.0
+priv const SOFT_KILL: f64 = -9.0
+priv const OPEN_LOW: f64 = 20.0
+priv const OPEN_HIGH: f64 = 20000.0
+
+priv fn k(at: f64, value: f64) -> Key { Key { at, value, ease: .Linear } }
+priv fn e(at: f64, value: f64, ease: Ease) -> Key { Key { at, value, ease } }
+priv fn on(lane: Lane, move keys: Vec<Key>) -> LaneKeys { LaneKeys { lane, keys } }
+priv fn equal_out() -> LaneKeys { on(.Gain, [k(0.0, 1.0), e(1.0, 0.0, .Cos)]) }
+priv fn equal_in() -> LaneKeys { on(.Gain, [k(0.0, 0.0), e(1.0, 1.0, .Sin)]) }
+/// The bass changes hands over `width` of the blend, centred on `at`.
+priv fn swap_out(at: f64, width: f64, depth: f64) -> LaneKeys {
+    on(.Low, [k(0.0, 0.0), k(at - width / 2.0, 0.0), k(at + width / 2.0, depth)])
+}
+priv fn swap_in(at: f64, width: f64, depth: f64) -> LaneKeys {
+    on(.Low, [k(0.0, depth), k(at - width / 2.0, depth), k(at + width / 2.0, 0.0)])
+}
+
+pub fn style(id: StyleId) -> Style {
+    match id {
+        // A gapless join: the next song starts as this one's sound ends.
+        .Seam => Style {
+            id, name: "gapless", seconds: 0.08
+            out: [on(.Gain, [k(0.0, 1.0), k(1.0, 0.0)])]
+            into: [on(.Gain, [k(0.0, 0.0), k(1.0, 1.0)])]
+        }
+        .Crossfade => Style { id, name: "crossfade", out: [equal_out()], into: [equal_in()] }
+        // Quiet, rubato or acoustic: this one rings out, the next eases in under it.
+        .SoftLanding => Style {
+            id, name: "soft landing", seconds: 10.0
+            out: [on(.Gain, [k(0.0, 1.0), k(0.6, 0.75), e(1.0, 0.0, .Cos)])]
+            into: [
+                on(.Gain, [k(0.0, 0.0), e(1.0, 1.0, .In)]),
+                on(.Low, [k(0.0, -6.0), k(0.7, -6.0), k(1.0, 0.0)]),
+            ]
+        }
+        // Tempi that can't be matched: one drains through a high-pass, the next opens from a low-pass.
+        .FilterHandover => Style {
+            id, name: "filter handover", on_grid: true, bars: 8, min_bars: 2, bass_swap_at: .Some(0.5)
+            out: [equal_out(), on(.Hp, [k(0.0, OPEN_LOW), k(1.0, 1800.0)]), swap_out(0.5, 0.125, KILL)]
+            into: [equal_in(), on(.Lp, [k(0.0, 350.0), k(1.0, OPEN_HIGH)]), swap_in(0.5, 0.125, KILL)]
+        }
+        // The last beats go into the echo; the next song starts on its own downbeat while it rings.
+        .EchoOut => Style {
+            id, name: "echo out", on_grid: true, bars: 4, min_bars: 2, in_starts_at: 0.4
+            out: [
+                on(.Echo, [k(0.0, 0.0), k(0.25, 0.0), k(0.45, 0.8), k(0.65, 0.0)]),
+                on(.Gain, [k(0.0, 1.0), k(0.25, 1.0), k(0.45, 0.7), e(0.65, 0.0, .Cos)]),
+                on(.Hp, [k(0.0, OPEN_LOW), k(0.25, OPEN_LOW), e(0.45, 400.0, .In)]),
+            ]
+            into: [
+                on(.Gain, [k(0.0, 0.0), k(0.4, 0.0), e(0.7, 1.0, .Sin)]),
+                on(.Low, [k(0.0, KILL), k(0.6, KILL), k(0.8, 0.0)]),
+            ]
+        }
+        // The classic: a long equal-power blend on one tempo, the bass swapped halfway.
+        .BassSwap => Style {
+            id, name: "bass swap", beat_matched: true, on_grid: true, bars: 16, min_bars: 8, bass_swap_at: .Some(0.5)
+            out: [equal_out(), swap_out(0.5, 0.0625, KILL), on(.High, [k(0.0, 0.0), k(1.0, -8.0)])]
+            into: [equal_in(), swap_in(0.5, 0.0625, KILL), on(.High, [k(0.0, -8.0), k(1.0, 0.0)])]
+        }
+        .FilterSweep => Style {
+            id, name: "filter sweep", beat_matched: true, on_grid: true, bars: 8, min_bars: 8, bass_swap_at: .Some(0.5)
+            out: [
+                on(.Gain, [k(0.0, 1.0), k(0.5, 0.9), e(1.0, 0.0, .Cos)]),
+                on(.Hp, [k(0.0, OPEN_LOW), k(0.5, OPEN_LOW), e(1.0, 1800.0, .In)]),
+                swap_out(0.5, 0.125, KILL),
+            ]
+            into: [
+                on(.Gain, [k(0.0, 0.0), e(0.5, 0.85, .Sin), k(1.0, 1.0)]),
+                on(.Lp, [k(0.0, 400.0), e(0.6, OPEN_HIGH, .Out)]),
+                swap_in(0.5, 0.125, KILL),
+            ]
+        }
+        // For an incoming song that starts strong: it takes over in the first third.
+        .EarlyHandover => Style {
+            id, name: "early handover", beat_matched: true, on_grid: true, bars: 8, min_bars: 8, bass_swap_at: .Some(0.3)
+            out: [
+                on(.Gain, [k(0.0, 1.0), k(0.3, 0.8), e(1.0, 0.0, .Cos)]),
+                swap_out(0.3, 0.125, KILL),
+                on(.High, [k(0.0, 0.0), k(1.0, -10.0)]),
+            ]
+            into: [on(.Gain, [k(0.0, 0.0), e(0.3, 1.0, .Sin)]), swap_in(0.3, 0.125, KILL)]
+        }
+        // Short: for little room, or two vocals that mustn't overlap long.
+        .QuickSwap => Style {
+            id, name: "quick swap", beat_matched: true, on_grid: true, bars: 4, min_bars: 1, bass_swap_at: .Some(0.5)
+            out: [equal_out(), swap_out(0.5, 0.2, SOFT_KILL), on(.Mid, [k(0.0, 0.0), k(1.0, -6.0)])]
+            into: [equal_in(), swap_in(0.5, 0.2, SOFT_KILL)]
+        }
+        .BeatEchoOut => Style {
+            id, name: "echo out on the beat", beat_matched: true, on_grid: true, bars: 4, min_bars: 2, bass_swap_at: .Some(0.5)
+            out: [
+                on(.Echo, [k(0.0, 0.0), k(0.3, 0.0), k(0.5, 0.75), k(0.6, 0.0)]),
+                on(.Gain, [k(0.0, 1.0), k(0.5, 1.0), e(0.6, 0.0, .In)]),
+                on(.Hp, [k(0.0, OPEN_LOW), k(0.3, OPEN_LOW), e(0.55, 500.0, .In)]),
+            ]
+            into: [
+                on(.Gain, [k(0.0, 0.0), k(0.4, 0.3), e(0.6, 1.0, .Sin)]),
+                on(.Low, [k(0.0, KILL), k(0.45, KILL), k(0.55, 0.0)]),
+            ]
+        }
+    }
+}
+
+/// A lane's resting value, where a style doesn't name it.
+pub fn rest(lane: Lane) -> f64 {
+    match lane {
+        .Gain => 1.0
+        .Hp => OPEN_LOW
+        .Lp => OPEN_HIGH
+        .Low | .Mid | .High | .Echo => 0.0
+    }
+}
+
+priv fn shape(ease: Ease, u: f64) -> f64 {
+    match ease {
+        .Linear => u
+        .In => u * u
+        .Out => 1.0 - (1.0 - u) * (1.0 - u)
+        .Sin => std.f64.sin(u * std.f64.PI / 2.0)
+        .Cos => 1.0 - std.f64.cos(u * std.f64.PI / 2.0)
+    }
+}
+
+/// One lane of one side at blend progress `x`. Cutoffs travel in octaves, not hertz: a linear
+/// sweep would sit near the top and then fall off a cliff.
+pub fn Style.value(s: Style, outgoing: bool, lane: Lane, x: f64) -> f64 {
+    if outgoing { lane_value(s.out.view_of(), lane, x) } else { lane_value(s.into.view_of(), lane, x) }
+}
+
+priv fn lane_value(lanes: [LaneKeys], lane: Lane, x: f64) -> f64 {
+    for l in lanes { if l.lane == lane { return keys_value(lane, l.keys.view_of(), x) } }
+    rest(lane)
+}
+
+priv fn keys_value(lane: Lane, keys: [Key], x: f64) -> f64 {
+    if keys.len() == 0 { return rest(lane) }
+    if x <= keys[0].at { return keys[0].value }
+    for i in 1..keys.len() {
+        let a = keys[i - 1]
+        let b = keys[i]
+        if x > b.at { continue }
+        let span = b.at - a.at
+        let u = if span > 0.0 { shape(b.ease, (x - a.at) / span) } else { 1.0 }
+        if lane == .Hp || lane == .Lp {
+            return std.f64.exp(std.f64.ln(a.value) + (std.f64.ln(b.value) - std.f64.ln(a.value)) * u)
+        }
+        return a.value + (b.value - a.value) * u
+    }
+    keys[keys.len() - 1].value
+}

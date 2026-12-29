@@ -1,0 +1,54 @@
+/// What the analyzer knows about one track, in that track's own seconds. Nothing here is PCM.
+///
+/// Ported from `playback/smart/TrackAnalysis.kt`, itself ported from Orchard
+/// (https://github.com/SFG5453/Orchard).
+/// Copyright (C) 2026 SFG545 (original Orchard implementation)
+/// Copyright (C) 2026 Kushagra Singh (BitChord adaptation)
+/// Orchard's source is under the GNU AGPL v3 or later; per its section 13 this file is combined
+/// into BitChord (GPL v3 or later) and itself remains governed by the AGPLv3.
+namespace bitchord.mix
+
+@derive(Copy, Eq, Show)
+pub struct EnergySample { pub time: f64, pub energy: f64 }
+
+/// The model's beats over one stretch of a track.
+pub struct BeatSide {
+    pub beats: Vec<f64> = []
+    pub downbeats: Vec<f64> = []
+    pub bpm: f64
+    pub confidence: f64
+}
+
+/// One curve over one analysed window: `values` at `frame_rate` per second from `start`.
+pub struct CurveWindow { pub start: f64, pub frame_rate: f64, pub values: Vec<f32> }
+
+pub fn CurveWindow.end(w: CurveWindow) -> f64 { w.start + w.values.len().to_f64() / w.frame_rate }
+
+/// Every field is optional: the planner degrades on missing evidence, so the default instance is
+/// a legitimate input that plans a plain crossfade.
+pub struct TrackAnalysis {
+    pub ready: bool = false
+    pub duration: f64 = 0.0
+    pub bpm: f64 = 0.0
+    /// Seconds per beat, measured directly; preferred over `bpm` where both exist.
+    pub beat_interval: f64 = 0.0
+    pub beat_confidence: f64 = 0.0
+    pub downbeats: Vec<f64> = []
+    pub first_beat: f64 = 0.0
+    pub key: str = ""
+    pub key_confidence: f64 = 0.0
+    pub audible_start: Option<f64> = .None
+    pub intro_end: f64 = 0.0
+    pub content_end: f64 = 0.0
+    pub outro_start: f64 = 0.0
+    pub energy: Vec<EnergySample> = []
+    /// The grid it is mixed *in* on and the one it is mixed *out* on: one grid cannot fit both.
+    pub head_beats: Option<BeatSide> = .None
+    pub tail_beats: Option<BeatSide> = .None
+    pub vocals: Vec<CurveWindow> = []
+    /// Level over the same windows, -60..0 dBFS onto 0..1.
+    pub levels: Vec<CurveWindow> = []
+}
+
+/// Whether this describes a track. A failed decode is stored ready with no tempo.
+pub fn TrackAnalysis.is_usable(a: TrackAnalysis) -> bool { a.ready && a.bpm > 0.0 }

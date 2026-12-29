@@ -1,0 +1,101 @@
+/// Which transition style a pair of songs gets: the first strategy whose gates pass picks its
+/// heaviest candidate, a tie broken by a hash of the pair so the same two always mix the same way.
+///
+/// Ported from `playback/smart/MixStrategy.kt`. Copyright (C) 2026 Kushagra Singh, GPL v3 or later.
+namespace bitchord.mix
+
+pub struct PairFacts {
+    pub have_analysis: bool = true
+    pub out_grid: bool = true
+    /// Both grids are usable and the tempi close enough to stretch one onto the other.
+    pub beat_locked: bool = true
+    pub keys_clash: bool = false
+    pub vocal_clash: bool = false
+    /// Either song has too loose a pulse for a groove mix.
+    pub soft: bool = false
+    pub strong_entry: bool = false
+    pub runway_sec: f64 = 0.0
+    pub bars_available: u64 = 0
+    pub out_id: str
+    pub in_id: str
+}
+
+pub struct Decision {
+    /// The style that plays, and the one picked before any substitution.
+    pub style: StyleId
+    pub selected: StyleId
+    pub strategy: str
+    pub why: str
+    pub substitute: Option<str> = .None
+}
+
+/// Less than this left and there is no mix, only a gapless join.
+pub const MIN_RUNWAY_SEC: f64 = 1.5
+
+@derive(Copy)
+priv struct Candidate { id: StyleId, weight: u64 }
+priv fn c(id: StyleId, weight: u64) -> Candidate { Candidate { id, weight } }
+
+/// djb2 over "out:in", as an unsigned 32-bit number: the desktop's, so a pair mixes the same.
+pub fn pair_hash(out_id: str, in_id: str) -> u64 {
+    let text = "$out_id:$in_id"
+    let h: u64 = 5381
+    for i in 0..text.len() { h = (h * 33 + text.byte(i).to_u64()) & 0xFFFF_FFFF }
+    h
+}
+
+priv fn pick(candidates: [Candidate], f: PairFacts) -> StyleId {
+    let tied: Vec<StyleId> = []
+    let top: u64 = 0
+    for x in candidates {
+        let s = style(x.id)
+        if s.on_grid && s.min_bars > f.bars_available { continue }
+        if x.weight > top { top = x.weight; tied.clear() }
+        if x.weight == top { tied.push(x.id) }
+    }
+    if tied.is_empty() { return candidates[0].id }
+    tied[pair_hash(f.out_id, f.in_id) % tied.len()]
+}
+
+priv fn resolve(selected: StyleId, strategy: str, why: str, f: PairFacts) -> Decision {
+    let s = style(selected)
+    if !s.on_grid || s.min_bars <= f.bars_available {
+        return Decision { style: selected, selected, strategy: strategy.clone(), why: why.clone() }
+    }
+    let shorter: StyleId = if s.beat_matched && f.bars_available >= 1 { .QuickSwap } else { .Crossfade }
+    Decision {
+        style: shorter, selected, strategy: strategy.clone(), why: why.clone()
+        substitute: .Some("short-runway ${selected.slug()} → ${shorter.slug()}")
+    }
+}
+
+pub fn select(f: PairFacts) -> Decision {
+    if f.runway_sec < MIN_RUNWAY_SEC {
+        return Decision { style: .Seam, selected: .Seam, strategy: "refused", why: "too little left: gapless" }
+    }
+    if !f.have_analysis {
+        return Decision { style: .Crossfade, selected: .Crossfade, strategy: "fallback", why: "not analysed in time" }
+    }
+    if f.beat_locked && !f.soft && !f.keys_clash && !f.vocal_clash {
+        let early: u64 = if f.strong_entry { 3 } else { 1 }
+        let id = pick([c(.BassSwap, 2), c(.FilterSweep, 2), c(.EarlyHandover, early)], f)
+        return resolve(id, "groove", "one tempo, keys and vocals clear", f)
+    }
+    if f.beat_locked && !f.soft {
+        let (echo, quick): (u64, u64) = if f.vocal_clash { (2, 1) } else { (1, 2) }
+        let id = pick([c(.BeatEchoOut, echo), c(.QuickSwap, quick)], f)
+        return resolve(id, "groove-clash", "one tempo, but the keys or the vocals clash: kept short", f)
+    }
+    if f.out_grid && !f.soft {
+        let (echo, filter): (u64, u64) = if f.vocal_clash || f.keys_clash { (2, 1) } else { (1, 2) }
+        let id = if echo > filter { pick([c(.EchoOut, echo), c(.FilterHandover, filter)], f) } else {
+            pick([c(.FilterHandover, filter), c(.EchoOut, echo)], f)
+        }
+        return resolve(id, "phrase", "tempi too far apart to match: placed on the phrase", f)
+    }
+    if f.soft { return resolve(.SoftLanding, "soft", "a loose pulse: no beat mix", f) }
+    Decision {
+        style: .Crossfade, selected: .Crossfade, strategy: "fallback"
+        why: if f.out_grid { "no strategy fits" } else { "this song has no beat grid at its end" }
+    }
+}

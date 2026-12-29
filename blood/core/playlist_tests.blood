@@ -1,0 +1,76 @@
+namespace bitchord.playlist_tests
+
+/// Replays the moves the way YouTube applies them, one after another.
+priv fn apply(start: [str], moves: [bitchord.playlist.Move]) -> Vec<str> {
+    let list = start.to_vec()
+    for m in moves {
+        let next: Vec<str> = []
+        for id in list {
+            if id == m.id { continue }
+            if m.before is .Some(b) && b == id { next.push(m.id.clone()) }
+            next.push(id.clone())
+        }
+        if m.before is .None { next.push(m.id.clone()) }
+        list = next
+    }
+    list
+}
+
+priv fn letters(s: str) -> Vec<str> { s.split(" ") }
+
+test "an unchanged order sends nothing" {
+    let a = letters("a b c")
+    assert bitchord.playlist.moves(a, a).is_empty()
+}
+
+test "one track dragged anywhere is one move" {
+    let from = letters("a b c d")
+    let up = bitchord.playlist.moves(from, letters("d a b c"))
+    assert up.len() == 1 && up[0].id == "d" && up[0].before == .Some("a")
+    let down = bitchord.playlist.moves(from, letters("b c d a"))
+    assert down.len() == 1 && down[0].id == "a" && down[0].before == .None
+}
+
+test "reversing moves all but one" {
+    let from = letters("a b c d e")
+    let to = letters("e d c b a")
+    let m = bitchord.playlist.moves(from, to)
+    assert m.len() == 4 && apply(from, m) == to
+}
+
+test "lists that no longer match are left alone" {
+    assert bitchord.playlist.moves(letters("a b"), letters("b a c")).is_empty()
+    assert bitchord.playlist.moves(letters("a b"), letters("b c")).is_empty()
+    assert bitchord.playlist.moves(letters("a b"), letters("b b")).is_empty()
+}
+
+test "any rearrangement replays to the target" (seed: u64, mut random: std.Tape) {
+    let from: Vec<str> = []
+    for i in 0..20u64 { from.push("e$i") }
+    let pool = from.clone()
+    let to: Vec<str> = []
+    while pool.len() > 0 {
+        let at = random.pick(pool.len())
+        to.push(pool[at].clone())
+        let rest: Vec<str> = []
+        for i in 0..pool.len() { if i != at { rest.push(pool[i].clone()) } }
+        pool = rest
+    }
+    assert apply(from, bitchord.playlist.moves(from, to)) == to
+}
+
+test "invites: the public url in any case, query and fragment ignored" {
+    let o = bitchord.playlist.INVITE_ORIGIN
+    assert bitchord.playlist.parse_invite("$o/invite/abc123") == .Some("ABC123")
+    assert bitchord.playlist.parse_invite("HTTPS://BITCHORD.KUSHAGRASINGH.IN/INVITE/ABC123") == .Some("ABC123")
+    assert bitchord.playlist.parse_invite("$o/invite/ABC123?utm=x") == .Some("ABC123")
+    assert bitchord.playlist.parse_invite("$o/invite/ABC123#top") == .Some("ABC123")
+    assert bitchord.playlist.parse_invite(bitchord.playlist.invite_url("zz99qq")) == .Some("ZZ99QQ")
+}
+
+test "invites: anything else is refused rather than guessed at" {
+    let o = bitchord.playlist.INVITE_ORIGIN
+    for bad in ["", "ABC123", "https://example.com/invite/ABC123", "http://bitchord.kushagrasingh.in/invite/ABC123", "$o/invite/ABC12", "$o/invite/ABC1234", "$o/invite/AB-123"] {
+        assert bitchord.playlist.parse_invite(bad) == .None
+    }
+}

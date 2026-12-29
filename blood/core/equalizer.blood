@@ -1,0 +1,184 @@
+/// The equaliser as numbers: ten fixed filter slots, the curve either tab renders onto them, and
+/// the presets. Ported from `playback/EqualizerCurve.kt` and `playback/EqualizerPreset.kt`.
+namespace bitchord.eq
+
+/// Shelves, not bells, at the two ends: a bell at 60 Hz leaves 40 Hz almost untouched.
+@derive(Copy, Eq, Show)
+pub enum FilterKind { Bell, LowShelf, HighShelf }
+
+@derive(Copy, Eq, Show)
+pub struct FilterSlot { pub kind: FilterKind, pub hz: f32 }
+
+/// Both tabs drive the same ten slots. An unused slot is held at 0 dB rather than removed, so
+/// switching tab or preset is only ever a gain change and never drops filter state mid-signal.
+pub const SLOTS: u64 = 10
+pub const MANUAL_COUNT: u64 = 7
+pub const TONE_LOW: u64 = 7
+pub const TONE_MID: u64 = 8
+pub const TONE_HIGH: u64 = 9
+pub const MANUAL_Q: f32 = 1.0
+/// How far a manual slider travels either way.
+pub const MANUAL_RANGE_DB: f32 = 12.0
+/// How far the tone pad travels on each axis, in whole steps.
+pub const TONE_STEPS: i64 = 5
+pub const TONE_DB_PER_STEP: f32 = 1.2
+priv const REST_Q: f32 = 0.707
+/// How much of a curve's peak boost the make-up takes back; the limiter covers the rest.
+priv const MAKEUP_FRACTION: f32 = 0.5
+priv const RESPONSE_POINTS: u64 = 96
+
+pub const LAYOUT: [FilterSlot; 10] = [
+    FilterSlot { kind: .LowShelf, hz: 60.0 },
+    FilterSlot { kind: .Bell, hz: 150.0 },
+    FilterSlot { kind: .Bell, hz: 400.0 },
+    FilterSlot { kind: .Bell, hz: 1000.0 },
+    FilterSlot { kind: .Bell, hz: 2500.0 },
+    FilterSlot { kind: .Bell, hz: 6000.0 },
+    FilterSlot { kind: .HighShelf, hz: 14000.0 },
+    FilterSlot { kind: .LowShelf, hz: 250.0 },
+    FilterSlot { kind: .Bell, hz: 1000.0 },
+    FilterSlot { kind: .HighShelf, hz: 4000.0 },
+]
+
+/// What every slot is set to, and the attenuation (at or below zero) that makes room for it.
+@derive(Copy, Eq, Show)
+pub struct Curve {
+    pub gains_db: [f32; 10]
+    pub qs: [f32; 10]
+    pub preamp_db: f32
+}
+
+pub fn Curve.of(gains_db: [f32; 10], qs: [f32; 10]) -> Curve {
+    Curve { gains_db, qs, preamp_db: preamp_for(gains_db, qs) }
+}
+
+pub fn Curve.flat() -> Curve {
+    Curve {
+        gains_db: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        qs: [REST_Q, REST_Q, REST_Q, REST_Q, REST_Q, REST_Q, REST_Q, REST_Q, REST_Q, REST_Q]
+        preamp_db: 0.0
+    }
+}
+
+/// The seven sliders, as a curve. Slots the tone pad owns stay flat.
+pub fn manual_curve(bands: [f32; 7]) -> Curve {
+    let c = Curve.flat()
+    for i in 0..MANUAL_COUNT {
+        c.gains_db[i] = std.f32.clamp(bands[i], -MANUAL_RANGE_DB, MANUAL_RANGE_DB)
+        c.qs[i] = MANUAL_Q
+    }
+    Curve.of(c.gains_db, c.qs)
+}
+
+/// The tone pad, as a curve: `x` tilts from warm to bright, `y` scoops or lifts the mids, and
+/// `focused` only narrows all three.
+pub fn tone_curve(x: i64, y: i64, focused: bool) -> Curve {
+    let c = Curve.flat()
+    let tilt = std.num.clamp(x, -TONE_STEPS, TONE_STEPS).to_f32() * TONE_DB_PER_STEP
+    let contour = std.num.clamp(y, -TONE_STEPS, TONE_STEPS).to_f32() * TONE_DB_PER_STEP
+    c.gains_db[TONE_LOW] = -tilt
+    c.gains_db[TONE_HIGH] = tilt
+    c.gains_db[TONE_MID] = contour
+    let shelf_q: f32 = if focused { 0.9 } else { 0.5 }
+    c.qs[TONE_LOW] = shelf_q
+    c.qs[TONE_HIGH] = shelf_q
+    c.qs[TONE_MID] = if focused { 2.2 } else { 0.7 }
+    Curve.of(c.gains_db, c.qs)
+}
+
+/// Walks the summed response rather than taking the largest band: neighbours overlap, so two at
+/// +6 dB are worth more than +6 dB between them.
+priv fn preamp_for(gains_db: [f32; 10], qs: [f32; 10]) -> f32 {
+    let peak: f32 = 0.0
+    for point in 0..RESPONSE_POINTS {
+        let fraction = point.to_f64() / (RESPONSE_POINTS - 1).to_f64()
+        let hz = (20.0 * std.f64.pow(1000.0, fraction)).to_f32()
+        let sum: f32 = 0.0
+        for slot in 0..SLOTS { sum += section_gain_db(LAYOUT[slot], gains_db[slot], qs[slot], hz) }
+        if sum > peak { peak = sum }
+    }
+    -peak * MAKEUP_FRACTION
+}
+
+/// One section's contribution at `hz`, in decibels, from its analog prototype.
+pub fn section_gain_db(slot: FilterSlot, gain_db: f32, q: f32, hz: f32) -> f32 {
+    if std.f32.abs(gain_db) < 0.01 { return 0.0 }
+    let a = std.f64.pow(10.0, gain_db.to_f64() / 40.0)
+    let x = (hz / slot.hz).to_f64()
+    let x2 = x * x
+    let qq = (q * q).to_f64()
+    let magnitude: f64 = match slot.kind {
+        .Bell => {
+            let a2 = a * a
+            let flat = (1.0 - x2) * (1.0 - x2)
+            std.f64.sqrt((flat + x2 * a2 / qq) / (flat + x2 / (a2 * qq)))
+        }
+        .LowShelf => {
+            let common = x2 * a / qq
+            a * std.f64.sqrt(((a - x2) * (a - x2) + common) / ((1.0 - a * x2) * (1.0 - a * x2) + common))
+        }
+        .HighShelf => {
+            let common = x2 * a / qq
+            a * std.f64.sqrt(((1.0 - a * x2) * (1.0 - a * x2) + common) / ((a - x2) * (a - x2) + common))
+        }
+    }
+    (20.0 * std.f64.log10(magnitude)).to_f32()
+}
+
+pub struct Preset { pub name: str, pub bands: [f32; 7] }
+
+/// The manual tab's starting points, one gain per centre. Bands that match none of them are "Custom".
+pub fn presets() -> Vec<Preset> {
+    [
+        Preset { name: "Flat", bands: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
+        Preset { name: "Acoustic", bands: [3.0, 1.5, 0.0, 1.5, 2.5, 2.0, 1.0] },
+        Preset { name: "Bass boost", bands: [6.0, 4.0, 1.5, 0.0, 0.0, 0.0, 0.0] },
+        Preset { name: "Bass cut", bands: [-6.0, -4.0, -1.5, 0.0, 0.0, 0.0, 0.0] },
+        Preset { name: "Vocal", bands: [-3.0, -1.5, 1.0, 3.5, 3.0, 1.0, -1.0] },
+        Preset { name: "Treble boost", bands: [0.0, 0.0, 0.0, 0.0, 1.5, 3.5, 5.0] },
+        Preset { name: "Treble cut", bands: [0.0, 0.0, 0.0, 0.0, -1.5, -3.5, -5.0] },
+        Preset { name: "Loudness", bands: [6.0, 3.5, 0.0, -1.5, -1.0, 2.0, 5.0] },
+        Preset { name: "Spoken word", bands: [-5.0, -2.5, 1.5, 4.0, 3.5, 1.5, -2.0] },
+        Preset { name: "Electronic", bands: [5.0, 3.0, -1.0, 0.0, 1.0, 3.0, 4.0] },
+        Preset { name: "Rock", bands: [4.0, 2.5, -1.0, -1.5, 1.0, 3.0, 3.5] },
+        Preset { name: "Hip-hop", bands: [6.0, 4.0, 0.5, -1.0, 0.5, 2.0, 2.5] },
+        Preset { name: "Jazz", bands: [3.0, 1.5, 0.0, 1.0, 1.5, 2.0, 2.5] },
+        Preset { name: "Classical", bands: [3.0, 2.0, 0.0, 0.0, 1.0, 2.5, 3.0] },
+        Preset { name: "Small speakers", bands: [5.0, 4.0, 2.0, 0.5, 0.0, -1.0, -2.0] },
+        Preset { name: "Late night", bands: [3.0, 1.0, 0.0, 1.5, 1.0, -1.0, -3.0] },
+    ]
+}
+
+/// The index in `presets()` whose curve these bands are, or none for a custom one.
+pub fn matching_preset(bands: [f32; 7]) -> Option<u64> {
+    let all = presets()
+    for i in 0..all.len() {
+        let same = true
+        for b in 0..MANUAL_COUNT {
+            if std.f32.abs(all[i].bands[b] - bands[b]) >= 0.05 { same = false }
+        }
+        if same { return .Some(i) }
+    }
+    .None
+}
+
+/// The catch under the partial make-up: instant attack, smooth release, no lookahead.
+@derive(Copy)
+pub struct PeakLimiter { priv release: f32, priv reduction: f32 }
+
+pub const CEILING: f32 = 0.985
+priv const RELEASE_SECONDS: f64 = 0.1
+
+pub fn PeakLimiter.new(sample_rate: u32) -> PeakLimiter {
+    let release: f32 = if sample_rate == 0 { 1.0 } else {
+        (1.0 - std.f64.exp(-1.0 / (RELEASE_SECONDS * sample_rate.to_f64()))).to_f32()
+    }
+    PeakLimiter { release, reduction: 1.0 }
+}
+
+/// What to multiply a frame by, given the magnitude of its loudest channel.
+pub fn PeakLimiter.gain_for(mut l: PeakLimiter, peak: f32) -> f32 {
+    let wanted: f32 = if peak > CEILING { CEILING / peak } else { 1.0 }
+    l.reduction = if wanted < l.reduction { wanted } else { l.reduction + (wanted - l.reduction) * l.release }
+    l.reduction
+}

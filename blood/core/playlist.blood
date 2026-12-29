@@ -1,0 +1,92 @@
+/// Playlist reordering and party invites. Ported from `data/model/PlaylistOrder.kt` and
+/// `data/listentogether/JamInvite.kt`.
+namespace bitchord.playlist
+
+/// Put the entry `id` directly before `before`, or at the very end when that is none.
+@derive(Eq, Show)
+pub struct Move { pub id: str, pub before: Option<str> }
+
+/// The fewest moves that turn `current` into `target`. Empty when nothing changed, and when the
+/// two are not the same entries: a playlist that gained or lost a row can't be rearranged safely.
+pub fn moves(current: [str], target: [str]) -> Vec<Move> {
+    let out: Vec<Move> = []
+    if current.len() != target.len() { return out }
+    let position: Map<str, u64> = Map.new()
+    for i in 0..current.len() {
+        if position.contains(current[i]) { return out }
+        position.insert(current[i].clone(), i)
+    }
+    let order: Vec<u64> = []
+    let seen: Set<str> = Set.new()
+    for id in target {
+        let .Some(at) = position.lookup(id) else { return out }
+        if !seen.insert(id.clone()) { return out }
+        order.push(at)
+    }
+    let stay = longest_increasing_run(order.view_of())
+    let i = target.len()
+    while i > 0 {
+        i -= 1
+        if stay[i] { continue }
+        out.push(Move {
+            id: target[i].clone()
+            before: if i + 1 < target.len() { .Some(target[i + 1].clone()) } else { .None }
+        })
+    }
+    out
+}
+
+/// Which entries of `values` belong to one longest strictly increasing subsequence.
+priv fn longest_increasing_run(values: [u64]) -> Vec<bool> {
+    let n = values.len()
+    let keep = Vec.filled(n, false)
+    if n == 0 { return keep }
+    // tails[k]: index of the smallest tail of an increasing run of length k + 1.
+    let tails = Vec.filled(n, 0u64)
+    let previous: Vec<Option<u64>> = Vec.filled(n, Option<u64>.None)
+    let length: u64 = 0
+    for i in 0..n {
+        let low: u64 = 0
+        let high = length
+        while low < high {
+            let mid = (low + high) / 2
+            if values[tails[mid]] < values[i] { low = mid + 1 } else { high = mid }
+        }
+        if low > 0 { previous[i] = .Some(tails[low - 1]) }
+        tails[low] = i
+        if low == length { length += 1 }
+    }
+    let at: Option<u64> = .Some(tails[length - 1])
+    while at is .Some(i) {
+        keep[i] = true
+        at = previous[i]
+    }
+    keep
+}
+
+pub const INVITE_ORIGIN: str = "https://bitchord.kushagrasingh.in"
+/// How many characters a party code carries.
+pub const CODE_LENGTH: u64 = 6
+
+/// The normalized party code of a public invite URL, and of nothing else.
+pub fn parse_invite(value: str) -> Option<str> {
+    let text = value.trim()
+    let prefix = "$INVITE_ORIGIN/invite/"
+    if text.len() < prefix.len() || !text.is_char_boundary(prefix.len()) { return .None }
+    if !std.text.eq_ignore_ascii_case(text[0..prefix.len()], prefix) { return .None }
+    let rest = text[prefix.len()..text.len()]
+    let end = rest.len()
+    for i in 0..rest.len() {
+        if i < end && (rest.byte(i) == '?' || rest.byte(i) == '#') { end = i }
+    }
+    if end != CODE_LENGTH { return .None }
+    for i in 0..end {
+        let c = rest.byte(i)
+        let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+        if !letter && !(c >= '0' && c <= '9') { return .None }
+    }
+    let code = std.text.ascii_upper_str(rest[0..end].clone()).clone()
+    .Some(code)
+}
+
+pub fn invite_url(code: str) -> str { "$INVITE_ORIGIN/invite/${std.text.ascii_upper_str(code)}" }

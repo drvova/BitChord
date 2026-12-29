@@ -1,0 +1,213 @@
+/// The phone's `MixPlannerTest.kt`, so the Blood planner mixes a pair the way the Kotlin one does.
+namespace bitchord.mix_tests
+
+priv struct Song {
+    bpm: f64 = 120.0
+    duration: f64 = 240.0
+    outro: f64 = 216.0
+    content_end: f64 = 0.0
+    audible: Option<f64> = .None
+    tail: Option<f64> = .None
+    sung_from: f64 = 0.0
+    sung_sec: u64 = 0
+    key: str = "A minor"
+}
+
+priv fn song(s: Song) -> bitchord.mix.TrackAnalysis {
+    let energy: Vec<bitchord.mix.EnergySample> = []
+    for i in 0..240u64 { energy.push(bitchord.mix.EnergySample { time: i.to_f64() * s.duration / 240.0, energy: 0.5 }) }
+    let a = bitchord.mix.TrackAnalysis {
+        ready: true, duration: s.duration, bpm: s.bpm, beat_interval: 60.0 / s.bpm, beat_confidence: 0.9
+        downbeats: [0.5], first_beat: 0.5, key: s.key.clone(), key_confidence: 0.9
+        audible_start: s.audible, intro_end: 16.0, outro_start: s.outro, content_end: s.content_end
+        energy
+    }
+    if s.tail is .Some(c) { a.tail_beats = .Some(bitchord.mix.BeatSide { bpm: 120.0, confidence: c }) }
+    if s.sung_sec > 0 {
+        a.vocals.push(bitchord.mix.CurveWindow { start: s.sung_from, frame_rate: 10.0, values: Vec.filled(s.sung_sec * 10, 0.6f32) })
+    }
+    a
+}
+
+priv fn plan_from(out: bitchord.mix.TrackAnalysis, into: bitchord.mix.TrackAnalysis, earliest: f64, seam: Option<str>) -> bitchord.mix.Plan {
+    bitchord.mix.plan(out, into, bitchord.mix.PairInput {
+        out_id: "a", in_id: "b", out_duration: out.duration, in_duration: into.duration
+        earliest_out: earliest, seam_reason: if seam is .Some(w) { .Some(w.clone()) } else { .None }
+    })
+}
+
+priv fn plan(out: bitchord.mix.TrackAnalysis, into: bitchord.mix.TrackAnalysis) -> bitchord.mix.Plan {
+    plan_from(out, into, 0.0, .None)
+}
+
+priv fn close(a: f64, b: f64) -> bool { std.f64.abs(a - b) <= 0.000001 }
+
+priv fn facts() -> bitchord.mix.PairFacts {
+    bitchord.mix.PairFacts { runway_sec: 60.0, bars_available: 10, out_id: "a", in_id: "b" }
+}
+
+priv fn levels(start: f64, steps: [(f32, u64)]) -> bitchord.mix.CurveWindow {
+    let values: Vec<f32> = []
+    for s in steps { for _ in 0..s.1 * 10 { values.push(s.0) } }
+    bitchord.mix.CurveWindow { start, frame_rate: 10.0, values }
+}
+
+test "strategy: too little room is gapless, no analysis is a crossfade" {
+    let f = facts()
+    f.runway_sec = 1.0
+    assert bitchord.mix.select(f).style == .Seam
+    let g = facts()
+    g.have_analysis = false
+    assert bitchord.mix.select(g).style == .Crossfade
+}
+
+test "strategy: each kind of pair goes to its own" {
+    assert bitchord.mix.select(facts()).strategy == "groove"
+    let keys = facts()
+    keys.keys_clash = true
+    assert bitchord.mix.select(keys).strategy == "groove-clash"
+    let voices = facts()
+    voices.vocal_clash = true
+    assert bitchord.mix.select(voices).style == .BeatEchoOut
+    voices.beat_locked = false
+    assert bitchord.mix.select(voices).style == .EchoOut
+    let far = facts()
+    far.beat_locked = false
+    assert bitchord.mix.select(far).strategy == "phrase"
+    far.out_grid = false
+    assert bitchord.mix.select(far).style == .Crossfade
+    let soft = facts()
+    soft.soft = true
+    assert bitchord.mix.select(soft).style == .SoftLanding
+    let strong = facts()
+    strong.strong_entry = true
+    assert bitchord.mix.select(strong).selected == .EarlyHandover
+}
+
+test "strategy: a tie is broken by the pair, the same way every time" {
+    assert bitchord.mix.pair_hash("a", "b") == 193484642
+    let bass = false
+    let sweep = false
+    for id in ["b", "c", "d", "e", "f", "g"] {
+        let f = facts()
+        f.in_id = id.clone()
+        let first = bitchord.mix.select(f).selected
+        assert first == bitchord.mix.select(f).selected
+        if first == .BassSwap { bass = true } else { assert first == .FilterSweep; sweep = true }
+    }
+    assert bass && sweep
+}
+
+test "strategy: a long style that doesn't fit becomes a quick swap" {
+    let f = facts()
+    f.bars_available = 4
+    let d = bitchord.mix.select(f)
+    assert d.style == .QuickSwap
+    let .Some(s) = d.substitute else { assert false; return }
+    assert s.starts_with("short-runway ") && s.ends_with(" → quick-swap")
+}
+
+test "planner: beat-matches a pair on the outgoing phrase" {
+    let p = plan(song(Song {}), song(Song { bpm: 118.0 }))
+    assert bitchord.mix.style(p.decision.style).beat_matched
+    assert close(p.rate, 120.0 / 118.0)
+    assert p.bars == 8 && p.duration <= 20.0 && p.end() <= 240.0
+    let phrases = (p.mix_out - 0.5) / 16.0
+    assert close(phrases, std.f64.round(phrases))
+}
+
+test "planner: a blend is at most a quarter of a short song" {
+    assert plan(song(Song { duration: 40.0, outro: 36.0 }), song(Song {})).duration <= 10.0
+}
+
+test "planner: a pair it can't stretch sits on the phrase at its own tempo" {
+    let p = plan(song(Song {}), song(Song { bpm: 90.0 }))
+    assert p.decision.strategy == "phrase" && p.rate == 1.0
+}
+
+test "planner: a loose pulse gets a soft landing into the audible end" {
+    let p = plan(song(Song { tail: .Some(0.4), content_end: 231.0 }), song(Song { audible: .Some(1.2) }))
+    assert p.decision.style == .SoftLanding
+    assert close(p.end(), 230.7) && close(p.mix_in, 1.2)
+}
+
+test "planner: one album joins gapless when told" {
+    let p = plan_from(song(Song { content_end: 238.0 }), song(Song {}), 0.0, .Some("same album"))
+    assert p.decision.style == .Seam && p.duration < 0.2 && close(p.mix_out, 237.92)
+}
+
+test "planner: two vocals are kept from overlapping" {
+    let p = plan(song(Song { sung_from: 170.0, sung_sec: 70 }), song(Song { sung_sec: 45 }))
+    assert p.facts.vocal_clash && p.decision.strategy == "groove-clash"
+}
+
+test "planner: never starts before the earliest point it is given" {
+    let p = plan_from(song(Song {}), song(Song {}), 230.0, .None)
+    assert p.mix_out >= 230.0 && p.end() <= 240.0
+}
+
+test "planner: an unanalysed pair crossfades at the end" {
+    let p = plan(song(Song {}), bitchord.mix.TrackAnalysis {})
+    assert p.decision.style == .Crossfade && close(p.end(), 239.7)
+}
+
+test "planner: keys on the Camelot wheel" {
+    assert bitchord.mix.camelot("A minor") == .Some(bitchord.mix.Camelot { number: 8, minor: true })
+    assert bitchord.mix.camelot("C major") == .Some(bitchord.mix.Camelot { number: 8, minor: false })
+    assert bitchord.mix.camelot("F minor") == .Some(bitchord.mix.Camelot { number: 4, minor: true })
+    assert bitchord.mix.camelot("F♯ major") == .Some(bitchord.mix.Camelot { number: 2, minor: false })
+    assert bitchord.mix.camelot("H major") == .None && bitchord.mix.camelot("") == .None
+    let a = bitchord.mix.Camelot { number: 8, minor: true }
+    assert bitchord.mix.camelot_score(a, bitchord.mix.Camelot { number: 4, minor: true }) == 0.0
+}
+
+test "planner: an echo out starts the incoming song part way in" {
+    let p = plan(song(Song { sung_from: 170.0, sung_sec: 70 }), song(Song { bpm: 90.0, sung_sec: 45 }))
+    assert p.decision.style == .EchoOut && close(p.in_delay, 0.4 * p.duration)
+    assert p.echo_seconds() > 0.0 && p.echo_seconds() <= 1.0
+}
+
+test "planner: a gapless join keeps a soft intro and skips only silence" {
+    let into = song(Song { audible: .Some(8.0) })
+    into.levels = [levels(0.0, [(0.0, 2), (0.45, 6), (0.95, 22)])]
+    let p = plan_from(song(Song { content_end: 238.0 }), into, 0.0, .Some("same album"))
+    assert p.decision.style == .Seam && close(p.mix_in, 2.0)
+}
+
+test "planner: a song ends at its last audible moment, not its last loud one" {
+    let out = song(Song { content_end: 225.0 })
+    out.levels = [levels(0.0, [(0.95, 30)]), levels(210.0, [(0.95, 15), (0.4, 15)])]
+    assert plan_from(out, song(Song {}), 0.0, .Some("same album")).mix_out > 239.0
+}
+
+test "planner: a mid-song outro doesn't pull the mix into the middle" {
+    let p = plan(song(Song { outro: 100.0, tail: .Some(0.9) }), song(Song {}))
+    assert p.mix_out >= 180.0 && p.end() <= 240.0 && p.end() >= 203.7
+}
+
+test "planner: every mix starts in the last quarter" {
+    for duration in [40.0f64, 90.0, 180.0, 240.0, 420.0] {
+        for share in [0.0f64, 0.3, 0.5, 0.7, 0.9] {
+            for tail in [0.0f64, 0.3, 0.9] {
+                let t: Option<f64> = if tail > 0.0 { .Some(tail) } else { .None }
+                let p = plan(song(Song { duration, outro: share * duration, tail: t }), song(Song {}))
+                assert p.mix_out >= 0.75 * duration - 0.000001
+            }
+        }
+    }
+}
+
+test "lanes: hold their ends and sweep a filter in octaves" {
+    let s = bitchord.mix.style(.FilterHandover)
+    assert s.value(true, .Hp, 0.0) == 20.0
+    assert close(s.value(true, .Hp, 1.0), 1800.0)
+    assert close(s.value(true, .Hp, 0.5), std.f64.sqrt(36000.0))
+    assert s.value(true, .Lp, 0.5) == 20000.0
+}
+
+test "lanes: gains cross at equal power" {
+    let s = bitchord.mix.style(.BassSwap)
+    let a = s.value(true, .Gain, 0.5)
+    let b = s.value(false, .Gain, 0.5)
+    assert close(a * a + b * b, 1.0)
+}

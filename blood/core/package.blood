@@ -1,0 +1,5 @@
+/// `bitchord.core`: the player's rules, with no audio, no window and no network in them.
+Package {
+    name: "bitchord.core"
+    caps: []
+}

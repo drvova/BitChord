@@ -1,0 +1,452 @@
+/// Plans the mix between two songs from their analysis: where the outgoing one leaves, where the
+/// incoming one comes in, how long, at what rate. Pure: no audio here.
+///
+/// Ported from `playback/smart/MixPlanner.kt`. Copyright (C) 2026 Kushagra Singh, GPL v3 or later.
+namespace bitchord.mix
+
+/// A constant beat grid, in one song's own seconds.
+@derive(Copy, Show)
+pub struct Grid { pub beat: f64, pub downbeat: f64, pub bpm: f64, pub confidence: f64 }
+
+pub fn Grid.bar(g: Grid) -> f64 { g.beat * 4.0 }
+/// Eight bars.
+pub fn Grid.phrase(g: Grid) -> f64 { g.beat * 32.0 }
+priv fn Grid.phrase_before(g: Grid, t: f64) -> f64 { g.downbeat + std.f64.floor((t - g.downbeat) / g.phrase()) * g.phrase() }
+priv fn Grid.phrase_after(g: Grid, t: f64) -> f64 { g.downbeat + std.f64.ceil((t - g.downbeat) / g.phrase()) * g.phrase() }
+priv fn Grid.downbeat_after(g: Grid, t: f64) -> f64 { g.downbeat + std.f64.ceil((t - g.downbeat) / g.bar()) * g.bar() }
+
+pub struct PairInput {
+    pub out_id: str
+    pub in_id: str
+    /// Both songs' lengths as their players know them; 0 when unknown.
+    pub out_duration: f64
+    pub in_duration: f64
+    /// The earliest outgoing position a blend can start at.
+    pub earliest_out: f64 = 0.0
+    pub max_bars: u64 = 16
+    /// Set to make this join gapless whatever the analysis says.
+    pub seam_reason: Option<str> = .None
+}
+
+pub struct Plan {
+    pub decision: Decision
+    pub facts: PairFacts
+    /// Outgoing position at the blend's start, and the incoming one when it starts playing.
+    pub mix_out: f64
+    pub mix_in: f64
+    /// Seconds into the blend the incoming song starts.
+    pub in_delay: f64
+    pub duration: f64
+    /// The incoming song's rate through the blend.
+    pub rate: f64 = 1.0
+    /// Bars and beat, for a grid style; 0 off the grid.
+    pub bars: u64 = 0
+    pub beat: f64 = 0.0
+}
+
+pub fn Plan.end(p: Plan) -> f64 { p.mix_out + p.duration }
+
+/// "bass swap by groove: one tempo, keys and vocals clear".
+pub fn Plan.describe(p: Plan) -> str {
+    let tail = if p.decision.substitute is .Some(s) { " ($s)" } else { "" }
+    "${style(p.decision.style).name} by ${p.decision.strategy}: ${p.decision.why}$tail"
+}
+
+/// The echo's delay for a style that echoes out: a beat, halved until it is a second or less.
+pub fn Plan.echo_seconds(p: Plan) -> f64 {
+    if !(p.decision.style is .EchoOut | .BeatEchoOut) || p.beat <= 0.0 { return 0.0 }
+    let delay = p.beat
+    while delay > 1.0 { delay = delay / 2.0 }
+    delay
+}
+
+/// Below this a beat-lock is more likely confidently wrong than right.
+priv const MIN_GRID_CONFIDENCE: f64 = 0.2
+priv const FADE_CAP_SEC: f64 = 20.0
+priv const FADE_CAP_SHARE: f64 = 0.25
+/// Quieter than this under a song's loudest moment is silence.
+priv const SILENCE_DB: f64 = 45.0
+priv const LEVEL_EDGE_SEC: f64 = 0.25
+/// A mix belongs in the outgoing song's last quarter; the analyzer's outro can fall mid-song.
+priv const LAST_PART_SHARE: f64 = 0.75
+priv const END_GUARD_SEC: f64 = 0.3
+priv const KEY_CONFIDENT: f64 = 0.25
+priv const SUNG_SHARE: f64 = 0.3
+priv const VOCAL_ACTIVE: f32 = 0.25
+priv const SOFT_BEAT_CONFIDENCE: f64 = 0.5
+priv const STRONG_ENTRY: f64 = 0.8
+priv const SCORE_SPAN_SEC: f64 = 15.0
+priv const IN_TAIL_GUARD_SEC: f64 = 15.0
+priv const NEAR: f64 = 0.000001
+
+priv fn lo(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+priv fn hi(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+priv fn unit(x: f64) -> f64 { lo(hi(x, 0.0), 1.0) }
+priv fn whole(x: f64) -> u64 { if x > 0.0 { std.f64.floor(x + 0.000000001).to_u64() } else { 0 } }
+
+/// How far the incoming song may be stretched: slowed at most 10%, sped up at most 25%.
+pub fn stretch_allowed(rate: f64) -> bool { if rate >= 1.0 { rate - 1.0 <= 0.25 } else { 1.0 - rate <= 0.1 } }
+
+/// Long overlaps on a shaky grid are mush, so weaker grids get shorter blends.
+priv fn effective_bars(bars: u64, a: f64, b: f64) -> u64 {
+    let conf = lo(a, b)
+    if conf >= 0.6 { bars } else if conf >= 0.45 { std.num.min(bars, 8u64) } else { std.num.min(bars, 4u64) }
+}
+
+/// Folds half and double time so the stretch stays near 1.
+priv fn fold_rate(raw: f64) -> f64 {
+    let best = raw
+    for r in [raw / 2.0, raw * 2.0] {
+        if std.f64.abs(r - 1.0) < std.f64.abs(best - 1.0) { best = r }
+    }
+    best
+}
+
+/// The beat model's 0.35-0.95 scale onto 0..1.
+priv fn map_confidence(raw: f64) -> f64 { unit((raw - 0.35) / 0.6) }
+
+priv fn side_grid(s: BeatSide) -> Option<Grid> {
+    if s.bpm <= 0.0 { return .None }
+    let downbeat = if s.downbeats.len() > 0 { s.downbeats[0] } else if s.beats.len() > 0 { s.beats[0] } else { return .None }
+    .Some(Grid { beat: 60.0 / s.bpm, downbeat, bpm: s.bpm, confidence: map_confidence(s.confidence) })
+}
+
+priv fn model_grid(s: Option<BeatSide>) -> Option<Grid> { if s is .Some(b) { side_grid(b) } else { .None } }
+
+/// The grid a song is mixed out on (its end) or in on (its opening).
+pub fn grid_for(a: TrackAnalysis, outgoing: bool) -> Option<Grid> {
+    if !a.is_usable() { return .None }
+    let side = if outgoing { model_grid(a.tail_beats) } else { model_grid(a.head_beats) }
+    if side is .Some(_) { return side }
+    if a.beat_interval <= 0.0 { return .None }
+    .Some(Grid {
+        beat: a.beat_interval
+        downbeat: if a.downbeats.len() > 0 { a.downbeats[0] } else { a.first_beat }
+        bpm: 60.0 / a.beat_interval
+        confidence: map_confidence(a.beat_confidence)
+    })
+}
+
+priv fn usable_grid(a: TrackAnalysis, outgoing: bool) -> Option<Grid> {
+    let .Some(g) = grid_for(a, outgoing) else { return .None }
+    if g.confidence >= MIN_GRID_CONFIDENCE { .Some(g) } else { .None }
+}
+
+/// The song's energy at `t` as a share of its peak, over 16-beat windows.
+priv fn energy_at(a: TrackAnalysis, grid: Option<Grid>, t: f64) -> f64 {
+    let n = a.energy.len()
+    if n == 0 { return 0.5 }
+    let window: f64 = if grid is .Some(g) { g.beat * 16.0 } else { 4.0 }
+    let last = whole(a.energy[n - 1].time / window)
+    let sums = Vec.filled(last + 1, 0.0f64)
+    let counts = Vec.filled(last + 1, 0.0f64)
+    for s in a.energy {
+        let at = std.num.min(whole(s.time / window), last)
+        sums[at] += s.energy
+        counts[at] += 1.0
+    }
+    let peak: f64 = 0.0
+    for i in 0..last + 1 { if counts[i] > 0.0 { peak = hi(peak, sums[i] / counts[i]) } }
+    if peak <= 0.0 { return 0.5 }
+    let at = std.num.min(whole(t / window), last)
+    let here: f64 = if counts[at] > 0.0 { sums[at] / counts[at] } else {
+        let nearest = a.energy[0]
+        for s in a.energy { if std.f64.abs(s.time - t) < std.f64.abs(nearest.time - t) { nearest = s } }
+        nearest.energy
+    }
+    unit(here / peak)
+}
+
+/// The level `SILENCE_DB` under the song's loudest frame, 60 dB to 1.
+priv fn silence_floor(a: TrackAnalysis) -> Option<f64> {
+    let peak: f64 = 0.0
+    for w in a.levels { for v in w.values { peak = hi(peak, v.to_f64()) } }
+    if peak <= 0.0 { .None } else { .Some(peak - SILENCE_DB / 60.0) }
+}
+
+/// Where the sound really starts. Only real silence is skipped: a soft intro is part of the song.
+pub fn sound_start(a: TrackAnalysis) -> Option<f64> {
+    let .Some(floor) = silence_floor(a) else { return .None }
+    for w in a.levels {
+        if w.start > LEVEL_EDGE_SEC { continue }
+        for i in 0..w.values.len() {
+            if w.values[i] > 0.0 && w.values[i].to_f64() >= floor { return .Some(w.start + i.to_f64() / w.frame_rate) }
+        }
+        return .None
+    }
+    .None
+}
+
+/// Where the sound really ends: its last moment within `SILENCE_DB` of its loudest.
+pub fn sound_end(a: TrackAnalysis, duration: f64) -> Option<f64> {
+    let .Some(floor) = silence_floor(a) else { return .None }
+    let w = a.levels.len()
+    while w > 0 {
+        w -= 1
+        if a.levels[w].end() < duration - LEVEL_EDGE_SEC { continue }
+        let i = a.levels[w].values.len()
+        while i > 0 {
+            i -= 1
+            let v = a.levels[w].values[i]
+            if v > 0.0 && v.to_f64() >= floor {
+                return .Some(lo(duration, a.levels[w].start + (i + 1).to_f64() / a.levels[w].frame_rate))
+            }
+        }
+        return .None
+    }
+    .None
+}
+
+/// Share of [from, to) the vocal mask calls sung; none where it covers under 80% of it.
+pub fn sung_share(windows: [CurveWindow], from: f64, to: f64) -> Option<f64> {
+    if !(to > from) { return .None }
+    let sung: f64 = 0.0
+    let n: f64 = 0.0
+    let covered: f64 = 0.0
+    for w in windows {
+        let a = std.f64.ceil(hi((from - w.start) * w.frame_rate, 0.0)).to_u64()
+        let b = std.num.min(w.values.len(), std.f64.floor(hi((to - w.start) * w.frame_rate, 0.0)).to_u64())
+        if b <= a { continue }
+        for i in a..b { if w.values[i] > VOCAL_ACTIVE { sung += 1.0 } }
+        n += (b - a).to_f64()
+        covered += (b - a).to_f64() / w.frame_rate
+    }
+    if n > 0.0 && covered >= (to - from) * 0.8 { .Some(sung / n) } else { .None }
+}
+
+@derive(Copy, Eq, Show)
+pub struct Camelot { pub number: u64, pub minor: bool }
+
+/// "A minor" is 8A on the Camelot wheel.
+pub fn camelot(key: str) -> Option<Camelot> {
+    let parts = key.trim().split(" ")
+    if parts.len() < 2 { return .None }
+    let pitch: u64 = match parts[0] {
+        "C" => 0
+        "C♯" | "C#" | "D♭" | "Db" => 1
+        "D" => 2
+        "D♯" | "D#" | "E♭" | "Eb" => 3
+        "E" => 4
+        "F" => 5
+        "F♯" | "F#" | "G♭" | "Gb" => 6
+        "G" => 7
+        "G♯" | "G#" | "A♭" | "Ab" => 8
+        "A" => 9
+        "A♯" | "A#" | "B♭" | "Bb" => 10
+        "B" => 11
+        _ => return .None
+    }
+    let minor = std.text.eq_ignore_ascii_case(parts[1], "minor")
+    if !minor && !std.text.eq_ignore_ascii_case(parts[1], "major") { return .None }
+    let major = if minor { (pitch + 3) % 12 } else { pitch }
+    .Some(Camelot { number: (7 * major + 7) % 12 + 1, minor })
+}
+
+/// 3 for the same key, 2.5 a step or the relative, 1 two steps, 0 a clash.
+pub fn camelot_score(a: Camelot, b: Camelot) -> f64 {
+    let d = std.num.min((a.number + 12 - b.number) % 12, (b.number + 12 - a.number) % 12)
+    if a.minor != b.minor { return if d == 0 { 2.5 } else { 0.0 } }
+    match d {
+        0 => 3.0
+        1 => 2.5
+        2 => 1.0
+        _ => 0.0
+    }
+}
+
+/// Never start the incoming song at or past its own mix-out window.
+priv fn clamp_mix_in(mix_in: f64, into: TrackAnalysis, blend: f64, duration: f64) -> f64 {
+    let safe = hi(0.0, mix_in)
+    if duration <= 0.0 { return safe }
+    let outro = if into.outro_start > 0.0 && into.outro_start <= duration { into.outro_start } else { duration }
+    lo(safe, hi(0.0, outro - blend - IN_TAIL_GUARD_SEC))
+}
+
+/// The phrase that ends a blend at the outro. An outro before the last part is a mid-song dip.
+priv fn natural_exit(out: TrackAnalysis, g: Grid, audible_end: f64, blend: f64, last_part: f64) -> f64 {
+    let outro = lo(if out.outro_start >= last_part { out.outro_start } else { audible_end }, audible_end)
+    hi(0.0, lo(g.phrase_before(outro - blend), g.phrase_before(audible_end - blend - g.bar())))
+}
+
+/// `span` before the phrase where the song reaches full energy, never before its first downbeat.
+priv fn natural_entry(into: TrackAnalysis, g: Grid, span: f64) -> f64 {
+    hi(g.downbeat, g.phrase_after(hi(into.intro_end, g.downbeat)) - span)
+}
+
+/// The longest standard blend length within `cap` bars.
+priv fn bar_step(cap: u64) -> u64 {
+    for b in [16u64, 8, 4, 2, 1] { if b <= cap { return b } }
+    0
+}
+
+priv fn soft_side(s: Option<BeatSide>) -> bool { s is .Some(b) && b.confidence < SOFT_BEAT_CONFIDENCE }
+
+pub fn plan(out: TrackAnalysis, into: TrackAnalysis, input: PairInput) -> Plan {
+    let have = out.is_usable() && into.is_usable()
+    let out_dur = if input.out_duration > 0.0 { input.out_duration } else { out.duration }
+    let in_dur = if input.in_duration > 0.0 { input.in_duration } else { into.duration }
+    let end = out_dur
+    if out.is_usable() {
+        if sound_end(out, out_dur) is .Some(t) { end = t } else if out.content_end > 1.0 { end = out.content_end }
+    }
+    let audible_end = lo(out_dur, end)
+    let in_start = if into.is_usable() { hi(0.0, sound_start(into) ?? (into.audible_start ?? 0.0)) } else { 0.0 }
+    let last_part = lo(LAST_PART_SHARE * out_dur, hi(0.0, audible_end - END_GUARD_SEC))
+    let earliest = hi(hi(0.0, input.earliest_out), last_part)
+    let fade_cap = lo(FADE_CAP_SEC, FADE_CAP_SHARE * out_dur)
+    let runway = hi(0.0, audible_end - END_GUARD_SEC - earliest)
+
+    let out_grid = usable_grid(out, true)
+    let in_grid: Option<Grid> = if have { usable_grid(into, false) } else { .None }
+    let rate = 1.0
+    let beat_locked = false
+    if out_grid is .Some(a) && in_grid is .Some(b) {
+        rate = fold_rate(a.bpm / b.bpm)
+        beat_locked = stretch_allowed(rate)
+    }
+
+    // The natural stretches an 8-bar blend would cover, for the facts below.
+    let bars_available: u64 = 0
+    let probe_out = hi(0.0, audible_end - 10.0)
+    let probe_out_end = audible_end
+    if out_grid is .Some(g) {
+        bars_available = whole(lo(runway, fade_cap) / g.bar())
+        probe_out = natural_exit(out, g, audible_end, 8.0 * g.bar(), last_part)
+        probe_out_end = probe_out + 8.0 * g.bar()
+    }
+    let probe_in = in_start
+    let probe_in_end = in_start + 10.0
+    if in_grid is .Some(g) {
+        probe_in = natural_entry(into, g, 8.0 * g.bar())
+        probe_in_end = probe_in + 8.0 * g.bar()
+    }
+    let out_sung = sung_share(out.vocals.view_of(), probe_out, probe_out_end) ?? 0.0
+    let in_sung = if have { sung_share(into.vocals.view_of(), probe_in, probe_in_end) ?? 0.0 } else { 0.0 }
+    let clash = false
+    if have && out.key_confidence >= KEY_CONFIDENT && into.key_confidence >= KEY_CONFIDENT {
+        if camelot(out.key) is .Some(a) && camelot(into.key) is .Some(b) { clash = camelot_score(a, b) == 0.0 }
+    }
+    let facts = PairFacts {
+        have_analysis: have
+        out_grid: out_grid is .Some(_)
+        beat_locked
+        keys_clash: clash
+        vocal_clash: out_sung > SUNG_SHARE && in_sung > SUNG_SHARE
+        soft: have && (soft_side(out.tail_beats) || soft_side(into.head_beats))
+        strong_entry: have && energy_at(into, in_grid, probe_in) >= STRONG_ENTRY
+        runway_sec: runway
+        bars_available
+        out_id: input.out_id.clone()
+        in_id: input.in_id.clone()
+    }
+    let decision = if input.seam_reason is .Some(why) {
+        Decision { style: .Seam, selected: .Seam, strategy: "seam", why: why.clone() }
+    } else { select(facts) }
+
+    // A gapless join: the next song starts as this one's sound ends.
+    if decision.style == .Seam {
+        let dur = style(.Seam).seconds
+        return Plan {
+            decision, facts
+            mix_out: hi(earliest, audible_end - dur)
+            mix_in: clamp_mix_in(in_start, into, dur, in_dur)
+            in_delay: 0.0, duration: dur
+        }
+    }
+
+    let st = style(decision.style)
+    if st.on_grid && out_grid is .Some(g) {
+        let cap = std.num.min(std.num.min(st.bars, input.max_bars), bars_available)
+        if st.beat_matched {
+            let in_conf: f64 = if in_grid is .Some(b) { b.confidence } else { 0.0 }
+            cap = effective_bars(cap, g.confidence, in_conf)
+        }
+        let bars = bar_step(cap)
+        let blend = bars.to_f64() * g.bar()
+        // Exits: the natural one first, then whole phrases around it that still fit.
+        let anchor = natural_exit(out, g, audible_end, blend, last_part)
+        let latest = audible_end - END_GUARD_SEC - blend
+        let exits: Vec<f64> = []
+        for step in [0.0f64, -1.0, 1.0, -2.0, 2.0] {
+            let x = anchor + step * g.phrase()
+            if x >= 0.0 && x >= earliest - NEAR && x <= latest + NEAR { exits.push(x) }
+        }
+        if exits.is_empty() {
+            // Past the natural point: the next downbeat, shortened to the bars still left.
+            let x = g.downbeat_after(earliest)
+            bars = bar_step(std.num.min(bars, whole((audible_end - END_GUARD_SEC - x) / g.bar())))
+            blend = bars.to_f64() * g.bar()
+            if bars > 0 { exits.push(x) }
+        }
+        if bars > 0 && !exits.is_empty() {
+            let span = if st.beat_matched { blend * rate } else { blend * (1.0 - st.in_starts_at) }
+            // Entries: beat-matched, the phrases around the incoming song's full energy; otherwise
+            // its first downbeat, at its own tempo.
+            let in_anchor = in_start
+            let entries: Vec<f64> = []
+            if in_grid is .Some(b) {
+                in_anchor = b.downbeat
+                if st.beat_matched {
+                    in_anchor = natural_entry(into, b, span)
+                    for step in [0.0f64, -1.0, 1.0] {
+                        let y = in_anchor + step * b.phrase()
+                        if y >= b.downbeat - NEAR { entries.push(y) }
+                    }
+                }
+                entries.push(b.downbeat)
+            } else {
+                entries.push(in_start)
+            }
+            let best_x = exits[0]
+            let best_y = entries[0]
+            let best = -1000000.0
+            for x in exits {
+                let v_out = sung_share(out.vocals.view_of(), x, x + blend) ?? 0.0
+                let e_out = energy_at(out, out_grid, x)
+                for y in entries {
+                    let v_in = if have { sung_share(into.vocals.view_of(), y, y + span) ?? 0.0 } else { 0.0 }
+                    let score = 0.6 * (1.0 - std.f64.abs(e_out - energy_at(into, in_grid, y)))
+                        - 0.25 * lo(1.0, std.f64.abs(x - anchor) / SCORE_SPAN_SEC)
+                        - 0.15 * lo(1.0, std.f64.abs(y - in_anchor) / SCORE_SPAN_SEC)
+                        - 0.4 * v_out * v_in
+                    if score > best + 0.000000001 {
+                        best_x = x
+                        best_y = y
+                        best = score
+                    }
+                }
+            }
+            let mix_in = clamp_mix_in(best_y, into, span, in_dur)
+            if mix_in < best_y && in_grid is .Some(b) {
+                // Pulled earlier for a short song: by whole phrases or bars, so beats keep their phase.
+                let over = best_y - mix_in
+                let by_phrase = best_y - std.f64.ceil(over / b.phrase()) * b.phrase()
+                let by_bar = best_y - std.f64.ceil(over / b.bar()) * b.bar()
+                if by_phrase >= 0.0 { mix_in = by_phrase } else if by_bar >= 0.0 { mix_in = by_bar }
+            }
+            return Plan {
+                decision, facts, mix_out: best_x, mix_in
+                in_delay: st.in_starts_at * blend, duration: blend
+                rate: if st.beat_matched { rate } else { 1.0 }
+                bars, beat: g.beat
+            }
+        }
+        // No bar fits: a short crossfade instead.
+        decision.substitute = .Some("no-room ${decision.style.slug()} → crossfade")
+        decision.style = .Crossfade
+    }
+
+    // Off the grid: a time-based blend into the audible end.
+    if style(decision.style).on_grid {
+        decision.substitute = .Some("no-grid ${decision.style.slug()} → crossfade")
+        decision.style = .Crossfade
+    }
+    let plain = style(decision.style)
+    let dur = hi(0.5, lo(plain.seconds, lo(fade_cap, runway)))
+    Plan {
+        decision, facts
+        mix_out: hi(earliest, audible_end - END_GUARD_SEC - dur)
+        mix_in: clamp_mix_in(in_start, into, dur, in_dur)
+        in_delay: plain.in_starts_at * dur, duration: dur
+    }
+}

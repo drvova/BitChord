@@ -163,9 +163,9 @@ static void stretch_piece(Stretch *s) {
             float fit = seam_fit(s->tail, s->in + (at - s->base) * 2, 4);
             if (fit > top) { top = fit; best = at; }
         }
-        uint64_t near = best;
+        uint64_t nigh = best;
         top = -1e30f;
-        for (uint64_t at = near > from + 6 ? near - 6 : from; at <= near + 6 && at <= to; at++) {
+        for (uint64_t at = nigh > from + 6 ? nigh - 6 : from; at <= nigh + 6 && at <= to; at++) {
             float fit = seam_fit(s->tail, s->in + (at - s->base) * 2, 1);
             if (fit > top) { top = fit; best = at; }
         }

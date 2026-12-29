@@ -57,9 +57,18 @@ still the full one, and nothing here changes it.
 - Bit-perfect USB, off at first: a DAC on USB gets a song's own samples, from FLAC, WAV and Apple Lossless, and is opened at each song's
   rate and depth. Nothing touches them, so the equalizer, mixes, speed and BitChord's volume are off meanwhile, and there is
   a short silence where the rate changes. The settings say what is happening, and why when a song goes the usual way. MP3, AAC, Vorbis and
-  Opus, so all of YouTube Music, are not lossless: they go at their own rate, rounded once to 24 bits. It needs Android 14 and a phone
-  whose maker built it in, or Linux, where the DAC must be free (`BITCHORD_DAC=hw:1,0` names one that isn't on USB). Not tried with
-  a real DAC yet: on Linux what ALSA gives out was compared, byte for byte, with what `ffmpeg` decodes.
+  Opus, so all of YouTube Music, are not lossless: they go at their own rate, rounded once to 24 bits. Not tried with a real DAC yet,
+  on any system:
+  - Android 14 and later, on a phone whose maker built it in.
+  - Linux, where the DAC must be free. `BITCHORD_DAC=hw:1,0` names one that isn't on USB. What ALSA gives out was compared, byte
+    for byte, with what `ffmpeg` decodes.
+  - Windows, with WASAPI's exclusive mode, so other apps are silent on that DAC meanwhile. Windows has a switch against that for
+    each DAC, and then the settings say so. `BITCHORD_DAC` can be a part of another output's name. The player's C code was built
+    with MinGW and run in Wine, against made-up devices, and through Wine's own sound driver, compared as above. That driver has
+    no events in exclusive mode, so there the check made them. The app as a whole has never run on Windows.
+  - macOS, with hog mode: the DAC is BitChord's alone, at the song's rate, in whole numbers. Where it takes only floats from an app,
+    those hold 24 bits exactly, and a song with more plays as usual. It gets its old format back after three seconds of pause, on
+    quitting, and after a crash when BitChord starts again. This only ran against a stand-in for Apple's sound system, never on a Mac.
 - The same on a Chromecast, or a group of them, without Google's library: about eight seconds behind, because it
   wants that much in hand. Pausing it, setting its volume or closing it from elsewhere is noticed here. It shows
   "BitChord" and not the song's name or cover, and the sound goes there uncompressed. Its certificate can't be checked,
@@ -146,7 +155,10 @@ still the full one, and nothing here changes it.
 - Installing the watch app from the phone the first time. That takes a computer.
 - Adding up what all your devices listened to, as the Kotlin app does over Google Drive. Here a backup is one device's, and
   joins another only when you restore it there. The two apps don't read each other's backups.
-- Bit-perfect sound on Windows, macOS and iPhones, and on phones that have to have their USB port taken over for it.
+- Bit-perfect sound on phones that have to have their USB port taken over for it.
+- Bit-perfect sound on iPhones and iPads. Apple gives no app a DAC of its own. An app can ask for a sample rate, and Apple calls that
+  [a hint](https://developer.apple.com/library/archive/qa/qa1631/_index.html); it can read the rate that came of it, but not the
+  depth, nor whether the system mixed something in or turned the volume down. So nothing could be promised, and the setting isn't there.
 - Moving covers from Apple Music, Spotify and Tidal. The Kotlin app gets those with a token taken from their web players.
   Nor do the ones there are move on an album's page, or give the player its colours.
 - Songs from Tidal, JioSaavn and the like.
@@ -184,6 +196,7 @@ Install Blood 0.0.26, the version `workspace.blood` names, and run these in this
 ```sh
 blood check && blood test
 blood lint   # exits 1 on its warnings, and there are a few
+audio/checks/run.sh   # the ways to a DAC on a Mac and on Windows, against stand-ins; the second needs MinGW and Wine
 ```
 
 **Desktop.** The window opens on `~/Music`, or on the folder you name.

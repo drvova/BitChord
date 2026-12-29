@@ -73,6 +73,7 @@ pub fn main() -> u8 {
                 }
             }
         }
+        bitchord.audio.Player.exact_quit()
         0
     } }
 }

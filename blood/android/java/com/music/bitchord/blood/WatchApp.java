@@ -60,12 +60,12 @@ final class WatchApp {
         String node = Wrist.node;
         WORK.execute(() -> {
             if (node.isEmpty()) return;
-            tell(false, "Checking…");
+            tell(false, "Checking\u2026");
             DataMap has = ask(app, node);
             String sum = carried(app);
             if (has == null) tell(false, "BitChord isn't on this watch");
-            else if (sum == null) tell(false, "Installed · " + has.getString("version_name", ""));
-            else if (sum.equals(has.getString("apk_sha256", ""))) tell(false, "Up to date · " + has.getString("version_name", ""));
+            else if (sum == null) tell(false, "Installed \u00b7 " + has.getString("version_name", ""));
+            else if (sum.equals(has.getString("apk_sha256", ""))) tell(false, "Up to date \u00b7 " + has.getString("version_name", ""));
             else tell(true, "Update available");
         });
     }
@@ -98,7 +98,7 @@ final class WatchApp {
         sending = true;
         Context app = c.getApplicationContext();
         String node = Wrist.node;
-        tell(false, "Sending to your watch…");
+        tell(false, "Sending to your watch\u2026");
         WORK.execute(() -> {
             String trouble = null;
             try { pass(app, node); } catch (Exception e) { Log.w("BitChord", "no update of the watch", e); trouble = e.getMessage() == null ? e.toString() : e.getMessage(); }

@@ -29,6 +29,8 @@ pub service Line {
     fn hear() -> Option<(str, i64)>;
     /// Milliseconds on a clock that only goes forward.
     fn now() -> i64;
+    /// Seconds since 1970, by the device's clock.
+    fn date() -> i64;
     /// A name nobody else will come up with.
     fn fresh() -> str;
 }
@@ -47,6 +49,7 @@ pub layer Socket: Line needs { Speaker, std.sys.Clock, std.sys.Random } {
         .Some((std.text.from_utf8_slice(out) ?? "", at.to_i64()))
     }
     fn now() -> i64 { (std.sys.Clock.now() / 1_000_000).to_i64() }
+    fn date() -> i64 { std.sys.Clock.wall().ns / 1_000_000_000 }
     fn fresh() -> str {
         let out = ""
         let raw = try { std.sys.Random.bytes(16)? } catch { _ => [] }

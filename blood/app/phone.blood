@@ -63,10 +63,10 @@ pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { b
 
 /// What the shell can ask for while the app is out of sight, from a notification or a headset.
 @derive(Copy, Eq, Show)
-pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 }, Hush, Shuffle, Repeat, Jump { at: u64 }, Metered { on: bool } }
+pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 }, Hush, Shuffle, Repeat, Jump { at: u64 }, Metered { on: bool }, Like }
 /// The number a shell knows it by. `value` is the seconds to seek to, or the place in the queue to jump to.
 pub fn order(number: u32, value: f64) -> Order {
-    match number { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: value }, 6 => .Hush, 7 => .Shuffle, 8 => .Repeat, 9 => if value >= 0.0 { .Jump { at: value.to_u64() } } else { .None }, 10 => .Metered { on: value > 0.0 }, _ => .None }
+    match number { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: value }, 6 => .Hush, 7 => .Shuffle, 8 => .Repeat, 9 => if value >= 0.0 { .Jump { at: value.to_u64() } } else { .None }, 10 => .Metered { on: value > 0.0 }, 11 => .Like, _ => .None }
 }
 
 /// Goes on with the music while nothing is drawn: the shell calls it a few times a second then, since
@@ -87,6 +87,7 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
         .Shuffle => .Shuffle
         .Repeat => .Repeat
         .Jump { at } => .Jump { at }
+        .Like => if p.state.song() is .Some(song) { .Like { song } } else { .Tick }
         .None | .Metered { .. } => .Tick
     }
     let _ = update(mut p.state, move msg)
@@ -98,12 +99,12 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
 
 /// What a notification says about the song: title, artist, seconds in, seconds in all, and whether it
 /// is playing (1), loading (2) and live (4), with a shuffled queue (8) that repeats (16) or repeats the song
-/// (32) and has a next one (64), a line each. "" when there is none.
+/// (32) and has a next one (64), and liked (128), a line each. "" when there is none.
 pub fn Phone.card(p: Phone) -> str {
     let s = p.state
     let .Some(song) = s.song() else { return "" }
     let bits: u64 = (if s.now.playing { 1 } else { 0 }) + (if s.loading || s.now.waiting { 2 } else { 0 }) + (if s.now.live { 4 } else { 0 })
-        + (if s.queue.shuffled { 8 } else { 0 }) + (match s.queue.repeat { .Off => 0, .All => 16, .One => 32 }) + (if s.queue.next_at(true) is .Some(_) { 64 } else { 0 })
+        + (if s.queue.shuffled { 8 } else { 0 }) + (match s.queue.repeat { .Off => 0, .All => 16, .One => 32 }) + (if s.queue.next_at(true) is .Some(_) { 64 } else { 0 }) + (if s.liked(song) { 128 } else { 0 })
     "${s.songs[song].title.replace("\n", " ")}\n${s.songs[song].artist.replace("\n", " ")}\n${s.now.position.to_u64()}\n${s.now.duration.to_u64()}\n$bits"
 }
 

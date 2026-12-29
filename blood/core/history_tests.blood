@@ -1,0 +1,42 @@
+namespace bitchord.history_tests
+
+priv fn play(at: i64, heard: u64, title: str, artist: str, video: str) -> bitchord.history.Play { bitchord.history.Play { at, heard, title: title.clone(), artist: artist.clone(), video: video.clone() } }
+
+test "history: is read as it was written, and what is broken is left out" {
+    let all: Vec<bitchord.history.Play> = [play(100, 60, "One\tand\na half", "A", "v1"), bitchord.history.Play { at: 200, heard: 5, title: "Two", artist: "", file: "file:b/Two.mp3" }]
+    let text = bitchord.history.write(all)
+    let back = bitchord.history.read("$text\nnonsense\n1\t2\t3\nx\t1\t\t\tT\tA\n")
+    assert back.len() == 2 && back[0].title == "One and a half" && back[1] == all[1]
+    let many: Vec<bitchord.history.Play> = []
+    for i in 0..bitchord.history.MOST + 5 { many.push(play(i.to_i64() + 1, 1, "x", "y", "z")) }
+    let kept = bitchord.history.read(bitchord.history.write(many))
+    assert kept.len() == bitchord.history.MOST && kept[0].at == 6
+}
+
+test "history: counts songs and artists since a day" {
+    let all: Vec<bitchord.history.Play> = [play(10, 500, "Old", "Z", "o"), play(100, 60, "One", "A", "v1"), play(200, 60, "Two", "B", "v2"), play(300, 60, "One", "a", "v1"), play(400, 90, "Three", "B", "v3")]
+    let songs = bitchord.history.top(all, 50, false, 2)
+    assert songs.len() == 2 && songs[0].name == "One" && songs[0].plays == 2 && songs[0].last == 3 && songs[1].name == "Three"
+    let artists = bitchord.history.top(all, 50, true, 9)
+    assert artists.len() == 2 && artists[0].name == "B" && artists[0].heard == 150 && artists[1].plays == 2
+    assert bitchord.history.sum(all, 50) == "4 songs, 4 minutes" && bitchord.history.sum(all, 1000) == "Nothing yet"
+    assert bitchord.history.length(3660) == "1 hour 1 minute"
+    assert bitchord.history.ago(100, 130) == "Just now" && bitchord.history.ago(0, 7200) == "2 hours ago" && bitchord.history.ago(0, 86400) == "1 day ago"
+}
+
+test "listenbrainz: says what was played, and understands the answers" {
+    let one = play(1700000000, 60, "Say \"hi\"", "A", "v1")
+    let body = bitchord.history.listens([one.clone()]).1
+    let doc = std.json.Doc.parse_bytes(std.bytes.of_str(body))?
+    assert body.contains("\"listen_type\":\"single\"") && body.contains("\"listened_at\":1700000000") && body.contains("\"track_name\":\"Say \\\"hi\\\"\"")
+    assert doc.root().get("payload") is .Some(_)
+    assert bitchord.history.listens([one.clone(), one.clone()]).1.contains("\"import\"")
+    let now = bitchord.history.playing(one, 200).1
+    assert now.contains("playing_now") && now.contains("\"duration_ms\":200000") && !now.contains("listened_at")
+    assert bitchord.history.verdict(std.bytes.of_str("{\"status\":\"ok\"}")) == .Taken
+    assert bitchord.history.verdict(std.bytes.of_str("{\"code\":401,\"error\":\"no\"}")) == .Stranger
+    assert bitchord.history.verdict(std.bytes.of_str("{\"code\":400,\"error\":\"no\"}")) == .Spoiled
+    assert bitchord.history.verdict(std.bytes.of_str("<html>")) == .Later && bitchord.history.verdict(std.bytes.of_str("{\"code\":503}")) == .Later
+    assert bitchord.history.owner(std.bytes.of_str("{\"valid\":true,\"user_name\":\"me\"}")) == "me"
+    assert bitchord.history.owner(std.bytes.of_str("{\"valid\":false,\"user_name\":\"me\"}")) == ""
+}

@@ -81,6 +81,10 @@ pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
 /// Asks with a token, which goes to `origin` and nowhere else.
 pub fn bearer(origin: str, token: str) -> str { "Bearer\n$origin\n$token" }
 
+/// The same as ListenBrainz wants it, and what it says when it says no is worth reading.
+pub fn token(origin: str, token: str) -> str { "Token\n$origin\n$token" }
+priv const TOKEN: str = "Authorization: Token "
+
 /// Asks a party's server, `origin`, as the one `token` belongs to, or as nobody yet. What it says when it
 /// says no is worth reading, so that is an answer too.
 pub fn guest(origin: str, token: str) -> str { "Party\n$origin\n$token" }
@@ -93,6 +97,10 @@ priv fn signed(url: str, who: str, now: u64) -> str {
         let parts = who.split("\n")
         if parts.len() != 3 || parts[1].is_empty() || !url.starts_with("${parts[1]}/") { return "" }
         return if parts[2].is_empty() { PARTY.clone() } else { "$PARTY\nAuthorization: Bearer ${parts[2]}" }
+    }
+    if who.starts_with("Token\n") {
+        let parts = who.split("\n")
+        return if parts.len() == 3 && !parts[1].is_empty() && url.starts_with("${parts[1]}/") { "$TOKEN${parts[2]}" } else { "" }
     }
     if who.starts_with("Bearer\n") {
         let parts = who.split("\n")
@@ -126,7 +134,7 @@ pub fn fetch(url: str, body: [u8], head: str) -> Vec<u8> needs { http.Client } {
             if at > 0 { dressed = (move dressed).with_header(line[0..at].clone(), line[at + 2..line.len()].clone())? }
         }
         let r = http.Client.execute(dressed)?
-        if r.status == 200 || head.starts_with(PARTY) { r.body.clone() } else { [] }
+        if r.status == 200 || head.starts_with(PARTY) || head.starts_with(TOKEN) { r.body.clone() } else { [] }
     } catch { _ => [] }
 }
 
@@ -151,6 +159,8 @@ test "net: a cookie goes to YouTube Music and nowhere else" {
     assert signed("https://api.test/x", key, 9).starts_with("Authorization: Bearer abc\n")
     for url in ["https://api.test.evil.test/x", "https://evil.test/https://api.test/", bitchord.catalog.PLAYER, ""] { assert signed(url, key, 9) == "" }
     assert signed("https://api.test/x", bearer("https://api.test", "a\nCookie: b"), 9) == ""
+    let brainz = token("https://api.test", "abc")
+    assert signed("https://api.test/1/x", brainz, 9) == "Authorization: Token abc" && signed("https://api.test.evil.test/1/x", brainz, 9) == ""
     let guest = guest("http://10.0.0.2:8000", "t")
     assert signed("http://10.0.0.2:8000/api/x", guest, 9).ends_with("\nAuthorization: Bearer t") && signed("http://10.0.0.2:80001/", guest, 9) == ""
     assert signed("https://music.youtube.com/", "", 9) == "" && signed("https://music.youtube.com/", "nonsense", 9) == ""

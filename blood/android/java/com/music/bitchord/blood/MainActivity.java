@@ -12,7 +12,7 @@ import android.os.Looper;
  */
 public final class MainActivity extends NativeActivity {
     // `Order` in app/phone.blood.
-    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5, HUSH = 6, SHUFFLE = 7, REPEAT = 8, JUMP = 9, METERED = 10;
+    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5, HUSH = 6, SHUFFLE = 7, REPEAT = 8, JUMP = 9, METERED = 10, LIKE = 11;
 
     // In bridge.c. All of them belong on the main thread, like everything in the app.
     static native void beat(int order, double value);
@@ -107,6 +107,7 @@ public final class MainActivity extends NativeActivity {
         boolean shuffled() { return (bits & 8) != 0; }
         boolean repeats() { return (bits & 16) != 0; }
         boolean repeatsSong() { return (bits & 32) != 0; }
+        boolean liked() { return (bits & 128) != 0; }
         boolean hasNext() { return (bits & 64) != 0; }
 
         static Card read() { return parse(card()); }

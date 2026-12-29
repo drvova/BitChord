@@ -23,6 +23,12 @@ pub enum Part {
     Sleep
     Speed
     Fade
+    /// What the lyrics are translated to.
+    Tongue
+    /// ListenBrainz's token.
+    Token
+    /// Whether to really forget what was listened to.
+    Forget
 }
 
 pub struct Menu {
@@ -96,7 +102,7 @@ pub fn State.file_of(s: State, item: bitchord.catalog.Item) -> Option<u64> {
 pub fn is_song(item: bitchord.catalog.Item) -> bool { !item.video.is_empty() || item.browse.starts_with(FILE) }
 
 /// A song as a row of a playlist.
-priv fn row_of(s: State, song: u64) -> bitchord.catalog.Item {
+fn row_of(s: State, song: u64) -> bitchord.catalog.Item {
     let one = s.songs[song]
     let video = number(one)
     let row = bitchord.catalog.Item { title: one.title.clone(), subtitle: one.artist.clone(), art: one.art.clone() }
@@ -111,7 +117,7 @@ priv fn row_of(s: State, song: u64) -> bitchord.catalog.Item {
     row.browse = "$FILE${one.path[from..one.path.len()]}"
     row
 }
-priv fn same_song(a: bitchord.catalog.Item, b: bitchord.catalog.Item) -> bool { if a.video.is_empty() { a.browse == b.browse && !a.browse.is_empty() } else { a.video == b.video } }
+fn same_song(a: bitchord.catalog.Item, b: bitchord.catalog.Item) -> bool { if a.video.is_empty() { a.browse == b.browse && !a.browse.is_empty() } else { a.video == b.video } }
 
 // Likes.
 

@@ -23,12 +23,13 @@ fn fade_name(n: u64) -> str { if n == 0 { "Off, songs join without a gap" } else
 pub fn name_id() -> ui.Id { ui.key("root").child("name").child("card").child("text") }
 
 priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
+    if s.menu.part == .Token { token_sheet(s, mut v, full); return }
     if s.menu.part is .Name { fresh } { name_sheet(s, mut v, full, fresh); return }
     let rows = menu_rows(s)
     let width = std.num.min(full, 640.0)
     let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.5)), overlay: true })
     v.stack("menu", ui.Box { h: .Fill, style: shade }) { mut v =>
-        v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure || ((s.menu.part == .Sleep || s.menu.part == .Speed) && s.menu.song is .Some(_)) { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .CloseMenu })
+        v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure || ((s.menu.part == .Sleep || s.menu.part == .Tongue || s.menu.part == .Speed) && s.menu.song is .Some(_)) { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .CloseMenu })
         arrows(mut v)
         let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
         v.button_box("away", "", .Fill, .Fill, clear, .CloseMenu)
@@ -65,6 +66,8 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Sure => ("Delete ${s.page().title}?", if s.local() is .Some(_) { "It is only on this device." } else { "It goes from YouTube Music too, everywhere." })
                 .Sleep => ("Sleep timer", s.sleep_line())
                 .Speed => ("Playback speed", "Songs keep their pitch")
+                .Tongue => ("Translate lyrics", "Lyrics you look at go to Google Translate for it")
+                .Forget => ("Forget what you listened to?", "ListenBrainz keeps what it was told.")
                 .Fade => ("Crossfade", "While Automix is off")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
             }
@@ -79,7 +82,15 @@ priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg }
 priv fn menu_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
     match s.menu.part {
-        .Name { .. } => ()
+        .Name { .. } | .Token => ()
+        .Tongue => {
+            out.push(Choice { glyph: if s.tongue.is_empty() { .Check } else { .Leave }, label: "Off", msg: .Tongue { to: "" } })
+            for t in bitchord.translate.TONGUES { out.push(Choice { glyph: if s.tongue == t.0 { .Check } else { .Lyrics }, label: t.1.clone(), msg: .Tongue { to: t.0.clone() } }) }
+        }
+        .Forget => {
+            out.push(Choice { glyph: .Bin, label: "Forget it all", msg: .ForgetHistory })
+            out.push(Choice { glyph: .Leave, label: "Keep it", msg: .CloseMenu })
+        }
         .Sleep => {
             let more = s.sleep is .At { .. }
             for n in NAPS { out.push(Choice { glyph: .Clock, label: if more { "$n minutes more" } else { "$n minutes" }, msg: .SleepIn { minutes: n } }) }
@@ -127,6 +138,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                 out.push(Choice { glyph: .Clock, label: "Sleep timer", detail: if s.sleep == .Off { "" } else { s.sleep_line() }, msg: .Pick { part: .Sleep } })
                 if !s.now.live && !s.room.on() { out.push(Choice { glyph: .Speed, label: "Playback speed", detail: if s.speed == 1.0 { "" } else { pace_name(s.speed) }, msg: .Pick { part: .Speed } }) }
             }
+            if playing && s.lyrics.len() > 0 { out.push(Choice { glyph: .Lyrics, label: "Translate lyrics", detail: bitchord.translate.name(s.tongue), msg: .Pick { part: .Tongue } }) }
             out.push(Choice { glyph: .AddTo, label: "Add to playlist", msg: .MenuPart { part: .Lists } })
             if s.menu.from is .Page { shelf, at } { if s.editable() && shelf < s.page().shelves.len() && at < s.page().shelves[shelf].items.len() {
                 if s.can_shift(true) { out.push(Choice { glyph: .Up, label: "Move up", msg: .Shift { up: true } }) }
@@ -182,6 +194,26 @@ priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
             // A file of one's own can't go there.
             let mine = if s.menu.song is .Some(i) { number(s.songs[i]).is_empty() } else { false }
             if s.who.on() && !mine { pill(s, mut v, "there", "Create on YouTube Music", width - 40.0, .MakeList { online: true }) }
+        }
+    }
+}
+
+priv fn token_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
+    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.7)), overlay: true })
+    v.col("name", ui.Box { h: .Fill, align: .Center, justify: .Center, style: shade }) { mut v =>
+        v.key(.Escape, ui.Mods {}, .CloseMenu)
+        arrows(mut v)
+        v.on_click(.Nothing)
+        let width = std.num.min(full - 2.0 * GUTTER, 520.0)
+        v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: v.style(ui.Style { bg: .Some(raised()), radius: 24.0 }), pad: ui.Insets.all(20.0) }) { mut v =>
+            v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
+                v.row("title", ui.Box {}) { mut v => words(mut v, "text", "ListenBrainz", 20.0, SEMIBOLD, white(1.0)); v.describe_heading() }
+                pill(s, mut v, "close", "Cancel", 84.0, .CloseMenu)
+            }
+            words(mut v, "how", "Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.", 14.0, REGULAR, muted())
+            let field = v.style(ui.Style { bg: .Some(outline()), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted() } else { white(1.0) }), caret_ink: .Some(white(1.0)) })
+            v.field("text", "User token", s.menu.text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .MenuName { text } }
+            pill(s, mut v, "go", "Connect", width - 40.0, .Brainz { on: true })
         }
     }
 }

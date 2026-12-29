@@ -1,0 +1,123 @@
+/// What was listened to, `ListeningStats.kt` in small: a line for each play, and what they add up to.
+namespace bitchord.history
+
+@derive(Eq, Show)
+pub struct Play {
+    /// When it began, in seconds since 1970, and the seconds that were heard.
+    pub at: i64
+    pub heard: u64
+    pub title: str
+    pub artist: str
+    /// Its number on YouTube, or for a file what a playlist calls it.
+    pub video: str = ""
+    pub file: str = ""
+}
+
+/// Plays that are kept; the oldest go first.
+pub const MOST: u64 = 10000
+
+priv fn plain(s: str) -> str { s.replace("\t", " ").replace("\n", " ").replace("\r", " ") }
+pub fn write(all: [Play]) -> str {
+    let out = ""
+    let from: u64 = if all.len > MOST { all.len - MOST } else { 0 }
+    for p in all[from..all.len] { out.push("${p.at}\t${p.heard}\t${plain(p.video)}\t${plain(p.file)}\t${plain(p.title)}\t${plain(p.artist)}\n") }
+    out
+}
+pub fn read(text: str) -> Vec<Play> {
+    let out: Vec<Play> = []
+    for line in text.split("\n") {
+        let x = line.split("\t")
+        if x.len() != 6 || x[4].is_empty() { continue }
+        let at = std.num.parse_i64(x[0]) ?? 0
+        let heard = std.num.parse_u64(x[1]) ?? 0
+        if at > 0 { out.push(Play { at, heard, video: x[2].clone(), file: x[3].clone(), title: x[4].clone(), artist: x[5].clone() }) }
+    }
+    out
+}
+
+/// One song or artist, and how often it came.
+@derive(Eq, Show)
+pub struct Count { pub name: str, pub plays: u64, pub heard: u64, pub last: u64 }
+
+/// Those since `from`, the most played first and of two as many the one heard longer. `last` is the newest play of it.
+pub fn top(all: [Play], from: i64, artists: bool, most: u64) -> Vec<Count> {
+    let found: std.Map<str, Count> = std.Map.new()
+    for i in 0..all.len {
+        let p = all[i]
+        if p.at < from || (artists && p.artist.is_empty()) { continue }
+        let key = if artists { p.artist.lower() } else if !p.video.is_empty() { p.video.clone() } else { "${p.file}\n${p.title}" }
+        let was = found.get(key) ?? Count { name: if artists { p.artist.clone() } else { p.title.clone() }, plays: 0, heard: 0, last: i }
+        was.plays += 1
+        was.heard += p.heard
+        was.last = i
+        found.insert(key, was)
+    }
+    let out: Vec<Count> = []
+    for (_, c) in found.entries() { out.push(c.clone()) }
+    out.sort_by_key(|c| (1000000 - std.num.min(c.plays, 1000000), 1000000000 - std.num.min(c.heard, 1000000000), c.name.clone()))
+    if out.len() > most { out.slice(0, most).clone() } else { out }
+}
+
+/// "3 hours 5 minutes".
+pub fn length(seconds: u64) -> str {
+    let m = seconds / 60
+    let h = m / 60
+    let minutes = if m % 60 == 1 { "1 minute" } else { "${m % 60} minutes" }
+    if h == 0 { minutes } else { "$h ${if h == 1 { "hour" } else { "hours" }} $minutes" }
+}
+/// "214 songs, 11 hours 2 minutes" since `from`.
+pub fn sum(all: [Play], from: i64) -> str {
+    let n: u64 = 0
+    let heard: u64 = 0
+    for p in all { if p.at >= from { n += 1; heard += p.heard } }
+    if n == 0 { "Nothing yet" } else { "$n ${if n == 1 { "song" } else { "songs" }}, ${length(heard)}" }
+}
+/// "2 hours ago", from two times in seconds.
+pub fn ago(at: i64, now: i64) -> str {
+    let m = std.num.max(now - at, 0) / 60
+    let (n, unit): (i64, str) = if m < 60 { (m, "minute") } else if m < 1440 { (m / 60, "hour") } else { (m / 1440, "day") }
+    if m < 1 { "Just now" } else { "$n $unit${if n == 1 { "" } else { "s" }} ago" }
+}
+
+/// ListenBrainz, which keeps a list of what one listens to, `ListenBrainzManager.kt`.
+pub const BRAINZ: str = "https://api.listenbrainz.org"
+/// Its limit is 1000 in one request.
+pub const BATCH: u64 = 50
+
+priv fn track(p: Play, length: u64) -> str {
+    let long = if length > 0 { "\"duration_ms\":${length * 1000}," } else { "" }
+    let from = if p.video.is_empty() { "" } else { "\"origin_url\":${quoted("https://music.youtube.com/watch?v=${p.video}")}," }
+    "\"track_metadata\":{\"artist_name\":${quoted(p.artist)},\"track_name\":${quoted(p.title)},\"additional_info\":{$long$from\"submission_client\":\"BitChord\"}}"
+}
+priv fn quoted(s: str) -> str { std.json.encode<str>(s) }
+/// What plays now, `length` seconds long.
+pub fn playing(p: Play, length: u64) -> (str, str) { ("$BRAINZ/1/submit-listens", "{\"listen_type\":\"playing_now\",\"payload\":[{${track(p, length)}}]}") }
+/// Plays that are over. More than one go as an import.
+pub fn listens(all: [Play]) -> (str, str) {
+    let each = ""
+    for i in 0..all.len { each.push("${if i == 0 { "" } else { "," }}{\"listened_at\":${all[i].at},${track(all[i], 0)}}") }
+    ("$BRAINZ/1/submit-listens", "{\"listen_type\":\"${if all.len == 1 { "single" } else { "import" }}\",\"payload\":[$each]}")
+}
+
+@derive(Copy, Eq, Show)
+pub enum Verdict {
+    Taken
+    /// The token is no good.
+    Stranger
+    /// It won't ever take these.
+    Spoiled
+    Later
+}
+pub fn verdict(body: [u8]) -> Verdict {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .Later }
+    if doc.root().get("status") is .Some(x) { if x.as_str() == .Some("ok") { return .Taken } }
+    let code = if doc.root().get("code") is .Some(x) { x.as_i64() ?? 0 } else { 0 }
+    match code { 401 | 403 => .Stranger, 400 | 413 => .Spoiled, _ => .Later }
+}
+/// Whose token it is, or "" when it is nobody's.
+pub fn owner(body: [u8]) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "" }
+    let good = if doc.root().get("valid") is .Some(x) { x.as_bool() ?? false } else { false }
+    if good { if doc.root().get("user_name") is .Some(x) { return (x.as_str() ?? "").clone() } }
+    ""
+}

@@ -1,0 +1,55 @@
+/// The lyrics on show in another language, under each line.
+namespace bitchord.app
+
+struct Meaning {
+    /// What it was made for: the song and the language.
+    about: str = ""
+    /// A line for each of the lyrics' own, "" where there is none.
+    pub lines: Vec<str> = []
+    /// The lines that have words, how many of those are done, and up to where the request goes.
+    at: Vec<u64> = []
+    done: u64 = 0
+    to: u64 = 0
+    request: u32 = 0
+    tries: u64 = 0
+}
+fn State.meaning(s: State, line: u64) -> str { if line < s.meanings.lines.len() { s.meanings.lines[line].clone() } else { "" } }
+
+/// Only while the lyrics are on show: they go to Google for it.
+fn tend_meaning(mut s: State) needs { bitchord.net.Net } {
+    let about = if s.tongue.is_empty() || s.lyrics.len() == 0 { "" } else if s.song() is .Some(i) { "${s.songs[i].path}\n${s.lyrics.len()}\n${s.tongue}" } else { "" }
+    if about != s.meanings.about {
+        if s.meanings.request != 0 { s.online.dropped.push(s.meanings.request) }
+        s.meanings = Meaning { about: about.clone() }
+        for i in 0..s.lyrics.len() { if !s.lyrics[i].text.is_empty() { s.meanings.at.push(i) } }
+    }
+    if about.is_empty() || !s.open || s.panel != .Lyrics || s.meanings.done >= s.meanings.at.len() || s.meanings.tries >= AHEAD_TRIES { return }
+    if s.meanings.request == 0 {
+        let texts: Vec<str> = []
+        for i in s.meanings.at { texts.push(s.lyrics[i].text.clone()) }
+        let (url, to) = bitchord.translate.ask(texts, s.meanings.done, s.tongue)
+        s.meanings.to = to
+        s.meanings.request = bitchord.net.Net.start(url, "", "")
+        return
+    }
+    let answer: bitchord.translate.Answer = match bitchord.net.Net.check(s.meanings.request) {
+        .Waiting => return
+        .Failed => .Nothing
+        .Back { body } => bitchord.translate.read(body, s.meanings.to - s.meanings.done, s.tongue)
+    }
+    s.meanings.request = 0
+    match answer {
+        .Nothing => s.meanings.tries += 1
+        .Same => { s.meanings.lines = []; s.meanings.done = s.meanings.at.len() }
+        .Lines { all } => {
+            if s.meanings.lines.len() == 0 { s.meanings.lines = Vec.filled(s.lyrics.len(), "") }
+            for i in 0..all.len() {
+                let line = s.meanings.at[s.meanings.done + i]
+                if all[i].lower() != s.lyrics[line].text.trim().lower() { s.meanings.lines[line] = all[i].clone() }
+            }
+            s.meanings.done = s.meanings.to
+            s.meanings.tries = 0
+        }
+    }
+}
+fn Meaning.busy(m: Meaning) -> bool { m.request != 0 }

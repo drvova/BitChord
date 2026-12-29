@@ -22,12 +22,13 @@ pub const NAPS: [u64; 6] = [5, 15, 30, 45, 60, 90]
 priv fn bit(on: bool) -> str { if on { "1" } else { "0" } }
 /// The settings that came after the first ones, each by its name.
 fn State.save_more(s: State) -> str {
-    " speed=${(s.speed * 100.0).to_u64()} skip=${bit(s.skip)} fade=${s.fade} level=${bit(s.level)} lean=${bit(s.lean)} lean-mobile=${bit(s.lean_mobile)}"
+    " speed=${(s.speed * 100.0).to_u64()} skip=${bit(s.skip)} fade=${s.fade} level=${bit(s.level)} lean=${bit(s.lean)} lean-mobile=${bit(s.lean_mobile)} history=${bit(s.keeps)}${if s.tongue.is_empty() { "" } else { " tongue=${s.tongue}" }}"
 }
 fn State.restore_more(mut s: State, saved: str) {
     for part in saved.trim().split(" ") {
         let at = part.find("=") ?? part.len()
         if at == part.len() { continue }
+        if part[0..at] == "tongue" { let to = part[at + 1..part.len()].clone(); if !bitchord.translate.name(to).is_empty() { s.tongue = to }; continue }
         let n = std.num.parse_u64(part[at + 1..part.len()]) ?? 1000
         match part[0..at] {
             "speed" => if n >= 50 && n <= 200 { s.speed = n.to_f64() / 100.0 }
@@ -35,6 +36,7 @@ fn State.restore_more(mut s: State, saved: str) {
             "fade" => if n <= 12 { s.fade = n }
             "level" => s.level = n == 1
             "lean" => s.lean = n == 1
+            "history" => s.keeps = n == 1
             "lean-mobile" => s.lean_mobile = n == 1
             _ => ()
         }

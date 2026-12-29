@@ -30,6 +30,12 @@ still the full one, and nothing here changes it.
 - A sleep timer, in the menu of the playing song: after some minutes, with a fade, or when the song is over.
 - Smaller streams to save data, set apart for Wi-Fi and mobile data on the phones.
 - Lyrics from an `.lrc` file next to the song, word by word when it has word times.
+- Lyrics translated under each line, into one of 24 languages. The lyrics you look at go to Google Translate for it, by
+  an address Google doesn't promise to keep.
+- What you listened to: songs, artists and hours for a week, a month, a year or in all. It stays on the device, and a
+  switch turns it off. With a token from [ListenBrainz](https://listenbrainz.org) your plays go there too, and wait
+  while there is no network.
+- A backup of likes, playlists, history and settings in one file in the music folder.
 - Seven equalizer sliders, with BitChord's presets.
 - Home, Explore and search from YouTube Music. A song there plays in the app, while it is still
   arriving, and the songs beside it follow.
@@ -46,7 +52,7 @@ still the full one, and nothing here changes it.
   same computer, so there is nothing to sign in to.
 - Android TV, with the same APK and a remote: the arrows go to the nearest control, OK presses it, and Back leads to the
   tabs, to Home and out. The arrow keys do the same on a desktop, where `BITCHORD_TV=1` shows the television's layout.
-- Wear OS, with the Kotlin app's own watch app: the song, its cover and colours, play, skip, seek, shuffle, repeat, the
+- Wear OS, with the Kotlin app's own watch app: the song, its cover and colours, play, skip, seek, like, shuffle, repeat, the
   queue and the phone's volume on the crown. The app has to be open on the phone.
 - Radio: the queue goes on with songs like the last one.
 - Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
@@ -73,6 +79,9 @@ still the full one, and nothing here changes it.
 - ALAC in M4A files, and tags in WAV files. The light theme.
 - Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
   The watch's queue has no covers.
+- Last.fm, and backups to Google Drive: both need keys that belong to the Kotlin app. Telling YouTube what you played.
+- Songs from Tidal, JioSaavn and the like, bit-perfect USB, spatial sound, casting, files over SMB and WebDAV, a proxy,
+  moving covers, taking the voice out of a song, widgets, and updating the app from inside.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 

@@ -1,0 +1,59 @@
+/// One file with what is kept on this device, for the next one: likes, playlists, history and settings. The
+/// Kotlin app does this over Google Drive, which would need a key of its own.
+namespace bitchord.app
+
+@derive(std.Json)
+priv struct Backup {
+    bitchord: u64
+    settings: str = ""
+    history: str = ""
+    lists: Vec<List> = []
+}
+const BACKUP: str = "BitChord backup.json"
+
+fn write_backup(mut s: State) needs { std.sys.Fs } {
+    let all = Backup { bitchord: 1, settings: s.save(), history: bitchord.history.write(s.history.plays), lists: s.lists.clone() }
+    let done = try {
+        std.sys.Fs.make_dir_all(s.music_dir)?
+        std.sys.Fs.write_atomic(std.path.join(s.music_dir, BACKUP), std.bytes.of_str(std.json.encode<Backup>(all)))?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    s.say(if done { "Saved as $BACKUP" } else { "Can't write to the music folder" })
+}
+
+/// Playlists come back beside the ones that are here, and one that is here too gets the songs it lacks.
+fn read_backup(mut s: State) -> bool needs { std.sys.Fs } {
+    let text = read(std.path.join(s.music_dir, BACKUP))
+    if text.is_empty() { s.say("There is no $BACKUP in the music folder"); return false }
+    let all = try { std.json.decode<Backup>(text)? } catch { std.json.Bad { .. } => { s.say("That backup can't be read"); return false } }
+    s.restore(all.settings)
+    for one in all.lists {
+        // The key becomes a file's name.
+        if one.key.is_empty() || one.key.contains("/") || one.key.contains("\\") || one.key.contains("..") { continue }
+        let at = 0
+        while at < s.lists.len() && s.lists[at].key != one.key { at += 1 }
+        if at == s.lists.len() { s.lists.push(one.clone()) } else {
+            for x in one.items {
+                let there = false
+                for y in s.lists[at].items { if same_song(x, y) { there = true } }
+                if !there { s.lists[at].items.push(x.clone()) }
+            }
+        }
+        if !keep_list(mut s, one.key) { return true }
+    }
+    sort_lists(mut s)
+    let plays = bitchord.history.read(all.history)
+    let mine = s.history.plays.clone()
+    for p in mine {
+        let there = false
+        for q in plays { if q.at == p.at { there = true; break } }
+        if !there { plays.push(p.clone()) }
+    }
+    plays.sort_by_key(|p| p.at)
+    // What was still to be told of can't be found among the others any more.
+    if plays.len() != mine.len() { s.history.owing = 0; s.history.counted = false }
+    s.history.plays = plays
+    keep_history(s)
+    s.say("Restored")
+    true
+}

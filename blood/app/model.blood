@@ -80,6 +80,17 @@ pub enum Msg {
     SleepIn { minutes: u64 }
     SleepAfter
     SleepOff
+    /// The page of what was listened to, in the last so many days or in all with 0; keeping that, and forgetting it.
+    History { days: i64 }
+    KeepHistory
+    ForgetHistory
+    /// Connects to ListenBrainz with the token that was typed, or leaves it.
+    Brainz { on: bool }
+    /// Writes likes, playlists, history and settings to a file in the music folder, or reads that again.
+    Backup
+    Restore
+    /// Has the lyrics translated, or not, with "".
+    Tongue { to: str }
     /// Opens a list to pick from.
     Pick { part: Part }
     /// Opens the menu of a song, of a row on an online page, or of the open playlist.
@@ -169,6 +180,12 @@ pub struct State {
     priv clock: i64 = 0
     /// What YouTube says of songs' loudness, in hundredths of a dB over its level.
     priv loud: Vec<(str, i64)> = []
+    /// The language the lyrics are translated to, "" for none.
+    pub tongue: str = ""
+    pub meanings: Meaning = Meaning {}
+    /// Plays are written down.
+    pub keeps: bool = true
+    history: History = History {}
     /// The pace was set for a party.
     priv together: bool = false
     /// How many of `songs` have been asked for their tags.
@@ -310,6 +327,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_studies(mut s)
             tend_plan(mut s)
             tend_words(mut s)
+            tend_meaning(mut s)
             tend_ahead(mut s)
             tend_saving(mut s)
             tend_account(mut s)
@@ -321,10 +339,18 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_edits(mut s)
             tend_tags(mut s)
             tend_sleep(mut s, bitchord.net.Line.now())
+            tend_history(mut s, bitchord.net.Line.now(), bitchord.net.Line.date())
             if s.together != s.room.on() { set_pace(mut s) }
         }
         .Show { tab } => show(mut s, tab)
-        .Follow { item } => if !is_song(item) { s.online.open(item) } else { play_online(mut s, item) }
+        .History { days } => open_history(mut s, days)
+        .Tongue { to } => { s.tongue = move to; close_menu(mut s); keep(s) }
+        .KeepHistory => { s.keeps = !s.keeps; keep(s) }
+        .ForgetHistory => { close_menu(mut s); forget_history(mut s); s.say("Forgotten") }
+        .Brainz { on } => { if on { let token = s.menu.text.clone(); join_brainz(mut s, token) } else { leave_brainz(mut s); s.say("Disconnected from ListenBrainz") }; close_menu(mut s) }
+        .Backup => write_backup(mut s)
+        .Restore => { if read_backup(mut s) { equalise(s); set_pace(mut s); forget_next(mut s); keep(s) } }
+        .Follow { item } => if item.browse.starts_with(ARTIST) { let text = item.title.clone(); show(mut s, .Search); let _ = update(mut s, .Search { text }) } else if !is_song(item) { s.online.open(item) } else { play_online(mut s, item) }
         .Elsewhere => if s.song() is .Some(song) {
             if !s.songs[song].video.is_empty() && !bitchord.net.Net.open(bitchord.catalog.link(s.songs[song].video)) { s.problem = .Some("No app here opens it") }
         }
@@ -488,7 +514,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); equalise(s); set_pace(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); equalise(s); set_pace(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -496,7 +522,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }

@@ -1,0 +1,223 @@
+/// What was listened to, kept on this device: the page about it, and ListenBrainz for who has an account there.
+namespace bitchord.app
+
+struct History {
+    plays: Vec<bitchord.history.Play> = []
+    /// The play under way: the song, the queue's place, and the milliseconds of it that were heard.
+    song: Option<u64> = .None
+    place: u64 = 0
+    heard: u64 = 0
+    began: i64 = 0
+    /// `Line.now` and the position at the last look.
+    looked: i64 = 0
+    position: f64 = 0.0
+    /// It has been heard long enough to count, and is the last of `plays`.
+    counted: bool = false
+    /// ListenBrainz's token, "" for none, whose it is, and how many of the newest plays it wasn't told of.
+    token: str = ""
+    owner: str = ""
+    owing: u64 = 0
+    request: u32 = 0
+    asked: Ask = .Nothing
+    /// Not again before this, by `Line.now`, and how long to wait after the next failure.
+    after: i64 = 0
+    pause: i64 = 0
+    /// The song that was called the playing one.
+    told: bool = false
+}
+@derive(Copy, Eq, Show)
+priv enum Ask { Nothing, Owner, Playing, Listens { n: u64 } }
+
+const HISTORY: str = "history:"
+/// Before an artist's name, on the page.
+const ARTIST: str = "artist:"
+/// `SCROBBLE_MIN_SONG_DURATION` and the longest one has to listen, in seconds.
+priv const COUNT_FROM: f64 = 30.0
+priv const COUNT_AT: f64 = 240.0
+priv const RETRY_MS: i64 = 60000
+
+fn History.busy(h: History) -> bool { h.request != 0 || h.asked == .Owner }
+
+fn read_history(mut s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    s.history.plays = bitchord.history.read(read(beside(s, "history")))
+    let saved = read(beside(s, "listenbrainz")).split("\n")
+    if saved.len() < 3 { return }
+    s.history.token = saved[0].clone()
+    s.history.owner = saved[1].clone()
+    s.history.owing = std.num.min(std.num.parse_u64(saved[2]) ?? 0, s.history.plays.len())
+}
+fn keep_history(s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let _ = write_private(beside(s, "history"), bitchord.history.write(s.history.plays))
+}
+priv fn keep_token(s: State) needs { std.sys.Fs } {
+    if s.history.token.is_empty() { remove(beside(s, "listenbrainz")); return }
+    let _ = write_private(beside(s, "listenbrainz"), "${s.history.token}\n${s.history.owner}\n${s.history.owing}\n")
+}
+
+/// Follows the playing song. A play counts once half of the song, or four minutes, was heard.
+fn tend_history(mut s: State, now: i64, wall: i64) needs { bitchord.net.Net, std.sys.Fs } {
+    let song = s.song()
+    let again = s.now.position + 20.0 < s.history.position && s.now.position < 3.0 && s.history.counted
+    if song != s.history.song || s.queue.at != s.history.place || again {
+        finish_play(mut s)
+        s.history.song = song
+        s.history.place = s.queue.at
+        s.history.began = wall
+        s.history.looked = now
+    }
+    if song is .Some(i) {
+        let step = std.num.max(std.num.min(now - s.history.looked, 5000), 0).to_u64()
+        let heard = s.now.playing && !s.now.waiting && !s.loading && !s.now.live
+        if heard { s.history.heard += step }
+        s.history.position = s.now.position
+        if s.keeps && heard && !s.history.counted && s.now.duration > COUNT_FROM && s.history.heard.to_f64() / 1000.0 >= std.f64.min(s.now.duration / 2.0, COUNT_AT) {
+            let play = s.play_of(i)
+            s.history.plays.push(play)
+            s.history.counted = true
+            if !s.history.token.is_empty() { s.history.owing += 1 }
+            keep_history(s)
+            keep_token(s)
+        }
+    }
+    s.history.looked = now
+    tell_brainz(mut s, now)
+}
+/// The play that is over gets its whole length.
+priv fn finish_play(mut s: State) needs { std.sys.Fs } {
+    let n = s.history.plays.len()
+    if s.history.counted && n > 0 {
+        s.history.plays[n - 1].heard = s.history.heard / 1000
+        if n > bitchord.history.MOST { s.history.plays = s.history.plays.slice(n - bitchord.history.MOST, n).clone() }
+        keep_history(s)
+    }
+    s.history.counted = false
+    s.history.heard = 0
+    s.history.position = 0.0
+    s.history.told = false
+}
+priv fn State.play_of(s: State, song: u64) -> bitchord.history.Play {
+    let row = row_of(s, song)
+    bitchord.history.Play { at: s.history.began, heard: s.history.heard / 1000, title: row.title.clone(), artist: row.subtitle.clone(), video: row.video.clone(), file: row.browse.clone() }
+}
+
+// ListenBrainz.
+
+priv fn key(s: State) -> str { bitchord.net.token(bitchord.history.BRAINZ, s.history.token) }
+
+/// Takes a token, and asks whose it is.
+fn join_brainz(mut s: State, token: str) needs { std.sys.Fs } {
+    let given = token.trim().clone()
+    if given.is_empty() || given.contains("\n") { return }
+    if s.history.request != 0 { s.online.dropped.push(s.history.request); s.history.request = 0 }
+    s.history.token = given
+    s.history.owner = ""
+    s.history.owing = 0
+    s.history.asked = .Owner
+    s.history.after = 0
+    s.history.pause = 0
+}
+fn leave_brainz(mut s: State) needs { std.sys.Fs } {
+    if s.history.request != 0 { s.online.dropped.push(s.history.request) }
+    s.history.request = 0
+    s.history.asked = .Nothing
+    s.history.token = ""
+    s.history.owner = ""
+    s.history.owing = 0
+    keep_token(s)
+}
+
+priv fn tell_brainz(mut s: State, now: i64) needs { bitchord.net.Net, std.sys.Fs } {
+    if s.history.token.is_empty() { return }
+    if s.history.request == 0 {
+        if now < s.history.after { return }
+        let n = std.num.min(s.history.owing, bitchord.history.BATCH)
+        // A play is told when it is over, or nobody could say how long it was.
+        let ready = if s.history.counted && n > 0 { n - 1 } else { n }
+        if s.history.asked == .Owner { s.history.request = bitchord.net.Net.start("${bitchord.history.BRAINZ}/1/validate-token", "", key(s)) }
+        else if ready > 0 {
+            let from = s.history.plays.len() - s.history.owing
+            let (url, body) = bitchord.history.listens(s.history.plays[from..from + ready])
+            s.history.asked = .Listens { n: ready }
+            s.history.request = bitchord.net.Net.start(url, body, key(s))
+        } else if !s.history.told && s.keeps && s.now.playing && !s.loading && !s.now.live && s.now.duration > COUNT_FROM {
+            let .Some(song) = s.song() else { return }
+            let (url, body) = bitchord.history.playing(s.play_of(song), s.now.duration.to_u64())
+            s.history.told = true
+            s.history.asked = .Playing
+            s.history.request = bitchord.net.Net.start(url, body, key(s))
+        }
+        return
+    }
+    let answer = match bitchord.net.Net.check(s.history.request) { .Waiting => return, .Failed => [], .Back { body } => body }
+    s.history.request = 0
+    let asked = s.history.asked
+    if asked == .Owner && answer.len() > 0 {
+        s.history.owner = bitchord.history.owner(answer)
+        s.history.asked = .Nothing
+        if s.history.owner.is_empty() { s.history.token = ""; s.say("ListenBrainz doesn't know that token") } else { s.say("Connected to ListenBrainz as ${s.history.owner}") }
+        keep_token(s)
+        return
+    }
+    let said: bitchord.history.Verdict = if answer.len() == 0 { .Later } else { bitchord.history.verdict(answer) }
+    if asked != .Owner { s.history.asked = .Nothing }
+    match said {
+        .Stranger => { leave_brainz(mut s); s.say("ListenBrainz doesn't take the token any more") }
+        .Taken | .Spoiled => {
+            s.history.pause = 0
+            if asked is .Listens { n } { s.history.owing -= std.num.min(n, s.history.owing); keep_token(s) }
+        }
+        // What plays now is old news by then; the listens wait, a little longer each time.
+        .Later => if asked != .Playing {
+            s.history.pause = std.num.min(std.num.max(s.history.pause * 2, RETRY_MS), 60 * RETRY_MS)
+            s.history.after = now + s.history.pause
+        }
+    }
+}
+
+// The page.
+
+priv const DAY: i64 = 86400
+/// Opens the page of what was listened to, for the last `days`, or for all time with 0.
+fn open_history(mut s: State, days: i64) needs { bitchord.net.Line } {
+    let wall = bitchord.net.Line.date()
+    let page = history_page(s, days, wall)
+    if s.page().browse.starts_with(HISTORY) && s.online.opened.len() > 0 { s.online.opened = s.online.opened.slice(0, s.online.opened.len() - 1).clone() }
+    s.open = false
+    s.online.opened.push(move page)
+}
+priv fn history_page(s: State, days: i64, wall: i64) -> Page {
+    let all = s.history.plays
+    let from = if days == 0 { 0 } else { wall - days * DAY }
+    let shelves: Vec<bitchord.catalog.Shelf> = []
+    let songs: Vec<bitchord.catalog.Item> = []
+    for c in bitchord.history.top(all, from, false, 20) { songs.push(listed(all[c.last], "${all[c.last].artist} • ${times(c.plays)}")) }
+    let artists: Vec<bitchord.catalog.Item> = []
+    for c in bitchord.history.top(all, from, true, 10) { artists.push(bitchord.catalog.Item { title: c.name.clone(), subtitle: "${times(c.plays)} • ${bitchord.history.length(c.heard)}", browse: "$ARTIST${c.name}" }) }
+    let recent: Vec<bitchord.catalog.Item> = []
+    let i = all.len()
+    while i > 0 && recent.len() < 50 && all[i - 1].at >= from { i -= 1; recent.push(listed(all[i], "${all[i].artist} • ${bitchord.history.ago(all[i].at, wall)}")) }
+    if songs.len() > 0 { shelves.push(bitchord.catalog.Shelf { title: "Most played", list: true, items: songs }) }
+    if artists.len() > 0 { shelves.push(bitchord.catalog.Shelf { title: "Artists", list: true, items: artists }) }
+    if recent.len() > 0 { shelves.push(bitchord.catalog.Shelf { title: "Lately", list: true, items: recent }) }
+    let along: Vec<u64> = Vec.filled(shelves.len(), 0u64)
+    Page { title: "Your listening", browse: "$HISTORY$days", load: .Ready, shelves, along, note: bitchord.history.sum(all, from) }
+}
+priv fn times(n: u64) -> str { if n == 1 { "1 play" } else { "$n plays" } }
+priv fn listed(p: bitchord.history.Play, under: str) -> bitchord.catalog.Item {
+    bitchord.catalog.Item { title: p.title.clone(), subtitle: under.clone(), video: p.video.clone(), browse: p.file.clone(), art: if p.video.is_empty() { "" } else { "https://i.ytimg.com/vi/${p.video}/hqdefault.jpg" } }
+}
+/// The days the open page is about, when it is this one.
+fn State.history_days(s: State) -> Option<i64> {
+    let b = s.page().browse
+    if s.online.opened.len() == 0 || !b.starts_with(HISTORY) { return .None }
+    .Some(std.num.parse_i64(b[HISTORY.len()..b.len()].clone()) ?? 0)
+}
+fn forget_history(mut s: State) needs { std.sys.Fs } {
+    s.history.plays = []
+    s.history.counted = false
+    s.history.owing = 0
+    remove(beside(s, "history"))
+    keep_token(s)
+}

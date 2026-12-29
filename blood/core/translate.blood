@@ -1,0 +1,71 @@
+/// Lyrics in another language, by Google Translate, `LyricsTranslation.kt`. Reading Latin letters for
+/// other scripts is not ported.
+namespace bitchord.translate
+
+/// The languages to choose from, by Google's names and their own.
+pub const TONGUES: [(str, str); 24] = [
+    ("en", "English"), ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"), ("pt", "Português"), ("it", "Italiano")
+    ("nl", "Nederlands"), ("sv", "Svenska"), ("pl", "Polski"), ("cs", "Čeština"), ("hr", "Hrvatski"), ("sr", "Српски")
+    ("ro", "Română"), ("hu", "Magyar"), ("el", "Ελληνικά"), ("tr", "Türkçe"), ("ru", "Русский"), ("uk", "Українська")
+    ("hi", "हिन्दी"), ("id", "Bahasa Indonesia"), ("vi", "Tiếng Việt"), ("ja", "日本語"), ("ko", "한국어"), ("zh-CN", "简体中文")
+]
+pub fn name(tongue: str) -> str {
+    for t in TONGUES { if t.0 == tongue { return t.1.clone() } }
+    ""
+}
+
+const HOST: str = "https://translate.googleapis.com"
+/// An address any longer may be refused.
+priv const MOST: u64 = 5000
+
+/// Asks for as many of the `lines` from `from` on as fit in one request: the address, and where the next one starts.
+pub fn ask(lines: [str], from: u64, tongue: str) -> (str, u64) {
+    let text = ""
+    let to = from
+    while to < lines.len {
+        let next = bitchord.lrclib.escaped(lines[to])
+        if to > from && text.len() + next.len() + 3 > MOST { break }
+        if to > from { text.push("%0A") }
+        text.push(next)
+        to += 1
+    }
+    ("$HOST/translate_a/single?client=gtx&sl=auto&tl=${bitchord.lrclib.escaped(tongue)}&dt=t&q=$text", to)
+}
+
+pub enum Answer {
+    Lines { all: Vec<str> }
+    /// They are in that language already.
+    Same
+    Nothing
+}
+/// What came back for `n` lines. Lines that don't match up are worth nothing.
+pub fn read(body: [u8], n: u64, tongue: str) -> Answer {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .Nothing }
+    let root = doc.root()
+    if !root.is_array() || root.len() < 3 { return .Nothing }
+    if root.at(2) is .Some(x) { if (x.as_str() ?? "") == tongue { return .Same } }
+    let .Some(parts) = root.at(0) else { return .Nothing }
+    if !parts.is_array() { return .Nothing }
+    let text = ""
+    for i in 0..parts.len() {
+        let .Some(p) = parts.at(i) else { continue }
+        if !p.is_array() || p.len() == 0 { continue }
+        if p.at(0) is .Some(x) { text.push(x.as_str() ?? "") }
+    }
+    let all: Vec<str> = []
+    for line in text.split("\n") { all.push(line.trim().clone()) }
+    if all.len() == n { .Lines { all } } else { .Nothing }
+}
+
+test "translate: asks in parts, and reads only what matches up" {
+    let (url, next) = ask(["Hi & you", "Zwei"], 0, "de")
+    assert next == 2 && url.ends_with("tl=de&dt=t&q=Hi%20%26%20you%0AZwei")
+    let long: Vec<str> = Vec.filled(100, "a line that is some sixty letters long, more or less, as it goes")
+    let (_, part) = ask(long, 0, "de")
+    assert part > 20 && part < 100
+    let (_, rest) = ask(long, part, "de")
+    assert rest > part
+    let body = std.bytes.of_str("[[[\"Hallo\\n\",\"Hello\\n\",null],[\"Wie geht's?\",\"How are you?\"]],null,\"en\"]")
+    if read(body, 2, "de") is .Lines { all } { assert all[0] == "Hallo" && all[1] == "Wie geht's?" } else { assert false }
+    assert read(body, 3, "de") is .Nothing && read(body, 2, "en") is .Same && read(std.bytes.of_str("<html>"), 2, "de") is .Nothing && read(std.bytes.of_str("[1,2,3]"), 1, "de") is .Nothing
+}

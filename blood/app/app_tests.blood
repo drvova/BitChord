@@ -37,6 +37,7 @@ layer Alone: bitchord.net.Line {
     fn say(_text: str) {}
     fn hear() -> Option<(str, i64)> { .None }
     fn now() -> i64 { 0 }
+    fn date() -> i64 { 1700000000 }
     fn fresh() -> str { "d1" }
 }
 
@@ -490,6 +491,7 @@ layer InParty(move dir: str): bitchord.net.Line needs { std.sys.Fs } {
         note(dir, "heard", "")
         .Some((text, moment(dir)))
     }
+    fn date() -> i64 { 1700000000 }
     fn now() -> i64 { moment(dir) }
     fn fresh() -> str { "d1" }
 }
@@ -1124,5 +1126,140 @@ test "app: speed, levelling and the rest are kept, and nonsense isn't" {
         let odd = bitchord.app.State.new("", "")
         odd.restore_more(" speed=900 skip=x fade=99 what=1 level")
         assert odd.speed == 1.0 && !odd.skip && odd.fade == 0 && odd.level
+    } }
+}
+
+/// ListenBrainz: knows the token "good", and takes what it is told while "down" isn't noted.
+layer Brainz(move dir: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, who: str) -> u32 {
+        if !url.starts_with("https://api.listenbrainz.org/1/") { return 1 }
+        assert who.starts_with("Token\nhttps://api.listenbrainz.org\n")
+        if url.ends_with("validate-token") { return if who.ends_with("good") { 2 } else { 3 } }
+        if !noted(dir, "down").is_empty() { return 1 }
+        note(dir, "told", "${noted(dir, "told")}$body\n")
+        4
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        match id {
+            2 => .Back { body: std.bytes.of_str("{\"valid\":true,\"user_name\":\"tester\"}") }
+            3 => .Back { body: std.bytes.of_str("{\"valid\":false}") }
+            4 => .Back { body: std.bytes.of_str("{\"status\":\"ok\"}") }
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+
+test "app: what is listened to is counted, told to ListenBrainz, backed up and brought back" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-history")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        provide { bitchord.audio.Player, Alone, Brainz(at.clone()) } {
+            for n in ["A - One", "B - Two"] { std.sys.Fs.write(std.path.join(at, "$n.wav"), silence(200))? }
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            // A wrong token is not kept.
+            send(mut s, .Pick { part: .Token })
+            send(mut s, .MenuName { text: "bad" })
+            send(mut s, .Brainz { on: true })
+            ticks(mut s, 3)
+            assert s.history.token == ""
+            send(mut s, .MenuName { text: " good " })
+            send(mut s, .Brainz { on: true })
+            ticks(mut s, 3)
+            assert s.history.owner == "tester"
+
+            send(mut s, .Play { song: 0 })
+            assert s.now.playing
+            let day = 1700000000i64
+            let clock = 1000i64
+            for i in 0..90 { clock += 1000; bitchord.app.tend_history(mut s, clock, day + i.to_i64()) }
+            assert s.history.plays.len() == 0
+            assert noted(at, "told").contains("playing_now")
+            note(at, "down", "yes")
+            for i in 0..30 { clock += 1000; bitchord.app.tend_history(mut s, clock, day + 90 + i.to_i64()) }
+            assert s.history.plays.len() == 1 && s.history.plays[0].title == "One"
+            // It is told when it is over, and again when nobody answered.
+            assert !noted(at, "told").contains("listened_at")
+            send(mut s, .Next)
+            for i in 0..5 { clock += 1000; bitchord.app.tend_history(mut s, clock, day + 200 + i.to_i64()) }
+            assert s.history.plays[0].heard >= 118 && s.history.owing == 1
+            note(at, "down", "")
+            for i in 0..5 { clock += 61000; bitchord.app.tend_history(mut s, clock, day + 300 + i.to_i64()) }
+            assert noted(at, "told").contains("\"listened_at\":1700000000") && s.history.owing == 0
+
+            send(mut s, .History { days: 7 })
+            assert s.page().shelves.len() == 3 && s.page().note.starts_with("1 song")
+            assert drawn(s, (360.0, 640.0)).rect_of(ui.key("root")) is .Some(_)
+            send(mut s, .Follow { item: s.page().shelves[1].items[0].clone() })
+            assert s.tab == .Search && s.query == "A"
+
+            // To another device, whose own likes stay.
+            send(mut s, .Like { song: 0 })
+            send(mut s, .Speed { to: 1.5 })
+            send(mut s, .Backup)
+            assert !read_text(at, "BitChord backup.json").contains("good")
+            let t = bitchord.app.State.new(at, std.path.join(at, "other/settings"))
+            send(mut t, .Open)
+            send(mut t, .Like { song: 1 })
+            send(mut t, .Restore)
+            assert t.speed == 1.5 && t.liked(0) && t.liked(1) && t.history.plays.len() == 1
+            send(mut t, .Restore)
+            assert t.lists.len() == 1 && t.lists[0].items.len() == 2 && t.history.plays.len() == 1
+            send(mut t, .ForgetHistory)
+            let u = bitchord.app.State.new(at, std.path.join(at, "other/settings"))
+            send(mut u, .Open)
+            assert u.history.plays.len() == 0 && u.liked(0) && u.speed == 1.5
+            send(mut s, .Brainz { on: false })
+            assert s.history.token == "" && read_text(at, "kept/listenbrainz") == ""
+        }
+    }
+}
+priv fn read_text(dir: str, name: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.read_text(std.path.join(dir, name))? } catch { std.sys.IoError { .. } => "", std.Malformed { .. } => "" }
+}
+
+/// Google Translate, which knows one song.
+layer Translated: bitchord.net.Net {
+    fn start(url: str, _body: str, _who: str) -> u32 { if url.starts_with("https://translate.googleapis.com/") && url.contains("tl=de") { 2 } else { 1 } }
+    fn check(id: u32) -> bitchord.net.Reply { if id == 2 { .Back { body: std.bytes.of_str("[[[\"Hallo\\nWelt\",\"\"]],null,\"en\"]") } } else { .Failed } }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+
+test "app: lyrics are translated while they are looked at, and a watch can like the song" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Translated } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-words")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        std.sys.Fs.write(std.path.join(dir.path(), "A - One.wav"), silence(60))?
+        std.sys.write_text(std.path.join(dir.path(), "A - One.lrc"), "[00:01.00]Hello\n[00:09.00]\n[00:20.00]World")?
+        assert bitchord.audio.Player.open(false) == 1
+        let at = std.path.join(dir.path(), "settings")
+        let s = bitchord.app.State.new(dir.path(), at)
+        send(mut s, .Open)
+        send(mut s, .Tongue { to: "de" })
+        send(mut s, .Play { song: 0 })
+        ticks(mut s, 3)
+        assert s.meaning(0) == ""
+        s.open = true
+        s.panel = .Lyrics
+        ticks(mut s, 3)
+        assert s.meaning(0) == "Hallo" && s.meaning(1) == "" && s.meaning(s.lyrics.len() - 1) == "Welt"
+        assert drawn(s, (360.0, 640.0)).rect_of(ui.key("root")) is .Some(_)
+        let again = bitchord.app.State.new(dir.path(), at)
+        send(mut again, .Open)
+        assert again.tongue == "de"
+        send(mut s, .Tongue { to: "" })
+        ticks(mut s, 1)
+        assert s.meaning(0) == ""
+        let p = bitchord.app.phone_with(move s)
+        let before = bits(p)
+        p.beat(bitchord.app.order(11, 0.0))
+        assert before < 128 && bits(p) >= 128
+        p.beat(bitchord.app.order(11, 0.0))
+        assert bits(p) < 128
     } }
 }

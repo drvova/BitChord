@@ -99,6 +99,9 @@ final class Watch {
             // Back also returns to the start of the first song.
             m.putBoolean("has_previous", true);
             m.putBoolean("has_next", card.hasNext());
+            // A broadcast is nothing to keep.
+            m.putBoolean("can_like", !card.live());
+            m.putBoolean("liked", card.liked());
             m.putBoolean("shuffle", card.shuffled());
             // Media3's numbers.
             m.putInt("repeat", card.repeatsSong() ? 1 : card.repeats() ? 2 : 0);
@@ -137,6 +140,7 @@ final class Watch {
             case "next": app.order(MainActivity.NEXT, 0); break;
             case "previous": app.order(MainActivity.BACK, 0); break;
             case "shuffle": app.order(MainActivity.SHUFFLE, 0); break;
+            case "like": app.order(MainActivity.LIKE, 0); break;
             case "repeat": app.order(MainActivity.REPEAT, 0); break;
             case "seek": if (number(value, -1) >= 0) app.order(MainActivity.SEEK, number(value, 0) / 1000.0); break;
             case "skip_to": if (number(value, -1) >= 0) app.order(MainActivity.JUMP, number(value, 0)); break;

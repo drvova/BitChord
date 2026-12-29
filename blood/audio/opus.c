@@ -1,0 +1,77 @@
+// libopus 1.5.2's decoder, as one file to compile: the sources in vendor/opus, unchanged, that decoding
+// needs. YouTube Music's sound is Opus.
+#if defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__) && !defined(__OBJC__)
+// On iOS it is compiled with the host: see ios/opus.m.
+typedef int bc_opus_is_in_the_host;
+#else
+#define OPUS_BUILD
+#define FLOATING_POINT
+#define VAR_ARRAYS
+#define HAVE_LRINT
+#define HAVE_LRINTF
+// First: it asks opus_custom.h for more than the others do.
+#include "celt/celt_decoder.c"
+#include "celt/bands.c"
+#include "celt/celt.c"
+#include "celt/celt_lpc.c"
+#include "celt/cwrs.c"
+#include "celt/entcode.c"
+#include "celt/entdec.c"
+#include "celt/entenc.c"
+#include "celt/kiss_fft.c"
+#include "celt/laplace.c"
+#include "celt/mathops.c"
+#include "celt/mdct.c"
+#include "celt/modes.c"
+#include "celt/pitch.c"
+#include "celt/quant_bands.c"
+#include "celt/rate.c"
+#include "celt/vq.c"
+#include "silk/CNG.c"
+#include "silk/LPC_analysis_filter.c"
+#include "silk/LPC_fit.c"
+#include "silk/LPC_inv_pred_gain.c"
+#undef QA
+#include "silk/NLSF2A.c"
+#include "silk/NLSF_decode.c"
+#include "silk/NLSF_stabilize.c"
+#include "silk/NLSF_unpack.c"
+#include "silk/PLC.c"
+#include "silk/bwexpander.c"
+#include "silk/bwexpander_32.c"
+#include "silk/code_signs.c"
+#include "silk/dec_API.c"
+#include "silk/decode_core.c"
+#include "silk/decode_frame.c"
+#include "silk/decode_indices.c"
+#include "silk/decode_parameters.c"
+#include "silk/decode_pitch.c"
+#include "silk/decode_pulses.c"
+#include "silk/decoder_set_fs.c"
+#include "silk/gain_quant.c"
+#include "silk/init_decoder.c"
+#include "silk/lin2log.c"
+#include "silk/log2lin.c"
+#include "silk/pitch_est_tables.c"
+#include "silk/resampler.c"
+#include "silk/resampler_private_AR2.c"
+#include "silk/resampler_private_IIR_FIR.c"
+#include "silk/resampler_private_down_FIR.c"
+#include "silk/resampler_private_up2_HQ.c"
+#include "silk/resampler_rom.c"
+#include "silk/shell_coder.c"
+#include "silk/sort.c"
+#include "silk/stereo_MS_to_LR.c"
+#include "silk/stereo_decode_pred.c"
+#include "silk/sum_sqr_shift.c"
+#include "silk/table_LSF_cos.c"
+#include "silk/tables_LTP.c"
+#include "silk/tables_NLSF_CB_NB_MB.c"
+#include "silk/tables_NLSF_CB_WB.c"
+#include "silk/tables_gain.c"
+#include "silk/tables_other.c"
+#include "silk/tables_pitch_lag.c"
+#include "silk/tables_pulses_per_block.c"
+#include "src/opus.c"
+#include "src/opus_decoder.c"
+#endif

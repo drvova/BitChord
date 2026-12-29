@@ -7,7 +7,7 @@ still the full one, and nothing here changes it.
 | Folder | What is in it |
 | --- | --- |
 | `core/` | Queue, LRC lyrics, equalizer maths, the crossfade planner, playlist edits, library search, and reading YouTube Music's pages. No I/O. |
-| `audio/` | The player: two decks, crossfades, a ten-band filter and a limiter, over [miniaudio](https://miniaud.io). |
+| `audio/` | The player: two decks, crossfades, a ten-band filter and a limiter, over [miniaudio](https://miniaud.io). Streams are decoded by [libopus](https://opus-codec.org). |
 | `net/` | Requests, each on a thread of its own, over Blood's HTTP client. |
 | `app/` | The state, what each action does, and every screen. |
 | `desktop/`, `android/`, `ios/` | What each system needs to start it. |
@@ -19,7 +19,8 @@ still the full one, and nothing here changes it.
 - Queue, shuffle, repeat, search and seeking, with a crossfade between songs.
 - Lyrics from an `.lrc` file next to the song, word by word when it has word times.
 - Seven equalizer sliders, with BitChord's presets.
-- Home, Explore and search from YouTube Music, signed out. A song there opens in YouTube Music.
+- Home, Explore and search from YouTube Music, signed out. A song there plays in the app, while it is still
+  arriving, and the songs beside it follow.
 - Choosing the audio output, from the player.
 - Looks like the Kotlin app: its typefaces, icons, colours and sizes, the floating tab bar and mini player, and
   the full-screen player with colours taken from the cover. The cover comes from the song's MP3 or FLAC tag, or
@@ -28,8 +29,11 @@ still the full one, and nothing here changes it.
 
 ## What it does not do yet
 
-- YouTube Music beyond browsing: streaming, sign-in, your library there, the Radio tab (it needs an account) and
-  downloads. Its shelves move with buttons, because Blood scrolls only up and down. Spotify import, Discord and Listen Together.
+- YouTube Music signed in: your library there, the Radio tab (it needs an account) and downloads.
+- Online songs that only play for an account, or that need YouTube's proof that a browser asked, and live
+  broadcasts. YouTube also turns some networks away as bots, and then nothing online plays.
+- Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
+- Spotify import, Discord and Listen Together.
 - Automix. The planner is ported, but not the song analysis that feeds it, so songs get a plain crossfade.
 - Titles and artists from tags, and M4A, OGG or Opus files.
 - Android background playback. There is no media service or notification, so Android can stop the music once

@@ -21,8 +21,12 @@ typedef int bc_audio_in_player_m;
 
 enum { RATE = 48000, CHUNK = 256, SLOTS = 10, CURVE = 65 };
 
+#include "stream.h"
+
+// A file or a stream.
 typedef struct {
     ma_decoder *decoder;
+    Stream *stream;
     uint64_t at, frames;
 } Deck;
 
@@ -49,7 +53,8 @@ static struct {
 // Reads up to `n` stereo frames and pads the rest with silence.
 static uint32_t deck_read(Deck *d, float *out, uint32_t n) {
     ma_uint64 got = 0;
-    if (d->decoder && n) ma_decoder_read_pcm_frames(d->decoder, out, n, &got);
+    if (d->stream && n) got = stream_read(d->stream, out, n);
+    else if (d->decoder && n) ma_decoder_read_pcm_frames(d->decoder, out, n, &got);
     memset(out + got * 2, 0, (n - (uint32_t)got) * 2 * sizeof(float));
     d->at += got;
     return (uint32_t)got;
@@ -73,8 +78,9 @@ static void render_chunk(float *out, uint32_t n) {
     Deck *a = &g.deck[g.live], *b = &g.deck[!g.live];
     uint64_t from = a->at;
     uint32_t got = deck_read(a, out, n);
-    bool over = got < n;
-    if (g.mix.armed) {
+    // A stream that has to wait stands still, and so does a handover.
+    bool stalled = a->stream && a->stream->stalled, over = got < n && !stalled;
+    if (g.mix.armed && !stalled) {
         uint64_t in_start = g.mix.start + g.mix.delay, end = g.mix.start + g.mix.length;
         uint32_t lead = from >= in_start ? 0 : in_start - from < n ? (uint32_t)(in_start - from) : n;
         // The file can be shorter than its header says; never wait past its real end.
@@ -251,6 +257,23 @@ static ma_decoder *open_file(const uint8_t *path, size_t len) {
     return NULL;
 }
 
+static void close_deck(Deck old) {
+    if (old.decoder) { ma_decoder_uninit(old.decoder); free(old.decoder); }
+    stream_free(old.stream);
+}
+
+// Puts a song on the live deck, or on the waiting one, and disarms any handover.
+static double put_on(bool waiting, Deck fresh) {
+    ma_mutex_lock(&g.lock);
+    Deck *d = &g.deck[waiting ? !g.live : g.live], old = *d;
+    *d = fresh;
+    g.mix.armed = false;
+    if (!waiting) g.ended = false;
+    ma_mutex_unlock(&g.lock);
+    close_deck(old);
+    return (double)fresh.frames / RATE;
+}
+
 // Opens a song on the live deck, or on the waiting one, `at` seconds in, and disarms any handover.
 // Returns its length in seconds, or -1 when the file can't be played.
 double bc_audio_load(bool waiting, const uint8_t *path, size_t len, double at) {
@@ -259,15 +282,81 @@ double bc_audio_load(bool waiting, const uint8_t *path, size_t len, double at) {
     ma_uint64 frames = 0, start = at > 0 ? (ma_uint64)(at * RATE) : 0;
     ma_decoder_get_length_in_pcm_frames(fresh, &frames);
     if (start && ma_decoder_seek_to_pcm_frame(fresh, start) != MA_SUCCESS) start = 0;
+    return put_on(waiting, (Deck){ .decoder = fresh, .at = start, .frames = frames });
+}
+
+// Streams that are not on a deck yet. Only the window's thread adds, fills and removes streams, and
+// the audio thread reads a part only once its flag is up, so filling one needs no lock.
+static Stream *loose[2];
+static uint32_t last_stream;
+
+static Stream **loose_stream(uint32_t id) {
+    for (int i = 0; id && i < 2; i++) if (loose[i] && loose[i]->id == id) return &loose[i];
+    return NULL;
+}
+static Stream *find_stream(uint32_t id) {
+    Stream **s = loose_stream(id);
+    if (s) return *s;
+    for (int i = 0; id && i < 2; i++) if (g.deck[i].stream && g.deck[i].stream->id == id) return g.deck[i].stream;
+    return NULL;
+}
+
+// Makes room for a song of `size` bytes: its number, or 0. The older of two that wait makes way.
+uint32_t bc_audio_stream(uint64_t size) {
+    Stream *s = g.ready && size <= MAX_STREAM ? stream_new((size_t)size) : NULL;
+    if (!s) return 0;
+    if (!++last_stream) last_stream = 1;
+    s->id = last_stream;
+    stream_free(loose[0]);
+    loose[0] = loose[1];
+    loose[1] = s;
+    return s->id;
+}
+
+// Where the next part it needs starts, or -1 for none. A part is PART bytes, or up to the end.
+int64_t bc_audio_stream_want(uint32_t id) {
+    Stream *s = find_stream(id);
+    if (!s) return -1;
     ma_mutex_lock(&g.lock);
-    Deck *d = &g.deck[waiting ? !g.live : g.live];
-    ma_decoder *old = d->decoder;
-    *d = (Deck){ .decoder = fresh, .at = start, .frames = frames };
-    g.mix.armed = false;
-    if (!waiting) g.ended = false;
+    size_t from = s->at / PART;
     ma_mutex_unlock(&g.lock);
-    if (old) { ma_decoder_uninit(old); free(old); }
-    return (double)frames / RATE;
+    for (size_t p = from; p < from + AHEAD && p * PART < s->size; p++) if (!atomic_load(&s->have[p])) return (int64_t)(p * PART);
+    return -1;
+}
+
+// Takes in the part that starts at `at`. False when it is not a whole one.
+bool bc_audio_stream_fill(uint32_t id, uint64_t at, const uint8_t *bytes, size_t len) {
+    Stream *s = find_stream(id);
+    if (!s || at % PART || at >= s->size) return false;
+    size_t whole = s->size - (size_t)at < PART ? s->size - (size_t)at : PART;
+    if (len != whole || atomic_load(&s->have[at / PART])) return false;
+    memcpy(s->data + at, bytes, len);
+    atomic_store(&s->have[at / PART], true);
+    return true;
+}
+
+// Puts a stream on the live deck or the waiting one, from its start. Its length in seconds, -1 when
+// it can't be played, or -2 when too little of it is here.
+double bc_audio_stream_load(uint32_t id, bool waiting) {
+    Stream **at = loose_stream(id), *s = at ? *at : NULL;
+    if (!s && g.ready) {
+        // It may be on the waiting deck already, and is wanted from its start again.
+        ma_mutex_lock(&g.lock);
+        Deck *d = &g.deck[!g.live];
+        if (id && d->stream && d->stream->id == id) {
+            s = d->stream;
+            *d = (Deck){0};
+            g.mix.armed = false;
+            stream_seek(s, 0);
+        }
+        ma_mutex_unlock(&g.lock);
+    }
+    if (!s) return -1;
+    int r = stream_open(s);
+    if (r == SHORT) return -2;
+    if (at) *at = NULL;
+    if (r == OVER) { stream_free(s); return -1; }
+    return put_on(waiting, (Deck){ .stream = s, .frames = (uint64_t)(s->seconds * RATE) });
 }
 
 // Hands over to the waiting deck `start` seconds into the live song, across `length` seconds. The
@@ -275,7 +364,7 @@ double bc_audio_load(bool waiting, const uint8_t *path, size_t len, double at) {
 bool bc_audio_mix(double start, double length, double delay, const float *out, size_t n_out, const float *in, size_t n_in) {
     if (!g.ready || n_out != CURVE || n_in != CURVE || !(start >= 0) || !(length >= 0) || !(delay >= 0)) return false;
     ma_mutex_lock(&g.lock);
-    bool ok = g.deck[!g.live].decoder != NULL;
+    bool ok = g.deck[!g.live].decoder || g.deck[!g.live].stream;
     if (ok) {
         g.mix.start = (uint64_t)(start * RATE);
         g.mix.length = (uint64_t)(length * RATE);
@@ -299,7 +388,7 @@ void bc_audio_unmix(void) {
 void bc_audio_play(bool on) {
     if (!g.ready) return;
     ma_mutex_lock(&g.lock);
-    g.playing = on && g.deck[g.live].decoder && !g.ended;
+    g.playing = on && (g.deck[g.live].decoder || g.deck[g.live].stream) && !g.ended;
     ma_mutex_unlock(&g.lock);
 }
 
@@ -310,7 +399,8 @@ void bc_audio_seek(double at) {
     Deck *d = &g.deck[g.live];
     ma_uint64 to = at > 0 ? (ma_uint64)(at * RATE) : 0;
     if (d->frames && to > d->frames) to = d->frames;
-    if (d->decoder && ma_decoder_seek_to_pcm_frame(d->decoder, to) == MA_SUCCESS) d->at = to;
+    if (d->stream) { stream_seek(d->stream, to); d->at = to; }
+    else if (d->decoder && ma_decoder_seek_to_pcm_frame(d->decoder, to) == MA_SUCCESS) d->at = to;
     g.mix.armed = false;
     g.ended = false;
     ma_mutex_unlock(&g.lock);
@@ -338,7 +428,7 @@ void bc_audio_volume(float gain) {
 }
 
 // Where the live song is, how long it is, and how many handovers there have been. Bit 0 is
-// playing, bit 1 is ended, bit 2 is a handover armed.
+// playing, bit 1 is ended, bit 2 is a handover armed, bit 3 is waiting for more of a stream.
 uint32_t bc_audio_state(double *position, double *duration, uint32_t *handovers) {
     *position = *duration = 0;
     *handovers = 0;
@@ -348,7 +438,7 @@ uint32_t bc_audio_state(double *position, double *duration, uint32_t *handovers)
     *position = (double)d->at / RATE;
     *duration = (double)d->frames / RATE;
     *handovers = g.handovers;
-    uint32_t bits = (g.playing ? 1u : 0) | (g.ended ? 2u : 0) | (g.mix.armed ? 4u : 0);
+    uint32_t bits = (g.playing ? 1u : 0) | (g.ended ? 2u : 0) | (g.mix.armed ? 4u : 0) | (g.playing && d->stream && d->stream->stalled ? 8u : 0);
     ma_mutex_unlock(&g.lock);
     return bits;
 }

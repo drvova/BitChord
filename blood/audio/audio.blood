@@ -6,6 +6,15 @@ pub extern service Player {
     fn open(with_device: bool) -> i32 = "bc_audio_open"
     /// Opens a file on the live deck or the waiting one, `at` seconds in: its length, or -1.
     fn load(waiting: bool, path: [u8], at: f64) -> f64 = "bc_audio_load"
+    /// Makes room for a song of `size` bytes that is on its way: its number, or 0.
+    fn stream(size: u64) -> u32 = "bc_audio_stream"
+    /// Where the next part it needs starts, or -1. A part is `PART` bytes, or up to the end.
+    fn want(stream: u32) -> i64 = "bc_audio_stream_want"
+    /// Takes in one part. False when it isn't a whole one.
+    fn fill(stream: u32, at: u64, bytes: [u8]) -> bool = "bc_audio_stream_fill"
+    /// Puts a stream on the live deck or the waiting one: its length, -1 when it can't be played,
+    /// or -2 when too little of it is here.
+    fn load_stream(stream: u32, waiting: bool) -> f64 = "bc_audio_stream_load"
     fn mix(start: f64, length: f64, delay: f64, out: [f32], into: [f32]) -> bool = "bc_audio_mix"
     fn unmix() = "bc_audio_unmix"
     fn play(on: bool) = "bc_audio_play"
@@ -23,6 +32,8 @@ pub extern service Player {
 }
 
 pub const RATE: f64 = 48000.0
+/// How much of a stream comes at a time.
+pub const PART: u64 = 524288
 /// Gains in one half of a handover, evenly spaced.
 pub const CURVE: u64 = 65
 
@@ -36,6 +47,8 @@ pub struct Now {
     pub playing: bool = false
     pub ended: bool = false
     pub armed: bool = false
+    /// Playing, but the next part of the stream is not here yet.
+    pub waiting: bool = false
 }
 
 pub fn now() -> Now needs { Player } {
@@ -44,6 +57,7 @@ pub fn now() -> Now needs { Player } {
     n.playing = bits & 1 != 0
     n.ended = bits & 2 != 0
     n.armed = bits & 4 != 0
+    n.waiting = bits & 8 != 0
     n
 }
 

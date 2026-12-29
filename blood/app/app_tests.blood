@@ -115,6 +115,7 @@ test "app: finds songs, plays through the queue by itself, and keeps up with see
         assert s.now.ended && !s.now.playing
         send(mut s, .Toggle)
         assert s.now.playing && s.now.position < 1.0
+        provide { Tube(long_tone()?) } { online_songs(dir.path()) }
     } }
 }
 
@@ -302,4 +303,101 @@ test "app: the glass over a page takes the colours under it, softly, and not its
     assert p.pixels[row + 39 * 4] < 20
     let edge = p.pixels[row + 20 * 4]
     assert edge > 40 && edge < 140
+}
+
+/// `testdata/tone.webm`, six seconds of 1 kHz, with a hole in it that puts its end in a second part.
+priv fn long_tone() -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let b = std.sys.Fs.read("audio/testdata/tone.webm")?
+    let clusters: u64 = 0
+    let at: u64 = 0
+    while clusters < 4 {
+        at += 1
+        if b[at] == 0x1F && b[at + 1] == 0x43 && b[at + 2] == 0xB6 && b[at + 3] == 0x75 { clusters += 1 }
+    }
+    let out = b.slice(0, at)
+    // A Void element, which readers pass over.
+    let hole: u64 = 600000
+    for x in [0xECu8, 0x10, (hole >> 16).to_u8(), (hole >> 8 & 255).to_u8(), (hole & 255).to_u8()] { out.push(x) }
+    out.append_move(std.Vec.filled<u8>(hole, 0))
+    out.append_cloned(b.slice(at, b.len()))
+    out
+}
+
+/// YouTube, with one song for every number but "gone". `song` is what the sound's address leads to.
+layer Tube(move song: Vec<u8>): bitchord.net.Net {
+    fn start(url: str, body: str) -> u32 {
+        if body.contains("gone") { return 2 }
+        if !body.is_empty() { return 1 }
+        if url.contains("&range=0-") { 3 } else if url.contains("&range=") { 4 } else { 5 }
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let part = bitchord.audio.PART
+        match id {
+            1 => .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"adaptiveFormats\":[{\"mimeType\":\"audio/webm; codecs=\\\"opus\\\"\",\"url\":\"https://a.googlevideo.com/v?x=1\",\"contentLength\":\"${song.len()}\"}]}}") }
+            2 => .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"This video is unavailable\"}}") }
+            3 => .Back { body: song.slice(0, part) }
+            4 => .Back { body: song.slice(part, song.len()) }
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { true }
+}
+
+/// The part of the playing test that is online.
+priv fn online_songs(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net } {
+    let s = bitchord.app.State.new(dir, "")
+    send(mut s, .Rescan)
+    let own = s.songs.len()
+    s.tab = .Home
+    let songs: Vec<bitchord.catalog.Item> = []
+    for x in ["one", "gone", "two"] { songs.push(bitchord.catalog.Item { title: x.clone(), subtitle: "Song • Someone • 3:00", video: x.clone() }) }
+    s.online.home.load = .Ready
+    s.online.home.along = [0]
+    s.online.home.shelves = [bitchord.catalog.Shelf { title: "Songs", list: true, items: songs.clone() }]
+
+    // It is loading, and then it plays; the library stays as it was.
+    send(mut s, .Follow { item: songs[0].clone() })
+    assert s.loading && s.now.playing && title(s) == "one" && s.songs[own].artist == "Someone"
+    for _ in 0..10 { send(mut s, .Tick) }
+    assert !s.loading && s.now.playing && s.now.duration > 5.0 && s.shown.len() == own
+    wait(mut s, 1)
+    assert s.now.position > 0.9 && s.queue.order.len() == 3
+
+    // The next one can't be had, so the one after it is what comes.
+    for _ in 0..10 { send(mut s, .Tick) }
+    wait(mut s, 6)
+    for _ in 0..80 { send(mut s, .Tick) }
+    assert title(s) == "two" && s.now.playing && s.problem is .Some(_)
+
+    // Back, soon after the start, returns to the first; Pause while it loads is kept.
+    send(mut s, .Jump { at: 0 })
+    send(mut s, .Toggle)
+    for _ in 0..10 { send(mut s, .Tick) }
+    assert title(s) == "one" && !s.loading && !s.now.playing && s.now.duration > 5.0
+    send(mut s, .Toggle)
+    assert s.now.playing
+
+    // Songs of the same queue run into each other.
+    send(mut s, .Follow { item: songs[2].clone() })
+    for _ in 0..10 { send(mut s, .Tick) }
+    send(mut s, .Repeat)
+    send(mut s, .Repeat)
+    for _ in 0..10 { send(mut s, .Tick) }
+    assert bitchord.audio.now().armed
+    let was = s.now.handovers
+    wait(mut s, 7)
+    assert s.now.handovers == was + 1 && s.now.playing && title(s) == "two"
+
+    // A queue of songs that can't be had is not raced through.
+    let gone: Vec<bitchord.catalog.Item> = []
+    for i in 0..9 { gone.push(bitchord.catalog.Item { title: "$i", video: "gone$i" }) }
+    s.online.home.shelves = [bitchord.catalog.Shelf { list: true, items: gone.clone() }]
+    send(mut s, .Follow { item: gone[0].clone() })
+    for _ in 0..400 { send(mut s, .Tick) }
+    assert title(s) == "2" && !s.loading && !s.now.playing && s.problem is .Some(_)
+
+    // And back to the player's own songs.
+    send(mut s, .Show { tab: .Library })
+    send(mut s, .Play { song: 0 })
+    assert !s.loading && s.now.playing && s.now.duration == 60.0
 }

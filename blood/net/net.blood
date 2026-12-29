@@ -71,7 +71,12 @@ pub fn fetch(url: str, body: [u8]) -> Vec<u8> needs { http.Client } {
         let ask = if body.len == 0 { http.ClientRequest.get(url) } else {
             http.ClientRequest.post(url).with_json_body(std.text.from_utf8_slice(body) ?? "")
         }
-        let r = http.Client.execute((move ask).with_header("User-Agent", AGENT)?.with_header("Origin", "https://music.youtube.com")?)?
+        // The sound's servers compare who asks with who was given the link.
+        let sound = url.contains("youtube.com/youtubei/v1/player?") || url.contains(".googlevideo.com/")
+        let dressed = if sound { (move ask).with_header("User-Agent", bitchord.catalog.PLAYER_AGENT)? } else {
+            (move ask).with_header("User-Agent", AGENT)?.with_header("Origin", "https://music.youtube.com")?
+        }
+        let r = http.Client.execute(dressed)?
         if r.status == 200 { r.body.clone() } else { [] }
     } catch { _ => [] }
 }
@@ -82,6 +87,8 @@ test "net: posts a body, and takes only a good answer" {
         http.ClientStubCtrl.on_get("/gone", 404, "no")
         assert fetch("https://x.test/ask", std.bytes.of_str("{}")) == std.bytes.of_str("yes")
         assert fetch("https://x.test/gone", []).len() == 0
+        http.ClientStubCtrl.on_get("/videoplayback", 200, "part")
+        assert fetch("https://rr4---sn-vgqsrnld.googlevideo.com/videoplayback?a=1&range=0-3", []) == std.bytes.of_str("part")
         assert fetch("not an address", []).len() == 0
     }
 }

@@ -37,7 +37,7 @@ pub struct Online {
     pub opened: Vec<Page> = []
     priv art: Vec<Art> = []
     /// Numbers of requests nobody is waiting for any more; they still have to be taken back.
-    priv dropped: Vec<u32> = []
+    dropped: Vec<u32> = []
     /// The shelf at the top of the screen, and how far down it that is, in hundredths.
     priv near_shelf: u64 = 0
     priv near_part: u64 = 0
@@ -60,6 +60,11 @@ priv const SETTLED: u64 = 8
 pub fn Online.picture(o: Online, url: str) -> ui.ImageId {
     for a in o.art { if a.url == url { return a.picture } }
     ui.ImageId.none()
+}
+
+/// The small cover for any song: the library's, or an online one's.
+pub fn State.thumb(s: State, song: u64) -> ui.ImageId {
+    if s.songs[song].art.is_empty() { s.gallery.thumb(song) } else { s.online.picture(s.songs[song].art) }
 }
 
 /// Something is on its way, or about to be asked for.
@@ -158,7 +163,14 @@ pub fn State.page(s: State) -> view Page from { s } {
 /// The pictures the page needs, nearest the top first.
 priv fn wanted(s: State) -> Vec<str> {
     let out: Vec<str> = []
-    if s.open { return out }
+    if s.open {
+        // The queue's next few.
+        for at in s.queue.at..std.num.min(s.queue.order.len(), s.queue.at + 16) {
+            let art = s.songs[s.queue.order[at]].art
+            if !art.is_empty() && !has(out, art) { out.push(art.clone()) }
+        }
+        return out
+    }
     let p = s.page()
     // From what is on screen down, and then what is above it.
     let n = p.shelves.len()

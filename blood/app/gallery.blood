@@ -30,6 +30,8 @@ priv struct Taste { raw: u32, colors: [[f32; 3]; 16] }
 /// The current song's cover and the colours around it.
 pub struct Stage {
     priv path: str = ""
+    /// Made with a cover from the network.
+    priv posted: bool = false
     /// The song has a cover of its own.
     pub covered: bool = false
     pub hero: ui.ImageId = ui.ImageId { raw: 0 }
@@ -116,8 +118,9 @@ priv fn fingerprint(b: [u8]) -> u64 {
     h
 }
 
-/// Does the next bit of picture work. True when there is more; call it again soon.
-pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: Option<u64>, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
+/// Does the next bit of picture work. `poster` is the current song's cover when it is an online one,
+/// or empty while it is on its way. True when there is more; call it again soon.
+pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: Option<u64>, poster: Vec<u8>, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
     if host == 0 { return false }
     for id in g.trash { if !id.is_none() { let _ = ui.WindowHost.release_image(host, id.raw.to_u64()) } }
     g.trash = []
@@ -137,13 +140,15 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
     }
 
     let small = std.f32.ceil(THUMB * scale).to_u32()
-    if current is .Some(song) && songs[song].path != g.stage.path {
+    if current is .Some(song) && (songs[song].path != g.stage.path || (!g.stage.posted && poster.len() > 0)) {
         g.drop_stage()
-        g.stage = set_stage(songs[song], small, host)
+        g.stage = set_stage(songs[song], poster, small, host)
         return true
     }
     let song = g.of_song.len()
     if song >= songs.len() { return false }
+    // An online song's is with the pages' pictures.
+    if !songs[song].video.is_empty() { g.of_song.push(std.u64.MAX); return true }
     let art = bitchord.cover.find(songs[song].path)
     let seed = bitchord.mix.pair_hash(songs[song].title, "") % 12
     let key = if art is .Some(bytes) { fingerprint(bytes) } else { seed }
@@ -165,15 +170,16 @@ priv fn draw_icon(i: Icon, scale: f32, host: u64) -> ui.ImageId needs { ui.Windo
     ui.ImageId { raw: ui.WindowHost.image(host, 0, drawn.pixels, drawn.width, drawn.height).to_u32() }
 }
 
-priv fn set_stage(song: bitchord.library.Song, small: u32, host: u64) -> Stage needs { ui.WindowHost, std.sys.Fs } {
+priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, host: u64) -> Stage needs { ui.WindowHost, std.sys.Fs } {
     let seed = bitchord.mix.pair_hash(song.title, "")
-    let own: Option<image.Image> = if bitchord.cover.find(song.path) is .Some(bytes) { bitchord.cover.square(bytes, HERO_PX) } else { .None }
+    let own: Option<image.Image> = if poster.len() > 0 { bitchord.cover.square(poster, HERO_PX) } else if !song.video.is_empty() { .None } else if bitchord.cover.find(song.path) is .Some(bytes) { bitchord.cover.square(bytes, HERO_PX) } else { .None }
     let covered = own is .Some(_)
     let hero = own ?? bitchord.cover.stand_in(seed % 12, 256)
     let mesh = bitchord.cover.mesh(hero, seed)
     let thumb = try { image.resize(hero, small, small)? } catch { _ => bitchord.cover.stand_in(seed % 12, small) }
     Stage {
         path: song.path.clone()
+        posted: poster.len() > 0
         covered
         hero: put(host, hero)
         thumb: put(host, thumb)

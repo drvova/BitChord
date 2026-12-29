@@ -41,7 +41,84 @@ pub fn search(query: str) -> (str, str) {
     ("$ORIGIN/youtubei/v1/search?prettyPrint=false", "{$CONTEXT,\"query\":${quoted(query)},\"params\":\"EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D\"}")
 }
 /// The song's own page, for a browser or the YouTube Music app.
-pub fn link(item: Item) -> str { "$ORIGIN/watch?v=${item.video}" }
+pub fn link(video: str) -> str { "$ORIGIN/watch?v=$video" }
+
+/// The client that is asked for the sound, and how it names itself.
+pub const PLAYER: str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
+pub const PLAYER_AGENT: str = "com.google.visionos.youtube/0.1 (RealityDevice14,1; U; CPU visionOS 2_5 like Mac OS X; en_US)"
+priv const PLAYER_CONTEXT: str = "\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"0.1\",\"deviceMake\":\"Apple\",\"deviceModel\":\"RealityDevice14,1\",\"osName\":\"visionOS\",\"osVersion\":\"2.5.22F76\",\"hl\":\"en\",\"gl\":\"US\"}}"
+
+/// The address and the body to ask for a song's sound with.
+pub fn player(video: str) -> (str, str) { (PLAYER, "{$PLAYER_CONTEXT,\"videoId\":${quoted(video)}}") }
+
+@derive(Eq, Show)
+pub enum Sound {
+    /// A WebM file of Opus, `size` bytes long.
+    Found { url: str, size: u64 }
+    /// YouTube says this song can't be had.
+    Refused { why: str }
+    /// YouTube takes the listener's network for a bot's. That passes, or it doesn't.
+    Suspicious
+    /// Not an answer.
+    Nothing
+}
+
+/// Past this, a lighter file is taken: some 80 minutes at the best quality.
+priv const HEAVY: u64 = 80_000_000
+
+/// Reads the answer to `player`.
+pub fn sound(body: [u8]) -> Sound {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .Nothing }
+    let root = doc.root()
+    let status = text(root, ["playabilityStatus", "status"])
+    if status.is_empty() { return .Nothing }
+    if status != "OK" {
+        let why = text(root, ["playabilityStatus", "reason"])
+        if why.contains("not a bot") { return .Suspicious }
+        return .Refused { why: if why.is_empty() { "YouTube won't play this one" } else { why } }
+    }
+    let best = ""
+    let size: u64 = 0
+    if root.get("streamingData") is .Some(data) { if data.get("adaptiveFormats") is .Some(all) {
+        let it = all.elems()
+        while it.next(all) is .Some(f) {
+            if !text(f, ["mimeType"]).starts_with("audio/webm; codecs=\"opus") { continue }
+            // Dubbed videos have a track for each language.
+            if f.get("audioTrack") is .Some(t) { if t.get("audioIsDefault") is .Some(d) { if d.as_bool() == .Some(false) { continue } } }
+            let url = text(f, ["url"])
+            let n = std.num.parse_u64(text(f, ["contentLength"])) ?? 0
+            if !from_youtube(url) || n == 0 { continue }
+            // The best that isn't heavy, or else the lightest.
+            let better = best.is_empty() || (if size > HEAVY { n < size } else { n <= HEAVY && n > size })
+            if better { best = url; size = n }
+        }
+    } }
+    if best.is_empty() { .Refused { why: "No sound here that BitChord can play" } } else { .Found { url: best, size } }
+}
+
+/// Only YouTube's own servers are asked for sound.
+priv fn from_youtube(url: str) -> bool {
+    if !url.starts_with("https://") { return false }
+    let end: u64 = 8
+    while end < url.len() && url.byte(end) != '/' { end += 1 }
+    url[8..end].ends_with(".googlevideo.com")
+}
+
+/// Who a song is by: the first part of the line under it, past the word for what it is.
+pub fn artist(item: Item) -> str {
+    let parts = item.subtitle.split(" • ")
+    let kind = false
+    for k in ["Song", "Video", "Episode", "Single"] { if parts[0] == k { kind = true } }
+    if kind && parts.len() > 1 { parts[1].clone() } else { parts[0].clone() }
+}
+
+/// The same picture as `art`, as large as the player shows it. Its size is at the end of the address.
+pub fn large(art: str) -> str {
+    let at = art.len()
+    while at > 0 && art.byte(at - 1) != '=' { at -= 1 }
+    if at == 0 || !art[at..art.len()].starts_with("w") || art.contains("?") { return art.clone() }
+    "${art[0..at]}w1080-h1080-l90-rj"
+}
 
 priv fn quoted(s: str) -> str { std.json.encode<str>(s) }
 

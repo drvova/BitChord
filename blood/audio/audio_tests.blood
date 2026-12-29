@@ -49,6 +49,24 @@ priv fn tone(out: [f32], hz: f64) -> f64 {
     2.0 * std.f64.sqrt(re * re + im * im) / frames.to_f64()
 }
 
+/// `testdata/tone.webm`, six seconds of 1 kHz, with a hole in it that puts its end in a second part.
+priv fn long_tone() -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let b = std.sys.Fs.read("audio/testdata/tone.webm")?
+    let clusters: u64 = 0
+    let at: u64 = 0
+    while clusters < 4 {
+        at += 1
+        if b[at] == 0x1F && b[at + 1] == 0x43 && b[at + 2] == 0xB6 && b[at + 3] == 0x75 { clusters += 1 }
+    }
+    let out = b.slice(0, at)
+    // A Void element, which readers pass over.
+    let hole: u64 = 600000
+    for x in [0xECu8, 0x10, (hole >> 16).to_u8(), (hole >> 8 & 255).to_u8(), (hole & 255).to_u8()] { out.push(x) }
+    out.append_move(std.Vec.filled<u8>(hole, 0))
+    out.append_cloned(b.slice(at, b.len()))
+    out
+}
+
 test "player: plays, seeks, equalises, crossfades and ends" {
     provide { std.sys.Host } { provide { bitchord.audio.Player } {
         let dir = std.r#test.TempDir.with_prefix("bitchord-audio")?
@@ -94,5 +112,35 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         let _ = heard(3000.0, 4.0)
         assert bitchord.audio.now().ended && !bitchord.audio.now().playing
         assert heard(3000.0, 0.1) < 0.001
+
+        // A stream plays as far as it is here, waits in silence, and goes on where it stopped.
+        let song = long_tone()?
+        let part = bitchord.audio.PART
+        let id = bitchord.audio.Player.stream(song.len())
+        assert bitchord.audio.Player.load_stream(id, false) == -2.0 && bitchord.audio.Player.want(id) == 0
+        assert !bitchord.audio.Player.fill(id, 0, song[0..100])
+        assert bitchord.audio.Player.fill(id, 0, song[0..part])
+        assert std.f64.abs(bitchord.audio.Player.load_stream(id, false) - 6.0) < 0.1
+        bitchord.audio.Player.play(true)
+        let _ = heard(1000.0, 0.5)
+        let loud = heard(1000.0, 0.5)
+        assert loud > 0.05
+        let _ = heard(1000.0, 4.0)
+        let held = bitchord.audio.now()
+        assert held.waiting && held.playing && !held.ended && held.position > 2.0 && held.position < 4.5
+        assert heard(1000.0, 0.2) < 0.001 && bitchord.audio.now().position == held.position
+        assert bitchord.audio.Player.want(id) == part.to_i64()
+        assert bitchord.audio.Player.fill(id, part, song[part..song.len()])
+        assert std.f64.abs(heard(1000.0, 0.5) - loud) < 0.03 && !bitchord.audio.now().waiting
+        bitchord.audio.Player.seek(1.0)
+        assert std.f64.abs(heard(1000.0, 0.5) - loud) < 0.03
+        assert std.f64.abs(bitchord.audio.now().position - 1.5) < 0.001
+        let _ = heard(1000.0, 5.0)
+        assert bitchord.audio.now().ended
+
+        // Anything else is turned down.
+        let junk = bitchord.audio.Player.stream(5000)
+        assert bitchord.audio.Player.fill(junk, 0, std.Vec.filled<u8>(5000, 7))
+        assert bitchord.audio.Player.load_stream(junk, false) == -1.0 && bitchord.audio.Player.want(junk) == -1
     } }
 }

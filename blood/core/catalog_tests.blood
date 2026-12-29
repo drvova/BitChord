@@ -11,7 +11,7 @@ test "catalog: reads cards, songs and moods, and leaves out what leads nowhere" 
     assert home[0].items == [bitchord.catalog.Item { title: "Rainy", subtitle: "Playlist • YouTube Music", art: "https://a.test/226", browse: "VLPL1", params: "q" }]
     let .Some(songs) = bitchord.catalog.read(std.bytes.of_str(SEARCH)) else { assert false; return }
     assert songs[0].list && songs[0].items == [bitchord.catalog.Item { title: "One", subtitle: "U2", video: "v1" }]
-    assert bitchord.catalog.link(songs[0].items[0]) == "https://music.youtube.com/watch?v=v1"
+    assert bitchord.catalog.link("v1") == "https://music.youtube.com/watch?v=v1"
     let .Some(moods) = bitchord.catalog.read(std.bytes.of_str(MOODS)) else { assert false; return }
     assert moods[0].grid && moods[0].items == [bitchord.catalog.Item { title: "Chill", browse: "FE", params: "p", tone: 4288988671 }]
 }
@@ -25,4 +25,26 @@ test "catalog: nothing in an answer can trap the reader, and what is asked is al
     let doc = std.json.Doc.parse_bytes(std.bytes.of_str(bitchord.catalog.search("say \"hi\"\n\\").1))?
     let .Some(q) = doc.root().get("query") else { assert false; return }
     assert q.as_str() == .Some("say \"hi\"\n\\")
+}
+
+priv fn of(host: str, size: str) -> str { "{\"mimeType\":\"audio/webm; codecs=\\\"opus\\\"\",\"url\":\"https://$host/v?s=$size\",\"contentLength\":\"$size\"}" }
+priv fn read(text: str) -> bitchord.catalog.Sound { bitchord.catalog.sound(std.bytes.of_str(text)) }
+priv fn by(line: str) -> str { bitchord.catalog.artist(bitchord.catalog.Item { subtitle: line.clone() }) }
+
+test "catalog: finds a song's sound, and tells a refusal from a bad moment" {
+    let ok = "{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"adaptiveFormats\":["
+    let near = "r.googlevideo.com"
+    assert read("$ok${of(near, "10")},${of(near, "30")},${of(near, "20")}]}}") == .Found { url: "https://r.googlevideo.com/v?s=30", size: 30 }
+    // A long one is taken lighter, and only YouTube's servers are asked.
+    assert read("$ok${of(near, "90000000")},${of(near, "40000000")}]}}") == .Found { url: "https://r.googlevideo.com/v?s=40000000", size: 40000000 }
+    assert read("$ok${of("evil.test/.googlevideo.com", "10")}]}}") is .Refused { .. }
+    assert read("{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"}}") == .Refused { why: "Gone" }
+    assert read("{\"playabilityStatus\":{\"status\":\"UNPLAYABLE\",\"reason\":\"Sign in to confirm you’re not a bot\"}}") == .Suspicious
+    assert read("<html>") == .Nothing && read("{}") == .Nothing
+}
+
+test "catalog: names the artist, and asks for a large cover" {
+    assert by("U2 • Achtung Baby • 4:37") == "U2" && by("Song • U2") == "U2" && by("") == ""
+    assert bitchord.catalog.large("https://a.test/x=w120-h120-l90-rj") == "https://a.test/x=w1080-h1080-l90-rj"
+    assert bitchord.catalog.large("https://i.ytimg.com/vi/a/b.jpg?sqp=w1") == "https://i.ytimg.com/vi/a/b.jpg?sqp=w1" && bitchord.catalog.large("") == ""
 }

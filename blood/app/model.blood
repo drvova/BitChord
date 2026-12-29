@@ -41,8 +41,10 @@ pub enum Msg {
     Preset { index: u64 }
     Bypass
     Rescan
-    /// Something on an online page: opens the page it leads to, or the song in YouTube Music.
+    /// Something on an online page: opens the page it leads to, or plays the song and the ones beside it.
     Follow { item: bitchord.catalog.Item }
+    /// Opens the current song in YouTube Music.
+    Elsewhere
     /// Goes back from an opened page.
     Leave
     /// Moves a shelf to its card `to`.
@@ -88,6 +90,14 @@ pub struct State {
     /// The queue position the waiting deck holds, once a handover to it is armed.
     priv next: Option<u64> = .None
     pub problem: Option<str> = .None
+    /// The online song on the live deck, or on its way there, and the one after it.
+    priv live: Feed = Feed {}
+    priv coming: Feed = Feed {}
+    /// The current song is not here yet. The live deck may still hold another.
+    pub loading: bool = false
+    /// Songs passed over in a row.
+    priv skipped: u64 = 0
+    priv poster: Poster = Poster {}
     /// A `Tick` is on its way.
     priv ticking: bool = false
     /// A `Paint` is on its way.
@@ -129,6 +139,8 @@ pub const TICK_MS: i64 = 50
 priv const PREPARE_SEC: f64 = 40.0
 /// Back restarts the song after this long, and goes to the one before it sooner.
 priv const RESTART_SEC: f64 = 3.0
+/// Online songs that are passed over before giving up: a long queue is not raced through.
+priv const MAX_SKIPPED: u64 = 2
 priv const MAX_DEPTH: u64 = 6
 
 /// Handles one message. True asks for a `Tick` in `TICK_MS`, which goes on while a song plays; a
@@ -138,12 +150,15 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
     match move msg {
         .Tick => {
             s.ticking = false
+            s.live.turn()
+            s.coming.turn()
             tick(mut s)
             s.online.poll()
         }
         .Show { tab } => show(mut s, tab)
-        .Follow { item } => if item.video.is_empty() { s.online.open(item) } else if !bitchord.net.Net.open(bitchord.catalog.link(item)) {
-            s.problem = .Some("No app here opens ${item.title}")
+        .Follow { item } => if item.video.is_empty() { s.online.open(item) } else { play_online(mut s, item) }
+        .Elsewhere => if s.song() is .Some(song) {
+            if !s.songs[song].video.is_empty() && !bitchord.net.Net.open(bitchord.catalog.link(s.songs[song].video)) { s.problem = .Some("No app here opens it") }
         }
         .Leave => s.online.back()
         .Nothing => ()
@@ -191,7 +206,9 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Toggle => {
             if s.song() is .None {
                 if s.shown.len() > 0 { s.queue.replace(s.shown, 0, s.seed); start(mut s) }
-            } else if s.now.ended { start(mut s) } else {
+            } else if s.loading { s.now.playing = !s.now.playing }
+            else if s.now.ended || (s.live.on() && !s.live.loaded) { start(mut s) } else {
+                if s.live.on() && !s.live.trouble.is_empty() { s.live.revive(); s.problem = .None }
                 bitchord.audio.Player.play(!s.now.playing)
                 s.now = bitchord.audio.now()
             }
@@ -199,9 +216,17 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Next => if s.queue.advance(true) { start(mut s) }
         .Back => {
             if s.now.position <= RESTART_SEC { s.queue.back() }
+            else if s.live.loaded && !s.now.ended {
+                // It is all here already.
+                bitchord.audio.Player.seek(0.0)
+                bitchord.audio.Player.play(true)
+                s.next = .None
+                s.now = bitchord.audio.now()
+                return wake(mut s)
+            }
             start(mut s)
         }
-        .Seek { to } => {
+        .Seek { to } => if !s.loading {
             bitchord.audio.Player.seek(to.to_f64() * s.now.duration)
             s.next = .None
             s.now = bitchord.audio.now()
@@ -218,14 +243,20 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Open => { s.restore(read(s.settings)); equalise(s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
-    let wake = (s.now.playing || s.online.busy()) && !s.ticking
+    wake(mut s)
+}
+
+/// Whether a `Tick` has to be sent.
+priv fn wake(mut s: State) -> bool {
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy()) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
 
 /// Loads the next few pictures into the window `host`. True asks for a `Paint` right away.
 pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net } {
-    let covers = s.gallery.tend(s.songs, s.song(), host)
+    let poster = tend_poster(mut s)
+    let covers = s.gallery.tend(s.songs, s.song(), s.poster.bytes, host) || poster
     let art = tend_art(mut s, host)
     let more = (covers || art) && !s.painting
     if more { s.painting = true }
@@ -257,11 +288,19 @@ priv fn forget_next(mut s: State) needs { bitchord.audio.Player } {
 }
 
 /// Plays the queue's current song from its start, skipping any that can't be opened.
-priv fn start(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
-    s.next = .None
+fn start(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     s.problem = .None
+    s.skipped = 0
+    begin(mut s)
+}
+
+priv fn begin(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    s.next = .None
+    s.loading = false
+    s.live.drop(mut s.online.dropped)
     for _ in 0..s.queue.order.len() {
         let .Some(song) = s.song() else { break }
+        if !s.songs[song].video.is_empty() { stream(mut s, song); return }
         if bitchord.audio.load(false, s.songs[song].path, 0.0) is .Some(_) {
             bitchord.audio.Player.play(true)
             s.now = bitchord.audio.now()
@@ -276,16 +315,26 @@ priv fn start(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
 }
 
 priv fn tick(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    if s.loading { arrive(mut s); return }
     let before = s.now.handovers
     s.now = bitchord.audio.now()
     if s.now.handovers != before {
         // The waiting song has taken over on the audio thread; the queue catches up with it.
         if s.next is .Some(at) { s.queue.at = at }
         s.next = .None
+        s.problem = .None
+        s.live.drop(mut s.online.dropped)
+        if s.coming.loaded { s.live = s.coming.clone(); s.coming = Feed {} }
         read_lyrics(mut s)
     }
     if s.now.ended {
         if s.queue.advance(false) { start(mut s) }
+        return
+    }
+    if s.now.waiting && !s.live.trouble.is_empty() {
+        s.problem = .Some(s.live.trouble.clone())
+        bitchord.audio.Player.play(false)
+        s.now = bitchord.audio.now()
         return
     }
     if s.next is .None && s.now.playing && s.now.duration - s.now.position < PREPARE_SEC { prepare_next(mut s) }
@@ -296,15 +345,55 @@ priv fn prepare_next(mut s: State) needs { bitchord.audio.Player } {
     let .Some(at) = s.queue.next_at(false) else { return }
     let .Some(leaving) = s.song() else { return }
     let entering = s.queue.order[at]
-    // Marked before the file is opened: one that fails is tried again when the song ends, not every tick.
-    s.next = .Some(at)
-    let .Some(length) = bitchord.audio.load(true, s.songs[entering].path, 0.0) else { return }
+    let online = !s.songs[entering].video.is_empty()
+    if s.coming.on() && (!online || s.coming.song != entering) { s.coming.drop(mut s.online.dropped) }
+    if online {
+        if !s.coming.on() { s.coming = Feed.to(entering, s.songs[entering].video) }
+    }
+    // A file that fails is tried again when the song ends, not every tick. A stream is looked at each
+    // tick until it is here or has failed.
+    let opened = if online { s.coming.load(true) } else { bitchord.audio.load(true, s.songs[entering].path, 0.0) }
+    if !online || opened is .Some(_) || !s.coming.trouble.is_empty() { s.next = .Some(at) }
+    let .Some(length) = opened else { return }
     let _ = bitchord.audio.arm(bitchord.mix.plan(bitchord.mix.TrackAnalysis {}, bitchord.mix.TrackAnalysis {}, bitchord.mix.PairInput {
         out_id: s.songs[leaving].path.clone(), in_id: s.songs[entering].path.clone()
         out_duration: s.now.duration, in_duration: length
         earliest_out: s.now.position
         seam_reason: if s.blend { .None } else { .Some("blending is off") }
     }))
+}
+
+/// Starts bringing in an online song, or goes on with it when it was coming up next.
+priv fn stream(mut s: State, song: u64) needs { bitchord.audio.Player, std.sys.Fs } {
+    bitchord.audio.Player.unmix()
+    bitchord.audio.Player.play(false)
+    let handovers = bitchord.audio.now().handovers
+    if s.coming.on() && s.coming.song == song { s.live = s.coming.clone(); s.coming = Feed {} } else { s.live = Feed.to(song, s.songs[song].video) }
+    s.live.loaded = false
+    s.live.revive()
+    s.loading = true
+    s.lyrics = []
+    // What it will be, once it is here.
+    s.now = bitchord.audio.Now { playing: true, handovers }
+    arrive(mut s)
+}
+
+/// Plays the song that was on its way once enough of it is here, or gives up on it.
+priv fn arrive(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    if s.live.load(false) is .Some(_) {
+        s.loading = false
+        s.skipped = 0
+        bitchord.audio.Player.play(s.now.playing)
+        s.now = bitchord.audio.now()
+        return
+    }
+    if s.live.trouble.is_empty() { return }
+    let why = "${s.songs[s.live.song].title}: ${s.live.trouble}"
+    s.loading = false
+    s.now.playing = false
+    // Another song may do better, but not when it is the network, and not when several have not.
+    if s.live.refused && s.skipped < MAX_SKIPPED && s.queue.at + 1 < s.queue.order.len() { s.skipped += 1; s.queue.at += 1; begin(mut s) }
+    s.problem = .Some(why)
 }
 
 /// The text of a file that may well not be there, and then "".
@@ -328,12 +417,13 @@ priv fn keep(s: State) needs { std.sys.Fs } {
 priv fn read_lyrics(mut s: State) needs { std.sys.Fs } {
     s.lyrics = []
     let .Some(song) = s.song() else { return }
+    if !s.songs[song].video.is_empty() { return }
     s.lyrics = bitchord.lyrics.parse(read(bitchord.library.lyrics_path(s.songs[song].path)))
 }
 
 priv fn filter(mut s: State) {
     let shown: Vec<u64> = []
-    for i in 0..s.songs.len() { if bitchord.library.matches(s.songs[i], s.query) { shown.push(i) } }
+    for i in 0..s.songs.len() { if s.songs[i].video.is_empty() && bitchord.library.matches(s.songs[i], s.query) { shown.push(i) } }
     s.shown = shown
 }
 
@@ -342,6 +432,9 @@ priv fn rescan(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     bitchord.audio.Player.play(false)
     s.queue = bitchord.queue.Queue.new()
     s.next = .None
+    s.loading = false
+    s.live.drop(mut s.online.dropped)
+    s.coming.drop(mut s.online.dropped)
     s.now = bitchord.audio.now()
     s.lyrics = []
     s.songs = []

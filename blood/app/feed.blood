@@ -1,0 +1,159 @@
+/// Songs from YouTube Music, brought in while they play. Asked the way the Kotlin app asks first: as
+/// its signed-out visionOS client, which is answered with a plain link to the sound.
+namespace bitchord.app
+
+/// One online song on its way to a deck.
+pub struct Feed {
+    /// Its place in `State.songs`.
+    pub song: u64 = 0
+    /// "" when there is no song here.
+    pub video: str = ""
+    /// Why it can't go on, once it can't.
+    pub trouble: str = ""
+    /// The trouble is with the song, so asking again won't help.
+    pub refused: bool = false
+    /// It is on a deck.
+    pub loaded: bool = false
+    /// The player's number for it, or 0.
+    priv stream: u32 = 0
+    priv url: str = ""
+    priv size: u64 = 0
+    /// The part under way starts here.
+    priv at: u64 = 0
+    priv request: u32 = 0
+    priv tries: u64 = 0
+    /// Ticks to leave the network alone.
+    priv rest: u64 = 0
+}
+
+/// How often one thing is asked for before giving up, some ten seconds in all.
+priv const FEED_TRIES: u64 = 6
+/// How often YouTube has to turn a song down.
+priv const REFUSALS: u64 = 3
+priv const UNREACHABLE: str = "Can't reach YouTube Music"
+
+fn Feed.to(song: u64, video: str) -> Feed { Feed { song, video: video.clone() } }
+fn Feed.on(f: Feed) -> bool { !f.video.is_empty() }
+
+/// Lets the song go.
+fn Feed.drop(mut f: Feed, mut dropped: Vec<u32>) {
+    if f.request != 0 { dropped.push(f.request) }
+    f = Feed {}
+}
+
+/// Tries again after trouble, from where it stopped.
+fn Feed.revive(mut f: Feed) {
+    if f.refused { return }
+    f.trouble = ""
+    f.tries = 0
+    f.rest = 0
+}
+
+/// Whether something is still to come that a tick would bring.
+fn Feed.busy(f: Feed) -> bool { f.on() && f.trouble.is_empty() && (f.request != 0 || f.stream == 0) }
+
+/// Sends what is due and takes in what has come.
+fn Feed.turn(mut f: Feed) needs { bitchord.audio.Player, bitchord.net.Net } {
+    if !f.on() || !f.trouble.is_empty() { return }
+    if f.rest > 0 { f.rest -= 1; return }
+    if f.request == 0 {
+        if f.url.is_empty() {
+            let (url, body) = bitchord.catalog.player(f.video)
+            f.request = bitchord.net.Net.start(url, body)
+            return
+        }
+        let want = bitchord.audio.Player.want(f.stream)
+        if want < 0 { return }
+        f.at = want.to_u64()
+        f.request = bitchord.net.Net.start("${f.url}&range=${f.at}-${std.num.min(f.at + bitchord.audio.PART, f.size) - 1}", "")
+        return
+    }
+    let body: Vec<u8> = []
+    match bitchord.net.Net.check(f.request) {
+        .Waiting => return
+        .Failed => ()
+        .Back { body: b } => body = move b
+    }
+    f.request = 0
+    if f.url.is_empty() {
+        match bitchord.catalog.sound(body) {
+            .Found { url, size } => {
+                // Parts of another file would not fit the ones that are here.
+                if f.stream != 0 && size != f.size { f.trouble = UNREACHABLE; return }
+                if f.stream == 0 { f.stream = bitchord.audio.Player.stream(size) }
+                if f.stream == 0 { f.trouble = "Too long to play"; f.refused = true; return }
+                f.url = url.clone()
+                f.size = size
+                return
+            }
+            // YouTube says this of songs it plays a moment later too, so it has to say it again.
+            .Refused { why } => if f.tries + 1 >= REFUSALS { f.trouble = why.clone(); f.refused = true; return }
+            .Suspicious => if f.tries + 1 >= FEED_TRIES { f.trouble = "YouTube turned this network away as a bot"; return }
+            .Nothing => ()
+        }
+    } else if bitchord.audio.Player.fill(f.stream, f.at, body) { f.tries = 0; return }
+    f.tries += 1
+    f.rest = f.tries * 8
+    // A link lasts some hours, and then a new one has to be asked for.
+    if f.tries % 3 == 0 { f.url = "" }
+    if f.tries >= FEED_TRIES { f.trouble = UNREACHABLE }
+}
+
+/// Puts the song on a deck once enough of it is here: its length. None until then.
+fn Feed.load(mut f: Feed, waiting: bool) -> Option<f64> needs { bitchord.audio.Player } {
+    if f.stream == 0 || !f.trouble.is_empty() { return .None }
+    let length = bitchord.audio.Player.load_stream(f.stream, waiting)
+    if length == -2.0 { return .None }
+    if length < 0.0 { f.trouble = "Can't play this one"; f.refused = true; return .None }
+    f.loaded = true
+    .Some(length)
+}
+
+/// The place of an online song in `State.songs`, after the library's own.
+priv fn adopt(mut s: State, item: bitchord.catalog.Item) -> u64 {
+    for i in 0..s.songs.len() { if s.songs[i].video == item.video { return i } }
+    s.songs.push(bitchord.library.Song {
+        path: "yt:${item.video}", title: item.title.clone(), artist: bitchord.catalog.artist(item)
+        video: item.video.clone(), art: item.art.clone()
+    })
+    s.songs.len() - 1
+}
+
+/// Plays `item` and the songs beside it on the page.
+fn play_online(mut s: State, item: bitchord.catalog.Item) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    let beside: Vec<bitchord.catalog.Item> = []
+    for shelf in s.page().shelves {
+        let here = false
+        for x in shelf.items { if x == item { here = true } }
+        if here && beside.len() == 0 { beside = shelf.items.clone() }
+    }
+    if beside.len() == 0 { beside = [item.clone()] }
+    let queue: Vec<u64> = []
+    let at: u64 = 0
+    for x in beside {
+        if x.video.is_empty() { continue }
+        if x == item { at = queue.len() }
+        queue.push(adopt(mut s, x))
+    }
+    s.queue.replace(queue, at, s.seed)
+    start(mut s)
+}
+
+/// The live song's cover, larger than the lists show it.
+priv struct Poster { url: str = "", request: u32 = 0, tries: u64 = 0, bytes: Vec<u8> = [] }
+
+/// Fetches the playing song's cover. True when it came in.
+fn tend_poster(mut s: State) -> bool needs { bitchord.net.Net } {
+    let url = if s.song() is .Some(song) { bitchord.catalog.large(s.songs[song].art) } else { "" }
+    if url != s.poster.url {
+        if s.poster.request != 0 { s.online.dropped.push(s.poster.request) }
+        s.poster = Poster { url }
+    }
+    if s.poster.url.is_empty() || s.poster.bytes.len() > 0 || s.poster.tries >= FEED_TRIES { return false }
+    if s.poster.request == 0 { s.poster.request = bitchord.net.Net.start(s.poster.url, ""); return false }
+    match bitchord.net.Net.check(s.poster.request) {
+        .Waiting => false
+        .Failed => { s.poster.request = 0; s.poster.tries += 1; false }
+        .Back { body } => { s.poster.request = 0; s.poster.bytes = move body; true }
+    }
+}

@@ -153,7 +153,7 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
             icon(s, mut v, .RoundPlay, 1.0)
         }
     }
-    if s.songs.len() == 0 {
+    if s.songs.len() == 0 || !s.songs[0].video.is_empty() {
         v.col("empty", ui.Box { h: .Fill, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
             words(mut v, "none", "No songs yet", 20.0, SEMIBOLD, white(1.0))
             words(mut v, "hint", "Put MP3, FLAC or WAV files in", 16.0, REGULAR, muted())
@@ -326,17 +326,19 @@ priv fn card(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item
 }
 
 priv fn online_row(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item, divided: bool, width: f32) {
-    let style = v.style(ui.Style { bg: .Some(black()), hover_bg: .Some(grey(0.06)), pressed_bg: .Some(grey(0.14)), pad: sides(GUTTER, 4.0) })
     let pictured = !item.art.is_empty()
+    let on = if s.song() is .Some(i) { !item.video.is_empty() && s.songs[i].video == item.video } else { false }
+    let style = v.style(ui.Style { bg: .Some(if on { grey(0.14) } else { black() }), hover_bg: .Some(grey(if on { 0.14 } else { 0.06 })), pressed_bg: .Some(grey(0.14)), pad: sides(GUTTER, 4.0) })
     v.row_ix(at, ui.Box { h: .Fixed { pt: 60.0 }, gap: 14.0, align: .Center, style }) { mut v =>
         v.on_click(.Follow { item: item.clone() })
         v.describe_label("${item.title}, ${item.subtitle}")
         if pictured { art(mut v, s.online.picture(item.art), 52.0, 8.0) }
-        let room = width - 2.0 * GUTTER - if pictured { 66.0 } else { 0.0 }
+        let room = width - 2.0 * GUTTER - if pictured { 66.0 } else { 0.0 } - if on { 34.0 } else { 0.0 }
         v.col("text", ui.Box { gap: 2.0 }) { mut v =>
             one_line(mut v, "title", item.title, 16.0, MEDIUM, white(1.0), room)
             one_line(mut v, "artist", item.subtitle, 14.0, REGULAR, muted(), room)
         }
+        if on { icon(s, mut v, if s.now.playing { .Bars } else { .Paused }, 1.0) }
     }
     if divided { rule(s, mut v, at, GUTTER + if pictured { 68.0 } else { 0.0 }) }
 }
@@ -409,7 +411,7 @@ priv fn mood_ink(tone: u32, lighter: f32, darker: f32) -> ui.Color {
 
 priv fn rows(s: State, mut v: ui.View<Msg>, width: f32) {
     v.scroll("list", ui.Box { h: .Fill }) { mut v =>
-        for i in s.shown { song_row(s, mut v, i, s.song() == .Some(i), i + 1 < s.songs.len(), width) }
+        for i in s.shown { song_row(s, mut v, i, s.song() == .Some(i), i != s.shown[s.shown.len() - 1], width) }
         gap(mut v, "end", clearance(s))
     }
 }
@@ -422,7 +424,7 @@ priv fn song_row(s: State, mut v: ui.View<Msg>, song: u64, on: bool, divided: bo
     v.row_ix(song, ui.Box { h: .Fixed { pt: 60.0 }, gap: 14.0, align: .Center, style }) { mut v =>
         v.on_click(.Play { song })
         v.describe_label("$name, $artist")
-        art(mut v, s.gallery.thumb(song), 52.0, 8.0)
+        art(mut v, s.thumb(song), 52.0, 8.0)
         let room = width - 2.0 * GUTTER - 66.0 - if on { 34.0 } else { 0.0 }
         v.col("text", ui.Box { gap: 2.0 }) { mut v =>
             one_line(mut v, "title", name, 16.0, MEDIUM, white(1.0), room)
@@ -509,12 +511,14 @@ priv fn hero(s: State, mut v: ui.View<Msg>, w: f32, h: f32, over: ui.ImageId) {
 /// The handle to put the player away with, and where the song came from.
 priv fn handle(s: State, mut v: ui.View<Msg>) {
     gap(mut v, "above", s.above)
+    let online = if s.song() is .Some(i) { !s.songs[i].video.is_empty() } else { false }
+    let from = if s.loading || s.now.waiting { "Loading" } else if online { "Playing from YouTube Music" } else { "Playing from Library" }
     v.col("fold", ui.Box { h: .Fixed { pt: 44.0 }, gap: 8.0, align: .Center, pad: sides(0.0, 9.0) }) { mut v =>
         v.on_click(.Fold)
         v.describe_label("Close the player")
         let grip = v.style(ui.Style { corners: .Capsule, bg: .Some(white(0.5)) })
         v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: grip })
-        words(mut v, "from", "Playing from Library", 12.0, MEDIUM, white(0.75))
+        words(mut v, "from", from, 12.0, MEDIUM, white(0.75))
     }
 }
 
@@ -595,7 +599,11 @@ priv fn name(s: State, mut v: ui.View<Msg>, song: u64, width: f32, small: bool) 
 /// The line being sung, on the way to the rest of them.
 priv fn strip(s: State, mut v: ui.View<Msg>, width: f32) {
     if s.problem is .Some(p) {
-        v.row("problem", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center }) { mut v => one_line(mut v, "text", p, 15.0, MEDIUM, white(0.92), width) }
+        let online = if s.song() is .Some(i) { !s.songs[i].video.is_empty() } else { false }
+        v.row("problem", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center }) { mut v =>
+            if online { v.on_click(.Elsewhere); v.describe_label("$p. Open it in YouTube Music") }
+            one_line(mut v, "text", p, 15.0, MEDIUM, white(0.92), width)
+        }
         return
     }
     if s.lyrics.len() == 0 { gap(mut v, "strip", 14.0); return }
@@ -759,7 +767,7 @@ priv fn queue(s: State, mut v: ui.View<Msg>, width: f32) {
             v.row_ix(at, ui.Box { h: .Fixed { pt: 56.0 }, gap: 12.0, align: .Center, style }) { mut v =>
                 v.on_click(.Jump { at })
                 v.describe_label("Play ${s.songs[song].title}")
-                art(mut v, s.gallery.thumb(song), 44.0, 6.0)
+                art(mut v, s.thumb(song), 44.0, 6.0)
                 v.col("text", ui.Box { gap: 1.0 }) { mut v =>
                     one_line(mut v, "title", s.songs[song].title, 16.0, MEDIUM, white(0.92), width - 60.0)
                     one_line(mut v, "artist", s.songs[song].artist, 14.0, REGULAR, white(0.55), width - 60.0)

@@ -3,7 +3,7 @@ Package {
     name: "bitchord.net"
     caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
     test_caps: [.Clock]
-    deps: [Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }]
+    deps: [Dep { name: "bitchord.core" }, Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }]
     ffi: Ffi {
         symbols: ["bc_net_*"]
         // On iOS `worker.c` compiles to nothing by itself, and `ios/net.m` includes it.

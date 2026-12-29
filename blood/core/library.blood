@@ -2,7 +2,14 @@
 namespace bitchord.library
 
 @derive(Eq, Show)
-pub struct Song { pub path: str, pub title: str, pub artist: str }
+pub struct Song {
+    pub path: str
+    pub title: str
+    pub artist: str
+    /// For a song from YouTube Music, its number there and where its picture is; its `path` is only a name.
+    pub video: str = ""
+    pub art: str = ""
+}
 
 /// The formats the player decodes.
 priv const PLAYABLE: [str; 3] = [".mp3", ".flac", ".wav"]

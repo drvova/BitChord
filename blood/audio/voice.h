@@ -9,6 +9,7 @@ static struct {
     float window[VOICE_N], cosine[VOICE_N / 2], sine[VOICE_N / 2], share[VOICE_BINS], kept[VOICE_BINS];
     uint32_t at;       // frames since the last block, below VOICE_HOP
     float cut, wanted; // how much of the voice goes, and should
+    float mids, sides; // how loud the two have been over the last seconds
     bool on, ready;
 } voice;
 
@@ -17,6 +18,7 @@ static void voice_clear(void) {
     memset(voice.out, 0, sizeof voice.out);
     memset(voice.kept, 0, sizeof voice.kept);
     voice.at = 0;
+    voice.mids = voice.sides = 0;
 }
 static float slope(float x, float from, float to) { x = (x - from) / (to - from); return x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x); }
 static void voice_set(float cut) {
@@ -58,7 +60,17 @@ static void fourier(float *re, float *im, bool back) {
 // Both sides go through one transform, left as the real part and right as the imaginary one.
 static void voice_block(void) {
     static float re[VOICE_N], im[VOICE_N];
-    voice.cut += (voice.wanted - voice.cut) * 0.5f;
+    float mids = 0, sides = 0;
+    for (int i = 0; i < VOICE_N; i++) {
+        float m = voice.in[i * 2] + voice.in[i * 2 + 1], d = voice.in[i * 2] - voice.in[i * 2 + 1];
+        mids += m * m;
+        sides += d * d;
+    }
+    voice.mids += (mids - voice.mids) * 0.005f;
+    voice.sides += (sides - voice.sides) * 0.005f;
+    // In mono everything is in the middle, and nothing would be left.
+    bool mono = voice.sides < voice.mids * 1e-4f;
+    voice.cut += ((mono ? 0 : voice.wanted) - voice.cut) * (mono ? 0.05f : 0.3f);
     for (int i = 0; i < VOICE_N; i++) { re[i] = voice.in[i * 2] * voice.window[i]; im[i] = voice.in[i * 2 + 1] * voice.window[i]; }
     fourier(re, im, false);
     for (int i = 0; i <= VOICE_N / 2; i++) {

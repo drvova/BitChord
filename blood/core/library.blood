@@ -13,6 +13,8 @@ pub struct Song {
     pub from: str = ""
     /// ReplayGain's advice for a file, in hundredths of a dB.
     pub gain: Option<i64> = .None
+    /// For a file on a server, its address there; `path` is where it is kept once it was fetched.
+    pub far: str = ""
 }
 
 /// The formats the player decodes.

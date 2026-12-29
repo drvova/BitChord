@@ -1048,7 +1048,7 @@ test "app: files are named after their tags, in every format" {
     provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
         let s = bitchord.app.State.new("audio/testdata", "")
         send(mut s, .Rescan)
-        assert s.shown.len() == 6
+        assert s.shown.len() == 8
         ticks(mut s, 3)
         let named: u64 = 0
         for i in s.shown {
@@ -1056,7 +1056,7 @@ test "app: files are named after their tags, in every format" {
             if s.songs[i].path.ends_with("flac") { assert s.songs[i].gain == .Some(-750) }
         }
         // The WebM has none, and keeps its file's name.
-        assert named == 5
+        assert named == 7
     } }
 }
 
@@ -1350,6 +1350,80 @@ test "app: Libre.fm is asked, told of plays, and left; and a proxy is taken when
             assert third.proxy_line() == "10.0.0.9:1080"
             send(mut s, .Widen)
             assert s.save().contains(" wide=1")
+        }
+    }
+}
+
+/// A server with one song of three parts, that asks for a name and a password.
+layer Nas(at: str, move song: Vec<u8>): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, _body: str, who: str) -> u32 {
+        let parts = who.split("\n")
+        if parts.len() != 4 || parts[1] != "http://10.0.0.5" || parts[2] != std.enc.base64_str(std.bytes.of_str("me:pw"), .Standard) { return 9 }
+        note(at, "asked", "${noted(at, "asked")}$url ${parts[3]}\n")
+        if url == "http://10.0.0.5/music/" { return 1 }
+        if url == "http://10.0.0.5/music/Ann/" { return 2 }
+        if !url.ends_with("Far.wav") { return 9 }
+        10 + (std.num.parse_u64(parts[3][0..parts[3].find("-") ?? 0]) ?? 0).to_u32() / (4 << 20)
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        if id == 9 { return .Failed }
+        let song_row = "<D:response><D:href>/music/Ann/NN</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>${song.len()}</D:getcontentlength></D:prop></D:propstat></D:response>"
+        if id == 1 { return .Back { body: std.bytes.of_str("<D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>/music/Ann/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response></D:multistatus>") } }
+        if id == 2 { return .Back { body: std.bytes.of_str("<D:multistatus xmlns:D=\"DAV:\">${song_row.replace("NN", "Ann%20-%20Far.wav")}${song_row.replace("NN", "Ann%20-%20Gone.wav")}</D:multistatus>") } }
+        let from = (id.to_u64() - 10) * (4 << 20)
+        .Back { body: song.slice(from, std.num.min(from + (4 << 20), song.len())) }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+
+test "app: songs on a server join the library, come here before they play, and leave with it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-dav")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        let song = silence(60)
+        provide { bitchord.audio.Player, Alone, Nas(at.clone(), song.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            for (address, user, password) in [("nowhere at all?", "me", "pw"), ("http://10.0.0.5/music", "me", "no")] {
+                send(mut s, .Pick { part: .Server })
+                send(mut s, .MenuName { text: address.clone() })
+                send(mut s, .MenuMore { at: 1, text: user.clone() })
+                send(mut s, .MenuMore { at: 2, text: password.clone() })
+                send(mut s, .JoinServer)
+                for _ in 0..12 { send(mut s, .Tick) }
+                assert s.songs.len() == 0 && !s.toast.is_empty()
+            }
+            send(mut s, .Pick { part: .Server })
+            send(mut s, .MenuName { text: "http://10.0.0.5/music" })
+            send(mut s, .MenuMore { at: 1, text: "me" })
+            send(mut s, .MenuMore { at: 2, text: "pw" })
+            send(mut s, .JoinServer)
+            for _ in 0..8 { send(mut s, .Tick) }
+                        assert s.server_line() == "2 songs" && s.songs.len() == 2 && s.songs[0].title == "Far" && s.songs[0].artist == "Ann"
+            assert read_text(at, "kept/settings").contains("pw") == false
+
+            send(mut s, .Play { song: 0 })
+            assert s.loading && s.now.playing
+            for _ in 0..20 { if s.loading { send(mut s, .Tick) } }
+            assert !s.loading && s.now.playing && title(s) == "Far" && std.f64.abs(s.now.duration - 60.0) < 0.1
+            assert std.sys.Fs.read(s.songs[s.queue.order[s.queue.at]].path)? == song
+            // One that doesn't come says so, and isn't asked for forever.
+            send(mut s, .Next)
+            for _ in 0..12 { send(mut s, .Tick) }
+            assert !s.loading && !s.now.playing && (s.problem ?? "").contains("doesn't send it")
+
+            // A place in a playlist is found again, and so is all of it after the app was closed.
+            let again = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut again, .Open)
+            assert again.songs.len() == 2 && again.file_of(bitchord.app.row_of(again, 1)) == .Some(1)
+            note(at, "asked", "")
+            send(mut again, .Play { song: 0 })
+            assert !again.loading && again.now.playing && noted(at, "asked") == ""
+            send(mut again, .LeaveServer)
+            assert again.songs.len() == 0 && read_text(at, "kept/webdav") == "" && read_text(at, "kept/webdav-songs") == "" && again.server_line() == "Off"
         }
     }
 }

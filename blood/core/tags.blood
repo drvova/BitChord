@@ -16,7 +16,7 @@ pub fn be(b: [u8], at: u64, n: u64) -> u64 {
     for i in at..at + n { out = out * 256 + b[i].to_u64() }
     out
 }
-priv fn le32(b: [u8], at: u64) -> u64 { b[at].to_u64() + b[at + 1].to_u64() * 256 + b[at + 2].to_u64() * 65536 + b[at + 3].to_u64() * 16777216 }
+pub fn le32(b: [u8], at: u64) -> u64 { b[at].to_u64() + b[at + 1].to_u64() * 256 + b[at + 2].to_u64() * 65536 + b[at + 3].to_u64() * 16777216 }
 
 /// ID3's sizes keep the top bit of each byte clear.
 pub fn synchsafe(b: [u8], at: u64) -> u64 {
@@ -145,6 +145,22 @@ pub fn comments(b: [u8]) -> Tags {
         at += len
     }
     t
+}
+
+/// The entries of a WAV's own list, where there is no better word for them.
+pub fn Tags.riff(mut t: Tags, b: [u8]) {
+    let at: u64 = 0
+    while at + 8 <= b.len {
+        let n = le32(b, at + 4)
+        if n > b.len - at - 8 { return }
+        let end = at + 8 + n
+        while end > at + 8 && b[end - 1] == 0 { end -= 1 }
+        if n < 4096 && end > at + 8 {
+            if t.title.is_empty() && starts(b, at, "INAM") { t.take("title", utf8(b[at + 8..end])) }
+            if t.artist.is_empty() && starts(b, at, "IART") { t.take("artist", utf8(b[at + 8..end])) }
+        }
+        at += 8 + n + n % 2
+    }
 }
 
 /// The comments of an Ogg file, out of its front.

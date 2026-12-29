@@ -82,7 +82,7 @@ priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg }
 priv fn menu_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
     match s.menu.part {
-        .Name { .. } | .Token | .LastFm | .Proxy => ()
+        .Name { .. } | .Token | .LastFm | .Proxy | .Server => ()
         .Tongue => {
             out.push(Choice { glyph: if s.tongue.is_empty() { .Check } else { .Leave }, label: "Off", msg: .Tongue { to: "" } })
             for t in bitchord.translate.TONGUES { out.push(Choice { glyph: if s.tongue == t.0 { .Check } else { .Lyrics }, label: t.1.clone(), msg: .Tongue { to: t.0.clone() } }) }
@@ -206,6 +206,7 @@ priv fn form_of(s: State) -> Option<Form> {
         .Token => .Some(Form { title: "ListenBrainz", how: "Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.", hints: ["User token"], go: "Connect", msg: .Brainz { on: true } })
         .LastFm => .Some(Form { title: "Last.fm", how: "Last.fm wants a key for every app. Make one for free at last.fm/api/account/create, and then say yes in the browser. Songs you play go to your public list there.", hints: ["API key", "Shared secret"], go: "Connect", msg: .JoinFm { libre: false } })
         .Proxy => .Some(Form { title: "Proxy", how: "Everything the app asks for goes through it, and nothing around it. An address like socks5://name:password@host:1080, or http://host:8080. Empty for none.", hints: ["Address"], go: "Use it", msg: .UseProxy })
+        .Server => .Some(Form { title: "Music on a server", how: "A folder on a server that speaks WebDAV, as Nextcloud and most network drives do. Its songs join your library, and each comes here before it plays. Without https only for a server at home.", hints: ["https://server/folder", "Name", "Password"], go: "Connect", msg: .JoinServer })
         _ => .None
     }
 }

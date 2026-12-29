@@ -14,7 +14,7 @@ still the full one, and nothing here changes it.
 
 ## What it does
 
-- Plays MP3, FLAC, WAV, M4A (AAC), Ogg Vorbis and Opus files from a folder and the folders inside it. Titles and
+- Plays MP3, FLAC, WAV, M4A (AAC and Apple Lossless), Ogg Vorbis and Opus files from a folder and the folders inside it. Titles and
   artists come from the files' tags, or from their names (`Artist - Title.mp3`) without any.
 - Queue, shuffle, repeat, search and seeking.
 - A menu on every song, behind its three dots or a right click: like it, play it next, add it to the queue or a playlist,
@@ -38,6 +38,10 @@ still the full one, and nothing here changes it.
 - What you listened to: songs, artists and hours for a week, a month, a year or in all. It stays on the device, and a
   switch turns it off. With a token from [ListenBrainz](https://listenbrainz.org) your plays go there too, and wait
   while there is no network. The same goes for Libre.fm, and for Last.fm with a key you make there: say yes in the browser.
+- Music on a WebDAV server, as Nextcloud and most network drives are: its songs join the library, and each is brought
+  here whole before it plays, the next one while there is time. The last gigabyte stays on the device. Without https
+  only for a server at home. The password is in a file of its own beside the settings, readable to nobody else, and
+  in no backup.
 - A proxy, HTTP or SOCKS5, with a login where it wants one. Everything goes through it or not at all, except Google's
   sign-in page on the phones, which is the system's browser.
 - A look for a newer version once a day, among this repository's releases with a tag like `blood-v0.2`. It opens the page.
@@ -84,11 +88,10 @@ still the full one, and nothing here changes it.
 - Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
-- ALAC in M4A files, and tags in WAV files.
 - Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
   The watch's queue has no covers.
 - Backups to Google Drive, which need a key that belongs to the Kotlin app. Telling YouTube what you played.
-- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting, files over SMB and WebDAV, moving covers, and widgets.
+- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting, files over SMB, moving covers, and widgets.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 
@@ -108,7 +111,7 @@ desktop/build.sh
 target/desktop/bitchord ~/some/folder
 ```
 
-Blood's own TLS is new: it calls itself unaudited, speaks only TLS 1.3 and knows no proxy. `BITCHORD_RELAY` names
+Blood's own TLS is new: it calls itself unaudited, speaks only TLS 1.3. `BITCHORD_RELAY` names
 an HTTP address to put in front of every request instead, for testing: `http://127.0.0.1:8099`.
 
 Keep the `fonts` folder beside the program. Without it, text is in the system's typeface.

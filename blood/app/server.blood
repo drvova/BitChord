@@ -1,0 +1,236 @@
+/// The songs of a WebDAV server among those of the library: `WebDavRepository.kt`. A song is brought here whole
+/// before it plays, and the ones brought last are kept, so it goes for every format and plays again without the server.
+namespace bitchord.app
+
+struct Server {
+    /// The folder's address, "" for none, and who asks for it.
+    address: str = ""
+    user: str = ""
+    password: str = ""
+    /// Folders still to look into, and what was found so far.
+    folders: Vec<str> = []
+    looked: u64 = 0
+    found: Vec<bitchord.dav.Entry> = []
+    looking: bool = false
+    request: u32 = 0
+    tries: u64 = 0
+    /// What the library has from there.
+    files: Vec<bitchord.dav.Entry> = []
+    /// The song on its way here: its address, size, and what has come of it.
+    url: str = ""
+    path: str = ""
+    size: u64 = 0
+    bytes: Vec<u8> = []
+    fetching: u32 = 0
+    failed: u64 = 0
+    /// The last one that wouldn't come.
+    lost: str = ""
+    /// It is waited for: the song the queue is at.
+    awaited: Option<u64> = .None
+}
+priv const MOST_FOLDERS: u64 = 3000
+priv const MOST_FILES: u64 = 10000
+priv const FAR_PART: u64 = 4 << 20
+priv const FAR_TRIES: u64 = 3
+/// How much of the server's music stays on this device.
+priv const FAR_KEPT: u64 = 1 << 30
+
+fn Server.busy(f: Server) -> bool { f.looking || !f.url.is_empty() }
+pub fn State.server_line(s: State) -> str {
+    if s.server.address.is_empty() { "Off" } else if s.server.looking { "${s.server.found.len()} songs so far" } else if s.server.files.len() == 1 { "1 song" } else { "${s.server.files.len()} songs" }
+}
+/// How much of the song that is waited for is here, 0 to 1.
+pub fn State.server_part(s: State) -> f32 { if s.server.size == 0 { 0.0 } else { s.server.bytes.len().to_f32() / s.server.size.to_f32() } }
+
+/// Where a song from there is kept.
+priv fn kept_at(s: State, url: str) -> str {
+    std.path.join(beside(s, "server"), "${bitchord.lastfm.md5(url)}.${bitchord.dav.ending(url)}")
+}
+priv fn here(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.stat(path)?.kind == .File } catch { std.sys.IoError { .. } => false } }
+
+/// Reads who it is and what was there the last time.
+fn read_server(mut s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let saved = read(beside(s, "webdav")).split("\n")
+    if saved.len() < 3 || saved[0].is_empty() { return }
+    s.server = Server { address: saved[0].clone(), user: saved[1].clone(), password: saved[2].clone() }
+    for line in read(beside(s, "webdav-songs")).split("\n") {
+        let at = line.find(" ") ?? 0
+        if at > 0 { s.server.files.push(bitchord.dav.Entry { url: line[at + 1..line.len()].clone(), folder: false, size: std.num.parse_u64(line[0..at]) ?? 0 }) }
+    }
+}
+/// Puts the songs from there with the others.
+fn add_far(mut s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let known: std.Map<str, bool> = std.Map.new()
+    for x in s.songs { if !x.far.is_empty() { known.insert(x.far.clone(), true) } }
+    for f in s.server.files {
+        if known.get(f.url) ?? false { continue }
+        if bitchord.dav.song(f.url, s.server.address) is .Some(found) {
+            let one = found.clone()
+            one.path = kept_at(s, f.url)
+            s.songs.push(one)
+        }
+    }
+}
+
+fn join_server(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    let address = bitchord.dav.address(s.menu.field(0))
+    let user = s.menu.field(1).trim().clone()
+    let password = s.menu.field(2)
+    if address.is_empty() || user.contains("\n") || password.contains("\n") || user.contains(":") { s.say("Write it as https://server/folder"); return }
+    leave_server(mut s)
+    s.server = Server { address, user, password }
+    let _ = write_private(beside(s, "webdav"), "${s.server.address}\n${s.server.user}\n${s.server.password}\n")
+    look_there(mut s)
+}
+fn leave_server(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    if s.server.address.is_empty() { return }
+    for r in [s.server.request, s.server.fetching] { if r != 0 { s.online.dropped.push(r) } }
+    s.server = Server {}
+    remove(beside(s, "webdav"))
+    remove(beside(s, "webdav-songs"))
+    let _ = try { std.sys.Fs.remove_tree(beside(s, "server"))?; true } catch { std.sys.IoError { .. } => false }
+    rescan(mut s)
+}
+/// Looks through the folders there again.
+fn look_there(mut s: State) {
+    if s.server.address.is_empty() || s.server.looking { return }
+    s.server.folders = [s.server.address.clone()]
+    s.server.looked = 0
+    s.server.found = []
+    s.server.tries = 0
+    s.server.looking = true
+}
+
+priv fn Server.origin(f: Server) -> str { bitchord.dav.origin(f.address) }
+
+fn tend_server(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if s.server.looking { look_on(mut s) }
+    if !s.server.url.is_empty() { bring_on(mut s) }
+}
+/// Waits for the queue's song to come from the server, and `begin` goes on from there.
+fn await_far(mut s: State, song: u64) needs { bitchord.audio.Player } {
+    bitchord.audio.Player.unmix()
+    bitchord.audio.Player.play(false)
+    s.server.awaited = .Some(song)
+    s.loading = true
+    s.lyrics = []
+    s.now = bitchord.audio.Now { playing: true, handovers: bitchord.audio.now().handovers }
+}
+/// Whether that is over: it is here, or won't be.
+fn arrived(mut s: State, song: u64) -> bool needs { std.sys.Fs } {
+    if fetched(mut s, song) { return true }
+    if s.server.lost != s.songs[song].far { return false }
+    s.server.awaited = .None
+    s.loading = false
+    s.now.playing = false
+    s.problem = .Some("${s.songs[song].title}: the server doesn't send it")
+    false
+}
+priv fn look_on(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
+    if s.server.request == 0 {
+        if s.server.looked >= s.server.folders.len() || s.server.found.len() >= MOST_FILES { looked(mut s); return }
+        s.server.request = bitchord.net.Net.start(s.server.folders[s.server.looked], "", bitchord.net.folder(s.server.origin(), s.server.user, s.server.password))
+        return
+    }
+    let body = match bitchord.net.Net.check(s.server.request) { .Waiting => return, .Failed => [], .Back { body } => body }
+    s.server.request = 0
+    if body.len() == 0 {
+        s.server.tries += 1
+        if s.server.tries < FAR_TRIES { return }
+        s.server.tries = 0
+        // One folder may be closed to this user; when it is the first, there is nothing.
+        if s.server.looked == 0 { s.server.looking = false; s.say("The server doesn't answer, or doesn't let you in"); return }
+        s.server.looked += 1
+        return
+    }
+    let of = s.server.folders[s.server.looked].clone()
+    s.server.looked += 1
+    s.server.tries = 0
+    for e in bitchord.dav.listing(body, of) {
+        if e.folder { if s.server.folders.len() < MOST_FOLDERS { s.server.folders.push(e.url.clone()) } }
+        else if e.size > 0 && bitchord.dav.song(e.url, s.server.address) is .Some(_) { s.server.found.push(e.clone()) }
+    }
+}
+priv fn looked(mut s: State) needs { std.sys.Fs } {
+    s.server.looking = false
+    s.server.files = s.server.found.clone()
+    s.server.found = []
+    s.server.folders = []
+    let all = ""
+    for f in s.server.files { all.push("${f.size} ${f.url}\n") }
+    let _ = write_private(beside(s, "webdav-songs"), all)
+    // Those that are gone stay until the library is read again: the queue holds places in the list.
+    add_far(mut s)
+    filter(mut s)
+    s.say("Found ${s.server_line()} on the server")
+}
+
+/// Whether a song can be opened now. One from the server that isn't here yet is sent for.
+fn fetched(mut s: State, song: u64) -> bool needs { std.sys.Fs } {
+    let far = s.songs[song].far.clone()
+    if far.is_empty() || here(s.songs[song].path) { return true }
+    if s.server.url == far || s.server.lost == far { return false }
+    // Only one comes at a time, and the one that is waited for goes first.
+    if s.server.fetching != 0 { s.online.dropped.push(s.server.fetching) }
+    s.server.fetching = 0
+    s.server.bytes = []
+    s.server.failed = 0
+    s.server.lost = ""
+    s.server.size = 0
+    for f in s.server.files { if f.url == far { s.server.size = f.size } }
+    s.server.path = s.songs[song].path.clone()
+    if s.server.size == 0 || s.server.size > MOST_KEPT { s.server.lost = far; s.server.url = ""; return false }
+    s.server.url = far
+    false
+}
+priv fn bring_on(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
+    let at = s.server.bytes.len()
+    let to = std.num.min(at + FAR_PART, s.server.size)
+    if s.server.fetching == 0 {
+        s.server.fetching = bitchord.net.Net.start(s.server.url, "", bitchord.net.part(s.server.origin(), s.server.user, s.server.password, at, to - 1))
+        return
+    }
+    let body = match bitchord.net.Net.check(s.server.fetching) { .Waiting => return, .Failed => [], .Back { body } => body }
+    s.server.fetching = 0
+    // One that doesn't do parts sends it all.
+    if body.len() == to - at || (at == 0 && body.len() == s.server.size) {
+        s.server.bytes.append_cloned(body)
+        s.server.failed = 0
+        if s.server.bytes.len() < s.server.size { return }
+        make_room(s, s.server.size)
+        let done = try { std.sys.Fs.make_dir_all(beside(s, "server"))?; std.sys.Fs.write_atomic(s.server.path, s.server.bytes)?; true } catch { std.sys.IoError { .. } => false }
+        let path = s.server.path.clone()
+        if !done { s.server.lost = s.server.url.clone() }
+        s.server.url = ""
+        s.server.bytes = []
+        if !done { return }
+        // Now its tags and its cover can be read.
+        for i in 0..s.songs.len() { if s.songs[i].path == path { tag(mut s.songs[i]); s.gallery.look_again(i, path) } }
+        filter(mut s)
+        return
+    }
+    s.server.failed += 1
+    if s.server.failed >= FAR_TRIES { s.server.lost = s.server.url.clone(); s.server.url = ""; s.server.bytes = [] }
+}
+/// Removes the ones brought longest ago, until there is room for `more` bytes.
+priv fn make_room(s: State, more: u64) needs { std.sys.Fs } {
+    let dir = beside(s, "server")
+    let all: Vec<(i64, u64, str)> = []
+    let sum = more
+    for e in try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] } {
+        let path = std.path.join(dir, e.name)
+        let is = try { std.sys.Fs.stat(path)? } catch { std.sys.IoError { .. } => continue }
+        sum += is.len
+        all.push((is.modified.ns, is.len, path))
+    }
+    all.sort_by_key(|x| x.0)
+    let playing = if s.song() is .Some(i) { s.songs[i].path.clone() } else { "" }
+    for x in all {
+        if sum <= FAR_KEPT { return }
+        if x.2 == playing { continue }
+        remove(x.2)
+        sum -= x.1
+    }
+}

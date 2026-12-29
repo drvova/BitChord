@@ -29,6 +29,7 @@ pub enum Part {
     Token
     LastFm
     Proxy
+    Server
     /// Whether to really forget what was listened to.
     Forget
 }
@@ -95,10 +96,13 @@ fn song_of(mut s: State, item: bitchord.catalog.Item) -> Option<u64> {
     if !item.video.is_empty() { return .Some(adopt(mut s, item)) }
     s.file_of(item)
 }
+/// Behind that, for a song on a server, and then its address.
+priv const FAR: str = "far:"
 /// The library's song that a row of a playlist kept here names.
 pub fn State.file_of(s: State, item: bitchord.catalog.Item) -> Option<u64> {
     if !item.browse.starts_with(FILE) { return .None }
     let from = item.browse[FILE.len()..item.browse.len()].clone()
+    if from.starts_with(FAR) { let url = from[FAR.len()..from.len()].clone(); for i in 0..s.songs.len() { if s.songs[i].far == url { return .Some(i) } }; return .None }
     let path = std.path.join(s.music_dir, from)
     for i in 0..s.songs.len() { if s.songs[i].path == path { return .Some(i) } }
     .None
@@ -115,6 +119,7 @@ fn row_of(s: State, song: u64) -> bitchord.catalog.Item {
         if row.art.is_empty() { row.art = "https://i.ytimg.com/vi/$video/hqdefault.jpg" }
         return row
     }
+    if !one.far.is_empty() { row.browse = "$FILE$FAR${one.far}"; return row }
     // The folder itself can move: iOS puts it elsewhere with each update.
     let from = if one.path.starts_with(s.music_dir) { s.music_dir.len() } else { 0 }
     while from < one.path.len() && from > 0 && (one.path.byte(from) == '/' || one.path.byte(from) == '\\') { from += 1 }

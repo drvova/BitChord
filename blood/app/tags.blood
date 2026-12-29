@@ -30,6 +30,13 @@ fn read_tags(path: str) -> bitchord.tags.Tags needs { std.sys.Fs } {
             return t
         }
         if bitchord.tags.starts(head, 0, "OggS") { return bitchord.tags.ogg(std.sys.Fs.read_exact_at(file, 0, std.num.min(size, FRONT))?) }
+        if bitchord.tags.starts(head, 0, "RIFF") {
+            let t = bitchord.tags.Tags {}
+            let found = chunks(file, size)?
+            if found.id3 is .Some((from, to)) { t = bitchord.tags.id3(std.sys.Fs.read_exact_at(file, from, std.num.min(to - from, FRONT))?) }
+            if found.info is .Some((from, to)) { let b = std.sys.Fs.read_exact_at(file, from, std.num.min(to - from, FRONT))?; t.riff(b) }
+            return t
+        }
         let skip: u64 = 0
         let t = bitchord.tags.Tags {}
         if bitchord.tags.starts(head, 0, "ID3") {
@@ -51,6 +58,25 @@ fn read_tags(path: str) -> bitchord.tags.Tags needs { std.sys.Fs } {
         }
         t
     } catch { std.sys.IoError { .. } => bitchord.tags.Tags {} }
+}
+
+/// Where a WAV has its ID3 tag and its own list.
+@derive(Copy)
+pub struct Chunks { pub id3: Option<(u64, u64)> = .None, pub info: Option<(u64, u64)> = .None }
+pub fn chunks(file: std.os.Fd, size: u64) -> Chunks needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out = Chunks {}
+    let at: u64 = 12
+    for _ in 0..64 {
+        if at + 12 > size { break }
+        let h = std.sys.Fs.read_exact_at(file, at, 12)?
+        let n = bitchord.tags.le32(h, 4)
+        if n > size - at - 8 { break }
+        if n > 10 && (bitchord.tags.starts(h, 0, "id3 ") || bitchord.tags.starts(h, 0, "ID3 ")) { out.id3 = .Some((at + 8, at + 8 + n)) }
+        if n > 4 && bitchord.tags.starts(h, 0, "LIST") && bitchord.tags.starts(h, 8, "INFO") { out.info = .Some((at + 12, at + 8 + n)) }
+        // Each starts on an even byte.
+        at += 8 + n + n % 2
+    }
+    out
 }
 
 /// Where an MP4 keeps its list of tags.
@@ -86,17 +112,22 @@ pub fn ilst(file: std.os.Fd, size: u64) -> Option<(u64, u64)> needs { std.sys.Fs
     .Some((from, to))
 }
 
+/// What a file says of itself goes before what its name does.
+fn tag(mut song: bitchord.library.Song) needs { std.sys.Fs } {
+    let t = read_tags(song.path)
+    if !t.title.is_empty() { song.title = t.title.clone() }
+    if !t.artist.is_empty() { song.artist = t.artist.clone() }
+    song.gain = t.gain
+}
+
 /// Looks into the next few files. The list is put in order again when that is done, and now and then before.
 fn tend_tags(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     if s.tagged >= s.songs.len() { return }
     let end = std.num.min(s.tagged + EACH, s.songs.len())
     for i in s.tagged..end {
         if !s.songs[i].video.is_empty() || !s.songs[i].from.is_empty() { continue }
-        let t = read_tags(s.songs[i].path)
-        if !t.title.is_empty() { s.songs[i].title = t.title.clone() }
-        if !t.artist.is_empty() { s.songs[i].artist = t.artist.clone() }
-        s.songs[i].gain = t.gain
-        if t.gain is .Some(_) && s.song() == .Some(i) { set_level(s, false, i) }
+        tag(mut s.songs[i])
+        if s.songs[i].gain is .Some(_) && s.song() == .Some(i) { set_level(s, false, i) }
     }
     s.tagged = end
     if end == s.songs.len() || end % (EACH * 20) == 0 { filter(mut s) }

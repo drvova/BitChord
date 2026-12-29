@@ -55,6 +55,7 @@ pub struct Gallery {
     priv covers: Vec<Cover> = []
     /// Which cover each song has, for as many songs as have been looked at.
     priv of_song: Vec<u64> = []
+    priv again: Option<u64> = .None
     pub stage: Stage = Stage {}
     priv trash: Vec<ui.ImageId> = []
     priv tastes: Vec<Taste> = []
@@ -104,6 +105,7 @@ pub fn Gallery.clear(mut g: Gallery) {
     for c in g.covers { g.release(c.thumb) }
     g.covers = []
     g.of_song = []
+    g.again = .None
 }
 
 priv fn Gallery.drop_stage(mut g: Gallery) {
@@ -157,22 +159,34 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
         g.stage = set_stage(songs[song], poster, small, host)
         return true
     }
+    // One whose file came only now.
+    if g.again is .Some(song) { g.again = .None; let at = g.cover_of(songs[song], small, host); g.of_song[song] = at; return true }
     let song = g.of_song.len()
     if song >= songs.len() { return false }
+    let at = g.cover_of(songs[song], small, host)
+    g.of_song.push(at)
+    true
+}
+/// The cover of a song among those there are, or a new one.
+priv fn Gallery.cover_of(mut g: Gallery, song: bitchord.library.Song, small: u32, host: u64) -> u64 needs { ui.WindowHost, std.sys.Fs } {
     // An online song's is with the pages' pictures.
-    if !songs[song].video.is_empty() { g.of_song.push(std.u64.MAX); return true }
-    let art = bitchord.cover.find(songs[song].path)
-    let seed = bitchord.mix.pair_hash(songs[song].title, "") % 12
+    if !song.video.is_empty() { return std.u64.MAX }
+    let art = bitchord.cover.find(song.path)
+    let seed = bitchord.mix.pair_hash(song.title, "") % 12
     let key = if art is .Some(bytes) { fingerprint(bytes) } else { seed }
-    for i in 0..g.covers.len() { if g.covers[i].key == key { g.of_song.push(i); return true } }
+    for i in 0..g.covers.len() { if g.covers[i].key == key { return i } }
     // Past the limit a song shows the plain tile the list draws without one.
-    if g.covers.len() >= MAX_COVERS { g.of_song.push(std.u64.MAX); return true }
+    if g.covers.len() >= MAX_COVERS { return std.u64.MAX }
     let picture = if art is .Some(bytes) { bitchord.cover.square(bytes, small) ?? bitchord.cover.stand_in(seed, small) } else { bitchord.cover.stand_in(seed, small) }
-    g.of_song.push(g.covers.len())
     let thumb = put(host, picture)
     g.taste(thumb, picture)
     g.covers.push(Cover { key, thumb })
-    true
+    g.covers.len() - 1
+}
+/// Has a song's cover looked for again.
+fn Gallery.look_again(mut g: Gallery, song: u64, path: str) {
+    if song < g.of_song.len() { g.again = .Some(song) }
+    if g.stage.path == path { g.stage.path = "" }
 }
 
 /// Turns the icons black, or white again. There is no room for both.

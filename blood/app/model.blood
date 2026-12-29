@@ -91,6 +91,10 @@ pub enum Msg {
     LeaveFm
     /// Has everything go through the proxy that was typed.
     UseProxy
+    /// Puts the songs of the server that was typed in the library, looks through it again, or lets go of it.
+    JoinServer
+    LookThere
+    LeaveServer
     /// Looks for a newer version now, or shows it; and whether that is looked for every day.
     Update
     KeepUpdates
@@ -199,6 +203,7 @@ pub struct State {
     pub light: bool = false
     /// The language the lyrics are translated to, "" for none.
     fm: Fm = Fm {}
+    server: Server = Server {}
     /// The way out, "" for a straight one.
     pub proxy: str = ""
     fresh: Fresh = Fresh {}
@@ -365,6 +370,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_sleep(mut s, bitchord.net.Line.now())
             tend_history(mut s, bitchord.net.Line.now(), bitchord.net.Line.date())
             tend_fm(mut s, bitchord.net.Line.now())
+            tend_server(mut s)
             tend_fresh(mut s, bitchord.net.Line.date())
             if s.together != s.room.on() { set_pace(mut s) }
         }
@@ -382,6 +388,9 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         }
         .LeaveFm => { let was = s.fm.keys.site(); leave_fm(mut s); s.say("Disconnected from $was") }
         .UseProxy => { let to = s.menu.text.clone(); set_proxy(mut s, to); close_menu(mut s) }
+        .JoinServer => { join_server(mut s); close_menu(mut s) }
+        .LookThere => look_there(mut s)
+        .LeaveServer => { leave_server(mut s); s.say("The server's songs are out of the library") }
         .Update => if s.fresh.version.is_empty() { s.fresh.wanted = true } else if !bitchord.net.Net.open(s.fresh.page) { s.problem = .Some("No app here opens it") }
         .KeepUpdates => { s.updates = !s.updates; keep(s) }
         .Sing => { s.sing = !s.sing; close_menu(mut s); shape(s) }
@@ -553,7 +562,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); read_fm(mut s); read_proxy(mut s); equalise(s); shape(s); set_pace(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); equalise(s); shape(s); set_pace(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -561,7 +570,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.fm.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.fm.busy() || s.server.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -626,10 +635,12 @@ fn start(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
 priv fn begin(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     s.next = .None
     s.loading = false
+    s.server.awaited = .None
     s.live.drop(mut s.online.dropped)
     for _ in 0..s.queue.order.len() {
         let .Some(song) = s.song() else { break }
         if !s.songs[song].video.is_empty() { stream(mut s, song); return }
+        if !fetched(mut s, song) { await_far(mut s, song); return }
         if bitchord.audio.load(false, s.songs[song].path, 0.0) is .Some(_) {
             set_level(s, false, song)
             bitchord.audio.Player.play(true)
@@ -645,7 +656,11 @@ priv fn begin(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
 }
 
 priv fn tick(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
-    if s.loading { arrive(mut s); return }
+    if s.loading {
+        let .Some(song) = s.server.awaited else { arrive(mut s); return }
+        if arrived(mut s, song) { let on = s.now.playing; begin(mut s); if !on { bitchord.audio.Player.play(false); s.now = bitchord.audio.now() } }
+        return
+    }
     let before = s.now.handovers
     s.now = bitchord.audio.now()
     if s.now.handovers != before {
@@ -674,10 +689,12 @@ priv fn tick(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
 }
 
 /// Opens the next song on the waiting deck and arms the handover the planner asks for.
-priv fn prepare_next(mut s: State) needs { bitchord.audio.Player } {
+priv fn prepare_next(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     let .Some(at) = s.queue.next_at(false) else { return }
     let entering = s.queue.order[at]
     let online = !s.songs[entering].video.is_empty()
+    // The next one from the server is sent for while there is time.
+    if !online && !fetched(mut s, entering) { if s.server.lost == s.songs[entering].far { s.next = .Some(at) }; return }
     if s.coming.on() && (!online || s.coming.song != entering) { s.coming.drop(mut s.online.dropped) }
     if online {
         if !s.coming.on() { s.coming = Feed.to(entering, s.songs[entering].video); s.coming.lean = s.sparing() }
@@ -762,7 +779,7 @@ fn filter(mut s: State) {
 }
 
 /// Reads the music folder again. The queue holds places in the old list, so it starts over.
-priv fn rescan(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+fn rescan(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     bitchord.audio.Player.play(false)
     s.queue = bitchord.queue.Queue.new()
     s.next = .None
@@ -776,17 +793,19 @@ priv fn rescan(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     close_menu(mut s)
     s.open = false
     s.gallery.clear()
-    walk(s.music_dir, 0, mut s.songs)
+    s.server.awaited = .None
+    walk(s.music_dir, 0, beside(s, "server"), mut s.songs)
+    add_far(mut s)
     s.songs.sort_by_key(|x| "${x.artist}\n${x.title}")
     filter(mut s)
 }
 
-/// Adds the songs under `dir`. A folder that can't be read has none.
-priv fn walk(dir: str, depth: u64, mut out: Vec<bitchord.library.Song>) needs { std.sys.Fs } {
+/// Adds the songs under `dir`, but not those in `past`. A folder that can't be read has none.
+priv fn walk(dir: str, depth: u64, past: str, mut out: Vec<bitchord.library.Song>) needs { std.sys.Fs } {
     let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] }
     for e in entries {
         let path = std.path.join(dir, e.name)
-        if e.kind == .Dir { if depth < MAX_DEPTH { walk(path, depth + 1, mut out) } }
+        if e.kind == .Dir { if depth < MAX_DEPTH && path != past { walk(path, depth + 1, past, mut out) } }
         else if bitchord.library.song(path) is .Some(song) { out.push(song.clone()) }
     }
 }

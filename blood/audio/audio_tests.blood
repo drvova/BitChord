@@ -236,6 +236,14 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         bitchord.audio.Player.shape(0.001, false)
         let _ = heard(1000.0, 0.5)
         assert std.f64.abs(heard(1000.0, 1.0) - 0.2) < 0.005
+        // A song in mono is all in the middle, and is left alone.
+        bitchord.audio.Player.shape(1.0, false)
+        assert bitchord.audio.load(false, low, 0.0) is .Some(_)
+        bitchord.audio.Player.play(true)
+        let _ = heard(400.0, 1.0)
+        assert std.f64.abs(heard(400.0, 0.5) - 0.25) < 0.01
+        assert bitchord.audio.load(false, sung, 6.0) is .Some(_)
+        bitchord.audio.Player.play(true)
         // Wider: what is on one side gets louder there, and what is in the middle stays there.
         bitchord.audio.Player.shape(0.0, true)
         let _ = heard(1000.0, 0.5)
@@ -297,7 +305,7 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         assert bitchord.audio.now().ended
 
         // The same six seconds in the other formats: a 1 kHz tone, silent for its third second.
-        for name in ["tone.m4a", "tone.opus", "tone.ogg"] {
+        for name in ["tone.m4a", "tone.opus", "tone.ogg", "lossless.m4a"] {
             let .Some(length) = bitchord.audio.load(false, "audio/testdata/$name", 0.0) else { assert false; return }
             assert std.f64.abs(length - 6.0) < 0.05
             bitchord.audio.Player.play(true)

@@ -798,7 +798,7 @@ priv fn hero(s: State, mut v: ui.View<Msg>, w: f32, h: f32, over: ui.ImageId) {
 priv fn handle(s: State, mut v: ui.View<Msg>) {
     gap(mut v, "above", s.above)
     let online = if s.song() is .Some(i) { !s.songs[i].video.is_empty() } else { false }
-    let from = if s.loading || s.now.waiting { "Loading" } else if s.now.live { "Live on YouTube Music" } else if online { "Playing from YouTube Music" } else { "Playing from Library" }
+    let from = if s.server.awaited is .Some(_) { "Coming from your server, ${(s.server_part() * 100.0).to_u64()}%" } else if s.loading || s.now.waiting { "Loading" } else if s.now.live { "Live on YouTube Music" } else if online { "Playing from YouTube Music" } else { "Playing from Library" }
     v.col("fold", ui.Box { h: .Fixed { pt: 44.0 }, gap: 8.0, align: .Center, style: v.style(edged(s, ui.Style { radius: 12.0 })), pad: sides(0.0, 9.0) }) { mut v =>
         // A remote has Back for that.
         if !s.tv { v.on_click(.Fold); v.describe_label("Close the player") }

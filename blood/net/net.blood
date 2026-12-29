@@ -67,8 +67,16 @@ pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
     let address = std.text.from_utf8_slice(url) ?? ""
     let head = signed(address, std.text.from_utf8_slice(who) ?? "", (provide { std.sys.Clock.Live } { std.sys.Clock.wall() }.ns / 1_000_000_000).to_u64())
     let by = provide { Way } { proxy() }
+    let asking = std.text.from_utf8_slice(who) ?? ""
     let reply = provide { std.sys.Host } {
         // For testing where only a proxy gets out: the relay is asked for "<relay>/<address>".
+        if asking.starts_with("Dav\n") {
+            let own = std.sys.Env.var("BITCHORD_ROOTS") ?? ""
+            let back = if own.is_empty() { dav(address, asking, by) } else { provide { OwnRoots(move own) } { dav(address, asking, by) } }
+            if back.len() == 0 || back.len() > out.len { return 0 }
+            for i in 0..back.len() { out[i] = back[i] }
+            return back.len().to_i64()
+        }
         let relay = std.sys.Env.var("BITCHORD_RELAY") ?? ""
         let roots = std.sys.Env.var("BITCHORD_ROOTS") ?? ""
         // A party's server may be at home, and is never behind the relay.

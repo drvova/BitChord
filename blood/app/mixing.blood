@@ -24,7 +24,7 @@ fn State.study_of(s: State, song: u64) -> Option<u64> {
 }
 
 /// Studies the playing song, or else the next. One at a time.
-fn tend_studies(mut s: State) needs { bitchord.audio.Player } {
+fn tend_studies(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     if !s.studying.is_empty() {
         let .Some(found) = bitchord.audio.studied() else { return }
         let path = std.mem.replace(mut s.studying, "")
@@ -43,7 +43,7 @@ fn tend_studies(mut s: State) needs { bitchord.audio.Player } {
 }
 
 /// True when it began.
-priv fn study(mut s: State, song: u64, stream: u32, loaded: bool) -> bool needs { bitchord.audio.Player } {
+priv fn study(mut s: State, song: u64, stream: u32, loaded: bool) -> bool needs { bitchord.audio.Player, std.sys.Fs } {
     if s.study_of(song) is .Some(i) {
         let one = s.studied[i]
         if one.study.whole || s.song() != .Some(song) || (s.now.position < one.at + STUDY_AGAIN && s.now.position >= one.at) { return false }
@@ -51,6 +51,7 @@ priv fn study(mut s: State, song: u64, stream: u32, loaded: bool) -> bool needs 
     let online = !s.songs[song].video.is_empty()
     // Of a stream, everything that has been asked for has to be here.
     if online && (!loaded || bitchord.audio.Player.want(stream) >= 0) { return false }
+    if !online && !here(s.songs[song].path) { return false }
     let began = if online { bitchord.audio.Player.study([], stream) } else { bitchord.audio.Player.study(std.bytes.of_str(s.songs[song].path), 0) }
     if began { s.studying = s.songs[song].path.clone(); return true }
     // Nothing to be made of it, and no use in trying again.
@@ -67,7 +68,7 @@ priv fn State.evidence(s: State, leaving: u64, entering: u64) -> u64 {
 }
 
 /// Arms the handover to the song on the waiting deck, `length` seconds long.
-fn arm_next(mut s: State, entering: u64, length: f64) needs { bitchord.audio.Player } {
+fn arm_next(mut s: State, entering: u64, length: f64) needs { bitchord.audio.Player, std.sys.Fs } {
     let .Some(leaving) = s.song() else { return }
     let nothing = bitchord.mix.TrackAnalysis {}
     let out = if s.study_of(leaving) is .Some(i) { s.studied[i].study.track.clone() } else { nothing.clone() }
@@ -88,7 +89,7 @@ fn arm_next(mut s: State, entering: u64, length: f64) needs { bitchord.audio.Pla
 }
 
 /// Makes a better plan when more is known than when the last one was made.
-fn tend_plan(mut s: State) needs { bitchord.audio.Player } {
+fn tend_plan(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     let .Some(at) = s.next else { return }
     let .Some(leaving) = s.song() else { return }
     if !s.now.armed || at >= s.queue.order.len() || s.now.position > s.leaves_at - LATEST { return }

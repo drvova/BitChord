@@ -1,0 +1,117 @@
+/// A music folder on a server of one's own, over WebDAV: `WebDavClient.kt`. Nextcloud, a NAS and most web servers
+/// speak it.
+namespace bitchord.dav
+
+/// One thing in a folder there.
+@derive(Eq, Show)
+pub struct Entry { pub url: str, pub folder: bool, pub size: u64 }
+
+/// What is asked about each: the server leaves the rest out.
+pub const QUESTION: str = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>"
+
+/// The folder's address, with a scheme and an "/" at its end, or "" when it isn't one.
+pub fn address(typed: str) -> str {
+    let s = typed.trim().clone()
+    if !s.contains("://") { s = "https://$s" }
+    if !s.ends_with("/") { s.push("/") }
+    let host = if s.starts_with("https://") { 8u64 } else if s.starts_with("http://") { 7 } else { return "" }
+    if s.len() < host + 2 || s.byte(host) == '/' || s.contains("@") || s.contains("?") || s.contains("#") { return "" }
+    encoded(s)
+}
+/// Spaces and letters beyond ASCII as an address has them. What is encoded already stays.
+priv fn encoded(s: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b > ' ' && b < 127 && b != '"' && b != '<' && b != '>' { continue }
+        out.push(s[from..i])
+        out.push("%")
+        for d in [b >> 4, b & 15] { out.push(HEX[d.to_u64()..d.to_u64() + 1]) }
+        from = i + 1
+    }
+    out.push(s[from..s.len()])
+    out
+}
+priv const HEX: str = "0123456789ABCDEF"
+
+/// "https://host:8443" of an address.
+pub fn origin(url: str) -> str {
+    let from = (url.find("://") ?? 0) + 3
+    let at = from
+    while at < url.len() && url.byte(at) != '/' { at += 1 }
+    url[0..at].clone()
+}
+
+/// What is in the folder at `of`, from its server's answer. Nothing outside of it is taken.
+pub fn listing(body: [u8], of: str) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    let scan = xml.Scanner.new()
+    scan.push(body)
+    scan.finish()
+    let href = ""
+    let folder = false
+    let size: u64 = 0
+    let into = ""
+    loop {
+        let step = try { scan.next()? } catch { _ => break }
+        let xml.Step.Token { token: t } = step else { break }
+        let buf = scan.buffer()
+        let name = std.text.from_utf8_slice(t.local(buf)) ?? ""
+        match t.kind {
+            .StartTag | .EmptyTag => {
+                into = if t.kind == .StartTag { name.clone() } else { "" }
+                if name == "response" { href = ""; folder = false; size = 0 }
+                if name == "collection" { folder = true }
+            }
+            .Text | .Cdata => {
+                let text = if t.kind == .Text { xml.decode(t.content(buf)) } else { (std.text.from_utf8_slice(t.content(buf)) ?? "").clone() }
+                if into == "href" && href.is_empty() { href = text.trim().clone() }
+                if into == "getcontentlength" { size = std.num.parse_u64(text.trim()) ?? 0 }
+            }
+            .EndTag => {
+                into = ""
+                if name != "response" || href.is_empty() { continue }
+                let url = encoded(if href.starts_with("/") { "${origin(of)}$href" } else { href })
+                if !folder && url.ends_with("/") { folder = true }
+                if folder && !url.ends_with("/") { url.push("/") }
+                if url != of && url.starts_with(of) && !url.contains("/../") { out.push(Entry { url, folder, size }) }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+/// The song at an address there. A name without an artist gets that from the folder of its album's folder.
+pub fn song(url: str, root: str) -> Option<bitchord.library.Song> {
+    let path = ""
+    std.enc.push_percent_decode_lossy(mut path, url[std.num.min(root.len(), url.len())..url.len()])
+    let .Some(one) = bitchord.library.song(path) else { return .None }
+    let parts = path.split("/")
+    if one.artist.is_empty() && parts.len() >= 3 { one.artist = parts[parts.len() - 3].clone() }
+    one.far = url.clone()
+    .Some(one)
+}
+/// "flac", of an address.
+pub fn ending(url: str) -> str {
+    let at = url.len()
+    while at > 0 && url.byte(at - 1) != '.' && url.byte(at - 1) != '/' { at -= 1 }
+    url[at..url.len()].lower()
+}
+
+test "dav: a folder's address" {
+    assert address(" cloud.test/remote.php/dav/files/me/My Music ") == "https://cloud.test/remote.php/dav/files/me/My%20Music/"
+    assert address("http://192.168.1.4:8080") == "http://192.168.1.4:8080/" && origin("http://192.168.1.4:8080/a/b") == "http://192.168.1.4:8080"
+    for no in ["", "ftp://x/", "https://", "https:///a", "https://me:pw@x/", "x/?a"] { assert address(no) == "" }
+}
+
+test "dav: reads what is in a folder" {
+    let of = "https://nas.test/music/"
+    let body = "<?xml version=\"1.0\"?><D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>/music/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response><D:response><D:href>/music/Abba%20%26%20Co</D:href><D:propstat><D:prop><D:resourcetype><D:collection></D:collection></D:resourcetype></D:prop></D:propstat></D:response><D:response>\n <D:href>https://nas.test/music/A &amp; B - C.flac</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength> 42 </D:getcontentlength></D:prop></D:propstat></D:response><D:response><D:href>/other/x.mp3</D:href></D:response><D:response><D:href>/music/../x.mp3</D:href></D:response><D:response><D:href>https://evil.test/music/x.mp3</D:href></D:response></D:multistatus>"
+    assert listing(std.bytes.of_str(body), of) == [Entry { url: "https://nas.test/music/Abba%20%26%20Co/", folder: true, size: 0 }, Entry { url: "https://nas.test/music/A%20&%20B%20-%20C.flac", folder: false, size: 42 }]
+    assert listing(std.bytes.of_str("<html><p>Sign in"), of).len() == 0
+    let one = song("https://nas.test/music/Abba%20%26%20Co/Gold/03%20Fernando.MP3", of) ?? bitchord.library.Song { path: "", title: "", artist: "" }
+    assert one.title == "03 Fernando" && one.artist == "Abba & Co" && ending(one.far) == "mp3"
+    assert song("https://nas.test/music/cover.jpg", of) is .None
+}

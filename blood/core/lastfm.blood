@@ -36,9 +36,13 @@ fn ask(k: Keys, method: str, session: str, move more: Vec<(str, str)>) -> (str, 
         body.push("${bitchord.lrclib.escaped(x.0)}=${bitchord.lrclib.escaped(x.1)}&")
     }
     all.push(k.secret)
+    (k.address(), "${body}api_sig=${md5(all)}&format=json")
+}
+/// The MD5 of a text, as it is written.
+pub fn md5(text: str) -> str {
     let sum = ""
-    for b in std.crypto.md5(std.bytes.of_str(all)) { sum.push(HEX[(b >> 4).to_u64()..(b >> 4).to_u64() + 1]); sum.push(HEX[(b & 15).to_u64()..(b & 15).to_u64() + 1]) }
-    (k.address(), "${body}api_sig=$sum&format=json")
+    for b in std.crypto.md5(std.bytes.of_str(text)) { for d in [b >> 4, b & 15] { sum.push(HEX[d.to_u64()..d.to_u64() + 1]) } }
+    sum
 }
 priv const HEX: str = "0123456789abcdef"
 

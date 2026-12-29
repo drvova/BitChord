@@ -1,4 +1,4 @@
-// A song's file that miniaudio does not read, held whole in memory: AAC in an MP4 (.m4a), and Opus or
+// A song's file that miniaudio does not read, held whole in memory: AAC or Apple Lossless in an MP4 (.m4a), and Opus or
 // Vorbis in an Ogg. Files can be damaged, so every length is checked against what is there.
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API
@@ -10,6 +10,7 @@
 #undef L
 #undef C
 #undef R
+#include "alac.h"
 
 // `time` is the song's frame, at RATE, that a packet starts with, before `start` is taken off.
 typedef struct { uint64_t at, time; uint32_t len; } Packet;
@@ -33,7 +34,8 @@ typedef struct {
     ma_data_converter convert;
     bool converts;
     uint32_t rate, channels;
-    float raw[PACKED_MOST * 8];
+    Alac *alac;
+    float raw[ALAC_FRAMES * ALAC_SIDES];
     uint32_t raw_at, raw_len;  // in frames
     float pcm[OPUS_MOST * 2];
     uint32_t pcm_at, pcm_len;
@@ -108,6 +110,7 @@ static bool ogg_opus(Packed *p) {
 static uint64_t be64(const uint8_t *p) { return (uint64_t)be32(p) << 32 | be32(p + 4); }
 
 static bool aac_open(Packed *p) {
+    if (p->alac) return true;
     if (p->aac) NeAACDecClose(p->aac);
     p->aac = NeAACDecOpen();
     if (!p->aac) return false;
@@ -120,10 +123,14 @@ static bool aac_open(Packed *p) {
     return NeAACDecInit2(p->aac, (uint8_t *)p->config, (unsigned long)p->config_len, &rate, &channels) >= 0;
 }
 
-// Finds the frames of the first AAC track of an MP4.
-static bool mp4_aac(Packed *p) {
+// Finds the frames of the first AAC or Apple Lossless track of an MP4.
+static bool mp4_song(Packed *p) {
     size_t all, in, n;
     p->config = mp4_config(p->data, p->size, &p->config_len);
+    if (!p->config && (p->config = alac_config(p->data, p->size, &p->config_len))) {
+        p->alac = malloc(sizeof *p->alac);
+        if (!p->alac || !alac_init(p->alac, p->config, p->config_len)) return false;
+    }
     const uint8_t *moov = box_find(p->data, p->size, "moov", &all), *trak, *stbl = NULL, *b;
     if (!p->config || !moov) return false;
     for (; (trak = box_find(moov, all, "trak", &in)); all -= (size_t)(trak + in - moov), moov = trak + in) {
@@ -179,6 +186,7 @@ static void packed_free(Packed *p) {
     if (p->aac) NeAACDecClose(p->aac);
     if (p->vorbis) stb_vorbis_close(p->vorbis);
     if (p->converts) ma_data_converter_uninit(&p->convert, NULL);
+    free(p->alac);
     free(p->packets);
     free(p->data);
     free(p);
@@ -193,7 +201,7 @@ static Packed *packed_open(uint8_t *data, size_t size) {
     if (!p) { free(data); return NULL; }
     p->data = data;
     p->size = size;
-    if (memcmp(data, "OggS", 4)) { if (mp4_aac(p)) return p; }
+    if (memcmp(data, "OggS", 4)) { if (mp4_song(p)) return p; }
     else if (size > 48 && data[26] == 1 && !memcmp(data + 28, "\1vorbis", 7)) {
         p->vorbis = size < INT32_MAX ? stb_vorbis_open_memory(data, (int)size, NULL, NULL) : NULL;
         if (p->vorbis) {
@@ -235,6 +243,12 @@ static bool packed_step(Packed *p) {
             if (got <= 0) continue;
             p->pcm_at = 0;
             p->pcm_len = (uint32_t)got;
+            return true;
+        }
+        if (p->alac) {
+            uint32_t frames = alac_decode(p->alac, p->data + k.at, k.len, p->raw);
+            if (!frames || !packed_shape(p, p->alac->rate, p->alac->channels)) continue;
+            p->raw_len = frames;
             return true;
         }
         NeAACDecFrameInfo f;

@@ -147,7 +147,20 @@ still the full one, and nothing here changes it.
   the watch when it is out of sight, but may not let it start to play then, and the watch goes on showing it paused. Not even
   compiled for a watch yet: see [Tests of the Apple Watch app](#tests-of-the-apple-watch-app).
 - Radio: the queue goes on with songs like the last one.
-- Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
+- Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline. A switch, on at first, has them
+  wait for Wi-Fi on the phones. They also wait while there is no network, and go on with the part they were at. What is still to
+  come is written down: a closed app goes on with it when it is opened again, at the start of the song it was at. When a song can't
+  be written, on a full disk say, the ones after it are called off, and the app says why.
+- Going on with downloads while the app is out of sight and silent:
+  - On Android, with a quiet notification of the song, how far it is, how many come after it, and a button that cancels them all. It is there
+    only as long as they are, and music may start and stop meanwhile. Android 13 and later ask whether BitChord may notify; after a no it
+    downloads all the same, and is listed only among the system's active apps. Swiping the app away closes it, and
+    the downloads wait until it is opened again. Android 15 stops them after six hours a day out of sight, and BitChord itself does when
+    nothing has moved for ten minutes, for want of Wi-Fi say: then a notification says that they are paused, and that too lasts until
+    the app is opened. A backup to Google Drive that has begun is brought to its end
+    in the same way. This ran in tests of the Java and of the app's own part, and not yet on a phone.
+  - On an iPhone, for as long as iOS allows, about half a minute, or as long as music plays. After that they wait until the app is opened again.
+    This part passed only a syntax check.
 - Lyrics for online songs, from LyricsPlus, which knows many songs word by word, then [LRCLIB](https://lrclib.net), then
   KuGou. Each gets the song's title, artist and length.
 - Live broadcasts, also in MP4 pieces and encrypted with AES-128.
@@ -179,7 +192,8 @@ still the full one, and nothing here changes it.
 - Songs that need YouTube's proof that a browser asked. YouTube also turns some networks away as bots, and then
   nothing online plays.
 - Live broadcasts with DRM: Widevine and FairPlay open only for licensed players.
-- Going on with a download while the app is out of sight and silent.
+- Downloading on an iPhone for longer than the half minute or so that iOS gives an app out of sight. iOS would go on by itself only with whole
+  files that its own downloader fetches. A song comes here in parts, over Blood's own connection, from an address that is soon too old.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models on Macs with an Intel processor and on Windows for ARM: the build has no ONNX Runtime for those.
 - Installing the watch app on a watch that isn't found on the Wi-Fi: there is no field to type its address in. Nor over Bluetooth.

@@ -1,0 +1,91 @@
+/// Downloads while the app is out of sight, as `DownloadService.kt` has them. The shell has the app called on, with
+/// `Phone.beat` as for the music, for as long as `Phone.work` says that something is left to do.
+namespace bitchord.app
+
+struct Away {
+    /// There is no network at all, as far as the system knows.
+    offline: bool = false
+    /// Downloads wait while the network is one that is paid by the byte.
+    wifi_only: bool = true
+}
+
+/// What downloads wait for.
+@derive(Copy, Eq, Show)
+priv enum AwayWait { Nothing, Network, Wifi }
+
+priv fn State.awaits(s: State) -> AwayWait {
+    // A television has no switch for it, and no mobile data.
+    if s.away.offline { .Network } else if s.metered && s.away.wifi_only && !s.tv { .Wifi } else { .Nothing }
+}
+
+/// What is said when a download was asked for.
+fn State.save_line(s: State) -> str {
+    match s.awaits() { .Nothing => "Downloading", .Network => "Downloads once there is a network", .Wifi => "Downloads once there is Wi-Fi" }
+}
+
+/// Whether nothing is to be fetched now.
+fn State.save_waits(s: State) -> bool { s.awaits() != .Nothing }
+
+/// How often a download that lost the network is taken up again, and after how many ticks.
+priv const AWAY_LIVES: u64 = 3
+priv const AWAY_REST: u64 = 200
+
+/// Leaves a download alone for a moment when the network was the trouble. What is here of it stays. False when it is over.
+fn put_off(mut s: State) -> bool {
+    if s.saving.feed.trouble != UNREACHABLE || s.saving.lives >= AWAY_LIVES { return false }
+    s.saving.lives += 1
+    s.saving.feed.revive()
+    s.saving.feed.rest = AWAY_REST
+    true
+}
+
+/// Writes down what is still to be downloaded: the system may end an app that is out of sight.
+fn keep_saves(s: State) needs { std.sys.Fs } {
+    let at = beside(s, "downloads")
+    if at.is_empty() { return }
+    let out = if s.saving.feed.on() { away_row(s.saving.feed.video, s.saving.title, s.saving.artist, s.saving.art) } else { "" }
+    for x in s.to_save { out.push(away_row(x.video, x.title, x.artist, x.art)) }
+    if out.is_empty() { remove(at) } else { let _ = write_private(at, out) }
+}
+priv fn away_row(video: str, title: str, artist: str, art: str) -> str { "$video\t${cell(title)}\t${cell(artist)}\t${cell(art)}\n" }
+
+/// Goes on with those of the last time.
+fn read_saves(mut s: State) needs { std.sys.Fs } {
+    let at = beside(s, "downloads")
+    if at.is_empty() { return }
+    for line in read(at).split("\n") {
+        let x = line.split("\t")
+        if x.len() != 4 || x[0].is_empty() { continue }
+        let there = false
+        for y in s.songs { if y.from == x[0] { there = true } }
+        for y in s.to_save { if y.video == x[0] { there = true } }
+        if !there { s.to_save.push(bitchord.library.Song { path: "yt:${x[0]}", title: x[1].clone(), artist: x[2].clone(), video: x[0].clone(), art: x[3].clone() }) }
+    }
+}
+
+/// Calls all of them off.
+priv fn stop_saves(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    s.to_save = []
+    stop_saving(mut s)
+}
+
+/// What is left to do, for the shell, or "". `news` is 1 to call the downloads off, 2 when the network is gone and 3 when it is
+/// back. A line each: "song", or "backup" for one to Google Drive that is under way, the title, the artist, the bytes that are
+/// here and those there will be, how many songs come after it, and 1 while it waits for a network and 2 for Wi-Fi.
+pub fn Phone.work(mut p: Phone, news: u32) -> str needs { bitchord.audio.Player, std.sys.Fs } {
+    match news {
+        1 => stop_saves(mut p.state)
+        2 => p.state.away.offline = true
+        3 => { p.state.away.offline = false; p.state.saving.feed.revive(); p.state.saving.feed.rest = 0 }
+        _ => ()
+    }
+    // The page may show it.
+    if news != 0 && p.opened && !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }
+    let s = p.state
+    let on = s.saving.feed.on()
+    if !on && s.to_save.len() == 0 { return if s.drive.job == .BackUp { "backup\n\n\n0\n0\n0\n0" } else { "" } }
+    let (title, artist) = if on { (s.saving.title.clone(), s.saving.artist.clone()) } else { (s.to_save[0].title.clone(), s.to_save[0].artist.clone()) }
+    let left = if on { s.to_save.len() } else { s.to_save.len() - 1 }
+    let wait: u64 = match s.awaits() { .Nothing => 0, .Network => 1, .Wifi => 2 }
+    "song\n${cell(title)}\n${cell(artist)}\n${s.saving.feed.bytes.len()}\n${s.saving.feed.size}\n$left\n$wait"
+}

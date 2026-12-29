@@ -125,7 +125,7 @@ pub fn Phone.queue(p: Phone, ahead: u64) -> str {
     }
     move out
 }
-priv fn cell(text: str) -> str { text.replace("\n", " ").replace("\t", " ") }
+fn cell(text: str) -> str { text.replace("\n", " ").replace("\t", " ") }
 
 /// Takes in what the shell has heard from the watch and the system, a line each, and gives back what is to be done
 /// there: `wrist.blood`. Without news it is only asked.

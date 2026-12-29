@@ -150,6 +150,8 @@ pub enum Msg {
     SongRadio { song: u64 }
     /// Downloads a song, as `Download` does the current one.
     Save { song: u64 }
+    /// Downloads wait for Wi-Fi, or not.
+    SaveOnWifi
     /// Takes an entry out of the queue, or moves it by one.
     Dequeue { at: u64 }
     Reorder { at: u64, up: bool }
@@ -233,6 +235,7 @@ pub struct State {
     addons: Addons = Addons {}
     totals: Totals = Totals {}
     fitting: WatchInstall = WatchInstall {}
+    away: Away = Away {}
     /// The way out, "" for a straight one.
     pub proxy: str = ""
     fresh: Fresh = Fresh {}
@@ -492,7 +495,8 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .PlayNext { song } => { close_menu(mut s); enqueue(mut s, song, true) }
         .Enqueue { song } => { close_menu(mut s); enqueue(mut s, song, false) }
         .SongRadio { song } => { close_menu(mut s); song_radio(mut s, song) }
-        .Save { song } => if song < s.songs.len() { close_menu(mut s); download(mut s, song); if s.kept(song) is .Coming { .. } { s.say("Downloading") } }
+        .Save { song } => if song < s.songs.len() { close_menu(mut s); download(mut s, song); if s.kept(song) is .Coming { .. } { let line = s.save_line(); s.say(line) } }
+        .SaveOnWifi => { s.away.wifi_only = !s.away.wifi_only; keep(s) }
         .Dequeue { at } => { close_menu(mut s); dequeue(mut s, at) }
         .Reorder { at, up } => move_in_queue(mut s, at, up)
         .AddHere { at } => add_here(mut s, at)
@@ -623,7 +627,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); read_drive(mut s); read_addons(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); read_drive(mut s); read_addons(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); read_saves(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)

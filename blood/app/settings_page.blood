@@ -42,6 +42,8 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
             if s.handset && !s.tv {
                 rule(s, mut v, 0, 56.0)
                 switch_row(s, mut v, "mobile", "On mobile data", .Cell, s.lean_mobile, .Lean { mobile: true })
+                rule(s, mut v, 1, 56.0)
+                switch_row(s, mut v, "saves", "Download over Wi-Fi only", .Save, s.away.wifi_only, .SaveOnWifi)
             }
         } }
         footer(s, mut v, "data footer", "Uses about a third of the data, and sounds a little duller. It goes for songs that start from now on, and for downloads.")

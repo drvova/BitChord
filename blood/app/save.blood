@@ -16,6 +16,8 @@ priv struct Save {
     tries: u64 = 0
     cover: Vec<u8> = []
     pictured: bool = false
+    /// How often it was taken up again after the network was lost.
+    lives: u64 = 0
 }
 
 @derive(Copy, Eq, Show)
@@ -43,12 +45,13 @@ fn download(mut s: State, song: u64) needs { bitchord.audio.Player, bitchord.net
     if video.is_empty() || s.now.live { return }
     s.problem = .None
     match s.kept(song) {
-        .No => s.to_save.push(one)
+        .No => { s.to_save.push(one); keep_saves(s) }
         .Coming { .. } => {
             if s.saving.feed.video == video { stop_saving(mut s) }
             let left: Vec<bitchord.library.Song> = []
             for x in s.to_save { if x.video != video { left.push(x.clone()) } }
             s.to_save = left
+            keep_saves(s)
         }
         .Yes => {
             // From here on it is an online song again, in the queue too.
@@ -65,10 +68,11 @@ fn download(mut s: State, song: u64) needs { bitchord.audio.Player, bitchord.net
     }
 }
 
-priv fn stop_saving(mut s: State) needs { bitchord.audio.Player } {
+fn stop_saving(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     if s.saving.request != 0 { s.online.dropped.push(s.saving.request) }
     s.saving.feed.drop(mut s.online.dropped)
     s.saving = Save {}
+    keep_saves(s)
 }
 
 /// A path without its ending.
@@ -80,10 +84,13 @@ fn tend_saving(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, st
         let next = s.to_save[0].clone()
         s.to_save = s.to_save.slice(1, s.to_save.len()).clone()
         s.saving = Save { feed: Feed.to_keep(next.video), title: next.title.clone(), artist: next.artist.clone(), art: next.art.clone() }
+        s.saving.feed.lean = s.sparing()
     }
+    if s.save_waits() { return }
     let me = s.who.clone()
     s.saving.feed.turn(me)
     if !s.saving.feed.trouble.is_empty() {
+        if put_off(mut s) { return }
         s.problem = .Some("Can't download ${s.saving.title}: ${s.saving.feed.trouble}")
         stop_saving(mut s)
         return
@@ -106,13 +113,13 @@ fn tend_saving(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, st
     let video = s.saving.feed.video.clone()
     let name = std.path.join(std.path.join(s.music_dir, FOLDER), bitchord.library.file_name(s.saving.title, s.saving.artist, video))
     let path = "$name.webm"
-    let done = try {
+    let lost: str = try {
         std.sys.Fs.make_dir_all(std.path.join(s.music_dir, FOLDER))?
         if s.saving.cover.len() > 0 { std.sys.Fs.write_atomic("$name.jpg", s.saving.cover)? }
         std.sys.Fs.write_atomic(path, s.saving.feed.bytes)?
-        true
-    } catch { std.sys.IoError { .. } => false }
-    if done {
+        ""
+    } catch { std.sys.IoError { kind, .. } => kind.message() }
+    if lost.is_empty() {
         s.songs.push(bitchord.library.Song { path, title: s.saving.title.clone(), artist: s.saving.artist.clone(), from: video })
         s.heard_of(s.saving.feed.video, s.saving.feed.loud)
         filter(mut s)
@@ -120,7 +127,9 @@ fn tend_saving(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, st
         keep_loud(s)
     } else {
         remove("$name.jpg")
-        s.problem = .Some("Can't write to ${s.music_dir}")
+        // The next ones would be fetched for nothing, on a full disk say.
+        s.to_save = []
+        s.problem = .Some("Can't download ${s.saving.title}: $lost")
     }
     stop_saving(mut s)
 }

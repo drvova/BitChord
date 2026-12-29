@@ -2,7 +2,7 @@
 namespace bitchord.app
 
 @derive(Copy, Eq, Show)
-pub enum Tab { Home, Explore, Radio, Library, Search, Equalizer }
+pub enum Tab { Home, Explore, Radio, Library, Search, Settings, Equalizer }
 
 /// What the open player shows.
 @derive(Copy, Eq, Show)
@@ -70,6 +70,18 @@ pub enum Msg {
     StopImport
     /// A playlist kept on this device.
     OpenList { at: u64 }
+    Speed { to: f64 }
+    SkipSilence
+    Fade { seconds: u64 }
+    Level
+    /// Smaller songs, on Wi-Fi and cables or on mobile data.
+    Lean { mobile: bool }
+    /// Stops the music in so many minutes, or in so many more, when the song is over, or not after all.
+    SleepIn { minutes: u64 }
+    SleepAfter
+    SleepOff
+    /// Opens a list to pick from.
+    Pick { part: Part }
     /// Opens the menu of a song, of a row on an online page, or of the open playlist.
     Menu { song: u64, from: From }
     RowMenu { item: bitchord.catalog.Item, shelf: u64, at: u64 }
@@ -141,6 +153,26 @@ pub struct State {
     pub lists: Vec<List> = []
     pub import: Import = Import {}
     pub menu: Menu = Menu {}
+    /// How fast songs go, and whether their silences are left out.
+    pub speed: f64 = 1.0
+    pub skip: bool = false
+    /// Seconds of crossfade while Automix is off.
+    pub fade: u64 = 0
+    /// Songs are made equally loud.
+    pub level: bool = true
+    pub lean: bool = false
+    pub lean_mobile: bool = false
+    /// The network is one that is paid by the byte.
+    pub metered: bool = false
+    pub sleep: Sleep = .Off
+    /// `Line.now` at the last tick.
+    priv clock: i64 = 0
+    /// What YouTube says of songs' loudness, in hundredths of a dB over its level.
+    priv loud: Vec<(str, i64)> = []
+    /// The pace was set for a party.
+    priv together: bool = false
+    /// How many of `songs` have been asked for their tags.
+    priv tagged: u64 = 0
     priv edits: Edits = Edits {}
     /// Something said over the page for a moment, and for how many ticks more.
     pub toast: str = ""
@@ -228,19 +260,22 @@ pub fn State.save(s: State) -> str {
     let out = "1 ${if s.eq_on { "1" } else { "0" }} ${if s.blend { "1" } else { "0" }}"
     // Half decibels above the bottom of the range: whole numbers, never negative.
     for b in s.bands { out.push(" ${((b + bitchord.eq.MANUAL_RANGE_DB) * 2.0).to_u64()}") }
-    "$out ${if s.radio { "1" } else { "0" }} ${if s.discord.on { "1" } else { "0" }}"
+    "$out ${if s.radio { "1" } else { "0" }} ${if s.discord.on { "1" } else { "0" }}${s.save_more()}"
 }
 
 /// Puts back what `save` wrote. Anything else is left alone.
 pub fn State.restore(mut s: State, saved: str) {
     let n: Vec<u64> = []
-    for part in saved.split(" ") {
+    let named = saved.find("=") ?? saved.len()
+    let first = saved[0..named].clone()
+    for part in first.split(" ") {
         let x = std.num.parse_u64(part) ?? std.u64.MAX
         if x <= 48 { n.push(x) }
     }
     // The last two are newer than the rest.
     let all = 3 + s.bands.len
     if n.len() < all || n.len() > all + 2 || n[0] != 1 { return }
+    s.restore_more(saved)
     if n.len() > all { s.radio = n[all] == 1 }
     if n.len() > all + 1 { s.discord.on = n[all + 1] == 1 }
     s.eq_on = n[1] == 1
@@ -284,6 +319,9 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             follow_source(mut s)
             tend_room(mut s)
             tend_edits(mut s)
+            tend_tags(mut s)
+            tend_sleep(mut s, bitchord.net.Line.now())
+            if s.together != s.room.on() { set_pace(mut s) }
         }
         .Show { tab } => show(mut s, tab)
         .Follow { item } => if !is_song(item) { s.online.open(item) } else { play_online(mut s, item) }
@@ -375,9 +413,28 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         }
         .Volume { to } => {
             s.volume = std.f32.clamp(to, 0.0, 1.0)
-            // Loudness is heard on a curve; the square is close to it.
-            bitchord.audio.Player.volume(s.volume * s.volume)
+            set_volume(s)
         }
+        .Speed { to } => { s.speed = std.f64.clamp(to, 0.5, 2.0); set_pace(mut s); keep(s) }
+        .SkipSilence => { s.skip = !s.skip; set_pace(mut s); keep(s) }
+        .Fade { seconds } => { s.fade = std.num.min(seconds, 12); close_menu(mut s); forget_next(mut s); keep(s) }
+        .Level => {
+            s.level = !s.level
+            if s.song() is .Some(song) { set_level(s, false, song) }
+            forget_next(mut s)
+            keep(s)
+        }
+        .Lean { mobile } => { if mobile { s.lean_mobile = !s.lean_mobile } else { s.lean = !s.lean }; keep(s) }
+        .SleepIn { minutes } => {
+            s.clock = bitchord.net.Line.now()
+            let from = if s.sleep is .At { ms } { ms } else { s.clock }
+            close_menu(mut s)
+            set_sleep(mut s, .At { ms: from + minutes.to_i64() * 60000 })
+            s.say("Music stops ${s.sleep_line().lower()}")
+        }
+        .SleepAfter => { close_menu(mut s); set_sleep(mut s, .End); s.say("Music stops after this song") }
+        .SleepOff => { close_menu(mut s); set_sleep(mut s, .Off); s.say("Sleep timer is off") }
+        .Pick { part } => { let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from } }
         .Paint => s.painting = false
         .Search { text } => {
             if text == s.query { return false }
@@ -431,7 +488,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); equalise(s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); equalise(s); set_pace(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -439,7 +496,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.toast_left > 0) && !s.ticking
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -509,6 +566,7 @@ priv fn begin(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
         let .Some(song) = s.song() else { break }
         if !s.songs[song].video.is_empty() { stream(mut s, song); return }
         if bitchord.audio.load(false, s.songs[song].path, 0.0) is .Some(_) {
+            set_level(s, false, song)
             bitchord.audio.Player.play(true)
             s.now = bitchord.audio.now()
             read_lyrics(mut s)
@@ -536,6 +594,7 @@ priv fn tick(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
         moved_on(mut s)
     }
     if s.now.ended {
+        if s.sleep == .End { s.sleep = .Off; let _ = s.queue.advance(false); s.say("Sleep timer: good night"); return }
         if s.queue.advance(false) { start(mut s); moved_on(mut s) }
         return
     }
@@ -546,7 +605,7 @@ priv fn tick(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
         return
     }
     // A broadcast ends when it ends.
-    if s.next is .None && s.now.playing && !s.now.live && s.now.duration - s.now.position < PREPARE_SEC { prepare_next(mut s) }
+    if s.next is .None && s.sleep != .End && s.now.playing && !s.now.live && s.now.duration - s.now.position < PREPARE_SEC { prepare_next(mut s) }
 }
 
 /// Opens the next song on the waiting deck and arms the handover the planner asks for.
@@ -556,13 +615,15 @@ priv fn prepare_next(mut s: State) needs { bitchord.audio.Player } {
     let online = !s.songs[entering].video.is_empty()
     if s.coming.on() && (!online || s.coming.song != entering) { s.coming.drop(mut s.online.dropped) }
     if online {
-        if !s.coming.on() { s.coming = Feed.to(entering, s.songs[entering].video) }
+        if !s.coming.on() { s.coming = Feed.to(entering, s.songs[entering].video); s.coming.lean = s.sparing() }
     }
     // A file that fails is tried again when the song ends, not every tick. A stream is looked at each
     // tick until it is here or has failed.
     let opened = if online { s.coming.load(true) } else { bitchord.audio.load(true, s.songs[entering].path, 0.0) }
     if !online || opened is .Some(_) || !s.coming.trouble.is_empty() { s.next = .Some(at) }
     let .Some(length) = opened else { return }
+    if online { s.heard_of(s.songs[entering].video, s.coming.loud) }
+    set_level(s, true, entering)
     arm_next(mut s, entering, length)
 }
 
@@ -571,7 +632,7 @@ priv fn stream(mut s: State, song: u64) needs { bitchord.audio.Player, std.sys.F
     bitchord.audio.Player.unmix()
     bitchord.audio.Player.play(false)
     let handovers = bitchord.audio.now().handovers
-    if s.coming.on() && s.coming.song == song { s.live = s.coming.clone(); s.coming = Feed {} } else { s.live = Feed.to(song, s.songs[song].video) }
+    if s.coming.on() && s.coming.song == song { s.live = s.coming.clone(); s.coming = Feed {} } else { s.live = Feed.to(song, s.songs[song].video); s.live.lean = s.sparing() }
     s.live.loaded = false
     s.live.revive()
     s.loading = true
@@ -585,6 +646,8 @@ priv fn stream(mut s: State, song: u64) needs { bitchord.audio.Player, std.sys.F
 priv fn arrive(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     if s.live.load(false) is .Some(_) {
         s.loading = false
+        s.heard_of(s.live.video, s.live.loud)
+        set_level(s, false, s.live.song)
         s.skipped = 0
         // In a party everybody starts at once: `follow` does it.
         bitchord.audio.Player.play(s.now.playing && !s.led())

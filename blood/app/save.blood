@@ -114,8 +114,10 @@ fn tend_saving(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, st
     } catch { std.sys.IoError { .. } => false }
     if done {
         s.songs.push(bitchord.library.Song { path, title: s.saving.title.clone(), artist: s.saving.artist.clone(), from: video })
+        s.heard_of(s.saving.feed.video, s.saving.feed.loud)
         filter(mut s)
         keep_words(s)
+        keep_loud(s)
     } else {
         remove("$name.jpg")
         s.problem = .Some("Can't write to ${s.music_dir}")

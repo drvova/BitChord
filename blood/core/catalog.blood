@@ -77,8 +77,8 @@ pub fn player(video: str, who: bitchord.account.Session) -> (str, str) {
 
 @derive(Eq, Show)
 pub enum Sound {
-    /// A WebM file of Opus, `size` bytes long.
-    Found { url: str, size: u64 }
+    /// A WebM file of Opus, `size` bytes long, and how much louder it is than YouTube's level, in hundredths of a dB.
+    Found { url: str, size: u64, loud: Option<i64> }
     /// A live broadcast: where its HLS playlist is.
     Live { url: str }
     /// YouTube says this song can't be had.
@@ -93,7 +93,8 @@ pub enum Sound {
 priv const HEAVY: u64 = 80_000_000
 
 /// Reads the answer to `player`.
-pub fn sound(body: [u8]) -> Sound {
+/// What YouTube answers about a song. `lean` asks for its smallest file.
+pub fn sound(body: [u8], lean: bool) -> Sound {
     let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .Nothing }
     let root = doc.root()
     let status = text(root, ["playabilityStatus", "status"])
@@ -118,11 +119,11 @@ pub fn sound(body: [u8]) -> Sound {
             let n = std.num.parse_u64(text(f, ["contentLength"])) ?? 0
             if !from_youtube(url) || n == 0 { continue }
             // The best that isn't heavy, or else the lightest.
-            let better = best.is_empty() || (if size > HEAVY { n < size } else { n <= HEAVY && n > size })
+            let better = best.is_empty() || (if lean { n < size } else if size > HEAVY { n < size } else { n <= HEAVY && n > size })
             if better { best = url; size = n }
         }
     } }
-    if best.is_empty() { .Refused { why: "No sound here that BitChord can play" } } else { .Found { url: best, size } }
+    if best.is_empty() { .Refused { why: "No sound here that BitChord can play" } } else { .Found { url: best, size, loud: loudness(root) } }
 }
 
 /// Only YouTube's own servers are asked for sound.
@@ -344,6 +345,14 @@ priv fn picture(n: std.json.DocNode, path: [str]) -> str {
 }
 
 /// The text `path` leads to, or "".
+priv fn loudness(root: std.json.DocNode) -> Option<i64> {
+    let .Some(config) = root.get("playerConfig") else { return .None }
+    let .Some(audio) = config.get("audioConfig") else { return .None }
+    let .Some(x) = audio.get("loudnessDb") else { return .None }
+    let db = x.as_f64() ?? 1000.0
+    if db > -60.0 && db < 60.0 { .Some(std.f64.round(db * 100.0).to_i64()) } else { .None }
+}
+
 priv fn text(n: std.json.DocNode, path: [str]) -> str {
     if path.len == 0 { return n.as_str() ?? "" }
     if n.get(path[0]) is .Some(x) { text(x, path[1..path.len]) } else { "" }

@@ -23,12 +23,14 @@ enum { RATE = 48000, CHUNK = 256, SLOTS = 10, CURVE = 65 };
 
 #include "stream.h"
 #include "live.h"
+#include "packed.h"
 #include "mixer.h"
 #include "study.h"
 
-// A file, a stream or a broadcast.
+// A file, one of the kinds in `packed.h`, a stream or a broadcast.
 typedef struct {
     ma_decoder *decoder;
+    Packed *packed;
     Stream *stream;
     Live *live;
     uint64_t at, frames;
@@ -55,9 +57,16 @@ static struct {
     Stretch stretch[2];  // one for each deck
     Biquad eq[SLOTS];
     float preamp, reduction, volume, heard;
+    float level[2], leveled[2];  // how loud each deck should be, and is
+    double speed;
+    bool skip;       // silence is left out
+    uint32_t quiet;  // frames of it so far
 } g;
+// How fast everything goes: one more stretch, behind the mix of the two decks.
+static Stretch pace;
+static uint64_t pace_end;  // where the last song ended in it
 
-static bool on_deck(const Deck *d) { return d->decoder || d->stream || d->live; }
+static bool on_deck(const Deck *d) { return d->decoder || d->packed || d->stream || d->live; }
 // It has to wait for more to arrive.
 static bool stalls(const Deck *d) { return d->stream ? d->stream->stalled : d->live && d->live->stalled; }
 
@@ -66,6 +75,7 @@ static uint32_t deck_raw(Deck *d, float *out, uint32_t n) {
     ma_uint64 got = 0;
     if (d->stream && n) got = stream_read(d->stream, out, n);
     else if (d->live && n) got = live_read(d->live, out, n);
+    else if (d->packed && n) got = packed_read(d->packed, out, n);
     else if (d->decoder && n) ma_decoder_read_pcm_frames(d->decoder, out, n, &got);
     return (uint32_t)got;
 }
@@ -112,9 +122,18 @@ static uint32_t deck_read(int which, float *out, uint32_t n) {
         got += more;
     }
     memset(out + got * 2, 0, (n - got) * 2 * sizeof(float));
+    // It glides, as the volume does.
+    float *is = &g.leveled[which], to = g.level[which];
+    if (to != 1 || *is != 1) {
+        for (uint32_t i = 0; i < got; i++) {
+            *is += (to - *is) * 0.002f;
+            out[i * 2] *= *is;
+            out[i * 2 + 1] *= *is;
+        }
+        if (fabsf(to - *is) < 1e-5f) *is = to;
+    }
     return got;
 }
-
 
 static void hand_over(void) {
     g.stretch[g.live].rate = 1;
@@ -168,6 +187,57 @@ static void render_chunk(float *out, uint32_t n) {
     }
 }
 
+// The next of the sound, without the silences when they are to be left out: what is under -48 dB for
+// longer than a fifth of a second. A mix keeps its time, and a broadcast has nothing to spare.
+enum { HUSH = RATE / 5, HURRY = 24 };
+static void next_chunk(float *out, uint32_t n) {
+    for (int i = 0; i < HURRY; i++) {
+        bool mixing = g.mix.armed && g.deck[g.live].at + n >= g.mix.start, was = g.ended;
+        render_chunk(out, n);
+        if (g.ended && !was) pace_end = pace.base + pace.have + n;
+        Deck *d = &g.deck[g.live];
+        if (!g.skip || !g.playing || mixing || d->live || stalls(d)) { g.quiet = 0; return; }
+        for (uint32_t k = 0; k < n * 2; k++) if (fabsf(out[k]) > 0.004f) { g.quiet = 0; return; }
+        if ((g.quiet += n) <= HUSH) return;
+    }
+}
+
+static void pace_flush(void) { stretch_start(&pace, g.speed, 0); g.quiet = 0; }
+
+static void paced(float *out, uint32_t n) {
+    double to = g.deck[g.live].live ? 1 : g.speed;
+    if (to != pace.rate && !pace.leaving) {
+        if (!stretching(&pace)) stretch_start(&pace, to, 0);
+        pace.rate = to;
+    }
+    uint32_t done = 0;
+    while (done < n && stretching(&pace)) {
+        if (pace.leaving) {
+            uint32_t some = pace.have < n - done ? pace.have : n - done;
+            memcpy(out + done * 2, pace.in, some * 2 * sizeof(float));
+            stretch_forget(&pace, pace.base + some);
+            pace.at = (double)pace.base;
+            done += some;
+            if (!pace.have) pace.leaving = false;
+        } else if (pace.out_at < pace.out_len) {
+            uint32_t some = pace.out_len - pace.out_at < n - done ? pace.out_len - pace.out_at : n - done;
+            memcpy(out + done * 2, pace.out + pace.out_at * 2, some * 2 * sizeof(float));
+            pace.out_at += some;
+            pace.at += some * pace.rate;
+            done += some;
+        } else {
+            for (uint32_t want = stretch_needs(&pace); want;) {
+                uint32_t some = want < CHUNK ? want : CHUNK;
+                next_chunk(pace.in + pace.have * 2, some);
+                pace.have += some;
+                want -= some;
+            }
+            stretch_piece(&pace);
+        }
+    }
+    if (done < n) next_chunk(out + done * 2, n - done);
+}
+
 static void equalise(float *out, uint32_t n) {
     for (int s = 0; s < SLOTS; s++) {
         Biquad *q = &g.eq[s];
@@ -205,8 +275,9 @@ static void render(float *out, uint32_t frames) {
     ma_mutex_lock(&g.lock);
     while (frames) {
         uint32_t n = frames < CHUNK ? frames : CHUNK;
-        if (g.playing) {
-            render_chunk(out, n);
+        // The last of a song is still in `pace` when the song is over.
+        if (g.playing || (g.ended && stretching(&pace) && pace.at < (double)pace_end)) {
+            paced(out, n);
             equalise(out, n);
         } else {
             memset(out, 0, n * 2 * sizeof(float));
@@ -241,7 +312,8 @@ int32_t bc_audio_open(bool with_device) {
         if (ma_mutex_init(&g.lock) != MA_SUCCESS) return -1;
         g.ready = true;
         g.preamp = g.reduction = g.volume = g.heard = 1;
-        g.stretch[0].rate = g.stretch[1].rate = 1;
+        g.stretch[0].rate = g.stretch[1].rate = pace.rate = g.speed = 1;
+        g.level[0] = g.level[1] = g.leveled[0] = g.leveled[1] = 1;
         for (int i = 0; i < SLOTS; i++) g.eq[i].b0 = 1;
     }
     if (g.has_device) return 0;
@@ -327,6 +399,7 @@ static ma_decoder *open_file(const uint8_t *path, size_t len) {
 
 static void close_deck(Deck old) {
     if (old.decoder) { ma_decoder_uninit(old.decoder); free(old.decoder); }
+    packed_free(old.packed);
     stream_free(old.stream);
     live_free(old.live);
 }
@@ -339,24 +412,44 @@ static double put_on(bool waiting, Deck fresh) {
     *d = fresh;
     stretch_start(&g.stretch[which], 1, fresh.at);
     g.mix.armed = false;
-    if (!waiting) { g.ended = false; echo.left = 0; }
+    g.level[which] = g.leveled[which] = 1;
+    if (!waiting) { g.ended = false; echo.left = 0; pace_flush(); }
     ma_mutex_unlock(&g.lock);
     close_deck(old);
     return (double)fresh.frames / RATE;
 }
 
-// A WebM file, which is what a downloaded song is: a stream that is all here.
-static Stream *open_webm(const uint8_t *path, size_t len) {
+static FILE *open_plain(const uint8_t *path, size_t len) {
     char name[4096];
-    if (len < 5 || len >= sizeof name || memcmp(path + len - 5, ".webm", 5)) return NULL;
+    if (len >= sizeof name) return NULL;
     memcpy(name, path, len);
     name[len] = 0;
 #ifdef _WIN32
     wchar_t wide[4096];
-    FILE *f = MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, 4096) ? _wfopen(wide, L"rb") : NULL;
+    return MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, 4096) ? _wfopen(wide, L"rb") : NULL;
 #else
-    FILE *f = fopen(name, "rb");
+    return fopen(name, "rb");
 #endif
+}
+
+static Packed *open_packed(const uint8_t *path, size_t len) {
+    FILE *f = open_plain(path, len);
+    if (!f) return NULL;
+    uint8_t head[12], *all = NULL;
+    if (fread(head, 1, 12, f) == 12 && is_packed(head, 12) && !fseek(f, 0, SEEK_END)) {
+        long size = ftell(f);
+        if (size > 12 && (size_t)size <= MAX_STREAM && !fseek(f, 0, SEEK_SET)) all = malloc((size_t)size);
+        if (all && fread(all, 1, (size_t)size, f) == (size_t)size) { fclose(f); return packed_open(all, (size_t)size); }
+    }
+    free(all);
+    fclose(f);
+    return NULL;
+}
+
+// A WebM file, which is what a downloaded song is: a stream that is all here.
+static Stream *open_webm(const uint8_t *path, size_t len) {
+    if (len < 5 || memcmp(path + len - 5, ".webm", 5)) return NULL;
+    FILE *f = open_plain(path, len);
     if (!f) return NULL;
     long size = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
     Stream *s = size > 0 && !fseek(f, 0, SEEK_SET) ? stream_new((size_t)size) : NULL;
@@ -379,6 +472,12 @@ double bc_audio_load(bool waiting, const uint8_t *path, size_t len, double at) {
         if (start > frames) start = 0;
         if (start) stream_seek(webm, start);
         return put_on(waiting, (Deck){ .stream = webm, .at = start, .frames = frames });
+    }
+    Packed *packed = open_packed(path, len);
+    if (packed) {
+        if (start > packed->frames) start = 0;
+        packed_seek(packed, start);
+        return put_on(waiting, (Deck){ .packed = packed, .at = start, .frames = packed->frames });
     }
     ma_decoder *fresh = open_file(path, len);
     if (!fresh) return -1;
@@ -524,6 +623,7 @@ static void deck_seek(int which, uint64_t to) {
     if (d->live) return;
     if (d->frames && to > d->frames) to = d->frames;
     if (d->stream) { stream_seek(d->stream, to); d->at = to; }
+    else if (d->packed) { packed_seek(d->packed, to); d->at = to; }
     else if (d->decoder && ma_decoder_seek_to_pcm_frame(d->decoder, to) == MA_SUCCESS) d->at = to;
     stretch_start(&g.stretch[which], 1, d->at);
 }
@@ -585,6 +685,7 @@ void bc_audio_seek(double at) {
         g.mix.armed = false;
         g.ended = false;
         echo.left = 0;
+        pace_flush();
     }
     ma_mutex_unlock(&g.lock);
 }
@@ -610,6 +711,25 @@ void bc_audio_volume(float gain) {
     ma_mutex_unlock(&g.lock);
 }
 
+// How loud the song on the live deck or the waiting one is made, before anything else.
+void bc_audio_level(bool waiting, float gain) {
+    if (!g.ready || !(gain >= 0) || gain > 4) return;
+    ma_mutex_lock(&g.lock);
+    int which = waiting ? !g.live : g.live;
+    g.level[which] = gain;
+    if (waiting || !g.playing) g.leveled[which] = gain;
+    ma_mutex_unlock(&g.lock);
+}
+
+// How fast songs go, from a half to two at the same pitch, and whether silences are left out.
+void bc_audio_pace(double speed, bool skip) {
+    if (!g.ready || !(speed >= 0.5) || !(speed <= 2)) return;
+    ma_mutex_lock(&g.lock);
+    g.speed = speed;
+    g.skip = skip;
+    ma_mutex_unlock(&g.lock);
+}
+
 // Where the live song is, how long it is, and how many handovers there have been. Bit 0 is
 // playing, bit 1 is ended, bit 2 is a handover armed, bit 3 is waiting for more to arrive, bit 4
 // is a live broadcast.
@@ -619,7 +739,9 @@ uint32_t bc_audio_state(double *position, double *duration, uint32_t *handovers)
     if (!g.ready) return 0;
     ma_mutex_lock(&g.lock);
     Deck *d = &g.deck[g.live];
-    *position = (double)d->at / RATE;
+    // What has been read and is not heard yet.
+    double held = stretching(&pace) ? (double)(pace.base + pace.have) - pace.at : 0;
+    *position = (double)d->at > held ? ((double)d->at - held) / RATE : 0;
     *duration = (double)d->frames / RATE;
     *handovers = g.handovers;
     uint32_t bits = (g.playing ? 1u : 0) | (g.ended ? 2u : 0) | (g.mix.armed ? 4u : 0) | (g.playing && stalls(d) ? 8u : 0) | (d->live ? 16u : 0);
@@ -631,6 +753,7 @@ uint32_t bc_audio_state(double *position, double *duration, uint32_t *handovers)
 static struct {
     atomic_int state;  // 0 is free, 1 at work, 2 done
     ma_decoder *decoder;
+    Packed *packed;
     Stream *stream;
     double *found;
     size_t len;
@@ -653,6 +776,7 @@ static void study_work(void) {
     while (in && n < most) {
         ma_uint64 got = 0;
         if (study.stream) got = stream_read(study.stream, in + TAPS * 2, BLOCK);
+        else if (study.packed) got = packed_read(study.packed, in + TAPS * 2, BLOCK);
         else ma_decoder_read_pcm_frames(study.decoder, in + TAPS * 2, BLOCK, &got);
         if (n + BLOCK / 4 > cap) {
             cap = cap ? cap * 2 : (size_t)240 * STUDY_RATE;
@@ -673,8 +797,10 @@ static void study_work(void) {
     free(in);
     free(mono);
     if (study.decoder) { ma_decoder_uninit(study.decoder); free(study.decoder); }
+    packed_free(study.packed);
     stream_free(study.stream);
     study.decoder = NULL;
+    study.packed = NULL;
     study.stream = NULL;
     atomic_store(&study.state, 2);
 }
@@ -686,18 +812,22 @@ bool bc_audio_study(const uint8_t *path, size_t len, uint32_t stream) {
     if (!g.ready || atomic_load(&study.state)) return false;
     if (len) {
         study.stream = open_webm(path, len);
-        if (!study.stream) study.decoder = open_file(path, len);
+        if (!study.stream) study.packed = open_packed(path, len);
+        if (study.packed) packed_seek(study.packed, 0);
+        else if (!study.stream) study.decoder = open_file(path, len);
     } else {
         Stream *s = find_stream(stream);
         if (s && s->open) study.stream = stream_share(s);
     }
-    if (!study.stream && !study.decoder) return false;
+    if (!study.stream && !study.packed && !study.decoder) return false;
     atomic_store(&study.state, 1);
     ma_thread t;
     if (ma_thread_create(&t, ma_thread_priority_low, 0, study_thread, NULL, NULL) != MA_SUCCESS) {
         if (study.decoder) { ma_decoder_uninit(study.decoder); free(study.decoder); }
+        packed_free(study.packed);
         stream_free(study.stream);
         study.decoder = NULL;
+        study.packed = NULL;
         study.stream = NULL;
         atomic_store(&study.state, 0);
         return false;

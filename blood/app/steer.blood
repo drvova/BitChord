@@ -123,7 +123,7 @@ priv fn screen(s: State) -> str {
     if s.signing == .Paste { return "sign in" }
     if s.open { return if s.sheet { "outputs" } else if s.panel == .Queue { "queue" } else if s.panel == .Lyrics { "lyrics" } else { "player" } }
     let n = s.online.opened.len()
-    if n > 0 { "page $n ${s.online.opened[n - 1].title}" } else { "tab ${tab_name(s.tab)}${if s.tab == .Equalizer { " equalizer" } else { "" }}" }
+    if n > 0 { "page $n ${s.online.opened[n - 1].title}" } else { "tab ${tab_name(s.tab)}${if s.tab == .Equalizer { " equalizer" } else if s.tab == .Settings { " settings" } else { "" }}" }
 }
 
 /// Gives the focus to `h`, and scrolls until it is well inside its list.
@@ -210,7 +210,8 @@ pub fn State.follow(mut s: State, mut scene: ui.Scene<Msg>) -> bool {
 /// leaves the app, which is the system's to do.
 fn retreat(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     if s.steer.band is .Some(_) { s.steer.band = .None; return }
-    if s.tab == .Equalizer { let _ = update(mut s, .Show { tab: .Library }); return }
+    if s.tab == .Equalizer { let _ = update(mut s, .Show { tab: .Settings }); return }
+    if s.tab == .Settings { let _ = update(mut s, .Show { tab: .Library }); return }
     if s.steer.on_tabs && s.tab != .Home { let _ = update(mut s, .Show { tab: .Home }) }
     s.steer.want = tab_id(s.tab)
 }

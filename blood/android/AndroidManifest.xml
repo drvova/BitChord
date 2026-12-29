@@ -5,6 +5,8 @@
     android:versionName="0.1">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether the network is a metered one, for smaller songs there. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- For the music to go on when the app is out of sight. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />

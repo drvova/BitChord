@@ -28,15 +28,18 @@ test "catalog: nothing in an answer can trap the reader, and what is asked is al
 }
 
 priv fn of(host: str, size: str) -> str { "{\"mimeType\":\"audio/webm; codecs=\\\"opus\\\"\",\"url\":\"https://$host/v?s=$size\",\"contentLength\":\"$size\"}" }
-priv fn read(text: str) -> bitchord.catalog.Sound { bitchord.catalog.sound(std.bytes.of_str(text)) }
+priv fn read(text: str) -> bitchord.catalog.Sound { bitchord.catalog.sound(std.bytes.of_str(text), false) }
 priv fn by(line: str) -> str { bitchord.catalog.artist(bitchord.catalog.Item { subtitle: line.clone() }) }
 
 test "catalog: finds a song's sound, and tells a refusal from a bad moment" {
     let ok = "{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"adaptiveFormats\":["
     let near = "r.googlevideo.com"
-    assert read("$ok${of(near, "10")},${of(near, "30")},${of(near, "20")}]}}") == .Found { url: "https://r.googlevideo.com/v?s=30", size: 30 }
+    assert read("$ok${of(near, "10")},${of(near, "30")},${of(near, "20")}]}}") == .Found { url: "https://r.googlevideo.com/v?s=30", size: 30, loud: .None }
     // A long one is taken lighter, and only YouTube's servers are asked.
-    assert read("$ok${of(near, "90000000")},${of(near, "40000000")}]}}") == .Found { url: "https://r.googlevideo.com/v?s=40000000", size: 40000000 }
+    assert read("$ok${of(near, "90000000")},${of(near, "40000000")}]}}") == .Found { url: "https://r.googlevideo.com/v?s=40000000", size: 40000000, loud: .None }
+    // Or the smallest, when asked. How loud it is comes with it.
+    let tail = "]},\"playerConfig\":{\"audioConfig\":{\"loudnessDb\":-3.27}}}"
+    assert bitchord.catalog.sound(std.bytes.of_str("$ok${of(near, "30")},${of(near, "10")},${of(near, "20")}$tail"), true) == .Found { url: "https://r.googlevideo.com/v?s=10", size: 10, loud: .Some(-327) }
     assert read("$ok${of("evil.test/.googlevideo.com", "10")}]}}") is .Refused { .. }
     assert read("{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"}}") == .Refused { why: "Gone" }
     assert read("{\"playabilityStatus\":{\"status\":\"UNPLAYABLE\",\"reason\":\"Sign in to confirm you’re not a bot\"}}") == .Suspicious

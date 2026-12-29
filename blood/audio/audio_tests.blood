@@ -173,6 +173,33 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         assert bitchord.audio.now().ended && !bitchord.audio.now().playing
         assert heard(3000.0, 0.1) < 0.001
 
+        // Twice as fast is over in half the time and sounds as high, and one song can be made softer.
+        let last = bitchord.audio.now().handovers
+        bitchord.audio.Player.pace(2.0, false)
+        assert bitchord.audio.load(false, low, 0.0) is .Some(_)
+        bitchord.audio.Player.level(false, 0.5)
+        bitchord.audio.Player.play(true)
+        let _ = heard(400.0, 0.1)
+        assert std.f64.abs(heard(400.0, 1.0) - 0.125) < 0.01 && std.f64.abs(bitchord.audio.now().position - 2.2) < 0.05
+        let _ = heard(400.0, 0.2)
+        bitchord.audio.Player.pace(1.0, false)
+        let _ = heard(400.0, 0.2)
+        let from = bitchord.audio.now().position
+        assert std.f64.abs(heard(400.0, 0.5) - 0.125) < 0.01 && std.f64.abs(bitchord.audio.now().position - from - 0.5) < 0.001
+        let _ = heard(400.0, 1.0)
+        assert bitchord.audio.now().ended
+
+        // Two seconds between clicks shrink to a fifth of one.
+        let gaps = std.path.join(dir.path(), "gaps.wav")
+        std.sys.Fs.write(gaps, clicks(30.0, 0.0, 20.0, 1000.0))?
+        bitchord.audio.Player.pace(1.0, true)
+        assert bitchord.audio.load(false, gaps, 0.0) is .Some(_)
+        bitchord.audio.Player.play(true)
+        let short: Vec<f32> = Vec.filled(5 * RATE * 2, 0.0f32)
+        bitchord.audio.Player.render(mut short)
+        assert bitchord.audio.now().ended && beats(short, 1000.0).len() == 9
+        bitchord.audio.Player.pace(1.0, false)
+
         // Two songs are studied, and mixed on one beat: the next at the tempo of this one, and then its own.
         let first = std.path.join(dir.path(), "c.wav")
         let second = std.path.join(dir.path(), "d.wav")
@@ -189,7 +216,7 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         bitchord.audio.Player.play(true)
         let sound: Vec<f32> = Vec.filled(((mix.duration + 14.0) * RATE.to_f64()).to_u64() * 2, 0.0f32)
         bitchord.audio.Player.render(mut sound)
-        assert bitchord.audio.now().handovers == 2
+        assert bitchord.audio.now().handovers == last + 1
         let old = beats(sound, 1000.0)
         let new = beats(sound, 3000.0)
         // Every click of the next song is on one of this song's while both are heard.
@@ -222,6 +249,28 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         assert std.f64.abs(bitchord.audio.now().position - 1.5) < 0.001
         let _ = heard(1000.0, 5.0)
         assert bitchord.audio.now().ended
+
+        // The same six seconds in the other formats: a 1 kHz tone, silent for its third second.
+        for name in ["tone.m4a", "tone.opus", "tone.ogg"] {
+            let .Some(length) = bitchord.audio.load(false, "audio/testdata/$name", 0.0) else { assert false; return }
+            assert std.f64.abs(length - 6.0) < 0.05
+            bitchord.audio.Player.play(true)
+            let _ = heard(1000.0, 0.5)
+            let level = heard(1000.0, 1.0)
+            assert level > 0.05
+            let _ = heard(1000.0, 0.55)
+            assert heard(1000.0, 0.9) < 0.002
+            // From another place it goes on just there.
+            bitchord.audio.Player.seek(1.5)
+            assert std.f64.abs(heard(1000.0, 0.45) - level) < 0.005
+            let _ = heard(1000.0, 0.1)
+            assert heard(1000.0, 0.8) < 0.002
+            bitchord.audio.Player.seek(4.0)
+            assert std.f64.abs(heard(1000.0, 1.0) - level) < 0.005 && std.f64.abs(bitchord.audio.now().position - 5.0) < 0.001
+            let _ = heard(1000.0, 1.2)
+            assert bitchord.audio.now().ended
+            assert studied("audio/testdata/$name").whole
+        }
 
         // A broadcast starts with two seconds in hand, waits when it runs dry, and ends when it is over.
         // The pieces are what ffmpeg makes of a 1 kHz tone at 44.1 kHz.

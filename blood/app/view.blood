@@ -156,6 +156,7 @@ priv fn page(s: State, mut v: ui.View<Msg>, full: f32) {
                     .Explore => feed(s, mut v, width, "Explore")
                     .Radio => feed(s, mut v, width, "Radio")
                     .Library => library(s, mut v, width)
+                    .Settings => settings(s, mut v, width)
                     .Equalizer => equalizer(s, mut v, width)
                     .Search => search(s, mut v, width)
                 }
@@ -178,7 +179,7 @@ fn clearance(s: State) -> f32 { (if s.tv { TV_EDGE - 8.0 } else { TAB_BAR + s.un
 priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 76.0 }, gap: 12.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
         title(mut v, "Library")
-        control(s, mut v, "tune", "Equalizer", .RowTune, 44.0, 0.92, .Show { tab: .Equalizer })
+        control(s, mut v, "tune", "Settings", .Settings, 44.0, 0.92, .Show { tab: .Settings })
         control(s, mut v, "again", "Look for songs again", .Again, 44.0, 0.65, .Rescan)
         control(s, mut v, "shuffle", "Shuffle everything", .Shuffle, 44.0, 0.92, .PlayAll { shuffled: true })
         let disc = v.style(ui.Style { corners: .Circle, bg: .Some(white(1.0)), hover_bg: .Some(white(0.88)), pressed_bg: .Some(white(0.76)) })
@@ -731,7 +732,7 @@ priv fn bars(s: State, mut v: ui.View<Msg>, full: f32) {
         glass(s, mut v, 0, width, TAB_BAR) { mut v =>
             v.row("row", ui.Box { h: .Fill, pad: ui.Insets.all(4.0) }) { mut v =>
                 for t in TABS {
-                    let on = s.tab == t.0 || (s.tab == .Equalizer && t.0 == .Library)
+                    let on = s.tab == t.0 || ((s.tab == .Equalizer || s.tab == .Settings) && t.0 == .Library)
                     let pill = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(white(if on { 0.14 } else { 0.0 })), hover_bg: .Some(white(if on { 0.14 } else { 0.06 })) }))
                     v.col(t.2, ui.Box { h: .Fill, gap: 1.0, align: .Center, justify: .Center, style: pill }) { mut v =>
                         v.on_click(.Show { tab: t.0 })
@@ -987,6 +988,7 @@ priv fn output_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                 gap(mut v, "b", 8.0)
                 sheet_row(s, mut v, 98, .RowTogether, "Listen Together", if s.room.on() { party_line(s) } else { "" }, s.room.on(), .Together { on: true })
                 sheet_row(s, mut v, 99, .RowTune, "Equalizer", if s.eq_on { "On" } else { "Off" }, false, .Show { tab: .Equalizer })
+                sheet_row(s, mut v, 97, .Settings, "Playback settings", "", false, .Show { tab: .Settings })
             }
         }
     }
@@ -1214,7 +1216,7 @@ priv fn footer(mut v: ui.View<Msg>, key: str, text: str) {
 
 priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 4.0, align: .Center, pad: sides(6.0, 0.0) }) { mut v =>
-        control(s, mut v, "leave", "Back to the library", .Leave, 44.0, 1.0, .Show { tab: .Library })
+        control(s, mut v, "leave", "Back to the settings", .Leave, 44.0, 1.0, .Show { tab: .Settings })
         title(mut v, "Equalizer")
     }
     let inner = width - 2.0 * GUTTER
@@ -1224,8 +1226,6 @@ priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
         v.col("switches", ui.Box { pad: inset }) { mut v =>
             v.col("card", ui.Box { style: v.style(card) }) { mut v =>
                 switch_row(s, mut v, "on", "Equalizer", .RowTune, s.eq_on, .Bypass)
-                rule(s, mut v, 0, 56.0)
-                switch_row(s, mut v, "blend", "Automix between songs", .Mix, s.blend, .Blend)
             }
         }
         let strength: f32 = if s.eq_on { 1.0 } else { 0.38 }

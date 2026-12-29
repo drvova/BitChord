@@ -1,0 +1,195 @@
+/// What a song's own tags say of it: ID3v2 in an MP3 or a WAV, Vorbis comments in FLAC and Ogg, and an MP4's list.
+namespace bitchord.tags
+
+@derive(Eq, Show)
+pub struct Tags {
+    /// "" where nothing is said.
+    pub title: str = ""
+    pub artist: str = ""
+    /// How much louder to play it for ReplayGain's level, in hundredths of a dB.
+    pub gain: Option<i64> = .None
+}
+pub fn Tags.some(t: Tags) -> bool { !t.title.is_empty() || !t.artist.is_empty() || t.gain is .Some(_) }
+
+pub fn be(b: [u8], at: u64, n: u64) -> u64 {
+    let out: u64 = 0
+    for i in at..at + n { out = out * 256 + b[i].to_u64() }
+    out
+}
+priv fn le32(b: [u8], at: u64) -> u64 { b[at].to_u64() + b[at + 1].to_u64() * 256 + b[at + 2].to_u64() * 65536 + b[at + 3].to_u64() * 16777216 }
+
+/// ID3's sizes keep the top bit of each byte clear.
+pub fn synchsafe(b: [u8], at: u64) -> u64 {
+    let out: u64 = 0
+    for i in at..at + 4 { out = out * 128 + (b[i] & 127).to_u64() }
+    out
+}
+pub fn starts(b: [u8], at: u64, with: str) -> bool {
+    if at + with.len() > b.len { return false }
+    for i in 0..with.len() { if b[at + i] != with.byte(i) { return false } }
+    true
+}
+
+/// Bytes as text, or "" when they are not UTF-8.
+priv fn utf8(b: [u8]) -> str { (std.text.from_utf8_slice(b) ?? "").clone() }
+
+/// "-7.35 dB".
+priv fn decibels(text: str) -> Option<i64> {
+    let first = text.trim()
+    first = first[0..first.find(" ") ?? first.len()].clone()
+    if first.starts_with("+") { first = first[1..first.len()].clone() }
+    let x = std.num.parse_f64(first) ?? 1000.0
+    if x > -60.0 && x < 60.0 { .Some(std.f64.round(x * 100.0).to_i64()) } else { .None }
+}
+
+/// Takes in one name and what it says. The first of each counts, and an artist more than one is given as the first.
+priv fn Tags.take(mut t: Tags, name: str, text: str) {
+    let said = text.trim()
+    if said.is_empty() { return }
+    match name.lower() {
+        "title" => if t.title.is_empty() { t.title = said.clone() }
+        "artist" => if t.artist.is_empty() { t.artist = said.clone() }
+        "replaygain_track_gain" => if t.gain is .None { t.gain = decibels(said) }
+        // Opus's own, in 256ths of a dB, and for a level 5 dB lower.
+        "r128_track_gain" => if t.gain is .None { if decibels_of_256(said) is .Some(x) { t.gain = .Some(x + 500) } }
+        _ => ()
+    }
+}
+priv fn decibels_of_256(text: str) -> Option<i64> {
+    let x = std.num.parse_f64(text) ?? 100000.0
+    if x > -32769.0 && x < 32769.0 { .Some(std.f64.round(x / 2.56).to_i64()) } else { .None }
+}
+
+/// Text in one of ID3's four encodings, up to its first zero.
+priv fn words(b: [u8], from: u64, to: u64, how: u8) -> (str, u64) {
+    let out = ""
+    let at = from
+    if how == 1 || how == 2 {
+        let big = how == 2
+        if at + 1 < to && b[at] == 0xFF && b[at + 1] == 0xFE { at += 2; big = false } else if at + 1 < to && b[at] == 0xFE && b[at + 1] == 0xFF { at += 2; big = true }
+        let high: u32 = 0
+        while at + 1 < to {
+            let u = if big { b[at].to_u32() * 256 + b[at + 1].to_u32() } else { b[at + 1].to_u32() * 256 + b[at].to_u32() }
+            at += 2
+            if u == 0 { break }
+            if u >= 0xD800 && u < 0xDC00 { high = u; continue }
+            let code = if u >= 0xDC00 && u < 0xE000 { if high == 0 { continue }; 0x10000 + (high - 0xD800) * 1024 + (u - 0xDC00) } else { u }
+            high = 0
+            push(mut out, code)
+        }
+        return (out, at)
+    }
+    let end = at
+    while end < to && b[end] != 0 { end += 1 }
+    // Many files call their UTF-8 Latin-1.
+    let plain = utf8(b[at..end])
+    if !plain.is_empty() { out = plain } else { for i in at..end { push(mut out, b[i].to_u32()) } }
+    (out, end + 1)
+}
+priv fn push(mut out: str, code: u32) {
+    let b: Vec<u8> = if code < 0x80 { [code.to_u8()] } else if code < 0x800 { [(0xC0 + code / 64).to_u8(), tail(code)] }
+        else if code < 0x10000 { [(0xE0 + code / 4096).to_u8(), tail(code / 64), tail(code)] }
+        else { [(0xF0 + code / 262144).to_u8(), tail(code / 4096), tail(code / 64), tail(code)] }
+    out.push(std.text.from_utf8_slice(b) ?? "")
+}
+priv fn tail(x: u32) -> u8 { (0x80 + x % 64).to_u8() }
+
+/// A whole ID3v2 tag, or as much of its front as was read.
+pub fn id3(tag: [u8]) -> Tags {
+    let t = Tags {}
+    if tag.len < 10 || !starts(tag, 0, "ID3") { return t }
+    let version = tag[3]
+    if version < 2 || version > 4 { return t }
+    let end = std.num.min(tag.len, 10 + synchsafe(tag, 6))
+    let at: u64 = 10
+    if version > 2 && tag[5] & 64 != 0 && at + 4 <= end { at += if version == 4 { synchsafe(tag, at) } else { be(tag, at, 4) + 4 } }
+    let head: u64 = if version == 2 { 6 } else { 10 }
+    while at + head <= end && tag[at] != 0 {
+        let size = match version { 2 => be(tag, at + 3, 3), 3 => be(tag, at + 4, 4), _ => synchsafe(tag, at + 4) }
+        let from = at + head
+        if size == 0 || size > end - from { break }
+        let to = from + size
+        if size > 1 {
+            let how = tag[from]
+            if starts(tag, at, if version == 2 { "TT2" } else { "TIT2" }) { let (x, _) = words(tag, from + 1, to, how); t.take("title", x) }
+            else if starts(tag, at, if version == 2 { "TP1" } else { "TPE1" }) { let (x, _) = words(tag, from + 1, to, how); t.take("artist", x) }
+            else if starts(tag, at, if version == 2 { "TXX" } else { "TXXX" }) {
+                let (name, next) = words(tag, from + 1, to, how)
+                if next < to { let (x, _) = words(tag, next, to, how); t.take(if name.lower() == "replaygain_track_gain" { name } else { "" }, x) }
+            }
+        }
+        at = to
+    }
+    t
+}
+
+/// A block of Vorbis comments, as FLAC keeps them, and Ogg behind a word or two.
+pub fn comments(b: [u8]) -> Tags {
+    let t = Tags {}
+    if b.len < 8 { return t }
+    let skip = le32(b, 0)
+    if skip > b.len - 8 { return t }
+    let n = le32(b, 4 + skip)
+    let at = 8 + skip
+    for _ in 0..n {
+        if at + 4 > b.len { break }
+        let len = le32(b, at)
+        at += 4
+        if len > b.len - at { break }
+        // Pictures are in here too, and long.
+        if len < 4096 {
+            let line = utf8(b[at..at + len])
+            let i = line.find("=") ?? line.len()
+            if i < line.len() { t.take(line[0..i], line[i + 1..line.len()]) }
+        }
+        at += len
+    }
+    t
+}
+
+/// The comments of an Ogg file, out of its front.
+pub fn ogg(b: [u8]) -> Tags {
+    let packet: Vec<u8> = []
+    let count: u64 = 0
+    let at: u64 = 0
+    while at + 27 <= b.len && starts(b, at, "OggS") {
+        let segments = b[at + 26].to_u64()
+        let body = at + 27 + segments
+        if body > b.len { break }
+        for i in 0..segments {
+            let n = b[at + 27 + i].to_u64()
+            let to = std.num.min(body + n, b.len)
+            if count == 1 { for x in b[body..to] { packet.push(x) } }
+            body = to
+            if n == 255 { continue }
+            count += 1
+            if count == 2 { return ogg_comments(packet) }
+        }
+        at = body
+    }
+    // A cover can make it longer than what was read.
+    ogg_comments(packet)
+}
+priv fn ogg_comments(p: Vec<u8>) -> Tags {
+    let skip: u64 = if starts(p, 0, "OpusTags") { 8 } else if p.len() > 7 && p[0] == 3 && starts(p, 1, "vorbis") { 7 } else { return Tags {} }
+    comments(p[skip..p.len()])
+}
+
+/// One entry of an MP4's `ilst`: its kind, and what is in it.
+pub fn Tags.entry(mut t: Tags, kind: [u8], b: [u8]) {
+    if kind.len != 4 { return }
+    let name = if kind[0] == 0xA9 && starts(kind, 1, "nam") { "title" } else if kind[0] == 0xA9 && starts(kind, 1, "ART") { "artist" } else { "" }
+    let own = starts(kind, 0, "----")
+    if name.is_empty() && !own { return }
+    let at: u64 = 0
+    while at + 8 <= b.len {
+        let size = be(b, at, 4)
+        if size < 8 || size > b.len - at { return }
+        // Four bytes come before the name, and eight before the text.
+        if own && starts(b, at + 4, "name") && size > 12 { name = utf8(b[at + 12..at + size]).lower() }
+        if starts(b, at + 4, "data") && size > 16 {
+            if !own || name == "replaygain_track_gain" { t.take(name, utf8(b[at + 16..at + size])) }
+        }
+        at += size
+    }
+}

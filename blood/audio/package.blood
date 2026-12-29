@@ -1,5 +1,6 @@
 /// `bitchord.audio`: playback over miniaudio (vendored, public domain or MIT-0), and
 /// streams over libopus (vendored, BSD) and FAAD2 (vendored, GPL).
+/// Vorbis files go through stb_vorbis (vendored, public domain or MIT).
 Package {
     name: "bitchord.audio"
     caps: []

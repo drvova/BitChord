@@ -26,6 +26,8 @@ pub struct PairInput {
     pub max_bars: u64 = 16
     /// Set to make this join gapless whatever the analysis says.
     pub seam_reason: Option<str> = .None
+    /// Set to have a plain crossfade of so many seconds.
+    pub fade: Option<f64> = .None
 }
 
 pub struct Plan {
@@ -341,6 +343,8 @@ pub fn plan(out: TrackAnalysis, into: TrackAnalysis, input: PairInput) -> Plan {
     }
     let decision = if input.seam_reason is .Some(why) {
         Decision { style: .Seam, selected: .Seam, strategy: "seam", why: why.clone() }
+    } else if input.fade is .Some(_) {
+        Decision { style: .Crossfade, selected: .Crossfade, strategy: "crossfade", why: "a crossfade was asked for" }
     } else { select(facts) }
 
     // A gapless join: the next song starts as this one's sound ends.
@@ -442,7 +446,7 @@ pub fn plan(out: TrackAnalysis, into: TrackAnalysis, input: PairInput) -> Plan {
         decision.style = .Crossfade
     }
     let plain = style(decision.style)
-    let dur = hi(0.5, lo(plain.seconds, lo(fade_cap, runway)))
+    let dur = hi(0.5, lo(input.fade ?? plain.seconds, lo(fade_cap, runway)))
     Plan {
         decision, facts
         mix_out: hi(earliest, audible_end - END_GUARD_SEC - dur)

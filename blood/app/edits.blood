@@ -19,6 +19,10 @@ pub enum Part {
     List
     /// Whether to really delete it.
     Sure
+    /// When the music stops, how fast it goes, and how long songs fade into each other.
+    Sleep
+    Speed
+    Fade
 }
 
 pub struct Menu {

@@ -12,7 +12,7 @@ import android.os.Looper;
  */
 public final class MainActivity extends NativeActivity {
     // `Order` in app/phone.blood.
-    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5, HUSH = 6, SHUFFLE = 7, REPEAT = 8, JUMP = 9;
+    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5, HUSH = 6, SHUFFLE = 7, REPEAT = 8, JUMP = 9, METERED = 10;
 
     // In bridge.c. All of them belong on the main thread, like everything in the app.
     static native void beat(int order, double value);
@@ -67,8 +67,20 @@ public final class MainActivity extends NativeActivity {
         look();
     }
 
+    /** The app was told that the network is a metered one. */
+    private boolean metered;
+
+    private void meter() {
+        android.net.ConnectivityManager net = getSystemService(android.net.ConnectivityManager.class);
+        boolean now = net != null && net.getActiveNetwork() != null && net.isActiveNetworkMetered();
+        if (now == metered) return;
+        metered = now;
+        beat(METERED, now ? 1 : 0);
+    }
+
     private void look() {
         handler.removeCallbacks(look);
+        meter();
         if (away) beat(NONE, 0);
         Card card = Card.read();
         PlaybackService service = PlaybackService.on;

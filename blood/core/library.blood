@@ -1,4 +1,4 @@
-/// What a file name says about a song. Tags are not read.
+/// What a file name says about a song. What its tags say comes later, and goes before that: `bitchord.tags`.
 namespace bitchord.library
 
 @derive(Eq, Show)
@@ -11,10 +11,12 @@ pub struct Song {
     pub art: str = ""
     /// For a file that was downloaded from YouTube Music, its number there.
     pub from: str = ""
+    /// ReplayGain's advice for a file, in hundredths of a dB.
+    pub gain: Option<i64> = .None
 }
 
 /// The formats the player decodes.
-priv const PLAYABLE: [str; 4] = [".mp3", ".flac", ".wav", ".webm"]
+priv const PLAYABLE: [str; 9] = [".mp3", ".flac", ".wav", ".webm", ".m4a", ".m4b", ".ogg", ".oga", ".opus"]
 
 priv fn extension(name: str) -> Option<str> {
     let at = name.len()

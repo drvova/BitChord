@@ -1,0 +1,46 @@
+namespace bitchord.tags_tests
+
+priv fn joined(parts: [Vec<u8>]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for p in parts { out.append_cloned(p) }
+    out
+}
+priv fn text(s: str) -> Vec<u8> { std.bytes.of_str(s) }
+priv fn frame(kind: str, body: Vec<u8>) -> Vec<u8> { joined([text(kind), [0u8, 0, 0, body.len().to_u8(), 0, 0], body.clone()]) }
+priv fn tag(version: u8, body: Vec<u8>) -> Vec<u8> { joined([text("ID3"), [version, 0u8, 0, 0, 0, (body.len() / 128).to_u8(), (body.len() % 128).to_u8()], body.clone()]) }
+
+test "tags: ID3 in each encoding, with ReplayGain, cut short or broken" {
+    let wide: Vec<u8> = [1, 0xFF, 0xFE, 0x4E, 0, 0xE9, 0, 0x3D, 0xD8, 0x00, 0xDE, 0, 0]
+    let whole = tag(3, joined([
+        frame("TIT2", wide), frame("TPE1", joined([[0u8], text("Björk")]))
+        frame("TXXX", joined([[3u8], text("REPLAYGAIN_TRACK_GAIN"), [0u8], text("-7.35 dB")]))
+    ]))
+    let t = bitchord.tags.id3(whole)
+    assert t.title == "Né😀" && t.artist == "Björk" && t.gain == .Some(-735)
+    let latin = bitchord.tags.id3(tag(4, frame("TPE1", [0, 0x42, 0xF6])))
+    assert latin.artist == "Bö" && latin.title == ""
+    for n in 0..whole.len() { let _ = bitchord.tags.id3(whole[0..n]) }
+    assert !bitchord.tags.id3(text("not a tag at all")).some()
+}
+
+test "tags: Vorbis comments, in Ogg pages too" {
+    let block: Vec<u8> = joined([[2u8, 0, 0, 0], text("me"), [3u8, 0, 0, 0, 9, 0, 0, 0], text("TITLE=Aé"), [8u8, 0, 0, 0], text("artist=B"), [20u8, 0, 0, 0], text("R128_TRACK_GAIN=-512")])
+    let t = bitchord.tags.comments(block)
+    assert t.title == "Aé" && t.artist == "B" && t.gain == .Some(300)
+    let packet = joined([text("OpusTags"), block.clone()])
+    let page = joined([text("OggS"), std.Vec.filled<u8>(22, 0), [2u8, 1, packet.len().to_u8()], text("x"), packet.clone()])
+    assert bitchord.tags.ogg(page) == t
+    for n in 0..page.len() { let _ = bitchord.tags.ogg(page[0..n]) }
+    for n in 0..block.len() { let _ = bitchord.tags.comments(block[0..n]) }
+}
+
+test "tags: an MP4's entries" {
+    let t = bitchord.tags.Tags {}
+    let data = joined([[0u8, 0, 0, 18], text("data"), [0u8, 0, 0, 1, 0, 0, 0, 0], text("Hi")])
+    t.entry([0xA9u8, 0x6E, 0x61, 0x6D], data)
+    t.entry(text("trkn"), data)
+    let gain = joined([[0u8, 0, 0, 33], text("name"), [0u8, 0, 0, 0], text("replaygain_track_gain"), [0u8, 0, 0, 23], text("data"), [0u8, 0, 0, 1, 0, 0, 0, 0], text("-3.5 dB")])
+    t.entry(text("----"), gain)
+    assert t.title == "Hi" && t.artist == "" && t.gain == .Some(-350)
+    for n in 0..data.len() { t.entry([0xA9u8, 0x6E, 0x61, 0x6D], data[0..n]) }
+}

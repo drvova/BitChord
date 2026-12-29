@@ -3,7 +3,9 @@
 #include "system.h"
 #import <AVFoundation/AVFoundation.h>
 #import <MediaPlayer/MediaPlayer.h>
+#import <Network/Network.h>
 #import <WebKit/WebKit.h>
+#include <stdatomic.h>
 
 // In main.blood.
 extern void bitchord_ios_beat(uint64_t handle, uint32_t order, double seconds);
@@ -11,12 +13,15 @@ extern uint64_t bitchord_ios_card(uint64_t handle, uint8_t *out, size_t len);
 extern uint64_t bitchord_ios_picture(uint64_t handle, uint8_t *out, size_t len);
 
 // `Order` in app/phone.blood.
-enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK, HUSH };
+enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK, HUSH, METERED = 10 };
+
+// The network is one that is paid by the byte. Another thread finds that out.
+static atomic_bool expensive;
 
 @interface BitChordSystem : NSObject
 @property(nonatomic, weak) UIWindow *window;
 @property(nonatomic) NSTimer *timer;
-@property(nonatomic) BOOL away, resume;
+@property(nonatomic) BOOL away, resume, metered;
 @property(nonatomic) NSString *song;
 @property(nonatomic) MPMediaItemArtwork *art;
 @property(nonatomic) int looks, bits;
@@ -44,6 +49,11 @@ enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK, HUSH };
     [c.changePlaybackPositionCommand addTargetWithHandler:^(MPRemoteCommandEvent *e) {
         return [me order:SEEK at:((MPChangePlaybackPositionCommandEvent *)e).positionTime];
     }];
+    static nw_path_monitor_t paths;
+    paths = nw_path_monitor_create();
+    nw_path_monitor_set_queue(paths, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+    nw_path_monitor_set_update_handler(paths, ^(nw_path_t path) { atomic_store(&expensive, nw_path_is_expensive(path) || nw_path_is_constrained(path)); });
+    nw_path_monitor_start(paths);
     [self every:.5];
     return self;
 }
@@ -95,6 +105,8 @@ enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK, HUSH };
 - (void)look {
     uint64_t app = bitchord_app(_window);
     if (!app) return;
+    bool metered = atomic_load(&expensive);
+    if (metered != _metered) { _metered = metered; bitchord_ios_beat(app, METERED, metered); }
     if (_away) bitchord_ios_beat(app, NONE, 0);
     // `Phone.card`: title, artist, position, duration and bits, a line each.
     uint8_t raw[16 << 10];

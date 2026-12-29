@@ -151,6 +151,13 @@ test "planner: an unanalysed pair crossfades at the end" {
     assert p.decision.style == .Crossfade && close(p.end(), 239.7)
 }
 
+test "planner: a crossfade is as long as it is asked to be, whatever the songs are" {
+    let p = bitchord.mix.plan(song(Song {}), song(Song {}), bitchord.mix.PairInput { out_id: "a", in_id: "b", out_duration: 240.0, in_duration: 240.0, fade: .Some(10.0) })
+    assert p.decision.style == .Crossfade && close(p.duration, 10.0) && close(p.end(), 239.7)
+    let short = bitchord.mix.plan(song(Song { duration: 12.0 }), song(Song {}), bitchord.mix.PairInput { out_id: "a", in_id: "b", out_duration: 12.0, in_duration: 240.0, fade: .Some(10.0) })
+    assert short.duration <= 6.0
+}
+
 test "planner: keys on the Camelot wheel" {
     assert bitchord.mix.camelot("A minor") == .Some(bitchord.mix.Camelot { number: 8, minor: true })
     assert bitchord.mix.camelot("C major") == .Some(bitchord.mix.Camelot { number: 8, minor: false })

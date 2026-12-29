@@ -55,6 +55,6 @@ test "catalog: a radio, the rest of a long page, and a mix that would start play
     let home = bitchord.catalog.rest(std.bytes.of_str("{\"sectionListRenderer\":{\"contents\":[],\"continuations\":[{\"nextContinuationData\":{\"continuation\":\"s\"}}]}}"))
     assert home.list == "" && home.shelves == "s"
     let live = "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{\"isLive\":true},\"streamingData\":{\"hlsManifestUrl\":\"https://manifest.googlevideo.com/x\"}}"
-    assert bitchord.catalog.sound(std.bytes.of_str(live)) == .Live { url: "https://manifest.googlevideo.com/x" }
+    assert bitchord.catalog.sound(std.bytes.of_str(live), false) == .Live { url: "https://manifest.googlevideo.com/x" }
     assert !bitchord.catalog.from_youtube("https://evil.test?.googlevideo.com") && !bitchord.catalog.from_youtube("https://evil.test#.googlevideo.com/")
 }

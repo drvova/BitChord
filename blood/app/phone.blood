@@ -63,15 +63,17 @@ pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { b
 
 /// What the shell can ask for while the app is out of sight, from a notification or a headset.
 @derive(Copy, Eq, Show)
-pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 }, Hush, Shuffle, Repeat, Jump { at: u64 } }
+pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 }, Hush, Shuffle, Repeat, Jump { at: u64 }, Metered { on: bool } }
 /// The number a shell knows it by. `value` is the seconds to seek to, or the place in the queue to jump to.
 pub fn order(number: u32, value: f64) -> Order {
-    match number { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: value }, 6 => .Hush, 7 => .Shuffle, 8 => .Repeat, 9 => if value >= 0.0 { .Jump { at: value.to_u64() } } else { .None }, _ => .None }
+    match number { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: value }, 6 => .Hush, 7 => .Shuffle, 8 => .Repeat, 9 => if value >= 0.0 { .Jump { at: value.to_u64() } } else { .None }, 10 => .Metered { on: value > 0.0 }, _ => .None }
 }
 
 /// Goes on with the music while nothing is drawn: the shell calls it a few times a second then, since
 /// a hidden surface gets no ticks. It loads what comes next, moves the queue along and carries out `order`.
 pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    // Only news: whether the network is one that is paid by the byte.
+    if order is .Metered { on } { p.state.metered = on; return }
     if !p.opened { return }
     // For a call, say, which is no reason to stop a whole party.
     let alone = order == .Hush && p.state.room.on()
@@ -85,7 +87,7 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
         .Shuffle => .Shuffle
         .Repeat => .Repeat
         .Jump { at } => .Jump { at }
-        .None => .Tick
+        .None | .Metered { .. } => .Tick
     }
     let _ = update(mut p.state, move msg)
     let _ = tend_poster(mut p.state)

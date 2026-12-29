@@ -1,0 +1,127 @@
+/// How songs are played: speed, silences, the length of a crossfade, levelling, how much data to use, and
+/// the sleep timer, `SleepTimer.kt`.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum Sleep {
+    Off
+    /// At this time, by `Line.now`.
+    At { ms: i64 }
+    /// When the song is over.
+    End
+}
+
+/// The last of the time the music fades over, in milliseconds.
+priv const FADE_MS: i64 = 30000
+pub const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
+/// Seconds two songs are faded over, when Automix doesn't mix them.
+pub const FADES: [u64; 7] = [0, 2, 4, 6, 8, 10, 12]
+/// Minutes.
+pub const NAPS: [u64; 6] = [5, 15, 30, 45, 60, 90]
+
+priv fn bit(on: bool) -> str { if on { "1" } else { "0" } }
+/// The settings that came after the first ones, each by its name.
+fn State.save_more(s: State) -> str {
+    " speed=${(s.speed * 100.0).to_u64()} skip=${bit(s.skip)} fade=${s.fade} level=${bit(s.level)} lean=${bit(s.lean)} lean-mobile=${bit(s.lean_mobile)}"
+}
+fn State.restore_more(mut s: State, saved: str) {
+    for part in saved.trim().split(" ") {
+        let at = part.find("=") ?? part.len()
+        if at == part.len() { continue }
+        let n = std.num.parse_u64(part[at + 1..part.len()]) ?? 1000
+        match part[0..at] {
+            "speed" => if n >= 50 && n <= 200 { s.speed = n.to_f64() / 100.0 }
+            "skip" => s.skip = n == 1
+            "fade" => if n <= 12 { s.fade = n }
+            "level" => s.level = n == 1
+            "lean" => s.lean = n == 1
+            "lean-mobile" => s.lean_mobile = n == 1
+            _ => ()
+        }
+    }
+}
+
+/// Whether songs are to come in the small size, on the network there is.
+fn State.sparing(s: State) -> bool { if s.metered { s.lean_mobile } else { s.lean } }
+
+/// Sets the pace. A party keeps one time, so in it everything goes as it is.
+fn set_pace(mut s: State) needs { bitchord.audio.Player } {
+    let alone = !s.room.on()
+    s.together = !alone
+    bitchord.audio.Player.pace(if alone { s.speed } else { 1.0 }, s.skip && alone)
+}
+
+/// Levels a song that was just put on a deck.
+fn set_level(s: State, waiting: bool, song: u64) needs { bitchord.audio.Player } { bitchord.audio.Player.level(waiting, s.gain_of(song)) }
+
+/// How loud a song is made, so that all sound alike: by what YouTube measured, or by a file's ReplayGain,
+/// which aims 4 dB lower.
+pub fn State.gain_of(s: State, song: u64) -> f32 {
+    if !s.level || song >= s.songs.len() { return 1.0 }
+    let more: i64 = 0
+    if s.songs[song].gain is .Some(x) { more = x + 400 } else {
+        let video = number(s.songs[song])
+        for l in s.loud { if l.0 == video && !video.is_empty() { more = 0 - l.1 } }
+    }
+    std.f64.pow(10.0, std.num.max(std.num.min(more, 300), -1500).to_f64() / 2000.0).to_f32()
+}
+/// Notes how loud YouTube says a song is.
+fn State.heard_of(mut s: State, video: str, loud: Option<i64>) {
+    let .Some(x) = loud else { return }
+    for l in s.loud { if l.0 == video { return } }
+    s.loud.push((video.clone(), x))
+}
+priv fn loud_file(s: State) -> str { std.path.join(std.path.parent(s.settings) ?? ".", "loudness") }
+/// Keeps that for the downloaded songs, which play without asking.
+fn keep_loud(s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let out = ""
+    for l in s.loud { for x in s.songs { if x.from == l.0 { out.push("${l.0} ${l.1}\n"); break } } }
+    let _ = try { std.sys.write_text(loud_file(s), out)?; true } catch { std.sys.IoError { .. } => false }
+}
+fn read_loud(mut s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    for line in read(loud_file(s)).split("\n") {
+        let at = line.find(" ") ?? line.len()
+        if at < line.len() { let video = line[0..at].clone(); let loud = std.num.parse_i64(line[at + 1..line.len()].clone()) ?? 0; s.heard_of(video, .Some(loud)) }
+    }
+}
+
+// The sleep timer.
+
+/// Minutes until it stops the music, rounded up. None when it isn't on, or waits for the song's end.
+pub fn State.sleeps_in(s: State) -> Option<u64> {
+    match s.sleep { .At { ms } => .Some(std.num.max((ms - s.clock + 59999) / 60000, 0).to_u64()), _ => .None }
+}
+pub fn State.sleep_line(s: State) -> str {
+    match s.sleep { .Off => "Off", .End => "After this song", .At { .. } => { let n = s.sleeps_in() ?? 0; if n == 1 { "In 1 minute" } else { "In $n minutes" } } }
+}
+
+fn set_sleep(mut s: State, move to: Sleep) needs { bitchord.audio.Player } {
+    s.sleep = to
+    set_volume(s)
+    // Nothing comes after the song now, or something does again.
+    forget_next(mut s)
+}
+
+/// The volume, on a curve: loudness is heard on one, and the square is close to it.
+fn set_volume(s: State) needs { bitchord.audio.Player } {
+    let left: f32 = match s.sleep { .At { ms } if ms - s.clock < FADE_MS => std.f32.clamp((ms - s.clock).to_f32() / FADE_MS.to_f32(), 0.0, 1.0), _ => 1.0 }
+    bitchord.audio.Player.volume(s.volume * s.volume * left)
+}
+
+/// Looks at the clock. The music fades out before it stops.
+fn tend_sleep(mut s: State, now: i64) needs { bitchord.audio.Player } {
+    s.clock = now
+    let .At { ms } = s.sleep else { return }
+    if ms - now >= FADE_MS { return }
+    if ms > now { if s.now.playing { set_volume(s) }; return }
+    let was = s.now.playing
+    s.sleep = .Off
+    if was {
+        // Only here: a party goes on for the others.
+        if s.room.on() { hush(mut s) } else { bitchord.audio.Player.play(false); if s.loading { s.now.playing = false } else { s.now = bitchord.audio.now() } }
+        s.say("Sleep timer: good night")
+    }
+    set_volume(s)
+}

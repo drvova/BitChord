@@ -14,8 +14,8 @@ still the full one, and nothing here changes it.
 
 ## What it does
 
-- Plays MP3, FLAC and WAV files from a folder and the folders inside it. Titles and artists come from file
-  names (`Artist - Title.mp3`).
+- Plays MP3, FLAC, WAV, M4A (AAC), Ogg Vorbis and Opus files from a folder and the folders inside it. Titles and
+  artists come from the files' tags, or from their names (`Artist - Title.mp3`) without any.
 - Queue, shuffle, repeat, search and seeking.
 - A menu on every song, behind its three dots or a right click: like it, play it next, add it to the queue or a playlist,
   start its radio, download it, and move or remove it in the queue and in your own playlists.
@@ -24,6 +24,11 @@ still the full one, and nothing here changes it.
 - Automix: the playing song and the next are studied on the device for their beat, key, energy and ends, and mixed the
   way the planner picks, with bass swaps, filters, echoes and the next song at this one's tempo, which it then
   leaves again in small steps. The queue names the mix. Songs that can't be studied in time get a crossfade.
+- Or a crossfade of up to 12 seconds, when Automix is off.
+- Songs made equally loud, by what YouTube measured or a file's ReplayGain tag. Speeds from half to double at the same
+  pitch, and silences left out. A party has neither.
+- A sleep timer, in the menu of the playing song: after some minutes, with a fade, or when the song is over.
+- Smaller streams to save data, set apart for Wi-Fi and mobile data on the phones.
 - Lyrics from an `.lrc` file next to the song, word by word when it has word times.
 - Seven equalizer sliders, with BitChord's presets.
 - Home, Explore and search from YouTube Music. A song there plays in the app, while it is still
@@ -65,7 +70,7 @@ still the full one, and nothing here changes it.
 - Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
-- Titles and artists from tags, and M4A, OGG or Opus files.
+- ALAC in M4A files, and tags in WAV files. The light theme.
 - Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
   The watch's queue has no covers.
 - A watch app for iPhones.
@@ -125,6 +130,8 @@ in the Files app.
 
 `android/android/`, `android/mac/` and the `android/ui_*.h` files are unchanged copies from Blood 0.0.26's
 `pkg/ui` (MIT), because its build only reads C files inside the package. Copy them again when Blood is
-updated. `ios/host.m` adds what Blood's iOS host leaves out; look at it again then too. `audio/vendor/miniaudio.h` is miniaudio 0.11.22 (public domain or MIT-0). `audio/vendor/faad`
+updated. `ios/host.m` adds what Blood's iOS host leaves out; look at it again then too. `audio/vendor/miniaudio.h` is miniaudio 0.11.22 (public domain or MIT-0). `audio/vendor/stb_vorbis.c`
+is stb_vorbis 1.22 (public domain or MIT), with a few lines, marked BitChord, that keep damaged files from crashing it.
+`audio/vendor/faad`
 is FAAD2 2.11.1 without its DRM and SSR parts (GPL 2 or later). Code from FAAD2 is copyright (c) Nero AG, www.nero.com.
 `audio/study.h` is Orchard's song analysis in C, and stays under the AGPL 3 or later.

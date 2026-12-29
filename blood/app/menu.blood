@@ -12,6 +12,13 @@ priv fn more_button(s: State, mut v: ui.View<Msg>, name: str, right: Option<Msg>
     }
 }
 
+fn pace_name(x: f64) -> str {
+    let n = std.f64.round(x * 100.0).to_u64()
+    let after = n % 100
+    if after == 0 { if n == 100 { "Normal" } else { "${n / 100}×" } } else if after % 10 == 0 { "${n / 100}.${after / 10}×" } else { "${n / 100}.$after×" }
+}
+fn fade_name(n: u64) -> str { if n == 0 { "Off, songs join without a gap" } else { "$n seconds" } }
+
 /// The field for a playlist's name.
 pub fn name_id() -> ui.Id { ui.key("root").child("name").child("card").child("text") }
 
@@ -21,7 +28,7 @@ priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
     let width = std.num.min(full, 640.0)
     let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.5)), overlay: true })
     v.stack("menu", ui.Box { h: .Fill, style: shade }) { mut v =>
-        v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .CloseMenu })
+        v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure || ((s.menu.part == .Sleep || s.menu.part == .Speed) && s.menu.song is .Some(_)) { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .CloseMenu })
         arrows(mut v)
         let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
         v.button_box("away", "", .Fill, .Fill, clear, .CloseMenu)
@@ -56,6 +63,9 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
             let (title, under) = match s.menu.part {
                 .Lists => ("Add to playlist", if s.menu.song is .Some(i) { s.songs[i].title.clone() } else { "" })
                 .Sure => ("Delete ${s.page().title}?", if s.local() is .Some(_) { "It is only on this device." } else { "It goes from YouTube Music too, everywhere." })
+                .Sleep => ("Sleep timer", s.sleep_line())
+                .Speed => ("Playback speed", "Songs keep their pitch")
+                .Fade => ("Crossfade", "While Automix is off")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
             }
             one_line(mut v, "title", title, 17.0, SEMIBOLD, white(1.0), room)
@@ -70,6 +80,14 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
     match s.menu.part {
         .Name { .. } => ()
+        .Sleep => {
+            let more = s.sleep is .At { .. }
+            for n in NAPS { out.push(Choice { glyph: .Clock, label: if more { "$n minutes more" } else { "$n minutes" }, msg: .SleepIn { minutes: n } }) }
+            out.push(Choice { glyph: if s.sleep == .End { .Check } else { .Clock }, label: "End of this song", msg: .SleepAfter })
+            if s.sleep != .Off { out.push(Choice { glyph: .Leave, label: "Turn off", msg: .SleepOff }) }
+        }
+        .Speed => for x in SPEEDS { out.push(Choice { glyph: if s.speed == x { .Check } else { .Speed }, label: pace_name(x), msg: .Speed { to: x } }) }
+        .Fade => for n in FADES { out.push(Choice { glyph: if s.fade == n { .Check } else { .Fade }, label: fade_name(n), msg: .Fade { seconds: n } }) }
         .Sure => {
             out.push(Choice { glyph: .Bin, label: "Delete", msg: .DeleteList })
             out.push(Choice { glyph: .Leave, label: "Keep it", msg: .CloseMenu })
@@ -104,6 +122,10 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                 if at > s.queue.at + 1 { out.push(Choice { glyph: .Up, label: "Move up", msg: .Reorder { at, up: true } }) }
                 if at + 1 < s.queue.order.len() { out.push(Choice { glyph: .Down, label: "Move down", msg: .Reorder { at, up: false } }) }
                 out.push(Choice { glyph: .TakeOut, label: "Remove from queue", msg: .Dequeue { at } })
+            }
+            if playing {
+                out.push(Choice { glyph: .Clock, label: "Sleep timer", detail: if s.sleep == .Off { "" } else { s.sleep_line() }, msg: .Pick { part: .Sleep } })
+                if !s.now.live && !s.room.on() { out.push(Choice { glyph: .Speed, label: "Playback speed", detail: if s.speed == 1.0 { "" } else { pace_name(s.speed) }, msg: .Pick { part: .Speed } }) }
             }
             out.push(Choice { glyph: .AddTo, label: "Add to playlist", msg: .MenuPart { part: .Lists } })
             if s.menu.from is .Page { shelf, at } { if s.editable() && shelf < s.page().shelves.len() && at < s.page().shelves[shelf].items.len() {

@@ -5,24 +5,9 @@ namespace bitchord.cover
 priv const MAX_TAGS: u64 = 12_000_000
 priv const MAX_IMAGE: u64 = 24_000_000
 
-priv fn be(b: [u8], at: u64, n: u64) -> u64 {
-    let out: u64 = 0
-    for i in at..at + n { out = out * 256 + b[i].to_u64() }
-    out
-}
-
-/// ID3's sizes keep the top bit of each byte clear.
-priv fn synchsafe(b: [u8], at: u64) -> u64 {
-    let out: u64 = 0
-    for i in at..at + 4 { out = out * 128 + (b[i] & 127).to_u64() }
-    out
-}
-
-priv fn starts(b: [u8], at: u64, with: str) -> bool {
-    if at + with.len() > b.len { return false }
-    for i in 0..with.len() { if b[at + i] != with.byte(i) { return false } }
-    true
-}
+priv fn be(b: [u8], at: u64, n: u64) -> u64 { bitchord.tags.be(b, at, n) }
+priv fn synchsafe(b: [u8], at: u64) -> u64 { bitchord.tags.synchsafe(b, at) }
+priv fn starts(b: [u8], at: u64, with: str) -> bool { bitchord.tags.starts(b, at, with) }
 
 /// How many bytes to read from the front of a song to hold its tags, from its first ten.
 pub fn tags_len(head: [u8]) -> u64 {
@@ -109,6 +94,18 @@ pub fn embedded(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
         if skip > 0 {
             let tag = std.sys.Fs.read_exact_at(file, 0, skip)?
             if id3_picture(tag) is .Some((from, to)) { return .Some(tag.slice(from, to)) }
+        }
+        if starts(std.sys.Fs.read_exact_at(file, 0, 8)?, 4, "ftyp") {
+            let .Some((at, end)) = bitchord.app.ilst(file, size)? else { return .None }
+            while at + 8 <= end {
+                let h = std.sys.Fs.read_exact_at(file, at, 8)?
+                let n = be(h, 0, 4)
+                if n < 8 || n > end - at { break }
+                // Inside is a `data` with sixteen bytes before the picture.
+                if starts(h, 4, "covr") && n > 24 && n < MAX_TAGS { return .Some(std.sys.Fs.read_exact_at(file, at + 24, n - 24)?) }
+                at += n
+            }
+            return .None
         }
         let magic = std.sys.Fs.read_exact_at(file, skip, 4)?
         if !starts(magic, 0, "fLaC") { return .None }

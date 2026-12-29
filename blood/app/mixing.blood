@@ -76,7 +76,8 @@ fn arm_next(mut s: State, entering: u64, length: f64) needs { bitchord.audio.Pla
         out_id: s.songs[leaving].path.clone(), in_id: s.songs[entering].path.clone()
         out_duration: s.now.duration, in_duration: length
         earliest_out: s.now.position + 0.5
-        seam_reason: if s.room.on() { .Some("everybody in a party changes songs at once") } else if s.blend { .None } else { .Some("blending is off") }
+        fade: if s.fade > 0 && !s.blend { .Some(s.fade.to_f64()) } else { .None }
+        seam_reason: if s.room.on() { .Some("everybody in a party changes songs at once") } else if s.blend || s.fade > 0 { .None } else { .Some("blending is off") }
     })
     let beat = if into.head_beats is .Some(b) && b.bpm > 0.0 { 60.0 / b.bpm } else { 0.0 }
     let _ = bitchord.audio.arm(plan, beat)

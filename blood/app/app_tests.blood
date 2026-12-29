@@ -167,7 +167,7 @@ test "app: every page and panel draws at phone and window size, with controls a 
     s.lyrics = bitchord.lyrics.parse("[00:00.00]A line that is long enough to need more than one row on a phone\n[00:09.00]Two")
     let root = ui.key("root")
     for size in [(360.0f32, 640.0f32), (640.0, 360.0), (1080.0, 720.0)] {
-        for tab in [bitchord.app.Tab.Home, bitchord.app.Tab.Library, bitchord.app.Tab.Equalizer, bitchord.app.Tab.Search] {
+        for tab in [bitchord.app.Tab.Home, bitchord.app.Tab.Library, bitchord.app.Tab.Settings, bitchord.app.Tab.Equalizer, bitchord.app.Tab.Search] {
             s.tab = tab
             s.open = false
             let scene = drawn(s, size)
@@ -551,7 +551,7 @@ priv fn discord(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.ne
     // The choice is kept.
     let again = bitchord.app.State.new(dir, "")
     again.restore(s.save())
-    assert again.save() == s.save() && again.save().ends_with(" 1")
+    assert again.save() == s.save() && again.save().contains(" 1 speed=")
     send(mut s, .Discord)
     assert !s.tell_discord() && noted(dir, "desk").is_empty()
 }
@@ -817,7 +817,6 @@ test "app: a remote reaches everything, moves a band only while holding it, and 
         assert !p.state.eq_on
         press(mut p, mut scene, .Enter)
         press(mut p, mut scene, .Down)
-        press(mut p, mut scene, .Down)
         let on_band = scene.focused()
         press(mut p, mut scene, .Enter)
         press(mut p, mut scene, .Up)
@@ -834,7 +833,10 @@ test "app: a remote reaches everything, moves a band only while holding it, and 
         let all = bitchord.eq.presets()
         assert bitchord.eq.matching_preset(p.state.bands) == .Some(all.len() - 1)
         press(mut p, mut scene, .Escape)
+        assert p.state.tab == .Settings
+        press(mut p, mut scene, .Escape)
         assert p.state.tab == .Library
+        // Then to the tabs, and Home.
         press(mut p, mut scene, .Escape)
         assert p.state.tab == .Library
         press(mut p, mut scene, .Escape)
@@ -1037,5 +1039,90 @@ test "app: the queue takes songs in and lets them go, before what radio added" {
         assert s.queue.order == [0, 2, 3, 1] && s.menu.from == .Queue { at: 2 }
         send(mut s, .Dequeue { at: 1 })
         assert s.queue.order == [0, 3, 1] && !s.menu.on
+    } }
+}
+
+test "app: files are named after their tags, in every format" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        let s = bitchord.app.State.new("audio/testdata", "")
+        send(mut s, .Rescan)
+        assert s.shown.len() == 6
+        ticks(mut s, 3)
+        let named: u64 = 0
+        for i in s.shown {
+            if s.songs[i].title == "Tone é" && s.songs[i].artist == "The Maker" { named += 1 }
+            if s.songs[i].path.ends_with("flac") { assert s.songs[i].gain == .Some(-750) }
+        }
+        // The WebM has none, and keeps its file's name.
+        assert named == 5
+    } }
+}
+
+test "app: the sleep timer fades the music out, takes more time, and can wait for the song's end" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-sleep")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        for n in ["A - One", "B - Two"] { std.sys.Fs.write(std.path.join(dir.path(), "$n.wav"), silence(20))? }
+        assert bitchord.audio.Player.open(false) == 1
+        let s = bitchord.app.State.new(dir.path(), "")
+        send(mut s, .Rescan)
+        send(mut s, .Pick { part: .Sleep })
+        assert s.menu.on && s.menu.part == .Sleep
+        send(mut s, .Play { song: 0 })
+        assert s.now.playing
+        // `Alone`'s clock stands at 0.
+        send(mut s, .SleepIn { minutes: 15 })
+        assert !s.menu.on && s.sleeps_in() == .Some(15)
+        send(mut s, .SleepIn { minutes: 5 })
+        assert s.sleeps_in() == .Some(20) && s.sleep_line() == "In 20 minutes"
+        bitchord.app.tend_sleep(mut s, 1199000)
+        assert s.now.playing && s.sleep_line() == "In 1 minute"
+        bitchord.app.tend_sleep(mut s, 1200000)
+        assert !s.now.playing && s.sleep == .Off
+        // Playing again is as loud as before, and doesn't stop again.
+        send(mut s, .Toggle)
+        wait(mut s, 1)
+        assert s.now.playing
+        send(mut s, .SleepAfter)
+        assert s.sleep_line() == "After this song"
+        for _ in 0..24 { wait(mut s, 1) }
+        assert !s.now.playing && s.sleep == .Off && title(s) == "Two"
+        send(mut s, .Toggle)
+        wait(mut s, 1)
+        assert s.now.playing && title(s) == "Two"
+    } }
+}
+
+test "app: speed, levelling and the rest are kept, and nonsense isn't" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-pace")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = std.path.join(dir.path(), "settings")
+        let s = bitchord.app.State.new("audio/testdata", at)
+        assert s.level && !s.sparing()
+        send(mut s, .Speed { to: 1.25 })
+        send(mut s, .SkipSilence)
+        send(mut s, .Fade { seconds: 6 })
+        send(mut s, .Lean { mobile: true })
+        s.metered = true
+        assert s.sparing()
+        s.metered = false
+        assert !s.sparing()
+        send(mut s, .Level)
+        let t = bitchord.app.State.new("audio/testdata", at)
+        send(mut t, .Open)
+        assert t.speed == 1.25 && t.skip && t.fade == 6 && t.lean_mobile && !t.lean && !t.level
+        // Songs go up 3 dB at most, and down 15.
+        ticks(mut t, 3)
+        let which: u64 = 0
+        for i in 0..t.songs.len() { if t.songs[i].path.ends_with("flac") { which = i } }
+        assert t.gain_of(which) == 1.0
+        send(mut t, .Level)
+        assert t.gain_of(which) > 0.66 && t.gain_of(which) < 0.68
+        t.songs[which].gain = .Some(2000)
+        assert t.gain_of(which) > 1.41 && t.gain_of(which) < 1.42
+        let odd = bitchord.app.State.new("", "")
+        odd.restore_more(" speed=900 skip=x fade=99 what=1 level")
+        assert odd.speed == 1.0 && !odd.skip && odd.fade == 0 && odd.level
     } }
 }

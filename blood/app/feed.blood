@@ -12,6 +12,10 @@ pub struct Feed {
     pub trouble: str = ""
     /// The trouble is with the song, so asking again won't help.
     pub refused: bool = false
+    /// How loud YouTube says it is, in hundredths of a dB over its level.
+    pub loud: Option<i64> = .None
+    /// It comes in the small size.
+    pub lean: bool = false
     /// It is on a deck.
     pub loaded: bool = false
     /// The player's number for it, or 0.
@@ -100,8 +104,9 @@ fn Feed.turn(mut f: Feed, who: bitchord.account.Session) needs { bitchord.audio.
     }
     f.request = 0
     if f.url.is_empty() {
-        match bitchord.catalog.sound(body) {
-            .Found { url, size } => {
+        match bitchord.catalog.sound(body, f.lean) {
+            .Found { url, size, loud } => {
+                f.loud = loud
                 // Parts of another file would not fit the ones that are here.
                 if f.live || ((f.stream != 0 || f.bytes.len() > 0) && size != f.size) { f.trouble = UNREACHABLE; return }
                 if f.keeping {

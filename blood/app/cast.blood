@@ -32,7 +32,7 @@ pub fn State.speakers(s: State) -> Vec<(str, bool)> {
 pub fn State.looks_for_speakers(s: State) -> bool { s.cast.looking != 0 }
 pub fn State.on_speaker(s: State) -> bool { s.cast.to is .Some(_) }
 /// What the volume's slider shows.
-pub fn State.loudness(s: State) -> f32 { s.cast.wanted ?? s.cast.loud ?? s.volume }
+pub fn State.loudness(s: State) -> f32 { if s.wrist.on { return if s.wrist.most == 0 { 0.0 } else { s.wrist.level.to_f32() / s.wrist.most.to_f32() } }; s.cast.wanted ?? s.cast.loud ?? s.volume }
 
 fn look_for_speakers(mut s: State) needs { bitchord.net.Net } {
     if s.cast.looking == 0 { s.cast.looking = bitchord.net.Net.start("", "", bitchord.net.speaker("")) }

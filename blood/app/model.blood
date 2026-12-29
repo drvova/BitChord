@@ -57,6 +57,9 @@ pub enum Msg {
     UseOutput { index: u32 }
     /// Plays on a speaker of the network, or stops that.
     Cast { at: u64 }
+    /// Plays on the watch, or stops that, and sends the watch this phone's build of its app.
+    OnWatch
+    UpdateWatch
     SignIn
     SignOut
     /// What is in the field for a cookie.
@@ -207,6 +210,7 @@ pub struct State {
     fm: Fm = Fm {}
     server: Server = Server {}
     cast: Cast = Cast {}
+    wrist: Wrist = Wrist {}
     /// The way out, "" for a straight one.
     pub proxy: str = ""
     fresh: Fresh = Fresh {}
@@ -348,16 +352,14 @@ priv const MAX_DEPTH: u64 = 6
 /// silent app does no work.
 pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     s.seed += 1
-    if !permitted(mut s, msg) { return wake(mut s) }
+    if !permitted(mut s, msg) || on_wrist(mut s, msg) { return wake(mut s) }
     match move msg {
         .Tick => {
             s.ticking = false
             let me = s.who.clone()
             s.live.turn(me)
             s.coming.turn(me)
-            tick(mut s)
-            tend_studies(mut s)
-            tend_plan(mut s)
+            if s.wrist.on { tend_wrist(mut s, bitchord.net.Line.now()) } else { tick(mut s); find_place(mut s); tend_studies(mut s); tend_plan(mut s) }
             tend_words(mut s)
             tend_meaning(mut s)
             tend_ahead(mut s)
@@ -476,14 +478,15 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Retreat => retreat(mut s)
         .Retry => s.online.retry()
         .AllMatches => s.all_matches = true
-        .Outputs => { s.sheet = !s.sheet; if s.sheet { s.outputs = bitchord.audio.outputs(); look_for_speakers(mut s) } }
+        .Outputs => { s.sheet = !s.sheet; if s.sheet { s.outputs = s.look_for_outputs(); look_for_speakers(mut s) } }
         .Cast { at } => cast_to(mut s, at, bitchord.net.Line.now())
+        .OnWatch => if s.wrist.on { from_wrist(mut s, true) } else { to_wrist(mut s) }
+        .UpdateWatch => s.wrist.orders.push("update")
         .UseOutput { index } => {
             uncast(mut s)
-            let _ = bitchord.audio.Player.use_output(index)
-            s.outputs = bitchord.audio.outputs()
+            use_output(mut s, index)
         }
-        .Expand => { s.open = s.song() is .Some(_); s.panel = .Cover; s.outputs = bitchord.audio.outputs() }
+        .Expand => { s.open = s.song() is .Some(_); s.panel = .Cover; s.outputs = s.look_for_outputs() }
         .Fold => { s.open = false; s.sheet = false }
         .Turn { panel } => s.panel = if s.panel == panel { .Cover } else { panel }
         .PlayAll { shuffled } => if s.shown.len() > 0 {
@@ -577,7 +580,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.fm.busy() || s.server.busy() || s.cast.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -601,6 +604,8 @@ priv fn show(mut s: State, tab: Tab) {
     close_menu(mut s)
     s.online.leave()
     if tab != .Search && !s.query.is_empty() { s.query = ""; s.online.search(""); filter(mut s) }
+    // What is on the watch may have changed.
+    if tab == .Settings && !s.wrist.name.is_empty() { s.wrist.orders.push("look") }
     ask_for_tab(mut s)
 }
 
@@ -644,6 +649,7 @@ priv fn begin(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     s.loading = false
     s.server.awaited = .None
     s.live.drop(mut s.online.dropped)
+    if s.wrist.on { put_there(mut s, 0.0, true); return }
     for _ in 0..s.queue.order.len() {
         let .Some(song) = s.song() else { break }
         if !s.songs[song].video.is_empty() { stream(mut s, song); return }
@@ -789,6 +795,7 @@ fn filter(mut s: State) {
 fn rescan(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     bitchord.audio.Player.play(false)
     s.queue = bitchord.queue.Queue.new()
+    from_wrist(mut s, false)
     s.next = .None
     s.loading = false
     s.live.drop(mut s.online.dropped)

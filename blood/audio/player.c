@@ -383,6 +383,22 @@ bool bc_audio_use(uint32_t i) {
     return false;
 }
 
+// The same for an output Android has a number for: it lists only the default here, so java/ says which there are.
+// The system's own is 0.
+bool bc_audio_use_id(int32_t id) {
+    if (!g.has_context || g.context.backend != ma_backend_aaudio) return false;
+    ma_device_id to = {0};
+    to.aaudio = id;
+    if (g.has_device) { ma_device_uninit(&g.device); g.has_device = false; }
+    if (start_device(&g.context, id ? &to : NULL)) {
+        g.has_chosen = id != 0;
+        g.chosen = to;
+        return true;
+    }
+    if (start_device(&g.context, NULL)) g.has_chosen = false;
+    return false;
+}
+
 static ma_decoder *open_file(const uint8_t *path, size_t len) {
     char name[4096];
     if (len >= sizeof name) return NULL;

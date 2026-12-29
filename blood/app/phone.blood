@@ -100,13 +100,13 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
 /// What a notification says about the song: title, artist, seconds in, seconds in all, and whether it
 /// is playing (1), loading (2) and live (4), with a shuffled queue (8) that repeats (16) or repeats the song
 /// (32) and has a next one (64), and liked (128), and from there on how fast it plays,
-/// in hundredths, a line each. "" when there is none.
+/// in hundredths, and that it plays on the watch (65536), a line each. "" when there is none.
 pub fn Phone.card(p: Phone) -> str {
     let s = p.state
     let .Some(song) = s.song() else { return "" }
     let bits: u64 = (if s.now.playing { 1 } else { 0 }) + (if s.loading || s.now.waiting { 2 } else { 0 }) + (if s.now.live { 4 } else { 0 })
-        + (if s.queue.shuffled { 8 } else { 0 }) + (match s.queue.repeat { .Off => 0, .All => 16, .One => 32 }) + (if s.queue.next_at(true) is .Some(_) { 64 } else { 0 }) + (if s.liked(song) { 128 } else { 0 })
-        + std.f64.round((if s.together || s.now.live { 1.0 } else { s.speed }) * 100.0).to_u64() * 256
+        + (if s.queue.shuffled { 8 } else { 0 }) + (match s.queue.repeat { .Off => 0, .All => 16, .One => 32 }) + (if s.queue.next_at(true) is .Some(_) { 64 } else { 0 }) + (if s.liked(song) { 128 } else { 0 }) + (if s.wrist.on { 65536 } else { 0 })
+        + std.f64.round((if s.together || s.now.live || s.wrist.on { 1.0 } else { s.speed }) * 100.0).to_u64() * 256
     "${s.songs[song].title.replace("\n", " ")}\n${s.songs[song].artist.replace("\n", " ")}\n${s.now.position.to_u64()}\n${s.now.duration.to_u64()}\n$bits"
 }
 
@@ -125,6 +125,26 @@ pub fn Phone.queue(p: Phone, ahead: u64) -> str {
     move out
 }
 priv fn cell(text: str) -> str { text.replace("\n", " ").replace("\t", " ") }
+
+/// Takes in what the shell has heard from the watch and the system, a line each, and gives back what is to be done
+/// there: `wrist.blood`. Without news it is only asked.
+pub fn Phone.watch(mut p: Phone, news: str) -> str needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    if !p.opened { return "" }
+    if !news.is_empty() {
+        let now = bitchord.net.Line.now()
+        for line in news.split("\n") { p.state.news(line, now) }
+        if !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }
+    }
+    std.text.join(std.mem.replace(mut p.state.wrist.orders, []), "\n")
+}
+
+/// The cover of the song at `at` in the queue, after a byte that says there is one (2), none (1) or none yet (0).
+pub fn Phone.row_cover(mut p: Phone, at: u64) -> Vec<u8> needs { bitchord.net.Net, std.sys.Fs } {
+    let (coming, bytes) = p.state.row_cover(at)
+    let out: Vec<u8> = [if coming { 0u8 } else if bytes.len() == 0 { 1u8 } else { 2u8 }]
+    out.append_cloned(bytes)
+    out
+}
 
 /// The song's cover, still encoded, or nothing yet.
 pub fn Phone.picture(p: Phone) -> Vec<u8> needs { std.sys.Fs } {

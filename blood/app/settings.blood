@@ -130,7 +130,7 @@ fn tend_sleep(mut s: State, now: i64) needs { bitchord.audio.Player } {
     s.sleep = .Off
     if was {
         // Only here: a party goes on for the others.
-        if s.room.on() { hush(mut s) } else { bitchord.audio.Player.play(false); if s.loading { s.now.playing = false } else { s.now = bitchord.audio.now() } }
+        if s.room.on() { hush(mut s) } else if s.wrist.on { rest_watch(mut s, false) } else { bitchord.audio.Player.play(false); if s.loading { s.now.playing = false } else { s.now = bitchord.audio.now() } }
         s.say("Sleep timer: good night")
     }
     set_volume(s)

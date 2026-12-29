@@ -1,0 +1,215 @@
+/// Playing on the watch, with the shell's side played by the test and real files.
+namespace bitchord.app_tests
+
+/// Two songs of YouTube, "far" and "gone", that come in two parts. The time is whatever the test wrote.
+layer Beyond(move song: Vec<u8>): bitchord.net.Net {
+    fn start(url: str, body: str, _who: str) -> u32 {
+        if body.contains("gone") { return 2 }
+        if !body.is_empty() { return 1 }
+        if url == "https://art.test/a=w120-h120-l90-rj" { return 6 }
+        if url.contains("&range=0-") { 3 } else if url.contains("&range=") { 4 } else { 5 }
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let part = bitchord.audio.PART
+        match id {
+            1 => .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"adaptiveFormats\":[{\"mimeType\":\"audio/webm; codecs=\\\"opus\\\"\",\"url\":\"https://a.googlevideo.com/v?x=1\",\"contentLength\":\"${song.len()}\"}]}}") }
+            2 => .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"This video is unavailable\"}}") }
+            3 => .Back { body: song.slice(0, part) }
+            4 => .Back { body: song.slice(part, song.len()) }
+            6 => .Back { body: [1, 2, 3] }
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
+}
+layer Clocked(move dir: str): bitchord.net.Line needs { std.sys.Fs } {
+    fn dial(_url: str, _token: str) -> bool { false }
+    fn hang_up() {}
+    fn tone() -> bitchord.net.Tone { .Down }
+    fn say(_text: str) {}
+    fn hear() -> Option<(str, i64)> { .None }
+    fn now() -> i64 { std.num.parse_i64(noted(dir, "time")) ?? 0 }
+    fn date() -> i64 { 1700000000 }
+    fn fresh() -> str { "d1" }
+}
+
+/// Tells the app, ticks, and gives what the watch is to be told, on one line.
+priv fn heard(mut p: bitchord.app.Phone, news: str) -> str needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let out = p.watch(news)
+    ticks(mut p.state, 3)
+    let more = p.watch("")
+    "$out${if out.is_empty() || more.is_empty() { "" } else { "\n" }}$more".replace("\n", " | ").replace("\t", " ")
+}
+priv fn at_time(dir: str, ms: i64) needs { std.sys.Fs } { note(dir, "time", "$ms") }
+
+test "app: the watch plays the queue, goes on by itself, and hands the song back where it was" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-wrist")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        for name in ["A - One.wav", "A - Two.wav", "B - Three.wav", "C - Four.wav"] { std.sys.Fs.write(std.path.join(at, name), silence(60))? }
+        at_time(at, 1000)
+        provide { bitchord.audio.Player, Clocked(at.clone()), Offline } {
+            assert bitchord.audio.Player.open(false) == 1
+            let p = bitchord.app.Phone.new(at, std.path.join(at, "own/settings"))
+            assert p.watch("near\tWrist") == ""
+            p.opened = true
+            send(mut p.state, .Rescan)
+            // Nothing to play, and nobody to play it.
+            assert heard(mut p, "start") == ""
+            send(mut p.state, .Play { song: 0 })
+            assert heard(mut p, "start") == "" && p.state.toast == "No watch connected" && p.state.now.playing
+            wait(mut p.state, 7)
+            let was = p.state.now.position
+            assert was > 6.0
+            assert heard(mut p, "near\tWrist\nstart") == "load ${(was * 1000.0).to_i64()} 1 0 | track 1 One A bitchord://song/1.wav | track 2 Two A bitchord://song/2.wav | track 3 Three B bitchord://song/3.wav"
+            assert p.state.on_watch() && !bitchord.audio.now().playing && p.state.now.playing && p.state.now.waiting && bits(p) & 65536 != 0
+            // What it asks for is there, and nothing else is.
+            assert p.state.bytes_of(1) == "960044\t${std.path.join(at, "A - One.wav")}" && p.state.bytes_of(3).ends_with("Three.wav") && p.state.bytes_of(4) == "" && p.state.bytes_of(0) == ""
+
+            // A word from before that says nothing. Then it plays, and the time goes on here.
+            assert heard(mut p, "status\t9\t3\t1\t1\t0\t60000\t5\t15") == "" && p.state.now.waiting
+            let _ = heard(mut p, "status\t1\t3\t1\t1\t7000\t60000\t5\t15")
+            assert !p.state.now.waiting && p.state.now.duration == 60.0 && p.state.loudness() > 0.33f32 && p.state.loudness() < 0.34f32
+            at_time(at, 4000)
+            assert heard(mut p, "") == "" && p.state.now.position == 10.0 && !bitchord.audio.now().playing
+
+            // The buttons are the watch's now. An old word doesn't undo one, but a later one does.
+            send(mut p.state, .Toggle)
+            assert heard(mut p, "status\t1\t3\t1\t1\t10000\t60000\t5\t15") == "pause" && !p.state.now.playing
+            assert heard(mut p, "status\t1\t3\t0\t0\t10100\t60000\t5\t15") == "" && !p.state.now.playing
+            at_time(at, 9000)
+            assert heard(mut p, "status\t1\t3\t1\t1\t10100\t60000\t5\t15") == "" && p.state.now.playing
+            send(mut p.state, .Seek { to: 0.5 })
+            assert heard(mut p, "status\t1\t3\t1\t1\t10100\t60000\t5\t15") == "seek 30000" && p.state.now.position == 30.0
+            assert heard(mut p, "status\t1\t3\t1\t1\t30000\t60000\t5\t15") == ""
+            send(mut p.state, .Volume { to: 1.0 })
+            send(mut p.state, .Volume { to: 1.0 })
+            assert heard(mut p, "") == "volume =15" && p.state.loudness() == 1.0f32 && p.state.volume == 1.0f32
+            send(mut p.state, .Back)
+            assert heard(mut p, "") == "seek 0"
+            assert heard(mut p, "status\t1\t3\t1\t1\t0\t60000\t15\t15") == ""
+
+            // It goes on to the next by itself, and gets the one after what it has.
+            assert heard(mut p, "status\t2\t3\t1\t1\t100\t60000\t15\t15") == "ahead | track 3 Three B bitchord://song/3.wav | track 4 Four C bitchord://song/4.wav" && title(p.state) == "Two"
+            // Next is a song it has, a song further away is not.
+            send(mut p.state, .Next)
+            assert heard(mut p, "") == "jump 3" && title(p.state) == "Three" && p.state.now.waiting
+            assert heard(mut p, "status\t2\t3\t1\t1\t200\t60000\t15\t15") == "" && title(p.state) == "Three"
+            assert heard(mut p, "status\t3\t2\t1\t0\t0\t0\t15\t15") == "" && p.state.now.waiting
+            send(mut p.state, .Jump { at: 0 })
+            assert heard(mut p, "") == "load 0 1 0 | track 5 One A bitchord://song/5.wav | track 6 Two A bitchord://song/6.wav | track 7 Three B bitchord://song/7.wav"
+            let _ = heard(mut p, "status\t5\t3\t1\t1\t0\t60000\t15\t15")
+            send(mut p.state, .Repeat)
+            assert heard(mut p, "") == "repeat 2"
+            // The timer for the end of the song leaves nothing to go on with.
+            send(mut p.state, .SleepAfter)
+            assert heard(mut p, "") == "ahead"
+            send(mut p.state, .SleepOff)
+            assert heard(mut p, "") == "ahead | track 8 Two A bitchord://song/8.wav | track 9 Three B bitchord://song/9.wav"
+
+            // At the end of the queue it stops, and Play starts that song again.
+            for _ in 0..2 { send(mut p.state, .Repeat) }
+            send(mut p.state, .Jump { at: 3 })
+            assert heard(mut p, "status\t5\t3\t1\t1\t0\t60000\t15\t15") == "load 0 1 0 | track 10 Four C bitchord://song/10.wav"
+            assert heard(mut p, "status\t10\t4\t1\t0\t60000\t60000\t15\t15") == "" && !p.state.now.playing
+            send(mut p.state, .Toggle)
+            assert heard(mut p, "") == "load 0 1 0 | track 11 Four C bitchord://song/11.wav"
+            // It can't play it.
+            assert heard(mut p, "status\t11\t1\t1\t0\t0\t0\t15\t15") == "pause" && !p.state.now.playing && p.state.problem == .Some("The watch can't play Four")
+
+            // Back to the phone, at the same place and playing.
+            let _ = heard(mut p, "status\t11\t3\t1\t1\t20000\t60000\t15\t15")
+            at_time(at, 12000)
+            let _ = heard(mut p, "status\t11\t3\t1\t1\t23000\t60000\t15\t15")
+            send(mut p.state, .OnWatch)
+            assert heard(mut p, "") == "stop" && !p.state.on_watch() && title(p.state) == "Four"
+            assert bitchord.audio.now().playing && bitchord.audio.now().position > 22.9 && bitchord.audio.now().position < 23.5 && p.state.loudness() == 1.0f32 && p.state.bytes_of(11) == ""
+            wait(mut p.state, 1)
+
+            // It never says anything, or what it is told doesn't get there: then the phone has it, and is silent.
+            send(mut p.state, .OnWatch)
+            assert heard(mut p, "").starts_with("load 24")
+            at_time(at, 40000)
+            assert heard(mut p, "") == "stop" && !p.state.now.playing && !bitchord.audio.now().playing && p.state.now.position > 22.9 && p.state.toast == "The watch doesn't answer"
+            send(mut p.state, .OnWatch)
+            assert heard(mut p, "").starts_with("load 24") && heard(mut p, "lost") == "stop" && !p.state.on_watch() && p.state.toast == "The watch is out of reach"
+            // A paused song is paused there too, and one that was playing and fell silent is taken for lost.
+            send(mut p.state, .OnWatch)
+            let given = heard(mut p, "")
+            assert given.contains(" 0 0 | track 14 Four")
+            let _ = heard(mut p, "status\t14\t3\t1\t1\t24000\t60000\t15\t15")
+            at_time(at, 105000)
+            assert heard(mut p, "") == "stop" && !p.state.now.playing
+            // With the library read again there is nothing to play.
+            send(mut p.state, .OnWatch)
+            let _ = heard(mut p, "")
+            send(mut p.state, .Rescan)
+            assert heard(mut p, "") == "stop" && !p.state.on_watch() && p.state.now == bitchord.audio.now()
+        }
+    }
+}
+
+test "app: online songs pass through the phone to the watch, and what can't be had is passed over" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-wrist")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        let sound = std.Vec.filled<u8>(700000, 7)
+        sound[699999] = 9
+        at_time(at, 1000)
+        provide { bitchord.audio.Player, Clocked(at.clone()), Beyond(sound.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let p = bitchord.app.Phone.new(at, std.path.join(at, "own/settings"))
+            p.opened = true
+            let _ = p.watch("near\tWrist")
+            for x in ["gone", "far", "farther"] { p.state.songs.push(bitchord.library.Song { path: "yt:$x", title: x.clone(), artist: "S", video: x.clone(), art: if x == "far" { "https://art.test/a=w60-h60" } else { "" } }) }
+            p.state.queue.replace([0, 1, 2], 1, 1)
+            p.state.now = bitchord.audio.Now { playing: true, duration: 100.0 }
+            let order = p.watch("start")
+            assert order.starts_with("load\t0\t1\t0\ntrack\t1\tfar\tS\tbitchord://song/1.webm\ntrack\t2\tfarther")
+            assert p.state.bytes_of(1) == "wait" && p.state.bytes_of(2) == "wait"
+            ticks(mut p.state, 30)
+            let place = p.state.bytes_of(1)
+            let file = std.path.join(at, "own/watch/1")
+            assert place == "700000\t$file" && std.sys.Fs.read(file)? == sound && p.state.bytes_of(2) != "wait"
+            // Its cover in the queue, small.
+            assert p.row_cover(1) == [0u8] && p.row_cover(1) == [2u8, 1, 2, 3] && p.row_cover(1) == [2u8, 1, 2, 3] && p.row_cover(2) == [1u8] && p.row_cover(9) == [1u8]
+            // One it can't have: the next is played instead.
+            let _ = heard(mut p, "status\t1\t3\t1\t1\t0\t100000\t1\t15")
+            send(mut p.state, .Jump { at: 0 })
+            assert heard(mut p, "").starts_with("load 0 1 0 | track 3 gone")
+            for _ in 0..80 { send(mut p.state, .Tick) }
+            assert heard(mut p, "").starts_with("load 0 1 0 | track 6 far") && title(p.state) == "far" && p.state.problem is .Some(_)
+            // Back here it loads again, and goes to its place once it is here.
+            let _ = heard(mut p, "status\t6\t3\t1\t1\t50000\t100000\t1\t15")
+            send(mut p.state, .UseOutput { index: 0 })
+            assert !p.state.on_watch() && p.state.loading && p.state.now.playing && !there(file) && p.state.wrist.back == .Some((1, 50.0))
+        }
+    }
+}
+
+test "app: the phone's outputs are chosen by the number Android has for them" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        assert bitchord.audio.Player.open(false) == 1
+        let p = bitchord.app.Phone.new("/nowhere", "")
+        p.opened = true
+        let list = "places\nplace\t3\t0\t1\tThis phone\nplace\t8\t1\t0\tBuds\nplaced"
+        assert p.watch(list) == ""
+        send(mut p.state, .Outputs)
+        assert p.state.outputs.len() == 2 && p.state.outputs[1] == bitchord.audio.Output { name: "Buds", on: true, main: false } && p.state.outputs[0].main
+        // Android's own is chosen already. The other needs AAudio, which isn't here.
+        assert p.watch("select\t8") == "" && p.watch("select\t5") == ""
+        assert p.watch("select\t3") == "place\t0" && p.state.toast == "Can't play there"
+        // The chosen one goes away.
+        p.state.wrist.place = 3
+        assert p.watch("places\nplace\t8\t1\t0\tBuds\nplaced") == "place\t0"
+        // The app on the watch, for the settings.
+        let _ = p.watch("near\tWrist\napp\t1\tUpdate available")
+        send(mut p.state, .Show { tab: .Settings })
+        send(mut p.state, .UpdateWatch)
+        assert p.watch("") == "look\nupdate" && p.state.wrist.fresher
+        assert p.watch("far\nnonsense\nstatus\nplace\t\napp\nselect\n\t\t") == "" && p.state.watch_name() == ""
+    } }
+}

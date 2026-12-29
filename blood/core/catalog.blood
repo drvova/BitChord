@@ -150,6 +150,9 @@ pub fn large(art: str) -> str {
     "${art[0..at]}w1080-h1080-l90-rj"
 }
 
+/// The same, for a small picture.
+pub fn small(art: str) -> str { large(art).replace("=w1080-h1080-l90-rj", "=w120-h120-l90-rj") }
+
 priv fn quoted(s: str) -> str { std.json.encode<str>(s) }
 
 /// The shelves of a page, in order. None when it isn't one.

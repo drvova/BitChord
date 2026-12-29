@@ -1,0 +1,472 @@
+/// Playing on the watch, as `WatchSpeaker` in `WearBridge.kt` does it. The queue stays here and nothing sounds here. The
+/// watch gets the playing song and the two after it by number, fetches their bytes through the phone, and says how it goes.
+/// The shell carries lines of text both ways: `State.news` takes them in, and `Wrist.orders` are for the watch.
+namespace bitchord.app
+
+/// A song the watch was given. The number is only this one's, so a song twice in a row is still two.
+@derive(Copy, Eq, Show)
+priv struct Held { id: u64, song: u64, at: u64 }
+
+/// An online song on its way through here: what has come is in a file, which the shell reads while it grows.
+priv struct Passing { song: u64, feed: Feed, path: str, written: u64 = 0 }
+
+/// What the watch last said of itself, and when that was.
+@derive(Copy)
+priv struct Word { id: u64 = 0, state: u64 = 0, playing: bool = false, advancing: bool = false, ms: i64 = 0, length: i64 = 0, at: i64 = 0 }
+
+/// An output of the phone, as Android counts them.
+priv struct Place { id: i32, main: bool, own: bool, name: str }
+
+/// The cover of a song in the watch's queue that isn't playing.
+priv struct Thumb { url: str, request: u32 = 0, bytes: Vec<u8> = [], over: bool = false }
+
+struct Wrist {
+    /// The watch in reach that has the app, "" for none.
+    name: str = ""
+    /// The music plays there.
+    on: bool = false
+    /// Lines for the shell, oldest first.
+    orders: Vec<str> = []
+    held: Vec<Held> = []
+    given: u64 = 0
+    /// The song it was sent to and hasn't spoken of yet.
+    target: u64 = 0
+    /// When it was last told something, by `Line.now`. -1 is just now.
+    asked: i64 = -1
+    word: Word = Word {}
+    /// One that hasn't been acted on.
+    said: Word = Word {}
+    heard: bool = false
+    /// It played its last song to the end.
+    ended: bool = false
+    repeat: bitchord.queue.Repeat = .Off
+    passing: Vec<Passing> = []
+    /// Its volume, out of so much.
+    level: u64 = 0
+    most: u64 = 0
+    /// Where a song that is loading here again was left.
+    back: Option<(u64, f64)> = .None
+    /// The phone's outputs, and the one that was chosen, or 0 for whichever Android picks.
+    places: Vec<Place> = []
+    place: i32 = 0
+    /// What the settings say of the app on the watch, and whether this one carries another build of it.
+    app: str = ""
+    fresher: bool = false
+    thumbs: Vec<Thumb> = []
+}
+
+/// Songs it has after the playing one, so it goes on by itself.
+priv const HELD_AHEAD: u64 = 2
+/// How long what was asked for is believed over what the watch says.
+priv const GRACE_MS: i64 = 1500
+/// How long it may take to say that it has a song, to say again that it plays one, and to fill up.
+priv const ANSWERS_MS: i64 = 20_000
+priv const SPEAKS_MS: i64 = 60_000
+priv const FILLS_MS: i64 = 120_000
+/// Media3's `Player.STATE_IDLE`, `STATE_BUFFERING` and `STATE_ENDED`.
+priv const STOPPED: u64 = 1
+priv const FILLING: u64 = 2
+priv const FINISHED: u64 = 4
+
+fn Wrist.busy(w: Wrist) -> bool {
+    if w.heard || w.target != 0 || w.back is .Some(_) { return true }
+    for x in w.passing { if x.feed.trouble.is_empty() && (!x.feed.whole() || x.written < x.feed.size) { return true } }
+    false
+}
+pub fn State.on_watch(s: State) -> bool { s.wrist.on }
+/// The watch in reach, by name, or "".
+pub fn State.watch_name(s: State) -> str { s.wrist.name.clone() }
+
+/// Moves the music to the watch.
+fn to_wrist(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    if s.wrist.on || s.song() is .None { return }
+    if s.wrist.name.is_empty() { s.say("No watch connected"); return }
+    if s.room.on() { s.say("A party plays on the phone"); return }
+    if s.now.live { s.say("A live broadcast plays on the phone"); return }
+    uncast(mut s)
+    let playing = s.now.playing
+    let at = if s.now.ended || s.loading { 0.0 } else { s.now.position }
+    // Silent here before anything sounds there.
+    bitchord.audio.Player.unmix()
+    bitchord.audio.Player.play(false)
+    s.next = .None
+    s.loading = false
+    s.server.awaited = .None
+    s.live.drop(mut s.online.dropped)
+    s.coming.drop(mut s.online.dropped)
+    clear_passing(mut s)
+    s.wrist.on = true
+    s.wrist.held = []
+    s.wrist.target = 0
+    s.wrist.heard = false
+    s.wrist.back = .None
+    s.skipped = 0
+    put_there(mut s, at, playing)
+}
+
+/// Has the watch play the queue's song from `at`.
+fn put_there(mut s: State, at: f64, playing: bool) needs { bitchord.audio.Player, std.sys.Fs } {
+    let .Some(song) = s.song() else { from_wrist(mut s, false); return }
+    s.now = bitchord.audio.Now { playing, waiting: true, position: at, handovers: s.now.handovers }
+    read_lyrics(mut s)
+    s.wrist.ended = false
+    s.wrist.asked = -1
+    if playing && at == 0.0 && s.wrist.target == 0 {
+        for k in 1..s.wrist.held.len() {
+            if s.wrist.held[k].song != song || s.wrist.held[k].at != s.queue.at { continue }
+            // It has that one already.
+            s.wrist.held = s.wrist.held.slice(k, s.wrist.held.len()).clone()
+            s.wrist.target = s.wrist.held[0].id
+            s.wrist.orders.push("jump\t${s.wrist.target}")
+            return
+        }
+    }
+    s.wrist.held = []
+    hold(mut s, song, s.queue.at)
+    for (x, i) in to_follow(s) { hold(mut s, x, i) }
+    s.wrist.target = s.wrist.held[0].id
+    s.wrist.repeat = s.queue.repeat
+    let all = "load\t${(at * 1000.0).to_i64()}\t${bit(playing)}\t${repeat_number(s)}"
+    for h in s.wrist.held { all.push("\n${track_line(s, h)}") }
+    s.wrist.orders.push(all)
+}
+priv fn hold(mut s: State, song: u64, at: u64) { s.wrist.given += 1; s.wrist.held.push(Held { id: s.wrist.given, song, at }) }
+priv fn repeat_number(s: State) -> u64 { match s.queue.repeat { .Off => 0, .One => 1, .All => 2 } }
+/// The ending is only a hint for the watch, which looks at the bytes.
+priv fn track_line(s: State, h: Held) -> str {
+    let x = s.songs[h.song]
+    let from = stem(x.path).len() + 1
+    let ending = if !x.video.is_empty() { "webm" } else if from < x.path.len() { x.path[from..x.path.len()].clone() } else { "" }
+    "track\t${h.id}\t${cell(x.title)}\t${cell(x.artist)}\tbitchord://song/${h.id}.${cell(ending)}"
+}
+/// The next songs and their places in the queue. With the timer on for the end of this one there are none.
+priv fn to_follow(s: State) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let q = s.queue
+    if s.sleep == .End { return out }
+    let at = q.at
+    for _ in 0..HELD_AHEAD {
+        at += 1
+        if at >= q.order.len() { if q.repeat == .Off { break }; at = 0 }
+        if at == q.at { break }
+        out.push((q.order[at], at))
+    }
+    out
+}
+
+/// Brings the music back to where the watch had got to, and lets it go on when `aloud` and it was playing.
+fn from_wrist(mut s: State, aloud: bool) needs { bitchord.audio.Player, std.sys.Fs } {
+    if !s.wrist.on { return }
+    let was = s.now
+    let ended = s.wrist.ended
+    s.wrist.on = false
+    s.wrist.orders.push("stop")
+    s.wrist.held = []
+    s.wrist.target = 0
+    s.wrist.heard = false
+    clear_passing(mut s)
+    if s.song() is .None { s.now = bitchord.audio.now(); return }
+    let song = s.song() ?? 0
+    // The song's start isn't to be heard before it is where it should be.
+    bitchord.audio.Player.volume(0.0)
+    begin(mut s)
+    let on = aloud && was.playing
+    if s.loading { s.now.playing = on } else { bitchord.audio.Player.play(false) }
+    if s.song() == .Some(song) && !ended { s.wrist.back = .Some((song, was.position)) }
+    find_place(mut s)
+    if !s.loading { if on { bitchord.audio.Player.play(true) }; s.now = bitchord.audio.now() }
+    set_volume(s)
+}
+/// Goes to where the watch was, once the song is here.
+fn find_place(mut s: State) needs { bitchord.audio.Player } {
+    let .Some((song, at)) = s.wrist.back else { return }
+    if s.song() != .Some(song) { s.wrist.back = .None; return }
+    if s.loading { return }
+    s.wrist.back = .None
+    if at > 0.5 && at < s.now.duration { bitchord.audio.Player.seek(at); s.now = bitchord.audio.now() }
+}
+/// It is out of reach. The music doesn't go on out loud by itself.
+priv fn watch_lost(mut s: State, why: str) needs { bitchord.audio.Player, std.sys.Fs } {
+    from_wrist(mut s, false)
+    s.say(why)
+}
+
+/// Does there what the message asks. False when it is dealt with here as ever.
+fn on_wrist(mut s: State, msg: Msg) -> bool needs { bitchord.audio.Player, std.sys.Fs } {
+    if !s.wrist.on { return false }
+    match msg {
+        .Toggle => {
+            if s.wrist.ended { begin(mut s); return true }
+            for i in 0..s.wrist.passing.len() { s.wrist.passing[i].feed.revive() }
+            s.problem = .None
+            rest_watch(mut s, !s.now.playing)
+            true
+        }
+        .Seek { to } => { if s.now.duration > 0.0 { move_there(mut s, to.to_f64() * s.now.duration) }; true }
+        .Back if s.now.position > RESTART_SEC => { move_there(mut s, 0.0); true }
+        .Volume { to } => {
+            let n = std.f32.round(std.f32.clamp(to, 0.0, 1.0) * s.wrist.most.to_f32()).to_u64()
+            if n != s.wrist.level { s.wrist.level = n; s.wrist.orders.push("volume\t=$n") }
+            true
+        }
+        // Another place was chosen. The rest of it goes on here.
+        .UseOutput { .. } | .Cast { .. } | .StartParty | .JoinParty => { from_wrist(mut s, true); false }
+        _ => false
+    }
+}
+/// Has it play, or pause.
+fn rest_watch(mut s: State, playing: bool) { s.now.playing = playing; s.wrist.asked = -1; s.wrist.orders.push(if playing { "play" } else { "pause" }) }
+priv fn move_there(mut s: State, at: f64) {
+    if s.wrist.ended { return }
+    s.now.position = at
+    s.wrist.word.ms = (at * 1000.0).to_i64()
+    s.wrist.word.at = -1
+    s.wrist.asked = -1
+    s.wrist.orders.push("seek\t${s.wrist.word.ms}")
+}
+
+fn tend_wrist(mut s: State, now: i64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if s.wrist.asked < 0 { s.wrist.asked = now }
+    if s.wrist.word.at < 0 { s.wrist.word.at = now }
+    if s.room.on() { from_wrist(mut s, true); return }
+    if s.wrist.heard && hear_watch(mut s, now) { return }
+    let w = s.wrist.word
+    if s.wrist.target != 0 {
+        if now - s.wrist.asked > ANSWERS_MS { watch_lost(mut s, "The watch doesn't answer"); return }
+    } else if !s.wrist.ended {
+        if w.advancing && s.now.playing { s.now.position = (w.ms + now - w.at).to_f64() / 1000.0 }
+        if s.now.duration > 0.0 { s.now.position = std.f64.min(s.now.position, s.now.duration) }
+        if s.now.playing && now - std.num.max(w.at, s.wrist.asked) > (if w.advancing { SPEAKS_MS } else { FILLS_MS }) { watch_lost(mut s, "The watch doesn't answer"); return }
+        keep_ahead(mut s)
+    }
+    if s.wrist.repeat != s.queue.repeat { s.wrist.repeat = s.queue.repeat; s.wrist.orders.push("repeat\t${repeat_number(s)}") }
+    bring_over(mut s)
+}
+
+/// Acts on what the watch said. True when that led to another song, or away from the watch.
+priv fn hear_watch(mut s: State, now: i64) -> bool needs { bitchord.audio.Player, std.sys.Fs } {
+    let w = s.wrist.said
+    let known: Option<u64> = .None
+    for k in 0..s.wrist.held.len() { if s.wrist.held[k].id == w.id { known = .Some(k) } }
+    // Of a song it had before, or it has nothing.
+    let .Some(k) = known else { s.wrist.heard = false; return false }
+    if s.wrist.target != 0 {
+        if w.id != s.wrist.target { s.wrist.heard = false; return false }
+        s.wrist.target = 0
+    } else if k == 0 && now - s.wrist.asked < GRACE_MS && (w.playing != s.now.playing || std.f64.abs(w.ms.to_f64() / 1000.0 - s.now.position) > 2.0) {
+        // Likely from before it was told. It is looked at again when it has had the time.
+        return false
+    }
+    s.wrist.heard = false
+    s.wrist.word = w
+    if k > 0 {
+        // It went on by itself, and the queue follows.
+        s.wrist.held = s.wrist.held.slice(k, s.wrist.held.len()).clone()
+        let h = s.wrist.held[0]
+        if h.at < s.queue.order.len() && s.queue.order[h.at] == h.song { s.queue.at = h.at } else { for i in 0..s.queue.order.len() { if s.queue.order[i] == h.song { s.queue.at = i } } }
+        s.problem = .None
+        s.skipped = 0
+        read_lyrics(mut s)
+    }
+    s.now.playing = w.playing
+    s.now.waiting = w.playing && w.state == FILLING
+    s.now.duration = w.length.to_f64() / 1000.0
+    s.now.position = w.ms.to_f64() / 1000.0
+    s.now.ended = false
+    if w.state != STOPPED && w.advancing { s.skipped = 0 }
+    if w.state == FINISHED {
+        if s.sleep == .End { s.sleep = .Off; let _ = s.queue.advance(false); s.say("Sleep timer: good night") }
+        else if s.queue.advance(false) { begin(mut s); return true }
+        s.wrist.ended = true
+        s.now.playing = false
+        return false
+    }
+    if w.state == STOPPED && w.playing {
+        rest_watch(mut s, false)
+        s.problem = .Some("The watch can't play ${s.songs[s.wrist.held[0].song].title}")
+    }
+    false
+}
+
+/// Gives it what comes after the song it plays, when that isn't what it has.
+priv fn keep_ahead(mut s: State) {
+    if s.wrist.held.len() == 0 { return }
+    s.wrist.held[0].at = s.queue.at
+    let want = to_follow(s)
+    let same: u64 = 0
+    while same < want.len() && same + 1 < s.wrist.held.len() && s.wrist.held[same + 1].song == want[same].0 { s.wrist.held[same + 1].at = want[same].1; same += 1 }
+    if same == want.len() && same + 1 == s.wrist.held.len() { return }
+    // The numbers of those that stay stay, and so does what the watch has loaded of them.
+    s.wrist.held = s.wrist.held.slice(0, same + 1).clone()
+    for i in same..want.len() { hold(mut s, want[i].0, want[i].1) }
+    let all = "ahead"
+    for h in s.wrist.held.slice(1, s.wrist.held.len()) { all.push("\n${track_line(s, h)}") }
+    s.wrist.orders.push(all)
+}
+
+/// Fetches what it has been given and isn't on this device, the playing one first.
+priv fn bring_over(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    let left: Vec<Passing> = []
+    for x in s.wrist.passing {
+        let wanted = false
+        for h in s.wrist.held { if h.song == x.song { wanted = true } }
+        if wanted { left.push(x.clone()) } else { if x.feed.request != 0 { s.online.dropped.push(x.feed.request) }; remove(x.path) }
+    }
+    s.wrist.passing = left
+    let who = s.who.clone()
+    let held = s.wrist.held.clone()
+    for n in 0..held.len() {
+        let song = held[n].song
+        let trouble = ""
+        let refused = true
+        let here = true
+        if s.songs[song].video.is_empty() {
+            here = fetched(mut s, song)
+            if !here && s.server.lost == s.songs[song].far { trouble = "the server doesn't send it" }
+        } else {
+            let at = s.wrist.passing.len()
+            for i in 0..s.wrist.passing.len() { if s.wrist.passing[i].song == song { at = i } }
+            if at == s.wrist.passing.len() {
+                let feed = Feed.to_keep(s.songs[song].video)
+                feed.lean = s.sparing()
+                s.wrist.passing.push(Passing { song, feed, path: std.path.join(beside(s, "watch"), "${held[n].id}") })
+            }
+            s.wrist.passing[at].feed.turn(who)
+            write_on(mut s.wrist.passing[at])
+            here = s.wrist.passing[at].feed.whole()
+            trouble = s.wrist.passing[at].feed.trouble.clone()
+            refused = s.wrist.passing[at].feed.refused
+        }
+        if n == 0 && !trouble.is_empty() && s.now.waiting && s.now.playing {
+            let why = "${s.songs[song].title}: $trouble"
+            if refused && s.skipped < MAX_SKIPPED && s.queue.at + 1 < s.queue.order.len() { s.skipped += 1; s.queue.at += 1; begin(mut s) } else { rest_watch(mut s, false); s.now.waiting = false }
+            s.problem = .Some(why)
+            return
+        }
+        // The next one can wait until this one is here.
+        if !here { return }
+    }
+}
+/// Puts what has come of it in its file. Only the user can read that.
+priv fn write_on(mut x: Passing) needs { std.sys.Fs } {
+    let n = x.feed.bytes.len()
+    if n == x.written { return }
+    let more = x.feed.bytes[x.written..n]
+    let done = try {
+        std.sys.Fs.make_dir_all(std.path.parent(x.path) ?? ".")?
+        let file = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(x.path), .Append, 384)?
+        defer std.sys.Fs.close_quiet(move file)
+        std.sys.Fs.write_all(file, more)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    if done { x.written = n } else { x.feed.trouble = "there is no room for it on this device"; x.feed.refused = true }
+}
+priv fn clear_passing(mut s: State) needs { std.sys.Fs } {
+    for x in s.wrist.passing { if x.feed.request != 0 { s.online.dropped.push(x.feed.request) } }
+    s.wrist.passing = []
+    if s.settings.is_empty() { return }
+    let _ = try { std.sys.Fs.remove_tree(beside(s, "watch"))?; true } catch { std.sys.IoError { .. } => false }
+}
+
+/// Where the bytes are of a song the watch asks for by its number: its size and its file, which may still be growing.
+/// "wait" when that isn't known yet, and "" for a song it wasn't given, or that can't be had.
+pub fn State.bytes_of(s: State, id: u64) -> str needs { std.sys.Fs } {
+    if !s.wrist.on { return "" }
+    for h in s.wrist.held {
+        if h.id != id { continue }
+        let song = s.songs[h.song]
+        if !song.video.is_empty() {
+            for x in s.wrist.passing { if x.song == h.song { return if !x.feed.trouble.is_empty() { "" } else if x.written == 0 { "wait" } else { "${x.feed.size}\t${x.path}" } } }
+            return "wait"
+        }
+        if !song.far.is_empty() && !here(song.path) { return if s.server.lost == song.far { "" } else { "wait" } }
+        return try { "${std.sys.Fs.stat(song.path)?.len}\t${song.path}" } catch { std.sys.IoError { .. } => "" }
+    }
+    ""
+}
+
+priv fn number_at(cells: Vec<str>, i: u64) -> i64 { if i < cells.len() { std.num.parse_i64(cells[i]) ?? 0 } else { 0 } }
+
+/// Takes in one line from the shell.
+fn State.news(mut s: State, line: str, now: i64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    let at = line.split("\t")
+    match at[0] {
+        "near" => if at.len() > 1 { s.wrist.name = at[1].clone() }
+        // It may only be a moment. When it isn't, the watch doesn't answer.
+        "far" => if !s.wrist.on { s.wrist.name = "" }
+        "app" => if at.len() > 2 { s.wrist.fresher = number_at(at, 1) == 1; s.wrist.app = at[2].clone() }
+        "start" => to_wrist(mut s)
+        "back" => from_wrist(mut s, number_at(at, 1) == 1)
+        "lost" => if s.wrist.on { watch_lost(mut s, "The watch is out of reach") }
+        "status" => if s.wrist.on && at.len() > 8 {
+            let w = Word { id: std.num.parse_u64(at[1]) ?? 0, state: number_at(at, 2).to_u64(), playing: number_at(at, 3) == 1, advancing: number_at(at, 4) == 1, ms: std.num.max(number_at(at, 5), 0), length: std.num.max(number_at(at, 6), 0), at: now }
+            s.wrist.level = std.num.max(number_at(at, 7), 0).to_u64()
+            s.wrist.most = std.num.max(number_at(at, 8), 0).to_u64()
+            // One of a song it had before says nothing about this one.
+            for h in s.wrist.held { if h.id == w.id && (s.wrist.target == 0 || s.wrist.target == w.id) { s.wrist.said = w; s.wrist.heard = true } }
+        }
+        "select" => { from_wrist(mut s, true); use_place(mut s, number_at(at, 1).to_i32()) }
+        "places" => { s.wrist.places = [] }
+        "place" => if at.len() > 4 { s.wrist.places.push(Place { id: number_at(at, 1).to_i32(), main: number_at(at, 2) == 1, own: number_at(at, 3) == 1, name: at[4].clone() }) }
+        "placed" => {
+            let there = s.wrist.place == 0
+            for p in s.wrist.places { if p.id == s.wrist.place { there = true } }
+            // The chosen one was taken away.
+            if !there { choose(mut s, 0) }
+            s.outputs = s.look_for_outputs()
+        }
+        _ => ()
+    }
+}
+
+/// Where the sound can come out. On Android only the shell knows, and says so in `news`.
+fn State.look_for_outputs(s: State) -> Vec<bitchord.audio.Output> needs { bitchord.audio.Player } {
+    if s.wrist.places.len() == 0 { return bitchord.audio.outputs() }
+    let all: Vec<bitchord.audio.Output> = []
+    for p in s.wrist.places { all.push(bitchord.audio.Output { name: p.name.clone(), on: if s.wrist.place == 0 { p.main } else { p.id == s.wrist.place }, main: p.own }) }
+    all
+}
+fn use_output(mut s: State, index: u32) needs { bitchord.audio.Player } {
+    let i = index.to_u64()
+    if i < s.wrist.places.len() { let id = s.wrist.places[i].id; use_place(mut s, id) } else { let _ = bitchord.audio.Player.use_output(index) }
+    s.outputs = s.look_for_outputs()
+}
+priv fn use_place(mut s: State, id: i32) needs { bitchord.audio.Player } {
+    uncast(mut s)
+    for p in s.wrist.places {
+        // Android's own choice is followed, not held on to.
+        if p.id == id { let to = if p.main { 0i32 } else { id }; choose(mut s, to); break }
+    }
+    s.outputs = s.look_for_outputs()
+}
+priv fn choose(mut s: State, id: i32) needs { bitchord.audio.Player } {
+    if id == s.wrist.place { return }
+    if !bitchord.audio.Player.use_id(id) { s.say("Can't play there"); s.wrist.place = 0 } else { s.wrist.place = id }
+    s.wrist.orders.push("place\t${s.wrist.place}")
+}
+
+/// Whether the shell is to keep asking for the cover of the song at `at` in the queue, and the cover, still encoded.
+pub fn State.row_cover(mut s: State, at: u64) -> (bool, Vec<u8>) needs { bitchord.net.Net, std.sys.Fs } {
+    if at >= s.queue.order.len() { return (false, []) }
+    let song = s.songs[s.queue.order[at]].clone()
+    if song.art.is_empty() { return (false, if here(song.path) { bitchord.cover.find(song.path) ?? [] } else { [] }) }
+    let url = bitchord.catalog.small(song.art)
+    let i: u64 = 0
+    while i < s.wrist.thumbs.len() && s.wrist.thumbs[i].url != url { i += 1 }
+    if i == s.wrist.thumbs.len() {
+        if i >= THUMBS { if s.wrist.thumbs[0].request != 0 { s.online.dropped.push(s.wrist.thumbs[0].request) }; s.wrist.thumbs = s.wrist.thumbs.slice(1, i).clone(); i -= 1 }
+        s.wrist.thumbs.push(Thumb { url })
+    }
+    if s.wrist.thumbs[i].over { return (false, s.wrist.thumbs[i].bytes.clone()) }
+    if s.wrist.thumbs[i].request == 0 { s.wrist.thumbs[i].request = bitchord.net.Net.start(s.wrist.thumbs[i].url, "", ""); return (true, []) }
+    match bitchord.net.Net.check(s.wrist.thumbs[i].request) {
+        .Waiting => return (true, [])
+        .Failed => ()
+        .Back { body } => s.wrist.thumbs[i].bytes = move body
+    }
+    s.wrist.thumbs[i].request = 0
+    s.wrist.thumbs[i].over = true
+    (false, s.wrist.thumbs[i].bytes.clone())
+}
+/// As many as the watch gets with a cover, and some to spare.
+priv const THUMBS: u64 = 24

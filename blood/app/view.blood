@@ -951,6 +951,7 @@ priv fn actions(s: State, mut v: ui.View<Msg>) {
 
 /// The output in use, as the caption and the sheet name it.
 priv fn output_name(s: State) -> str {
+    if s.on_watch() { return s.watch_name() }
     for (name, on) in s.speakers() { if on { return name.clone() } }
     for o in s.outputs { if o.on { return named(s, o) } }
     if s.tv { "This TV" } else if s.handset { "This phone" } else { "No sound output" }
@@ -984,11 +985,13 @@ priv fn output_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                     let o = s.outputs[i]
                     let name = named(s, o)
                     let glyph: Icon = if s.handset && o.main { .Output } else if worn(name) { .Headphones } else { .Speaker }
-                    sheet_row(s, mut v, i, glyph, name, if o.on && !s.on_speaker() { "Playing" } else { "" }, o.on && !s.on_speaker(), .UseOutput { index: i.to_u32() })
+                    sheet_row(s, mut v, i, glyph, name, if o.on && !s.on_speaker() && !s.on_watch() { "Playing" } else { "" }, o.on && !s.on_speaker() && !s.on_watch(), .UseOutput { index: i.to_u32() })
                 }
+                let watch: u64 = if s.watch_name().is_empty() { 0 } else { 1 }
+                if watch == 1 { sheet_row(s, mut v, 19, .Clock, s.watch_name(), if s.on_watch() { "Playing" } else { "Play on your watch's speaker or headphones" }, s.on_watch(), .OnWatch) }
                 let speakers = s.speakers()
                 // As many as there is room for.
-                for i in 0..std.num.min(speakers.len(), 7 - std.num.min(s.outputs.len(), 6)) {
+                for i in 0..std.num.min(speakers.len(), 7 - watch - std.num.min(s.outputs.len(), 6)) {
                     sheet_row(s, mut v, 20 + i, .Speaker, speakers[i].0, if speakers[i].1 { "Playing, a few seconds behind" } else { "On your network" }, speakers[i].1, .Cast { at: i })
                 }
                 if speakers.len() == 0 && s.looks_for_speakers() { v.row("looking", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v => words(mut v, "text", "Looking for speakers on your network", 13.0, REGULAR, muted(s)) } }

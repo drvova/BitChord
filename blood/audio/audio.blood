@@ -50,6 +50,8 @@ pub extern service Player {
     fn output(index: u32, mut name: [u8]) -> u32 = "bc_audio_output"
     /// Moves the sound to an output, or leaves it where it is and says false.
     fn use_output(index: u32) -> bool = "bc_audio_use"
+    /// Moves it to the output Android has this number for, or to the one Android picks with 0. False elsewhere.
+    fn use_id(id: i32) -> bool = "bc_audio_use_id"
     /// Serves what is heard for the speaker at `ip` to fetch, and falls silent here. The length of the address, or 0.
     fn cast_start(ip: u32, mut url: [u8]) -> u32 = "bc_audio_cast_start"
     fn cast_stop() = "bc_audio_cast_stop"

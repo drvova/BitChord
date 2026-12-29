@@ -13,6 +13,12 @@ pub extern service Player {
     fn eq(coefficients: [f32], preamp: f32) -> bool = "bc_audio_eq"
     fn volume(gain: f32) = "bc_audio_volume"
     fn state(mut position: f64, mut duration: f64, mut handovers: u32) -> u32 = "bc_audio_state"
+    /// Looks for the outputs there are now, and says how many.
+    fn outputs() -> u32 = "bc_audio_outputs"
+    /// The length of an output's name; bit 30 is set when it is in use, bit 31 when it is the system's own.
+    fn output(index: u32, mut name: [u8]) -> u32 = "bc_audio_output"
+    /// Moves the sound to an output, or leaves it where it is and says false.
+    fn use_output(index: u32) -> bool = "bc_audio_use"
     fn render(mut out: [f32]) = "bc_audio_render"
 }
 
@@ -69,4 +75,24 @@ pub fn arm(plan: bitchord.mix.Plan) -> bool needs { Player } {
         into.push(style.value(false, .Gain, x).to_f32())
     }
     Player.mix(plan.mix_out, plan.duration, plan.in_delay, out, into)
+}
+
+/// Somewhere the sound can come out.
+@derive(Eq, Show)
+pub struct Output {
+    pub name: str
+    pub on: bool
+    /// The one the system uses by itself.
+    pub main: bool
+}
+
+pub fn outputs() -> Vec<Output> needs { Player } {
+    let all: Vec<Output> = []
+    for i in 0..Player.outputs() {
+        let name = std.Vec.filled<u8>(255, 0)
+        let bits = Player.output(i, mut name)
+        let len = (bits & 0x3fffffff).to_u64()
+        all.push(Output { name: (std.text.from_utf8_slice(name[0..len]) ?? "").clone(), on: bits & 0x40000000 != 0, main: bits & 0x80000000 != 0 })
+    }
+    all
 }

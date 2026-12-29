@@ -1,0 +1,14 @@
+/// `bitchord.net`: requests on threads of their own, and opening a link outside the app.
+Package {
+    name: "bitchord.net"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    test_caps: [.Clock]
+    deps: [Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }]
+    ffi: Ffi {
+        symbols: ["bc_net_*"]
+        // On iOS `worker.c` compiles to nothing by itself, and `ios/net.m` includes it.
+        common: Link { c_sources: ["worker.c"], c_flags: ["-std=c23", "-O2"] }
+        linux: Link { libs: ["pthread"] }
+        windows: Link { libs: ["shell32"] }
+    }
+}

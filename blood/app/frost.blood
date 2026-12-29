@@ -1,0 +1,161 @@
+/// Frosted glass for the bars. Blood blurs what is under a view only on Apple's Metal, so this does it
+/// for every platform: it reads what the last frame drew below a bar, paints that small, blurs it, and
+/// gives the bar the result as its picture. A frame behind while the page scrolls, and right when it rests.
+namespace bitchord.app
+
+/// A bar's picture.
+priv struct Pane {
+    picture: ui.ImageId = ui.ImageId { raw: 0 }
+    w: u64 = 0
+    h: u64 = 0
+    print: u64 = 0
+}
+
+/// Points to one of the pane's pixels. `LiquidGlass.kt` works at a third of the size; the blur hides either.
+priv const CELL: f32 = 4.0
+/// Three box blurs this many cells either way are close to its 8 dp Gaussian.
+priv const REACH: u64 = 1
+/// Cells painted round a pane so its edges blur with what is outside it.
+priv const MARGIN: u64 = 4
+/// `1 + 0.5 * VIBRANCY`, and the tint: `Color(0xFF121212)` at `SURFACE_OPACITY`.
+priv const SATURATION: f32 = 1.5
+priv const TINT: f32 = 18.0 / 255.0
+priv const TINT_SHARE: f32 = 0.4
+
+/// A colour as it is stored, from the amount of light.
+priv fn stored(x: f32) -> f32 { std.f32.pow(std.f32.clamp(x, 0.0, 1.0), 1.0 / 2.2) }
+
+/// The page under a bar, small. Colours are kept as they are stored, the way Compose mixes them.
+priv struct Sketch { w: u64, h: u64, x: f32, y: f32, px: Vec<f32> }
+
+/// Paints a colour over the part of `sketch` that both rectangles cover. Cells partly covered get part of it.
+priv fn Sketch.paint(mut k: Sketch, r: [f32; 4], clip: [f32; 4], c: [f32; 3], alpha: f32) {
+    let x0 = r[0]
+    let y0 = r[1]
+    let x1 = r[0] + r[2]
+    let y1 = r[1] + r[3]
+    if clip[2] > 0.0 || clip[3] > 0.0 || clip[0] != 0.0 || clip[1] != 0.0 {
+        x0 = std.num.max(x0, clip[0])
+        y0 = std.num.max(y0, clip[1])
+        x1 = std.num.min(x1, clip[0] + clip[2])
+        y1 = std.num.min(y1, clip[1] + clip[3])
+    }
+    let (left, right) = k.cells(x0 - k.x, x1 - k.x, k.w)
+    let (top, bottom) = k.cells(y0 - k.y, y1 - k.y, k.h)
+    for y in top..bottom {
+        let down = share(y0 - k.y, y1 - k.y, y)
+        for x in left..right {
+            let a = alpha * down * share(x0 - k.x, x1 - k.x, x)
+            let at = (y * k.w + x) * 3
+            for i in 0..3 { k.px[at + i] = k.px[at + i] * (1.0 - a) + c[i] * a }
+        }
+    }
+}
+/// The cells from `a` to `b`, of `n`.
+priv fn Sketch.cells(_k: Sketch, a: f32, b: f32, n: u64) -> (u64, u64) {
+    if !(b > a) || b <= 0.0 { return (0, 0) }
+    let to = std.num.min(std.f32.ceil(b / CELL).to_u64(), n)
+    let from = if a <= 0.0 { 0 } else { std.f32.floor(a / CELL).to_u64() }
+    if from >= to { (0, 0) } else { (from, to) }
+}
+/// How much of cell `i` lies between `a` and `b`.
+priv fn share(a: f32, b: f32, i: u64) -> f32 {
+    let lo = i.to_f32() * CELL
+    std.f32.clamp((std.num.min(b, lo + CELL) - std.num.max(a, lo)) / CELL, 0.0, 1.0)
+}
+
+/// Averages each cell with its neighbours along one axis.
+priv fn smear(px: Vec<f32>, w: u64, h: u64, across: bool) -> Vec<f32> {
+    let out = std.Vec.filled<f32>(px.len(), 0.0)
+    let n = if across { w } else { h }
+    for y in 0..h {
+        for x in 0..w {
+            let at = if across { x } else { y }
+            let from = if at >= REACH { at - REACH } else { 0 }
+            let to = std.num.min(at + REACH, n - 1)
+            let part = 1.0 / (to - from + 1).to_f32()
+            for j in from..to + 1 {
+                let source = (if across { y * w + j } else { j * w + x }) * 3
+                for i in 0..3 { out[(y * w + x) * 3 + i] += px[source + i] * part }
+            }
+        }
+    }
+    out
+}
+
+/// What is under `bar` in a frame, frosted and tinted: opaque pixels, `CELL` points each.
+pub fn frosted(fb: ui.engine.FrameBuffers, g: Gallery, bar: ui.Rect) -> image.Image {
+    let w = std.f32.ceil(bar.w / CELL).to_u64()
+    let h = std.f32.ceil(bar.h / CELL).to_u64()
+    let kw = w + 2 * MARGIN
+    let kh = h + 2 * MARGIN
+    let k = Sketch { w: kw, h: kh, x: bar.x - MARGIN.to_f32() * CELL, y: bar.y - MARGIN.to_f32() * CELL, px: std.Vec.filled<f32>(kw * kh * 3, 0.0) }
+    // The bars themselves are on the overlay, and are what is left out.
+    for q in fb.quads {
+        if q.flags & ui.engine.QUAD_OVERLAY != 0 { continue }
+        let f = q.fill.to_array()
+        let alpha = f[3].to_f32()
+        if alpha <= 0.0 || q.rect.to_array()[3] <= 0.0 { continue }
+        let c: [f32; 3] = [stored(f[0].to_f32() / alpha), stored(f[1].to_f32() / alpha), stored(f[2].to_f32() / alpha)]
+        k.paint(q.rect.to_array(), q.clip.to_array(), c, stored(alpha))
+    }
+    for i in fb.images {
+        if i.flags & 4 != 0 { continue }
+        let r = i.rect.to_array()
+        let .Some(t) = g.tasted(i.image) else { continue }
+        for j in 0..TASTE * TASTE {
+            let sw = r[2] / TASTE.to_f32()
+            let sh = r[3] / TASTE.to_f32()
+            k.paint([r[0] + (j % TASTE).to_f32() * sw, r[1] + (j / TASTE).to_f32() * sh, sw, sh], i.clip.to_array(), t.colors[j], 1.0)
+        }
+    }
+    for t in fb.runs {
+        if t.align & 128 != 0 { continue }
+        let r = t.rect.to_array()
+        let size = t.size_milli.to_f32() / 64.0
+        // Letters cover about a third of the band between the baseline and the top of an x.
+        let wide = std.num.min(r[2], t.byte_len.to_f32() * size * 0.5)
+        k.paint([r[0], r[1] + r[3] * 0.5 - size * 0.3, wide, size * 0.6], t.clip.to_array(), [t.rgba[0].to_f32() / 255.0, t.rgba[1].to_f32() / 255.0, t.rgba[2].to_f32() / 255.0], 0.4 * t.rgba[3].to_f32() / 255.0)
+    }
+    let px = move k.px
+    for _ in 0..3 { px = smear(smear(px, kw, kh, true), kw, kh, false) }
+    let out: Vec<u8> = Vec.with_capacity<u8>(w * h * 4)
+    for y in 0..h {
+        for x in 0..w {
+            let at = ((y + MARGIN) * kw + x + MARGIN) * 3
+            let gray = px[at] * 0.213 + px[at + 1] * 0.715 + px[at + 2] * 0.072
+            for i in 0..3 {
+                let vivid = std.f32.clamp(gray + (px[at + i] - gray) * SATURATION, 0.0, 1.0)
+                out.push(std.f32.round((vivid * (1.0 - TINT_SHARE) + TINT * TINT_SHARE) * 255.0).to_u8())
+            }
+            out.push(255)
+        }
+    }
+    image.Image { w: w.to_u32(), h: h.to_u32(), pixels: move out }
+}
+
+/// Frosts the bars from the frame just drawn. True when they changed.
+priv fn frost(mut s: State, scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) -> bool needs { ui.WindowHost } {
+    if host == 0 || s.open { return false }
+    let changed = false
+    for i in 0..2 {
+        let .Some(r) = scene.rect_of(bar_id(i)) else { continue }
+        if r.w < CELL || r.h < CELL { continue }
+        let p = frosted(fb, s.gallery, r)
+        let print = fingerprint(p.pixels) ^ r.w.to_u64()
+        let pane = s.panes[i]
+        if pane.print == print && !pane.picture.is_none() { continue }
+        if pane.w != p.w.to_u64() || pane.h != p.h.to_u64() { s.gallery.release(pane.picture); pane.picture = ui.ImageId.none() }
+        let raw = ui.WindowHost.image(host, pane.picture.raw.to_u64(), p.pixels, p.w.to_u64(), p.h.to_u64()).to_u32()
+        s.panes[i] = Pane { picture: ui.ImageId { raw }, w: p.w.to_u64(), h: p.h.to_u64(), print }
+        changed = true
+    }
+    changed
+}
+
+/// Looks at the frame just drawn: frosts the bars, and notes what is on screen. True asks for a
+/// `Paint` now, to show the bars or to load the pictures that came into view.
+pub fn State.look(mut s: State, scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) -> bool needs { ui.WindowHost } {
+    let moved = look(mut s, scene)
+    frost(mut s, scene, fb, host) || moved
+}

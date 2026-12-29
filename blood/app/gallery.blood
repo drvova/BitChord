@@ -14,13 +14,18 @@ pub const FACES: [(u8, str, u8); 4] = [
     (SEMIBOLD, "sf_pro_display_semibold.otf", 2), (BOLD, "sf_pro_display_bold.otf", 3)
 ]
 
-/// The window holds 256 pictures. This leaves room for the icons and the player.
-priv const MAX_COVERS: u64 = 200
+/// The window holds 256 pictures. This leaves room for the icons, the player, the bars and `MAX_ART`.
+priv const MAX_COVERS: u64 = 128
 /// The largest a small cover is drawn, in points.
 pub const THUMB: f32 = 54.0
 priv const HERO_PX: u32 = 1080
 
 priv struct Cover { key: u64, thumb: ui.ImageId }
+
+/// Which colours are where in a picture, for the glass over it: `TASTE` by `TASTE` averages.
+priv const TASTE: u64 = 4
+@derive(Copy)
+priv struct Taste { raw: u32, colors: [[f32; 3]; 16] }
 
 /// The current song's cover and the colours around it.
 pub struct Stage {
@@ -45,6 +50,33 @@ pub struct Gallery {
     priv of_song: Vec<u64> = []
     pub stage: Stage = Stage {}
     priv trash: Vec<ui.ImageId> = []
+    priv tastes: Vec<Taste> = []
+}
+
+/// Remembers the colours of an uploaded picture.
+fn Gallery.taste(mut g: Gallery, id: ui.ImageId, p: image.Image) {
+    if id.is_none() || p.w < 4 || p.h < 4 { return }
+    let t = Taste { raw: id.raw, colors: [[0.0, 0.0, 0.0]; 16] }
+    // Eight samples each way of each part are plenty.
+    for i in 0..TASTE * TASTE {
+        for n in 0..64 {
+            let x = (i % TASTE * 8 + n % 8) * p.w.to_u64() / (TASTE * 8)
+            let y = (i / TASTE * 8 + n / 8) * p.h.to_u64() / (TASTE * 8)
+            for c in 0..3 { t.colors[i][c] += p.pixels[(y * p.w.to_u64() + x) * 4 + c].to_f32() / (255.0 * 64.0) }
+        }
+    }
+    g.tastes.push(t)
+}
+fn Gallery.tasted(g: Gallery, raw: u32) -> Option<Taste> {
+    for t in g.tastes { if t.raw == raw { return .Some(t) } }
+    .None
+}
+
+/// Lets go of a picture at the next `tend`.
+fn Gallery.release(mut g: Gallery, id: ui.ImageId) {
+    if id.is_none() { return }
+    g.trash.push(id)
+    for i in 0..g.tastes.len() { if g.tastes[i].raw == id.raw { let last = g.tastes.len() - 1; g.tastes[i] = g.tastes[last]; g.tastes.truncate(last); return } }
 }
 
 pub fn Gallery.icon(g: Gallery, i: Icon) -> ui.ImageId {
@@ -62,7 +94,7 @@ pub fn Gallery.thumb(g: Gallery, song: u64) -> ui.ImageId {
 
 /// Forgets the library's covers, for when the songs change.
 pub fn Gallery.clear(mut g: Gallery) {
-    for c in g.covers { g.trash.push(c.thumb) }
+    for c in g.covers { g.release(c.thumb) }
     g.covers = []
     g.of_song = []
 }
@@ -120,7 +152,9 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
     if g.covers.len() >= MAX_COVERS { g.of_song.push(std.u64.MAX); return true }
     let picture = if art is .Some(bytes) { bitchord.cover.square(bytes, small) ?? bitchord.cover.stand_in(seed, small) } else { bitchord.cover.stand_in(seed, small) }
     g.of_song.push(g.covers.len())
-    g.covers.push(Cover { key, thumb: put(host, picture) })
+    let thumb = put(host, picture)
+    g.taste(thumb, picture)
+    g.covers.push(Cover { key, thumb })
     true
 }
 

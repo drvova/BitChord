@@ -34,9 +34,10 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
     } else {
         ui.ios.route_with(mut app.surface.window, mut app.phone, ev, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
     }
-    provide { std.sys.Host } { provide { bitchord.audio.Player, ui.WindowHost } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, ui.WindowHost } {
         app.phone.handle(mut app.surface.window, handle)
         app.surface.frame_with(app.phone, handle, bitchord.app.Phone.draw)
+        app.phone.look(mut app.surface.window, app.surface.shell.core.fb, handle)
     } }
     let requests = app.surface.requests(bitchord.app.typing(app.surface.window), false)
     let _ = std.hot.try_box_put<App>(handle, move app)

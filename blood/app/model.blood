@@ -2,7 +2,7 @@
 namespace bitchord.app
 
 @derive(Copy, Eq, Show)
-pub enum Tab { Library, Equalizer, Search }
+pub enum Tab { Home, Explore, Library, Search, Equalizer }
 
 /// What the open player shows.
 @derive(Copy, Eq, Show)
@@ -41,6 +41,20 @@ pub enum Msg {
     Preset { index: u64 }
     Bypass
     Rescan
+    /// Something on an online page: opens the page it leads to, or the song in YouTube Music.
+    Follow { item: bitchord.catalog.Item }
+    /// Goes back from an opened page.
+    Leave
+    /// Moves a shelf to its card `to`.
+    Along { shelf: u64, to: u64 }
+    Retry
+    /// Every match in the library, not only the first few.
+    AllMatches
+    /// Shows where the sound can come out, or puts that away.
+    Outputs
+    UseOutput { index: u32 }
+    /// A touch that is only there to be stopped.
+    Nothing
 }
 
 pub struct State {
@@ -49,7 +63,14 @@ pub struct State {
     pub songs: Vec<bitchord.library.Song> = []
     pub shown: Vec<u64> = []
     pub query: str = ""
-    pub tab: Tab = .Library
+    pub tab: Tab = .Home
+    pub online: Online = Online {}
+    pub all_matches: bool = false
+    pub outputs: Vec<bitchord.audio.Output> = []
+    pub sheet: bool = false
+    /// On a phone, whose own output is just the phone.
+    pub handset: bool = false
+    priv panes: [Pane; 2] = [Pane {}, Pane {}]
     pub open: bool = false
     pub panel: Panel = .Cover
     pub gallery: Gallery = Gallery {}
@@ -112,16 +133,35 @@ priv const MAX_DEPTH: u64 = 6
 
 /// Handles one message. True asks for a `Tick` in `TICK_MS`, which goes on while a song plays; a
 /// silent app does no work.
-pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, std.sys.Fs } {
+pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
     s.seed += 1
     match move msg {
         .Tick => {
             s.ticking = false
             tick(mut s)
+            s.online.poll()
         }
-        .Show { tab } => { s.tab = tab; s.open = false; if tab != .Search && !s.query.is_empty() { s.query = ""; filter(mut s) } }
-        .Expand => { s.open = s.song() is .Some(_); s.panel = .Cover }
-        .Fold => s.open = false
+        .Show { tab } => show(mut s, tab)
+        .Follow { item } => if item.video.is_empty() { s.online.open(item) } else if !bitchord.net.Net.open(bitchord.catalog.link(item)) {
+            s.problem = .Some("No app here opens ${item.title}")
+        }
+        .Leave => s.online.back()
+        .Nothing => ()
+        .Along { shelf, to } => {
+            let n = s.online.opened.len()
+            if n > 0 { move_along(mut s.online.opened[n - 1], shelf, to) }
+            else if s.tab == .Home { move_along(mut s.online.home, shelf, to) }
+            else { move_along(mut s.online.found, shelf, to) }
+        }
+        .Retry => s.online.retry()
+        .AllMatches => s.all_matches = true
+        .Outputs => { s.sheet = !s.sheet; if s.sheet { s.outputs = bitchord.audio.outputs() } }
+        .UseOutput { index } => {
+            let _ = bitchord.audio.Player.use_output(index)
+            s.outputs = bitchord.audio.outputs()
+        }
+        .Expand => { s.open = s.song() is .Some(_); s.panel = .Cover; s.outputs = bitchord.audio.outputs() }
+        .Fold => { s.open = false; s.sheet = false }
         .Turn { panel } => s.panel = if s.panel == panel { .Cover } else { panel }
         .PlayAll { shuffled } => if s.shown.len() > 0 {
             s.queue.replace(s.shown, if shuffled { s.seed * 7919 % s.shown.len() } else { 0 }, s.seed)
@@ -134,7 +174,13 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             bitchord.audio.Player.volume(s.volume * s.volume)
         }
         .Paint => s.painting = false
-        .Search { text } => { s.query = move text; filter(mut s) }
+        .Search { text } => {
+            if text == s.query { return false }
+            s.query = move text
+            s.all_matches = false
+            s.online.search(s.query)
+            filter(mut s)
+        }
         .Play { song } => {
             let at: u64 = 0
             for i in 0..s.shown.len() { if s.shown[i] == song { at = i } }
@@ -169,19 +215,35 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.restore(read(s.settings)); equalise(s); rescan(mut s) }
+        .Open => { s.restore(read(s.settings)); equalise(s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
-    let wake = s.now.playing && !s.ticking
+    let wake = (s.now.playing || s.online.busy()) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
 
 /// Loads the next few pictures into the window `host`. True asks for a `Paint` right away.
-pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
-    let more = s.gallery.tend(s.songs, s.song(), host) && !s.painting
+pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net } {
+    let covers = s.gallery.tend(s.songs, s.song(), host)
+    let art = tend_art(mut s, host)
+    let more = (covers || art) && !s.painting
     if more { s.painting = true }
     more
+}
+
+priv fn show(mut s: State, tab: Tab) {
+    s.tab = tab
+    s.open = false
+    s.sheet = false
+    s.online.leave()
+    if tab != .Search && !s.query.is_empty() { s.query = ""; s.online.search(""); filter(mut s) }
+    if tab == .Home && s.online.home.load == .Unasked { s.online.home = Page { browse: "FEmusic_home", more: ["FEmusic_new_releases", "FEmusic_explore"], load: .Waiting } }
+    if tab == .Explore && s.online.moods.load == .Unasked { s.online.moods = Page { browse: "FEmusic_moods_and_genres", load: .Waiting } }
+}
+
+priv fn move_along(mut p: Page, shelf: u64, to: u64) {
+    if shelf < p.along.len() && to < p.shelves[shelf].items.len() { p.along[shelf] = to }
 }
 
 priv fn equalise(s: State) needs { bitchord.audio.Player } {

@@ -1,0 +1,28 @@
+/// Pages cut down from real answers.
+namespace bitchord.catalog_tests
+
+pub const HOME: str = "{\"contents\":{\"sectionListRenderer\":{\"contents\":[{\"musicCarouselShelfRenderer\":{\"header\":{\"musicCarouselShelfBasicHeaderRenderer\":{\"title\":{\"runs\":[{\"text\":\"Low key vibes\"}]}}},\"contents\":[{\"musicTwoRowItemRenderer\":{\"thumbnailRenderer\":{\"musicThumbnailRenderer\":{\"thumbnail\":{\"thumbnails\":[{\"url\":\"https://a.test/60\",\"width\":60},{\"url\":\"https://a.test/226\",\"width\":226},{\"url\":\"https://a.test/544\",\"width\":544}]}}},\"title\":{\"runs\":[{\"text\":\"Rainy\"}]},\"subtitle\":{\"runs\":[{\"text\":\"Playlist\"},{\"text\":\" • \"},{\"text\":\"YouTube Music\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VLPL1\",\"params\":\"q\"}}}},{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"Leads nowhere\"}]}}}]}}]}}}"
+priv const SEARCH: str = "{\"x\":[{\"musicShelfRenderer\":{\"title\":{\"runs\":[{\"text\":\"Songs\"}]},\"contents\":[{\"musicResponsiveListItemRenderer\":{\"playlistItemData\":{\"videoId\":\"v1\"},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"One\"}]}}},{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"U2\"}]}}}]}}]}}]}"
+priv const MOODS: str = "{\"gridRenderer\":{\"items\":[{\"musicNavigationButtonRenderer\":{\"buttonText\":{\"runs\":[{\"text\":\"Chill\"}]},\"solid\":{\"leftStripeColor\":4288988671},\"clickCommand\":{\"browseEndpoint\":{\"browseId\":\"FE\",\"params\":\"p\"}}}},{\"musicNavigationButtonRenderer\":{\"buttonText\":{\"runs\":[{\"text\":\"Charts\"}]},\"clickCommand\":{\"browseEndpoint\":{\"browseId\":\"FE\"}}}}]}}"
+
+test "catalog: reads cards, songs and moods, and leaves out what leads nowhere" {
+    let .Some(home) = bitchord.catalog.read(std.bytes.of_str(HOME)) else { assert false; return }
+    assert home.len() == 1 && home[0].title == "Low key vibes" && !home[0].list && !home[0].paged
+    assert home[0].items == [bitchord.catalog.Item { title: "Rainy", subtitle: "Playlist • YouTube Music", art: "https://a.test/226", browse: "VLPL1", params: "q" }]
+    let .Some(songs) = bitchord.catalog.read(std.bytes.of_str(SEARCH)) else { assert false; return }
+    assert songs[0].list && songs[0].items == [bitchord.catalog.Item { title: "One", subtitle: "U2", video: "v1" }]
+    assert bitchord.catalog.link(songs[0].items[0]) == "https://music.youtube.com/watch?v=v1"
+    let .Some(moods) = bitchord.catalog.read(std.bytes.of_str(MOODS)) else { assert false; return }
+    assert moods[0].grid && moods[0].items == [bitchord.catalog.Item { title: "Chill", browse: "FE", params: "p", tone: 4288988671 }]
+}
+
+test "catalog: nothing in an answer can trap the reader, and what is asked is always JSON" {
+    for bad in ["", "no", "[]", "7", "{\"musicShelfRenderer\":[]}", "{\"gridRenderer\":{\"items\":{}}}"] {
+        if bitchord.catalog.read(std.bytes.of_str(bad)) is .Some(all) { assert all.len() == 0 }
+    }
+    let cut: u64 = 0
+    while cut < HOME.len() { let _ = bitchord.catalog.read(std.bytes.of_str(HOME).slice(0, cut)); cut += 97 }
+    let doc = std.json.Doc.parse_bytes(std.bytes.of_str(bitchord.catalog.search("say \"hi\"\n\\").1))?
+    let .Some(q) = doc.root().get("query") else { assert false; return }
+    assert q.as_str() == .Some("say \"hi\"\n\\")
+}

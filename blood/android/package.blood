@@ -3,10 +3,11 @@
 Package {
     name: "bitchord.android"
     entry: "bitchord.android"
-    caps: [.Fs]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
     deps: [
-        Dep { name: "bitchord.app", caps: [.Fs], allow_ffi: true },
+        Dep { name: "bitchord.app", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true },
         Dep { name: "bitchord.audio", allow_ffi: true },
+        Dep { name: "bitchord.net", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true },
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
         Dep { name: "ui.android", source: .Blood, allow_ffi: true },
     ]
@@ -14,6 +15,7 @@ Package {
         symbols: ["blood_android_open", "blood_android_close", "blood_android_event", "blood_android_snapshot"]
         common: Link {
             c_sources: [
+                "bridge.c",
                 "android/host/native_activity.c",
                 "android/host/vulkan_android.c",
                 "android/host/vulkan_text_android.c",
@@ -22,7 +24,7 @@ Package {
                 "android/host/bootstrap_android.c",
             ]
             include_dirs: ["android"]
-            c_flags: ["-std=c23"]
+            c_flags: ["-std=c23", "-DANativeActivity_onCreate=blood_host_on_create"]
             libs: ["android", "log", "m", "dl"]
         }
     }

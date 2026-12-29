@@ -1,0 +1,87 @@
+/// Requests that don't hold up the window: start one, then ask now and then whether it is back.
+namespace bitchord.net
+
+/// The threads in `worker.c`.
+pub extern service Worker {
+    /// Asks for `url`, posting `body` unless it is empty. 0 when too many are under way.
+    fn start(url: [u8], body: [u8]) -> u32 = "bc_net_start"
+    /// -2 while waiting, -1 when it failed, and otherwise the length of the reply.
+    fn size(id: u32) -> i64 = "bc_net_size"
+    fn take(id: u32, mut out: [u8]) = "bc_net_take"
+    /// Opens a web address outside the app.
+    fn open(url: [u8]) -> bool = "bc_net_open"
+}
+
+pub enum Reply { Waiting, Failed, Back { body: Vec<u8> } }
+
+pub service Net {
+    /// Asks for `url`, posting `body` unless it is empty. 0 when too many are under way.
+    fn start(url: str, body: str) -> u32;
+    /// What has become of a request. After anything but `Waiting` its number is no longer its own.
+    fn check(id: u32) -> Reply;
+    /// Opens a web address outside the app.
+    fn open(url: str) -> bool;
+}
+
+pub layer Threads: Net needs { Worker } {
+    fn start(url: str, body: str) -> u32 { Worker.start(std.bytes.of_str(url), std.bytes.of_str(body)) }
+    fn check(id: u32) -> Reply {
+        let n = Worker.size(id)
+        if n == -2 { return .Waiting }
+        let body = std.Vec.filled<u8>(if n > 0 { n.to_u64() } else { 0 }, 0)
+        Worker.take(id, mut body)
+        if n < 0 { .Failed } else { .Back { body } }
+    }
+    fn open(url: str) -> bool { Worker.open(std.bytes.of_str(url)) }
+}
+
+priv const AGENT: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+
+/// Trusts the certificates in one file, for iOS, which has none to read: `ios/main.m` names it.
+layer OwnRoots(move file: str): std.sys.TlsRoots needs { std.sys.Fs } {
+    fn system_roots() -> std.sys.RootSource fails { std.sys.IoError } {
+        let pem = std.sys.Fs.read(file)?
+        std.sys.RootSource.Pem { bytes: std.bytes.Bytes.from_vec(move pem) }
+    }
+}
+
+/// `worker.c` calls this on the request's own thread. The length of the reply, or 0.
+@export("bc_net_run")
+pub fn run(url: [u8], body: [u8], mut out: [u8]) -> i64 {
+    let address = std.text.from_utf8_slice(url) ?? ""
+    let reply = provide { std.sys.Host } {
+        // For testing where only a proxy gets out: the relay is asked for "<relay>/<address>".
+        let relay = std.sys.Env.var("BITCHORD_RELAY") ?? ""
+        let roots = std.sys.Env.var("BITCHORD_ROOTS") ?? ""
+        let config = http.ClientFetchConfig { allow_http: !relay.is_empty(), allow_private_ips: !relay.is_empty() }
+        if roots.is_empty() {
+            provide { http.DnsLookup, http.ClientFetch(config) } { fetch(if relay.is_empty() { address } else { "$relay/$address" }, body) }
+        } else {
+            provide { OwnRoots(move roots), http.DnsLookup, http.ClientFetch(config) } { fetch(address, body) }
+        }
+    }
+    if reply.len() == 0 || reply.len() > out.len { return 0 }
+    for i in 0..reply.len() { out[i] = reply[i] }
+    reply.len().to_i64()
+}
+
+/// The reply's body, or nothing.
+pub fn fetch(url: str, body: [u8]) -> Vec<u8> needs { http.Client } {
+    try {
+        let ask = if body.len == 0 { http.ClientRequest.get(url) } else {
+            http.ClientRequest.post(url).with_json_body(std.text.from_utf8_slice(body) ?? "")
+        }
+        let r = http.Client.execute((move ask).with_header("User-Agent", AGENT)?.with_header("Origin", "https://music.youtube.com")?)?
+        if r.status == 200 { r.body.clone() } else { [] }
+    } catch { _ => [] }
+}
+
+test "net: posts a body, and takes only a good answer" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/ask", 200, "yes")
+        http.ClientStubCtrl.on_get("/gone", 404, "no")
+        assert fetch("https://x.test/ask", std.bytes.of_str("{}")) == std.bytes.of_str("yes")
+        assert fetch("https://x.test/gone", []).len() == 0
+        assert fetch("not an address", []).len() == 0
+    }
+}

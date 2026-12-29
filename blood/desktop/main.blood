@@ -31,7 +31,7 @@ priv fn program() -> str needs { std.sys.Env } {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } { provide { bitchord.audio.Player, ui.WindowHost } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, ui.WindowHost } {
         if bitchord.audio.Player.open(true) != 0 { std.sys.Stdio.eprintln("bitchord: no sound output found") }
         let state = bitchord.app.State.new(music_dir(), settings())
         let shell = ui.Window.open(1080.0, 720.0, "BitChord", .Dark, .Standard {})
@@ -41,14 +41,29 @@ pub fn main() -> u8 {
         let host = shell.host_handle()
         let scene = ui.Scene.new<bitchord.app.Msg>(1080.0, 720.0)
         ui.dispatch_with(mut scene, mut state, .Open, bitchord.app.draw) { mut s, move msg, move cmds =>
-            let _ = bitchord.app.update(mut s, move msg)
-            if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }
-            move cmds
-        }
-        shell.run_with(mut scene, mut state, 16, bitchord.app.draw) { mut s, move msg, move cmds =>
             if bitchord.app.update(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
             if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }
             move cmds
+        }
+        // `Window.run_with`, but with a look at each frame after it is shown.
+        let events: Vec<ui.engine.HostEvent> = Vec.filled(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+        loop {
+            let open = shell.poll_inputs_with(16, mut events, mut scene, mut state, ui.OutlineText {}, bitchord.app.draw) { mut s, move msg, move cmds =>
+                if bitchord.app.update(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
+                if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }
+                move cmds
+            }
+            if !open || scene.quit { break }
+            let kind = scene.step_host_with(state, mut shell, bitchord.app.draw)
+            if kind is .Idle { continue }
+            let _ = shell.present(mut scene, kind, scene.wants_frame())
+            if state.look(scene, shell.core.fb, host) {
+                ui.dispatch_with(mut scene, mut state, .Paint, bitchord.app.draw) { mut s, move msg, move cmds =>
+                    if bitchord.app.update(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
+                    if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }
+                    move cmds
+                }
+            }
         }
         0
     } }

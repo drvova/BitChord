@@ -21,12 +21,19 @@ priv fn silence(seconds: u32) -> Vec<u8> {
     std.bytes.Bytes.into_vec(move b)
 }
 
-priv fn send(mut s: bitchord.app.State, move msg: bitchord.app.Msg) needs { bitchord.audio.Player, std.sys.Fs } {
+/// A network where nothing answers.
+layer Offline: bitchord.net.Net {
+    fn start(_url: str, _body: str) -> u32 { 1 }
+    fn check(_id: u32) -> bitchord.net.Reply { .Failed }
+    fn open(_url: str) -> bool { false }
+}
+
+priv fn send(mut s: bitchord.app.State, move msg: bitchord.app.Msg) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
     let _ = bitchord.app.update(mut s, move msg)
 }
 
 /// Lets `seconds` of sound out, then ticks the way the window does.
-priv fn wait(mut s: bitchord.app.State, seconds: u64) needs { bitchord.audio.Player, std.sys.Fs } {
+priv fn wait(mut s: bitchord.app.State, seconds: u64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
     let out: Vec<f32> = Vec.filled(seconds * 96000, 0.0f32)
     bitchord.audio.Player.render(mut out)
     send(mut s, .Tick)
@@ -37,7 +44,7 @@ priv fn title(s: bitchord.app.State) -> str {
 }
 
 test "app: finds songs, plays through the queue by itself, and keeps up with seeks and changes" {
-    provide { std.sys.Host } { provide { bitchord.audio.Player } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Offline } {
         let dir = std.r#test.TempDir.with_prefix("bitchord-app")?
         defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
         std.sys.Fs.make_dir_all(std.path.join(dir.path(), "album"))?
@@ -112,7 +119,7 @@ test "app: finds songs, plays through the queue by itself, and keeps up with see
 }
 
 test "app: presets move the sliders, and moving one makes it custom" {
-    provide { std.sys.Host } { provide { bitchord.audio.Player } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Offline } {
         let s = bitchord.app.State.new("/nowhere", "")
         send(mut s, .Preset { index: 2 })
         assert bitchord.eq.matching_preset(s.bands) == .Some(2)
@@ -146,7 +153,7 @@ test "app: every page and panel draws at phone and window size, with controls a 
     s.lyrics = bitchord.lyrics.parse("[00:00.00]A line that is long enough to need more than one row on a phone\n[00:09.00]Two")
     let root = ui.key("root")
     for size in [(360.0f32, 640.0f32), (640.0, 360.0), (1080.0, 720.0)] {
-        for tab in [bitchord.app.Tab.Library, bitchord.app.Tab.Equalizer, bitchord.app.Tab.Search] {
+        for tab in [bitchord.app.Tab.Home, bitchord.app.Tab.Library, bitchord.app.Tab.Equalizer, bitchord.app.Tab.Search] {
             s.tab = tab
             s.open = false
             let scene = drawn(s, size)
@@ -187,7 +194,7 @@ test "app: every icon is drawn, in white or in black" {
 }
 
 test "app: the player opens on a song, turns its panels, and goes away" {
-    provide { std.sys.Host } { provide { bitchord.audio.Player } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Offline } {
         let s = bitchord.app.State.new("/nowhere", "")
         send(mut s, .Expand)
         assert !s.open
@@ -206,4 +213,93 @@ test "app: the player opens on a song, turns its panels, and goes away" {
         send(mut s, .Volume { to: 7.0 })
         assert s.volume == 1.0
     } }
+}
+
+/// Answers every page with `page`, and pictures never.
+layer Canned(move page: str): bitchord.net.Net {
+    fn start(_url: str, body: str) -> u32 { if body.is_empty() { 2 } else { 1 } }
+    fn check(id: u32) -> bitchord.net.Reply { if id == 1 { .Back { body: std.bytes.of_str(page) } } else { .Failed } }
+    fn open(_url: str) -> bool { true }
+}
+
+test "app: home fills in, a card opens a page, and a failed page can be tried again" {
+    let page = "{\"musicCarouselShelfRenderer\":{\"header\":{\"h\":{\"title\":{\"runs\":[{\"text\":\"New\"}]}}},\"contents\":[{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"Rainy\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VL1\"}}}}]}}"
+    let s = bitchord.app.State.new("/nowhere", "")
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Canned(page) } {
+        send(mut s, .Open)
+        assert s.tab == .Home && s.page().load == .Waiting
+        for _ in 0..12 { send(mut s, .Tick) }
+        // The two pages that go under it have the same shelf, and it is there once.
+        assert s.page().load == .Ready && s.page().shelves.len() == 1 && !s.online.busy()
+        let item = s.page().shelves[0].items[0].clone()
+        send(mut s, .Along { shelf: 0, to: 9 })
+        assert s.page().along == [0]
+        send(mut s, .Follow { item })
+        for _ in 0..3 { send(mut s, .Tick) }
+        assert s.page().title == "Rainy" && s.page().load == .Ready
+        send(mut s, .Leave)
+        send(mut s, .Leave)
+        assert s.page().browse == "FEmusic_home"
+        // A search waits for the typing to stop, and an empty one is none.
+        send(mut s, .Show { tab: .Search })
+        send(mut s, .Search { text: "rain" })
+        send(mut s, .Tick)
+        assert s.page().load == .Waiting
+        for _ in 0..12 { send(mut s, .Tick) }
+        assert s.page().load == .Ready
+        send(mut s, .Search { text: "" })
+        assert s.page().load == .Unasked
+    } }
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Offline } {
+        send(mut s, .Show { tab: .Explore })
+        for _ in 0..40 { send(mut s, .Tick) }
+        assert s.page().load == .Failed && !s.online.busy()
+        send(mut s, .Retry)
+        assert s.page().load == .Waiting
+    } }
+}
+
+test "app: online pages draw in every state, with cards that stay on the page" {
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.tab = .Home
+    let card = bitchord.catalog.Item { title: "A card with a name too long for it", subtitle: "Playlist", art: "https://a.test/1", browse: "x" }
+    let mood = bitchord.catalog.Item { title: "Chill", browse: "x", tone: 0xff112233 }
+    let cards = std.Vec.filled<bitchord.catalog.Item>(9, card)
+    for size in [(360.0f32, 640.0f32), (1080.0, 720.0)] {
+        for load in [bitchord.app.Load.Waiting, bitchord.app.Load.Failed, bitchord.app.Load.Ready] {
+            s.online.home.load = load
+            s.online.home.along = [0, 8, 0, 0]
+            s.online.home.shelves = [
+                bitchord.catalog.Shelf { title: "Row", items: cards.clone() }
+                bitchord.catalog.Shelf { title: "Tracks", list: true, paged: true, items: cards.clone() }
+                bitchord.catalog.Shelf { title: "Grid", grid: true, items: cards.clone() }
+                bitchord.catalog.Shelf { grid: true, items: [mood.clone(), mood.clone(), mood.clone()] }
+            ]
+            let scene = drawn(s, size)
+            let list = ui.key("root").child("page").child("column").child("list")
+            if load == .Ready {
+                let .Some(first) = scene.rect_of(list.index(2).index(0).index(0)) else { assert false; return }
+                assert first.x >= 16.0 && first.w >= 130.0
+                let .Some(tile) = scene.rect_of(list.index(3).index(0).index(1)) else { assert false; return }
+                assert tile.x + tile.w <= size.0 - 15.0
+            }
+        }
+    }
+}
+
+test "app: the glass over a page takes the colours under it, softly, and not its own" {
+    let g = bitchord.app.State.new("/nowhere", "").gallery
+    let fb = ui.engine.FrameBuffers.new()
+    let red = ui.Color.srgb(255, 0, 0, 1.0)
+    let green = ui.Color.srgb(0, 255, 0, 1.0)
+    fb.quads.push(ui.engine.quad(ui.Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 }, ui.Rect.zero(), ui.engine.QUAD_RECT, 0, 0.0, 0.0, red, ui.Color.clear(), 0.0, 0.0, 0.0, 1.0))
+    fb.quads.push(ui.engine.quad(ui.Rect { x: 0.0, y: 0.0, w: 400.0, h: 100.0 }, ui.Rect.zero(), ui.engine.QUAD_RECT, ui.engine.QUAD_OVERLAY, 0.0, 0.0, green, ui.Color.clear(), 0.0, 0.0, 0.0, 1.0))
+    let p = bitchord.app.frosted(fb, g, ui.Rect { x: 20.0, y: 20.0, w: 160.0, h: 40.0 })
+    assert p.w == 40 && p.h == 10 && p.pixels.len() == 1600
+    let row = 5 * 40 * 4
+    // Red on the left, the tint alone on the right, and in between on the edge at x = 100.
+    assert p.pixels[row] > 140 && p.pixels[row + 1] < 20
+    assert p.pixels[row + 39 * 4] < 20
+    let edge = p.pixels[row + 20 * 4]
+    assert edge > 40 && edge < 140
 }

@@ -1,0 +1,178 @@
+/// Reads the pages YouTube Music's web player gets: rows of albums, playlists, artists and songs.
+/// A port of what `InnertubeParser.kt` does for Home, Explore, search and the pages behind them.
+namespace bitchord.catalog
+
+/// Something on a page. A song has a `video`; anything else opens the page `browse`.
+@derive(Eq, Show)
+pub struct Item {
+    pub title: str = ""
+    pub subtitle: str = ""
+    /// Where its picture is.
+    pub art: str = ""
+    pub video: str = ""
+    pub browse: str = ""
+    pub params: str = ""
+    /// The colour of a mood's card, as 0xAARRGGBB. Nothing else has one.
+    pub tone: u32 = 0
+}
+
+@derive(Eq, Show)
+pub struct Shelf {
+    pub title: str = ""
+    /// Rows under each other; otherwise cards beside each other.
+    pub list: bool = false
+    /// Rows shown a few at a time.
+    pub paged: bool = false
+    /// Cards that fill the page; otherwise they are in one row.
+    pub grid: bool = false
+    pub items: Vec<Item> = []
+}
+
+pub const ORIGIN: str = "https://music.youtube.com"
+priv const CONTEXT: str = "\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"1.20260707.12.00\",\"hl\":\"en\",\"gl\":\"US\"}}"
+
+/// The address and the body to ask for a page with.
+pub fn page(browse: str, params: str) -> (str, str) {
+    let more = if params.is_empty() { "" } else { ",\"params\":${quoted(params)}" }
+    ("$ORIGIN/youtubei/v1/browse?prettyPrint=false", "{$CONTEXT,\"browseId\":${quoted(browse)}$more}")
+}
+/// Only songs: the filter behind the "Songs" chip.
+pub fn search(query: str) -> (str, str) {
+    ("$ORIGIN/youtubei/v1/search?prettyPrint=false", "{$CONTEXT,\"query\":${quoted(query)},\"params\":\"EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D\"}")
+}
+/// The song's own page, for a browser or the YouTube Music app.
+pub fn link(item: Item) -> str { "$ORIGIN/watch?v=${item.video}" }
+
+priv fn quoted(s: str) -> str { std.json.encode<str>(s) }
+
+/// The shelves of a page, in order. None when it isn't one.
+pub fn read(body: [u8]) -> Option<Vec<Shelf>> {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .None }
+    if !doc.root().is_object() { return .None }
+    let out: Vec<Shelf> = []
+    shelves(doc.root(), 0, mut out)
+    .Some(out)
+}
+
+priv const MAX_DEPTH: u64 = 24
+
+/// Looks for shelves anywhere under `n`: where they sit differs from page to page.
+priv fn shelves(n: std.json.DocNode, depth: u64, mut out: Vec<Shelf>) {
+    if depth > MAX_DEPTH { return }
+    if n.is_array() {
+        let it = n.elems()
+        while it.next(n) is .Some(x) { shelves(x, depth + 1, mut out) }
+        return
+    }
+    let it = n.fields()
+    while it.next(n) is .Some(f) {
+        let list = f.key_eq("musicShelfRenderer") || f.key_eq("musicPlaylistShelfRenderer")
+        if list || f.key_eq("musicCarouselShelfRenderer") || f.key_eq("gridRenderer") {
+            let s = shelf(f.value, list, f.key_eq("gridRenderer"))
+            s.paged = s.list && f.key_eq("musicCarouselShelfRenderer")
+            if s.items.len() > 0 { out.push(move s) }
+        } else { shelves(f.value, depth + 1, mut out) }
+    }
+}
+
+priv fn shelf(n: std.json.DocNode, list: bool, grid: bool) -> Shelf {
+    let s = Shelf { title: runs(n, ["title"]), list, grid }
+    if s.title.is_empty() && n.get("header") is .Some(h) {
+        let it = h.fields()
+        while it.next(h) is .Some(f) { if s.title.is_empty() { s.title = runs(f.value, ["title"]) } }
+    }
+    for key in ["contents", "items"] {
+        let .Some(all) = n.get(key) else { continue }
+        let it = all.elems()
+        while it.next(all) is .Some(x) {
+            if x.get("musicTwoRowItemRenderer") is .Some(r) { keep(mut s, card(r)) }
+            else if x.get("musicResponsiveListItemRenderer") is .Some(r) { s.list = true; keep(mut s, row(r)) }
+            else if x.get("musicMultiRowListItemRenderer") is .Some(r) { s.list = true; keep(mut s, episode(r)) }
+            else if x.get("musicNavigationButtonRenderer") is .Some(r) { keep(mut s, mood(r)) }
+        }
+    }
+    s
+}
+
+priv fn keep(mut s: Shelf, move i: Item) { if !i.title.is_empty() && !(i.video.is_empty() && i.browse.is_empty()) { s.items.push(move i) } }
+
+priv const PICTURES: [str; 3] = ["musicThumbnailRenderer", "thumbnail", "thumbnails"]
+
+priv fn card(n: std.json.DocNode) -> Item {
+    Item {
+        title: runs(n, ["title"])
+        subtitle: runs(n, ["subtitle"])
+        art: if n.get("thumbnailRenderer") is .Some(t) { picture(t, PICTURES) } else { "" }
+        video: text(n, ["navigationEndpoint", "watchEndpoint", "videoId"])
+        browse: text(n, ["navigationEndpoint", "browseEndpoint", "browseId"])
+        params: text(n, ["navigationEndpoint", "browseEndpoint", "params"])
+    }
+}
+
+/// An episode of a podcast.
+priv fn episode(n: std.json.DocNode) -> Item {
+    Item {
+        title: runs(n, ["title"])
+        subtitle: runs(n, ["subtitle"])
+        art: if n.get("thumbnail") is .Some(t) { picture(t, PICTURES) } else { "" }
+        video: text(n, ["onTap", "watchEndpoint", "videoId"])
+    }
+}
+
+/// A mood or a genre. The buttons at the top of Explore look the same but have no colour.
+priv fn mood(n: std.json.DocNode) -> Item {
+    let i = Item { title: runs(n, ["buttonText"]) }
+    if n.get("solid") is .Some(solid) { if solid.get("leftStripeColor") is .Some(c) { i.tone = (c.as_u64() ?? 0).to_u32() } }
+    if i.tone != 0 {
+        i.browse = text(n, ["clickCommand", "browseEndpoint", "browseId"])
+        i.params = text(n, ["clickCommand", "browseEndpoint", "params"])
+    }
+    i
+}
+
+priv fn row(n: std.json.DocNode) -> Item {
+    let i = Item { art: if n.get("thumbnail") is .Some(t) { picture(t, PICTURES) } else { "" } }
+    if n.get("flexColumns") is .Some(columns) {
+        if columns.at(0) is .Some(c) { i.title = runs(c, ["musicResponsiveListItemFlexColumnRenderer", "text"]) }
+        if columns.at(1) is .Some(c) { i.subtitle = runs(c, ["musicResponsiveListItemFlexColumnRenderer", "text"]) }
+    }
+    // An unavailable song has a row and no id.
+    i.video = text(n, ["playlistItemData", "videoId"])
+    if i.video.is_empty() {
+        i.video = text(n, ["overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "videoId"])
+    }
+    if i.video.is_empty() {
+        i.browse = text(n, ["navigationEndpoint", "browseEndpoint", "browseId"])
+        i.params = text(n, ["navigationEndpoint", "browseEndpoint", "params"])
+    }
+    i
+}
+
+/// The smallest picture that is still sharp on a card, or the largest there is.
+priv fn picture(n: std.json.DocNode, path: [str]) -> str {
+    if path.len > 0 { return if n.get(path[0]) is .Some(x) { picture(x, path[1..path.len]) } else { "" } }
+    let best = ""
+    let it = n.elems()
+    while it.next(n) is .Some(t) {
+        best = text(t, ["url"])
+        if t.get("width") is .Some(w) { if (w.as_u64() ?? 0) >= 226 { break } }
+    }
+    if best.starts_with("https://") { best } else { "" }
+}
+
+/// The text `path` leads to, or "".
+priv fn text(n: std.json.DocNode, path: [str]) -> str {
+    if path.len == 0 { return n.as_str() ?? "" }
+    if n.get(path[0]) is .Some(x) { text(x, path[1..path.len]) } else { "" }
+}
+
+/// The same for text that comes in pieces.
+priv fn runs(n: std.json.DocNode, path: [str]) -> str {
+    if path.len > 0 { return if n.get(path[0]) is .Some(x) { runs(x, path[1..path.len]) } else { "" } }
+    let out = ""
+    if n.get("runs") is .Some(all) {
+        let it = all.elems()
+        while it.next(all) is .Some(r) { out.push(text(r, ["text"])) }
+    }
+    out
+}

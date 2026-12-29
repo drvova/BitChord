@@ -1,0 +1,248 @@
+/// Home, Explore, what a search finds, and the pages behind them: asked for from YouTube Music, and
+/// kept until something else takes their place.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum Load { Unasked, Waiting, Ready, Failed }
+
+/// One page. `browse` and `params` name it; for a search `browse` is empty and `query` is what was typed.
+pub struct Page {
+    pub title: str = ""
+    pub browse: str = ""
+    pub params: str = ""
+    pub query: str = ""
+    pub load: Load = .Unasked
+    pub shelves: Vec<bitchord.catalog.Shelf> = []
+    /// How many cards each shelf has been moved along.
+    pub along: Vec<u64> = []
+    /// Pages whose shelves go under this one's: `HOME_SUPPLEMENT_BROWSE_IDS`.
+    pub more: Vec<str> = []
+    /// The request that will bring it, or 0.
+    priv request: u32 = 0
+    priv tries: u64 = 0
+}
+
+/// A picture from the network.
+priv struct Art {
+    url: str
+    request: u32 = 0
+    picture: ui.ImageId = ui.ImageId { raw: 0 }
+}
+
+pub struct Online {
+    pub home: Page = Page {}
+    pub moods: Page = Page {}
+    pub found: Page = Page {}
+    /// Pages opened from others, the one on show last.
+    pub opened: Vec<Page> = []
+    priv art: Vec<Art> = []
+    /// Numbers of requests nobody is waiting for any more; they still have to be taken back.
+    priv dropped: Vec<u32> = []
+    /// The shelf at the top of the screen, and how far down it that is, in hundredths.
+    priv near_shelf: u64 = 0
+    priv near_part: u64 = 0
+    /// Ticks since the search last changed.
+    priv still: u64 = 0
+}
+
+/// The window holds 256 pictures: this many from the network, `MAX_COVERS` of the library's, and the app's own.
+priv const MAX_ART: u64 = 72
+/// As wide as a card on a 2x screen, near enough.
+priv const ART_PX: u32 = 300
+/// Requests for pictures at a time, of the eight there can be; the rest are for pages.
+priv const ART_AT_ONCE: u64 = 5
+/// YouTube turns away a request now and then that it answers a moment later.
+priv const TRIES: u64 = 8
+/// Ticks without typing before a search is sent.
+priv const SETTLED: u64 = 8
+
+/// The picture for `url`, once it is here.
+pub fn Online.picture(o: Online, url: str) -> ui.ImageId {
+    for a in o.art { if a.url == url { return a.picture } }
+    ui.ImageId.none()
+}
+
+/// Something is on its way, or about to be asked for.
+pub fn Online.busy(o: Online) -> bool {
+    if o.home.load == .Waiting || (o.home.load == .Ready && o.home.more.len() > 0) || o.moods.load == .Waiting || o.found.load == .Waiting { return true }
+    for p in o.opened { if p.load == .Waiting { return true } }
+    for a in o.art { if a.request != 0 { return true } }
+    o.dropped.len() > 0
+}
+
+pub fn Online.open(mut o: Online, item: bitchord.catalog.Item) {
+    o.opened.push(Page { title: item.title.clone(), browse: item.browse.clone(), params: item.params.clone(), load: .Waiting })
+}
+pub fn Online.back(mut o: Online) {
+    let n = o.opened.len()
+    if n == 0 { return }
+    forget(mut o.dropped, o.opened[n - 1])
+    o.opened.truncate(n - 1)
+}
+pub fn Online.leave(mut o: Online) { while o.opened.len() > 0 { o.back() } }
+
+/// Looks for `query`, or for nothing.
+pub fn Online.search(mut o: Online, query: str) {
+    forget(mut o.dropped, o.found)
+    o.found = if query.trim().is_empty() { Page {} } else { Page { query: query.trim().clone(), load: .Waiting } }
+    o.still = 0
+}
+
+priv fn forget(mut dropped: Vec<u32>, p: Page) { if p.request != 0 { dropped.push(p.request) } }
+
+/// Asks for a page again after it failed.
+pub fn Online.retry(mut o: Online) {
+    again(mut o.home)
+    again(mut o.moods)
+    again(mut o.found)
+    for p in mut o.opened { again(mut p) }
+}
+priv fn again(mut p: Page) { if p.load == .Failed { p.load = .Waiting } }
+
+/// Sends what is due and takes in what has come.
+pub fn Online.poll(mut o: Online) needs { bitchord.net.Net } {
+    o.still += 1
+    let left: Vec<u32> = []
+    for id in o.dropped { if bitchord.net.Net.check(id) is .Waiting { left.push(id) } }
+    o.dropped = left
+    turn(mut o.home)
+    turn(mut o.moods)
+    if o.still >= SETTLED { turn(mut o.found) }
+    for p in mut o.opened { turn(mut p) }
+}
+
+priv fn turn(mut p: Page) needs { bitchord.net.Net } {
+    let further = p.load == .Ready && p.more.len() > 0
+    if p.load != .Waiting && !further { return }
+    // Asked for again at the next tick when too much is under way.
+    if p.request == 0 {
+        let (url, body) = if further { bitchord.catalog.page(p.more[0], "") } else if p.browse.is_empty() { bitchord.catalog.search(p.query) } else { bitchord.catalog.page(p.browse, p.params) }
+        p.request = bitchord.net.Net.start(url, body)
+        return
+    }
+    match bitchord.net.Net.check(p.request) {
+        .Waiting => return
+        // Without it the page is only shorter.
+        .Failed if p.tries + 1 < TRIES => { p.request = 0; p.tries += 1; return }
+        .Failed => if further { p.more = p.more.slice(1, p.more.len()).clone() } else { p.load = .Failed }
+        .Back { body } => if further { p.add(body); p.more = p.more.slice(1, p.more.len()).clone() } else { p.take(body) }
+    }
+    p.request = 0
+    p.tries = 0
+}
+
+/// Shows the page in `body`.
+pub fn Page.take(mut p: Page, body: [u8]) {
+    let .Some(shelves) = bitchord.catalog.read(body) else { p.load = .Failed; return }
+    p.along = std.Vec.filled<u64>(shelves.len(), 0)
+    p.shelves = move shelves
+    p.load = .Ready
+}
+
+/// Puts the shelves in `body` under the ones there are. Moods have a tab of their own.
+pub fn Page.add(mut p: Page, body: [u8]) {
+    let .Some(shelves) = bitchord.catalog.read(body) else { return }
+    for x in shelves {
+        let known = x.title.is_empty() || x.items[0].tone != 0
+        for y in p.shelves { if y.title == x.title { known = true } }
+        if !known { p.shelves.push(x.clone()); p.along.push(0) }
+    }
+}
+
+/// The page the state shows. On the tabs that have none it is the search's, which is empty there.
+pub fn State.page(s: State) -> view Page from { s } {
+    if s.online.opened.len() > 0 { return s.online.opened[s.online.opened.len() - 1] }
+    match s.tab { .Home => s.online.home, .Explore => s.online.moods, _ => s.online.found }
+}
+
+/// The pictures the page needs, nearest the top first.
+priv fn wanted(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    if s.open { return out }
+    let p = s.page()
+    // From what is on screen down, and then what is above it.
+    let n = p.shelves.len()
+    for step in 0..n {
+        let i = (s.online.near_shelf + step) % n
+        let all = p.shelves[i].items
+        let whole = (p.shelves[i].list && !p.shelves[i].paged) || p.shelves[i].grid
+        let passed = if step == 0 && whole { s.online.near_part * all.len() / 100 } else { 0 }
+        let from = if whole { if passed > 4 { passed - 4 } else { 0 } } else { p.along[i] }
+        for at in from..std.num.min(all.len(), from + if whole { 40 } else { CARDS_LOADED }) {
+            if out.len() >= MAX_ART { return out }
+            if !all[at].art.is_empty() && !has(out, all[at].art) { out.push(all[at].art.clone()) }
+        }
+    }
+    out
+}
+/// Notes what is on screen, for the pictures to load first. True when that changed.
+fn look(mut s: State, scene: ui.Scene<Msg>) -> bool {
+    if s.open { return false }
+    let column = ui.key("root").child("page").child("column")
+    let list = column.child(if s.online.opened.len() > 0 { "page${s.online.opened.len()}" } else { "list" })
+    let .Some(top) = scene.rect_of(list) else { return false }
+    let near: (u64, u64) = (0, 0)
+    for i in 0..s.page().shelves.len() {
+        let .Some(r) = scene.rect_of(list.index(i)) else { continue }
+        if r.y + r.h <= top.y || r.h <= 0.0 { continue }
+        near = (i, (std.f32.clamp((top.y - r.y) / r.h, 0.0, 1.0) * 100.0).to_u64())
+        break
+    }
+    if near.0 == s.online.near_shelf && near.1 == s.online.near_part { return false }
+    s.online.near_shelf = near.0
+    s.online.near_part = near.1
+    true
+}
+
+/// Cards of a shelf that are loaded: what the widest page shows, so moving along finds some ready.
+priv const CARDS_LOADED: u64 = 8
+priv fn has(all: Vec<str>, x: str) -> bool {
+    for a in all { if a == x { return true } }
+    false
+}
+
+/// Does the next bit of picture work: true when a picture came in, or one was let go.
+priv fn tend_art(mut s: State, host: u64) -> bool needs { ui.WindowHost, bitchord.net.Net } {
+    let want = wanted(s)
+    let under_way: u64 = 0
+    let i: u64 = 0
+    while i < s.online.art.len() {
+        if s.online.art[i].request != 0 {
+            match bitchord.net.Net.check(s.online.art[i].request) {
+                .Waiting => under_way += 1
+                .Failed => s.online.art[i].request = 0
+                .Back { body } => {
+                    s.online.art[i].request = 0
+                    if bitchord.cover.square(body, ART_PX) is .Some(p) {
+                        s.online.art[i].picture = put(host, p)
+                        s.gallery.taste(s.online.art[i].picture, p)
+                    }
+                    // One at a time: decoding takes a moment.
+                    return true
+                }
+            }
+        }
+        i += 1
+    }
+    for url in want {
+        if under_way >= ART_AT_ONCE { break }
+        let known = false
+        for a in s.online.art { if a.url == url { known = true } }
+        if known { continue }
+        if s.online.art.len() >= MAX_ART {
+            // The oldest that this page doesn't show makes room.
+            let out: Option<u64> = .None
+            for at in 0..s.online.art.len() { if out is .None && s.online.art[at].request == 0 && !has(want, s.online.art[at].url) { out = .Some(at) } }
+            let .Some(at) = out else { break }
+            s.gallery.release(s.online.art[at].picture)
+            let last = s.online.art.len() - 1
+            for j in at..last { s.online.art[j] = s.online.art[j + 1].clone() }
+            s.online.art.truncate(last)
+        }
+        let id = bitchord.net.Net.start(url, "")
+        if id == 0 { break }
+        s.online.art.push(Art { url: url.clone(), request: id })
+        under_way += 1
+    }
+    false
+}

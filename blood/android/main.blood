@@ -40,11 +40,14 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
     app.surface.inner.window.prefer(if reduce_motion { .Reduced } else { .Full })
     ui.android.route_with(mut app.surface.inner.window, mut app.phone, ev, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
-    provide { std.sys.Host } { provide { bitchord.audio.Player, ui.WindowHost } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, ui.WindowHost } {
         // So there is a folder to copy songs into. Without it the library is just empty.
         if !app.phone.opened { let _ = try { std.sys.Fs.make_dir_all(MUSIC)?; true } catch { std.sys.IoError { .. } => false } }
         app.phone.handle(mut app.surface.inner.window, handle)
-        if kind == ui.engine.EV_TICK || kind == ui.engine.EV_RESIZE { app.surface.frame_with(app.phone, handle, bitchord.app.Phone.draw) }
+        if kind == ui.engine.EV_TICK || kind == ui.engine.EV_RESIZE {
+            app.surface.frame_with(app.phone, handle, bitchord.app.Phone.draw)
+            app.phone.look(mut app.surface.inner.window, app.surface.inner.shell.core.fb, handle)
+        }
     } }
     let requests = app.surface.requests(bitchord.app.typing(app.surface.inner.window), false)
     let _ = std.hot.try_box_put<App>(handle, move app)

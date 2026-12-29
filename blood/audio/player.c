@@ -30,8 +30,10 @@ typedef struct { float b0, b1, b2, a1, a2, x1[2], x2[2], y1[2], y2[2]; } Biquad;
 
 static struct {
     ma_mutex lock;
+    ma_context context;
     ma_device device;
-    bool ready, has_device, playing, ended;
+    ma_device_id chosen;  // the output asked for, when `has_chosen`
+    bool ready, has_context, has_chosen, has_device, playing, ended;
     Deck deck[2];
     int live;
     uint32_t handovers;
@@ -147,6 +149,19 @@ static void on_device(ma_device *d, void *out, const void *in, ma_uint32 frames)
     render(out, frames);
 }
 
+static bool start_device(ma_context *context, const ma_device_id *id) {
+    ma_device_config c = ma_device_config_init(ma_device_type_playback);
+    c.playback.format = ma_format_f32;
+    c.playback.channels = 2;
+    c.playback.pDeviceID = id;
+    c.sampleRate = RATE;
+    c.dataCallback = on_device;
+    if (ma_device_init(context, &c, &g.device) != MA_SUCCESS) return false;
+    if (ma_device_start(&g.device) != MA_SUCCESS) { ma_device_uninit(&g.device); return false; }
+    g.has_device = true;
+    return true;
+}
+
 // Opens the output. 0 when sound will come out, 1 when only `bc_audio_render` works, -1 on failure.
 int32_t bc_audio_open(bool with_device) {
     if (!g.ready) {
@@ -157,18 +172,63 @@ int32_t bc_audio_open(bool with_device) {
     }
     if (g.has_device) return 0;
     if (!with_device) return 1;
-    ma_device_config c = ma_device_config_init(ma_device_type_playback);
-    c.playback.format = ma_format_f32;
-    c.playback.channels = 2;
-    c.sampleRate = RATE;
-    c.dataCallback = on_device;
     // iOS: play on with the ring switch off or the app in the background, and never ask to record.
-    ma_context_config context = ma_context_config_init();
-    context.coreaudio.sessionCategory = ma_ios_session_category_playback;
-    if (ma_device_init_ex(NULL, 0, &context, &c, &g.device) != MA_SUCCESS) return 1;
-    if (ma_device_start(&g.device) != MA_SUCCESS) { ma_device_uninit(&g.device); return 1; }
-    g.has_device = true;
-    return 0;
+    ma_context_config config = ma_context_config_init();
+    config.coreaudio.sessionCategory = ma_ios_session_category_playback;
+    ma_backend all[MA_BACKEND_COUNT];
+    size_t n = 0;
+    if (ma_get_enabled_backends(all, MA_BACKEND_COUNT, &n) != MA_SUCCESS) return 1;
+    // The first that has an output that opens, as `ma_device_init_ex` does, but the context is kept.
+    for (size_t i = 0; i < n; i++) {
+        if (ma_context_init(&all[i], 1, &config, &g.context) != MA_SUCCESS) continue;
+        if (start_device(&g.context, NULL)) { g.has_context = true; return all[i] == ma_backend_null ? 1 : 0; }
+        ma_context_uninit(&g.context);
+    }
+    return 1;
+}
+
+enum { OUTPUTS = 32 };
+static struct { ma_device_id id; char name[MA_MAX_DEVICE_NAME_LENGTH + 1]; bool main; } outputs[OUTPUTS];
+static uint32_t n_outputs;
+
+// Looks for the outputs there are now, and says how many.
+uint32_t bc_audio_outputs(void) {
+    ma_device_info *found;
+    ma_uint32 n = 0;
+    n_outputs = 0;
+    if (!g.has_context || g.context.backend == ma_backend_null) return 0;
+    if (ma_context_get_devices(&g.context, &found, &n, NULL, NULL) != MA_SUCCESS) return 0;
+    for (ma_uint32 i = 0; i < n && n_outputs < OUTPUTS; i++) {
+        outputs[n_outputs].id = found[i].id;
+        memcpy(outputs[n_outputs].name, found[i].name, sizeof(outputs[0].name));
+        outputs[n_outputs++].main = found[i].isDefault;
+    }
+    return n_outputs;
+}
+
+// One of them: its name's length, with bit 30 set when it is in use and bit 31 when it is the system's own.
+uint32_t bc_audio_output(uint32_t i, uint8_t *name, size_t cap) {
+    if (i >= n_outputs) return 0;
+    size_t len = strlen(outputs[i].name);
+    if (len > cap) len = cap;
+    memcpy(name, outputs[i].name, len);
+    bool on = g.has_device && (g.has_chosen ? ma_device_id_equal(&g.chosen, &outputs[i].id) : outputs[i].main);
+    return (uint32_t)len | (on ? 1u << 30 : 0) | (outputs[i].main ? 1u << 31 : 0);
+}
+
+// Moves the sound to an output from the last look. The song stays where it is; when the output can't
+// be opened, the sound goes back to the one it came from.
+bool bc_audio_use(uint32_t i) {
+    if (i >= n_outputs || !g.has_context) return false;
+    if (g.has_device) { ma_device_uninit(&g.device); g.has_device = false; }
+    // The system's own is followed, not pinned: it moves when the user moves it.
+    if (start_device(&g.context, outputs[i].main ? NULL : &outputs[i].id)) {
+        g.has_chosen = !outputs[i].main;
+        g.chosen = outputs[i].id;
+        return true;
+    }
+    if (!start_device(&g.context, g.has_chosen ? &g.chosen : NULL) && start_device(&g.context, NULL)) g.has_chosen = false;
+    return false;
 }
 
 static ma_decoder *open_file(const uint8_t *path, size_t len) {

@@ -1,13 +1,14 @@
 # BitChord in Blood
 
 The start of a BitChord written in [Blood](https://github.com/anomalyco/blood): one core, one player and
-one interface for desktop, Android and iOS. It plays the music files on your device. The Kotlin app is
+one interface for desktop, Android and iOS. It plays the music files on your device and browses YouTube Music. The Kotlin app is
 still the full one, and nothing here changes it.
 
 | Folder | What is in it |
 | --- | --- |
-| `core/` | Queue, LRC lyrics, equalizer maths, the crossfade planner, playlist edits, library search. No I/O. |
+| `core/` | Queue, LRC lyrics, equalizer maths, the crossfade planner, playlist edits, library search, and reading YouTube Music's pages. No I/O. |
 | `audio/` | The player: two decks, crossfades, a ten-band filter and a limiter, over [miniaudio](https://miniaud.io). |
+| `net/` | Requests, each on a thread of its own, over Blood's HTTP client. |
 | `app/` | The state, what each action does, and every screen. |
 | `desktop/`, `android/`, `ios/` | What each system needs to start it. |
 
@@ -18,16 +19,18 @@ still the full one, and nothing here changes it.
 - Queue, shuffle, repeat, search and seeking, with a crossfade between songs.
 - Lyrics from an `.lrc` file next to the song, word by word when it has word times.
 - Seven equalizer sliders, with BitChord's presets.
+- Home, Explore and search from YouTube Music, signed out. A song there opens in YouTube Music.
+- Choosing the audio output, from the player.
 - Looks like the Kotlin app: its typefaces, icons, colours and sizes, the floating tab bar and mini player, and
   the full-screen player with colours taken from the cover. The cover comes from the song's MP3 or FLAC tag, or
   from `cover.jpg` or the like beside it. A song without one gets a coloured tile.
+- The bars are frosted glass. Blood blurs only on Apple's systems, so `app/frost.blood` does it on the CPU, for all.
 
 ## What it does not do yet
 
-- YouTube Music: search, streaming, sign-in, library and downloads. Spotify import, Discord and Listen Together.
+- YouTube Music beyond browsing: streaming, sign-in, your library there, the Radio tab (it needs an account) and
+  downloads. Its shelves move with buttons, because Blood scrolls only up and down. Spotify import, Discord and Listen Together.
 - Automix. The planner is ported, but not the song analysis that feeds it, so songs get a plain crossfade.
-- The blur in the Kotlin app: its glass bars are solid here, and lyrics away from the current line fade without
-  blurring. The player's output button is an equalizer button.
 - Titles and artists from tags, and M4A, OGG or Opus files.
 - Android background playback. There is no media service or notification, so Android can stop the music once
   the app is out of sight. On either phone, a hidden app stops choosing songs: at most the next one plays.
@@ -48,6 +51,9 @@ blood lint   # exits 1 on its warnings, and there are a few
 desktop/build.sh
 target/desktop/bitchord ~/some/folder
 ```
+
+Blood's own TLS is new: it calls itself unaudited, speaks only TLS 1.3 and knows no proxy. `BITCHORD_RELAY` names
+an HTTP address to put in front of every request instead, for testing: `http://127.0.0.1:8099`.
 
 Keep the `fonts` folder beside the program. Without it, text is in the system's typeface.
 

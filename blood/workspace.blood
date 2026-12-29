@@ -1,4 +1,10 @@
 Workspace {
-    members: ["core", "audio", "app", "desktop", "android", "ios"]
+    members: ["core", "audio", "net", "app", "desktop", "android", "ios"]
+    // What Blood's HTTP client, in `net`, takes from its own packages.
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
     toolchain: "0.0.26"
 }

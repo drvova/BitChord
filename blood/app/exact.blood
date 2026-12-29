@@ -64,6 +64,7 @@ pub fn State.exact_line(s: State) -> str {
         .Source => "This one is live, or has more than two channels, so it plays as usual."
         .Speaker => "The sound goes to a speaker on your network."
         .Elsewhere => "You chose another output. ${e.name} is on the player's list of them."
+        .Denied => "Windows lets no app have ${e.name} to itself, so this song plays as usual. In the sound settings of Windows, in the DAC's advanced properties, allow apps to take exclusive control of it."
         .Failed => "${e.name} couldn't be opened, or didn't stay open, so this song plays as usual."
     }
 }

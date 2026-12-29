@@ -7,7 +7,7 @@
 #include <unistd.h>
 #endif
 
-enum { DAC_OPEN, DAC_BUSY, DAC_UNFIT, DAC_FAILED };
+enum { DAC_OPEN, DAC_BUSY, DAC_UNFIT, DAC_FAILED, DAC_DENIED };
 // A way to a DAC. All but its own thread's `bc_audio_exact_pull` is called on the window's thread.
 typedef struct {
     // The DAC there is now, and the length of its name, or 0.
@@ -19,7 +19,7 @@ typedef struct {
 } Dac;
 
 // What there is to say of it: `Why` in audio.blood.
-enum { WHY_OFF, WHY_NO_DAC, WHY_PLAYS, WHY_WAITS, WHY_COMING, WHY_BUSY, WHY_UNFIT, WHY_SOURCE, WHY_SPEAKER, WHY_ELSEWHERE, WHY_FAILED };
+enum { WHY_OFF, WHY_NO_DAC, WHY_PLAYS, WHY_WAITS, WHY_COMING, WHY_BUSY, WHY_UNFIT, WHY_SOURCE, WHY_SPEAKER, WHY_ELSEWHERE, WHY_FAILED, WHY_DENIED };
 enum { REFUSALS = 16 };
 static struct {
     const Dac *dac;
@@ -100,6 +100,26 @@ static void exact_render(uint8_t *out, uint32_t n, uint32_t bits) {
 void bc_audio_exact_pull(void *out, uint32_t frames, uint32_t bits) { exact_render(out, frames, bits); }
 // It stopped by itself: it was pulled out, or taken away.
 void bc_audio_exact_lost(void) { atomic_store(&dac.lost, 1); }
+
+// How a system wants samples: so many bits of the song, in so many bytes, with so much room above them, or as a float.
+typedef struct { uint32_t bits, wide, down, real; } Laid;
+// The next `frames` for the DAC, laid down like that. What is below the bits is 0.
+[[maybe_unused]] static void exact_lay(void *to, uint32_t frames, Laid l) {
+    uint8_t *out = to, piece[CHUNK * 8];
+    uint32_t each = l.bits / 8;
+    if (each == l.wide && !l.down && !l.real) { exact_render(out, frames, l.bits); return; }
+    for (uint32_t n; frames; frames -= n) {
+        n = frames < CHUNK ? frames : CHUNK;
+        exact_render(piece, n, l.bits);
+        for (uint32_t i = 0; i < n * 2; i++, out += l.wide) {
+            uint32_t v = 0;
+            for (uint32_t b = 0; b < each; b++) v |= (uint32_t)piece[i * each + b] << (32 - l.bits + b * 8);
+            if (l.real) { float x = (float)(int32_t)v / 2147483648.0f; memcpy(out, &x, sizeof x); continue; }
+            v = (uint32_t)((int32_t)v >> l.down);
+            for (uint32_t b = 0; b < l.wide; b++) out[b] = (uint8_t)(v >> (32 - l.wide * 8 + b * 8));
+        }
+    }
+}
 
 #if defined(__linux__) && !defined(__ANDROID__)
 // ALSA's own way to the hardware, "hw:", which neither mixes nor resamples and has one user at a time.
@@ -186,7 +206,14 @@ static int alsa_open(uint32_t rate, uint32_t bits, uint32_t *has, uint32_t *late
 static void alsa_close(void) { ma_device_uninit(&alsa.device); }
 static const Dac alsa_dac = { alsa_find, alsa_open, alsa_close };
 #define OWN_DAC &alsa_dac
+#elif defined(MA_WIN32_DESKTOP)
+#include "exact_windows.h"
+#define OWN_DAC &was_dac
+#elif defined(MA_APPLE_DESKTOP)
+#include "exact_mac.h"
+#define OWN_DAC hal_way()
 #else
+// An iPhone gives no app a DAC of its own: the README says what is missing.
 #define OWN_DAC NULL
 #endif
 
@@ -363,7 +390,7 @@ static void exact_settle(void) {
         dac.busy = dac.again = 0;
         dac.waited = r == DAC_BUSY;
         if (r != DAC_OPEN) {
-            exact_refuse(p, dac.why = r == DAC_BUSY ? WHY_BUSY : r == DAC_UNFIT ? WHY_UNFIT : WHY_FAILED);
+            exact_refuse(p, dac.why = r == DAC_BUSY ? WHY_BUSY : r == DAC_UNFIT ? WHY_UNFIT : r == DAC_DENIED ? WHY_DENIED : WHY_FAILED);
             ma_mutex_lock(&g.lock);
             exact.ready = false;
             ma_mutex_unlock(&g.lock);
@@ -402,6 +429,14 @@ void bc_audio_exact_set(bool on) {
     if (!on && was) exact_leave(true);
 }
 void bc_audio_exact_tend(void) { exact_settle(); }
+// The app is about to end: the DAC goes back as it was. The song stops there, and nothing else is opened.
+void bc_audio_exact_quit(void) {
+    if (!g.ready) return;
+    ma_mutex_lock(&g.lock);
+    if (exact.mode != USUAL) g.playing = false;
+    ma_mutex_unlock(&g.lock);
+    exact_close();
+}
 
 // Another output was chosen by hand.
 static void exact_park(void) {

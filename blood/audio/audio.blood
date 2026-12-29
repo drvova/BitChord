@@ -60,6 +60,8 @@ pub extern service Player {
     /// Whether songs go to a USB DAC as they are, when there is one; seeing to that, as often as a song is; and what came of it.
     fn exact(on: bool) = "bc_audio_exact_set"
     fn exact_tend() = "bc_audio_exact_tend"
+    /// Gives the DAC back, before the app ends.
+    fn exact_quit() = "bc_audio_exact_quit"
     fn exact_state(mut facts: [u32], mut name: [u8]) -> u32 = "bc_audio_exact_state"
     /// This device has a way to do that.
     fn exact_can() -> bool = "bc_audio_exact_can"
@@ -154,7 +156,7 @@ pub fn studied() -> Option<bitchord.mix.Study> needs { Player } {
 
 /// Whether songs go to a DAC as they are, or why not. In the order of `exact.h`.
 @derive(Copy, Eq, Show)
-pub enum Why { Off, NoDac, Plays, Waits, Coming, Busy, Unfit, Source, Speaker, Elsewhere, Failed }
+pub enum Why { Off, NoDac, Plays, Waits, Coming, Busy, Unfit, Source, Speaker, Elsewhere, Failed, Denied }
 
 @derive(Eq, Show)
 pub struct Straight {
@@ -176,9 +178,9 @@ pub fn straight() -> Straight needs { Player } {
     let facts = std.Vec.filled<u32>(5, 0)
     let name = std.Vec.filled<u8>(128, 0)
     let len = Player.exact_state(mut facts, mut name).to_u64()
-    let all: [Why; 11] = [.Off, .NoDac, .Plays, .Waits, .Coming, .Busy, .Unfit, .Source, .Speaker, .Elsewhere, .Failed]
+    let all: [Why; 12] = [.Off, .NoDac, .Plays, .Waits, .Coming, .Busy, .Unfit, .Source, .Speaker, .Elsewhere, .Failed, .Denied]
     Straight {
-        why: all[std.num.min(facts[0].to_u64(), 10)]
+        why: all[std.num.min(facts[0].to_u64(), 11)]
         name: (std.text.from_utf8_slice(name[0..len]) ?? "USB DAC").clone()
         rate: facts[1].to_u64(), bits: facts[2].to_u64(), own: facts[3].to_u64()
         there: facts[4] & 1 != 0, open: facts[4] & 2 != 0, gone: facts[4] & 4 != 0

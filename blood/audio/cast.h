@@ -182,6 +182,8 @@ uint32_t bc_audio_cast_start(uint32_t ip, uint8_t *out, size_t cap) {
 // How many are listening.
 uint32_t bc_audio_cast_listeners(void) { return (uint32_t)atomic_load(&cast.listeners); }
 #else
+// It never is, and `exact.h` asks.
+static struct { _Atomic bool on; } cast;
 static void cast_take(float *out, uint32_t n) { (void)out; (void)n; }
 void bc_audio_cast_stop(void) {}
 uint32_t bc_audio_cast_start(uint32_t ip, uint8_t *out, size_t cap) { (void)ip; (void)out; (void)cap; return 0; }

@@ -35,13 +35,13 @@ typedef struct {
 } Stream;
 
 typedef struct { uint32_t id; uint64_t len; size_t body; bool endless; } Element;
-enum { GOT, SHORT, OVER };  // read; not here yet; nothing more to read
+enum { GOT, LATER, OVER };  // read; not here yet; nothing more to read
 
 // Whether the `n` bytes at `at` have arrived.
 static int stream_has(const Stream *s, size_t at, size_t n) {
     if (at > s->size || n > s->size - at) return OVER;
     if (!n) return GOT;
-    for (size_t p = at / PART; p <= (at + n - 1) / PART; p++) if (!atomic_load(&s->have[p])) return SHORT;
+    for (size_t p = at / PART; p <= (at + n - 1) / PART; p++) if (!atomic_load(&s->have[p])) return LATER;
     return GOT;
 }
 
@@ -208,7 +208,7 @@ static uint32_t stream_read(Stream *s, float *out, uint32_t n) {
     while (done < n) {
         if (s->pcm_at == s->pcm_len) {
             int r = stream_step(s);
-            s->stalled = r == SHORT;
+            s->stalled = r == LATER;
             if (r != GOT) break;
         }
         uint32_t some = (uint32_t)(s->pcm_len - s->pcm_at);

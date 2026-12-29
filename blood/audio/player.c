@@ -612,7 +612,7 @@ double bc_audio_stream_load(uint32_t id, bool waiting) {
     }
     if (!s) return -1;
     int r = stream_open(s);
-    if (r == SHORT) return -2;
+    if (r == LATER) return -2;
     if (at) *at = NULL;
     if (r == OVER) { stream_free(s); return -1; }
     return put_on(waiting, (Deck){ .stream = s, .frames = (uint64_t)(s->seconds * RATE) });

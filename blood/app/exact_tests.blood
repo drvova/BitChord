@@ -120,6 +120,10 @@ test "exact: a DAC gets each song's own samples, and all else falls back" {
         assert s.now.playing && s.exact.now.why == .Unfit
         assert s.exact_line() == "Test DAC doesn't take 96 kHz with 24 bits, so this song plays as usual."
 
+        // Windows can keep every app from having it to itself.
+        s.exact.now.why = .Denied
+        assert s.exact_line().starts_with("Windows lets no app have Test DAC to itself, so this song plays as usual.")
+
         // Pulled out of a song: it stops, and says so.
         play(mut s, 0)
         assert s.straight()

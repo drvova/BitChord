@@ -1,0 +1,129 @@
+/// Speakers on the network that play what they are told to: DLNA's MediaRenderer.
+namespace bitchord.speaker
+
+@derive(Eq, Show)
+pub struct Speaker {
+    pub name: str
+    /// Where it is told what to play, and how loud. The second may be "".
+    pub transport: str
+    pub loudness: str = ""
+}
+
+/// Who is asked for, on the network's own address for that.
+pub const SEARCH: str = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n"
+const TRANSPORT: str = "urn:schemas-upnp-org:service:AVTransport:1"
+const LOUDNESS: str = "urn:schemas-upnp-org:service:RenderingControl:1"
+
+/// Where an answer says that the speaker's description is, or "".
+pub fn location(answer: str) -> str {
+    for line in answer.split("\r\n") {
+        let at = line.find(":") ?? 0
+        if at > 0 && std.text.eq_ignore_ascii_case(line[0..at], "LOCATION") { return line[at + 1..line.len()].trim().clone() }
+    }
+    ""
+}
+
+/// What a description at `of` tells of the speaker. Nothing outside of its own address is taken.
+pub fn described(body: [u8], of: str) -> Option<Speaker> {
+    let found = Speaker { name: "", transport: "" }
+    let base = bitchord.dav.origin(of)
+    let scan = xml.Scanner.new()
+    scan.push(body)
+    scan.finish()
+    let into = ""
+    let service = ""
+    let control = ""
+    loop {
+        let step = try { scan.next()? } catch { _ => break }
+        let xml.Step.Token { token: t } = step else { break }
+        let buf = scan.buffer()
+        match t.kind {
+            .StartTag => {
+                into = (std.text.from_utf8_slice(t.local(buf)) ?? "").clone()
+                if into == "service" { service = ""; control = "" }
+            }
+            .Text | .Cdata => {
+                let text = xml.decode(t.content(buf)).trim().clone()
+                if text.is_empty() { continue }
+                match into { "friendlyName" => if found.name.is_empty() { found.name = text.replace("\n", " ").replace("\t", " ") }, "serviceType" => service = text, "controlURL" => control = text, _ => () }
+            }
+            .EndTag => {
+                into = ""
+                if t.named(buf, "service") && !control.is_empty() {
+                    let url = if control.contains("://") { control.clone() } else if control.starts_with("/") { "$base$control" } else { "$base/$control" }
+                    if !url.starts_with("$base/") { continue }
+                    // A newer version does what the first one did.
+                    if service.starts_with(TRANSPORT[0..TRANSPORT.len() - 1]) && found.transport.is_empty() { found.transport = url }
+                    else if service.starts_with(LOUDNESS[0..LOUDNESS.len() - 1]) && found.loudness.is_empty() { found.loudness = url }
+                }
+            }
+            _ => ()
+        }
+    }
+    if found.transport.is_empty() { return .None }
+    if found.name.is_empty() { found.name = "Speaker" }
+    .Some(found)
+}
+
+/// The speakers as lines of text, and back.
+pub fn write(all: Vec<Speaker>) -> str { let out = ""; for s in all { out.push("${s.name}\t${s.transport}\t${s.loudness}\n") }; out }
+pub fn read(text: str) -> Vec<Speaker> {
+    let out: Vec<Speaker> = []
+    for line in text.split("\n") {
+        let parts = line.split("\t")
+        if parts.len() == 3 && !parts[1].is_empty() { out.push(Speaker { name: parts[0].clone(), transport: parts[1].clone(), loudness: parts[2].clone() }) }
+    }
+    out
+}
+
+/// One thing it can be told: the service, the name of it, and what goes with it.
+@derive(Eq, Show)
+pub struct Order { pub to: str, pub action: str, pub body: str }
+priv fn order(to: str, service: str, name: str, more: str) -> Order {
+    Order { to: to.clone(), action: "$service#$name", body: "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:$name xmlns:u=\"$service\"><InstanceID>0</InstanceID>$more</u:$name></s:Body></s:Envelope>" }
+}
+/// To fetch the sound from `url`, which has to have nothing in it that XML would mind.
+pub fn load(s: Speaker, url: str) -> Order {
+    let about = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>BitChord</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo=\"http-get:*:audio/wav:DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\">$url</res></item></DIDL-Lite>"
+    order(s.transport, TRANSPORT, "SetAVTransportURI", "<CurrentURI>$url</CurrentURI><CurrentURIMetaData>${about.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</CurrentURIMetaData>")
+}
+pub fn play(s: Speaker) -> Order { order(s.transport, TRANSPORT, "Play", "<Speed>1</Speed>") }
+pub fn stop(s: Speaker) -> Order { order(s.transport, TRANSPORT, "Stop", "") }
+pub fn ask_volume(s: Speaker) -> Order { order(s.loudness, LOUDNESS, "GetVolume", "<Channel>Master</Channel>") }
+pub fn set_volume(s: Speaker, to: u64) -> Order { order(s.loudness, LOUDNESS, "SetVolume", "<Channel>Master</Channel><DesiredVolume>${std.num.min(to, 100)}</DesiredVolume>") }
+/// The volume in its answer, of a hundred.
+pub fn volume(answer: str) -> Option<u64> {
+    let at = answer.find("<CurrentVolume>") ?? return .None
+    let rest = answer[at + 15..answer.len()]
+    let n = try { std.num.parse_u64(rest[0..rest.find("<") ?? 0].trim())? } catch { _ => return .None }
+    .Some(std.num.min(n, 100))
+}
+/// The address in "http://192.168.1.7:80/x", as a number, or 0.
+pub fn ip(url: str) -> u32 {
+    let o = bitchord.dav.origin(url)
+    let host = o[(o.find("://") ?? 0) + 3..o.len()].clone()
+    let bare = host[0..host.find(":") ?? host.len()].clone()
+    let four = bare.split(".")
+    if four.len() != 4 { return 0 }
+    let out: u32 = 0
+    for part in four {
+        let n = std.num.parse_u64(part) ?? 256
+        if n > 255 { return 0 }
+        out = out * 256 + n.to_u32()
+    }
+    out
+}
+
+test "speaker: is found, told what to play and how loud" {
+    assert location("HTTP/1.1 200 OK\r\nExt:\r\nLocation: http://10.0.0.7:80/d.xml\r\n\r\n") == "http://10.0.0.7:80/d.xml" && location("x") == ""
+    let page = "<?xml version=\"1.0\"?><root xmlns=\"urn:schemas-upnp-org:device-1-0\"><device><friendlyName>Den &amp; Hall</friendlyName><serviceList><service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><SCPDURL>/r.xml</SCPDURL><controlURL>rc</controlURL></service><service><serviceType>urn:schemas-upnp-org:service:AVTransport:2</serviceType><controlURL>/av</controlURL></service></serviceList><deviceList><device><friendlyName>Inner</friendlyName></device></deviceList></device></root>"
+    let one = Speaker { name: "Den & Hall", transport: "http://10.0.0.7:80/av", loudness: "http://10.0.0.7:80/rc" }
+    assert described(std.bytes.of_str(page), "http://10.0.0.7:80/d.xml") == .Some(one.clone())
+    assert described(std.bytes.of_str(page.replace("/av<", "http://evil.test/av<")), "http://10.0.0.7:80/d.xml") is .None
+    assert described(std.bytes.of_str("<html>"), "http://10.0.0.7/") is .None
+    assert read(write([one.clone()])) == [one.clone()] && read("").len() == 0
+    let o = load(one, "http://10.0.0.2:9/k/bitchord.wav")
+    assert o.to == one.transport && o.action == "urn:schemas-upnp-org:service:AVTransport:1#SetAVTransportURI" && o.body.contains("<CurrentURI>http://10.0.0.2:9/k/bitchord.wav</CurrentURI>") && o.body.contains("&lt;dc:title&gt;")
+    assert set_volume(one, 180).body.contains("<DesiredVolume>100<") && volume("<a><CurrentVolume>37</CurrentVolume></a>") == .Some(37) && volume("<a>") is .None
+    assert ip("http://192.168.1.7:80/x") == 3232235783 && ip("http://a.b/x") == 0 && ip("http://1.2.3.400/") == 0
+}

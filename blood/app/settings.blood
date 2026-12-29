@@ -114,8 +114,10 @@ fn set_sleep(mut s: State, move to: Sleep) needs { bitchord.audio.Player } {
 
 /// The volume, on a curve: loudness is heard on one, and the square is close to it.
 fn set_volume(s: State) needs { bitchord.audio.Player } {
+    // A speaker that has a volume of its own is told instead.
+    let own = if s.cast.loud is .Some(_) { 1.0f32 } else { s.volume }
     let left: f32 = match s.sleep { .At { ms } if ms - s.clock < FADE_MS => std.f32.clamp((ms - s.clock).to_f32() / FADE_MS.to_f32(), 0.0, 1.0), _ => 1.0 }
-    bitchord.audio.Player.volume(s.volume * s.volume * left)
+    bitchord.audio.Player.volume(own * own * left)
 }
 
 /// Looks at the clock. The music fades out before it stops.

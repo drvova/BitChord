@@ -1427,3 +1427,65 @@ test "app: songs on a server join the library, come here before they play, and l
         }
     }
 }
+
+/// A speaker that notes what it is told. It has a volume, and never fetches anything.
+layer Den(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, who: str) -> u32 {
+        if who == "Speaker\n" { return 1 }
+        if !who.starts_with("Speaker\nurn:") { return 9 }
+        note(at, "told", "${noted(at, "told")}${who[(who.find("#") ?? 0) + 1..who.len()]} ")
+        if body.contains("SetVolume") { note(at, "loud", body) }
+        if noted(at, "deaf") == "1" { 9 } else if body.contains("GetVolume") { 2 } else { 3 }
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        match id {
+            1 => .Back { body: std.bytes.of_str(if noted(at, "gone") == "1" { "\n" } else { "Den\thttp://127.0.0.1:9/av\thttp://127.0.0.1:9/rc\n" }) }
+            2 => .Back { body: std.bytes.of_str("<CurrentVolume>30</CurrentVolume>") }
+            3 => .Back { body: std.bytes.of_str("<ok/>") }
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+
+test "app: plays on a speaker of the network, sets its volume, and comes back when it is gone" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-den")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        std.sys.Fs.write(std.path.join(at, "A - One.wav"), silence(60))?
+        provide { bitchord.audio.Player, Alone, Den(at.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, "")
+            send(mut s, .Rescan)
+            send(mut s, .Play { song: 0 })
+            send(mut s, .Outputs)
+            ticks(mut s, 2)
+            assert s.speakers() == [("Den", false)] && !s.on_speaker()
+            send(mut s, .Cast { at: 0 })
+            ticks(mut s, 6)
+            assert s.on_speaker() && s.speakers() == [("Den", true)] && noted(at, "told") == "SetAVTransportURI Play GetVolume " && s.loudness() == 0.3f32
+            // The slider is the speaker's now, and this device's stays.
+            for x in [0.5f32, 0.6f32, 0.7f32] { send(mut s, .Volume { to: x }) }
+            ticks(mut s, 4)
+            assert s.volume == 1.0f32 && s.loudness() == 0.7f32 && noted(at, "loud").contains("<DesiredVolume>70<") && noted(at, "told").ends_with("GetVolume SetVolume ")
+            // It is looked for again and has gone, but it is the one that plays.
+            note(at, "gone", "1")
+            send(mut s, .Outputs)
+            send(mut s, .Outputs)
+            ticks(mut s, 2)
+            assert s.speakers() == [("Den", true)] && s.now.playing
+            // It never fetched the sound.
+            s.cast.seen = -20000
+            ticks(mut s, 3)
+            assert !s.on_speaker() && !s.now.playing && s.toast == "Den didn't come for the sound" && s.loudness() == 1.0f32 && noted(at, "told").ends_with("SetVolume Stop ")
+            // One that says no.
+            note(at, "deaf", "1")
+            send(mut s, .Toggle)
+            send(mut s, .Cast { at: 0 })
+            ticks(mut s, 4)
+            assert !s.on_speaker() && s.toast == "Den doesn't take it"
+        }
+    }
+}

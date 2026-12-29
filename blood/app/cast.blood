@@ -1,0 +1,120 @@
+/// Playing on a speaker of the network. The Kotlin app casts with Google's library; this tells a DLNA speaker to
+/// fetch what is heard here, `audio/cast.h`, so the queue, the mixes and the equalizer go on as they are.
+namespace bitchord.app
+
+struct Cast {
+    found: Vec<bitchord.speaker.Speaker> = []
+    looking: u32 = 0
+    /// The one that plays.
+    to: Option<bitchord.speaker.Speaker> = .None
+    /// What it is still to be told, and is being told.
+    orders: Vec<bitchord.speaker.Order> = []
+    request: u32 = 0
+    /// How loud it is, 0 to 1, when it says; and what it should be made.
+    loud: Option<f32> = .None
+    wanted: Option<f32> = .None
+    /// It has fetched the sound, and when it was last seen to, or was asked.
+    heard: bool = false
+    seen: i64 = 0
+}
+/// How long a speaker may take to come, and to come back.
+priv const COMES_MS: i64 = 15_000
+priv const BACK_MS: i64 = 6_000
+
+fn Cast.busy(c: Cast) -> bool { c.looking != 0 || c.request != 0 || c.orders.len() > 0 || c.to is .Some(_) }
+
+/// The speakers to choose from, by name, and whether each plays.
+pub fn State.speakers(s: State) -> Vec<(str, bool)> {
+    let out: Vec<(str, bool)> = []
+    for one in s.cast.found { out.push((one.name.clone(), if s.cast.to is .Some(to) { to == one } else { false })) }
+    out
+}
+pub fn State.looks_for_speakers(s: State) -> bool { s.cast.looking != 0 }
+pub fn State.on_speaker(s: State) -> bool { s.cast.to is .Some(_) }
+/// What the volume's slider shows.
+pub fn State.loudness(s: State) -> f32 { s.cast.wanted ?? s.cast.loud ?? s.volume }
+
+fn look_for_speakers(mut s: State) needs { bitchord.net.Net } {
+    if s.cast.looking == 0 { s.cast.looking = bitchord.net.Net.start("", "", bitchord.net.speaker("")) }
+}
+
+/// Starts to play on a speaker, or goes back to this device when it is the one that plays.
+fn cast_to(mut s: State, at: u64, now: i64) needs { bitchord.audio.Player } {
+    if at >= s.cast.found.len() { return }
+    let one = s.cast.found[at].clone()
+    let same = if s.cast.to is .Some(to) { to == one } else { false }
+    uncast(mut s)
+    if same { return }
+    let room = std.Vec.filled<u8>(256, 0)
+    let n = bitchord.audio.Player.cast_start(bitchord.speaker.ip(one.transport), mut room)
+    if n == 0 { s.say("Can't reach ${one.name} from here"); return }
+    let url = (std.text.from_utf8_slice(room[0..n.to_u64()]) ?? "").clone()
+    s.cast.orders.push(bitchord.speaker.load(one, url))
+    s.cast.orders.push(bitchord.speaker.play(one))
+    if !one.loudness.is_empty() { s.cast.orders.push(bitchord.speaker.ask_volume(one)) }
+    s.cast.heard = false
+    s.cast.seen = now
+    s.cast.to = .Some(one)
+}
+
+/// Brings the sound back to this device.
+fn uncast(mut s: State) needs { bitchord.audio.Player } {
+    let .Some(to) = s.cast.to else { return }
+    bitchord.audio.Player.cast_stop()
+    if s.cast.request != 0 { s.online.dropped.push(s.cast.request) }
+    s.cast.request = 0
+    s.cast.orders = [bitchord.speaker.stop(to)]
+    s.cast.to = .None
+    s.cast.loud = .None
+    s.cast.wanted = .None
+    set_volume(s)
+}
+
+/// It went away or never came. The music doesn't go on out loud by itself.
+priv fn speaker_lost(mut s: State, why: str) needs { bitchord.audio.Player } {
+    let name = if s.cast.to is .Some(to) { to.name.clone() } else { return }
+    uncast(mut s)
+    if s.loading { s.now.playing = false } else { bitchord.audio.Player.play(false); s.now = bitchord.audio.now() }
+    s.say("$name $why")
+}
+
+fn tend_cast(mut s: State, now: i64) needs { bitchord.audio.Player, bitchord.net.Net } {
+    if s.cast.looking != 0 {
+        match bitchord.net.Net.check(s.cast.looking) {
+            .Waiting => ()
+            .Failed => s.cast.looking = 0
+            .Back { body } => {
+                s.cast.looking = 0
+                s.cast.found = bitchord.speaker.read(std.text.from_utf8_slice(body) ?? "")
+                // The one that plays stays on the list while it is busy with that.
+                if s.cast.to is .Some(to) { let there = false; for x in s.cast.found { if x == to { there = true } }; if !there { let one = to.clone(); s.cast.found.push(one) } }
+            }
+        }
+    }
+    if s.cast.request != 0 {
+        match bitchord.net.Net.check(s.cast.request) {
+            .Waiting => ()
+            // Not every one has a volume, or anything to stop.
+            .Failed => { s.cast.request = 0; if !s.cast.orders[0].body.contains("Volume") && s.cast.to is .Some(_) { speaker_lost(mut s, "doesn't take it"); return }; next_order(mut s) }
+            .Back { body } => {
+                s.cast.request = 0
+                if s.cast.to is .Some(_) && bitchord.speaker.volume(std.text.from_utf8_slice(body) ?? "") is .Some(n) { s.cast.loud = .Some(n.to_f32() / 100.0); set_volume(s) }
+                next_order(mut s)
+            }
+        }
+    }
+    if s.cast.request == 0 && s.cast.orders.len() == 0 && s.cast.wanted is .Some(to) && s.cast.to is .Some(one) {
+        s.cast.orders.push(bitchord.speaker.set_volume(one, std.f32.round(to * 100.0).to_u64()))
+        s.cast.loud = .Some(to)
+        s.cast.wanted = .None
+    }
+    if s.cast.request == 0 && s.cast.orders.len() > 0 {
+        let o = s.cast.orders[0].clone()
+        s.cast.request = bitchord.net.Net.start(o.to, o.body, bitchord.net.speaker(o.action))
+    }
+    if s.cast.to is .Some(_) {
+        if bitchord.audio.Player.cast_listeners() > 0 { s.cast.heard = true; s.cast.seen = now }
+        else if now - s.cast.seen > (if s.cast.heard { BACK_MS } else { COMES_MS }) { speaker_lost(mut s, if s.cast.heard { "stopped listening" } else { "didn't come for the sound" }) }
+    }
+}
+priv fn next_order(mut s: State) { if s.cast.orders.len() > 0 { s.cast.orders = s.cast.orders.slice(1, s.cast.orders.len()).clone() } }

@@ -291,9 +291,12 @@ static void render(float *out, uint32_t frames) {
     ma_mutex_unlock(&g.lock);
 }
 
+#include "cast.h"
+
 static void on_device(ma_device *d, void *out, const void *in, ma_uint32 frames) {
     (void)d; (void)in;
     render(out, frames);
+    cast_take(out, frames);
 }
 
 static bool start_device(ma_context *context, const ma_device_id *id) {

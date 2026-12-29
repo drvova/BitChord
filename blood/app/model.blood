@@ -55,6 +55,8 @@ pub enum Msg {
     /// Shows where the sound can come out, or puts that away.
     Outputs
     UseOutput { index: u32 }
+    /// Plays on a speaker of the network, or stops that.
+    Cast { at: u64 }
     SignIn
     SignOut
     /// What is in the field for a cookie.
@@ -204,6 +206,7 @@ pub struct State {
     /// The language the lyrics are translated to, "" for none.
     fm: Fm = Fm {}
     server: Server = Server {}
+    cast: Cast = Cast {}
     /// The way out, "" for a straight one.
     pub proxy: str = ""
     fresh: Fresh = Fresh {}
@@ -371,6 +374,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_history(mut s, bitchord.net.Line.now(), bitchord.net.Line.date())
             tend_fm(mut s, bitchord.net.Line.now())
             tend_server(mut s)
+            tend_cast(mut s, bitchord.net.Line.now())
             tend_fresh(mut s, bitchord.net.Line.date())
             if s.together != s.room.on() { set_pace(mut s) }
         }
@@ -472,8 +476,10 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Retreat => retreat(mut s)
         .Retry => s.online.retry()
         .AllMatches => s.all_matches = true
-        .Outputs => { s.sheet = !s.sheet; if s.sheet { s.outputs = bitchord.audio.outputs() } }
+        .Outputs => { s.sheet = !s.sheet; if s.sheet { s.outputs = bitchord.audio.outputs(); look_for_speakers(mut s) } }
+        .Cast { at } => cast_to(mut s, at, bitchord.net.Line.now())
         .UseOutput { index } => {
+            uncast(mut s)
             let _ = bitchord.audio.Player.use_output(index)
             s.outputs = bitchord.audio.outputs()
         }
@@ -486,6 +492,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             start(mut s)
         }
         .Volume { to } => {
+            if s.cast.loud is .Some(_) { s.cast.wanted = .Some(std.f32.clamp(to, 0.0, 1.0)); return wake(mut s) }
             s.volume = std.f32.clamp(to, 0.0, 1.0)
             set_volume(s)
         }
@@ -570,7 +577,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.fm.busy() || s.server.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.fm.busy() || s.server.busy() || s.cast.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }

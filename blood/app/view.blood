@@ -928,7 +928,7 @@ priv fn controls(s: State, mut v: ui.View<Msg>, width: f32, low: bool) {
     gap(mut v, "b", 12.0)
     v.row("volume", ui.Box { h: .Fixed { pt: 32.0 }, gap: 10.0, align: .Center }) { mut v =>
         icon(s, mut v, .Quiet, 0.5)
-        slider(s, mut v, "level", "Volume", s.volume, width - 60.0, 32.0, 6.0) { to => .Volume { to } }
+        slider(s, mut v, "level", "Volume", s.loudness(), width - 60.0, 32.0, 6.0) { to => .Volume { to } }
         icon(s, mut v, .Loud, 0.5)
     }
     gap(mut v, "c", 6.0)
@@ -951,6 +951,7 @@ priv fn actions(s: State, mut v: ui.View<Msg>) {
 
 /// The output in use, as the caption and the sheet name it.
 priv fn output_name(s: State) -> str {
+    for (name, on) in s.speakers() { if on { return name.clone() } }
     for o in s.outputs { if o.on { return named(s, o) } }
     if s.tv { "This TV" } else if s.handset { "This phone" } else { "No sound output" }
 }
@@ -983,12 +984,18 @@ priv fn output_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                     let o = s.outputs[i]
                     let name = named(s, o)
                     let glyph: Icon = if s.handset && o.main { .Output } else if worn(name) { .Headphones } else { .Speaker }
-                    sheet_row(s, mut v, i, glyph, name, if o.on { "Playing" } else { "" }, o.on, .UseOutput { index: i.to_u32() })
+                    sheet_row(s, mut v, i, glyph, name, if o.on && !s.on_speaker() { "Playing" } else { "" }, o.on && !s.on_speaker(), .UseOutput { index: i.to_u32() })
                 }
+                let speakers = s.speakers()
+                // As many as there is room for.
+                for i in 0..std.num.min(speakers.len(), 7 - std.num.min(s.outputs.len(), 6)) {
+                    sheet_row(s, mut v, 20 + i, .Speaker, speakers[i].0, if speakers[i].1 { "Playing, a few seconds behind" } else { "On your network" }, speakers[i].1, .Cast { at: i })
+                }
+                if speakers.len() == 0 && s.looks_for_speakers() { v.row("looking", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v => words(mut v, "text", "Looking for speakers on your network", 13.0, REGULAR, muted(s)) } }
                 gap(mut v, "a", 8.0)
                 v.row("volume", ui.Box { h: .Fixed { pt: 32.0 }, gap: 10.0, align: .Center }) { mut v =>
                     icon(s, mut v, .Quiet, 0.5)
-                    slider(s, mut v, "level", "Volume", s.volume, width - 100.0, 32.0, 6.0) { to => .Volume { to } }
+                    slider(s, mut v, "level", "Volume", s.loudness(), width - 100.0, 32.0, 6.0) { to => .Volume { to } }
                     icon(s, mut v, .Loud, 0.5)
                 }
                 gap(mut v, "b", 8.0)

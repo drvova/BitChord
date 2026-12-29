@@ -43,8 +43,12 @@ still the full one, and nothing here changes it.
   here whole before it plays, the next one while there is time. The last gigabyte stays on the device. Without https
   only for a server at home. The password is in a file of its own beside the settings, readable to nobody else, and
   in no backup.
+- Playing on a speaker of the network that speaks DLNA, from the player's output button. It fetches what would be heard
+  here, so mixes, equalizer and online songs all go there, and its volume is the slider's. It is a few seconds behind:
+  so are pause and skip, and the lyrics run ahead of it. Not on Windows, and an iPhone finds none until Apple grants
+  the app multicast.
 - A proxy, HTTP or SOCKS5, with a login where it wants one. Everything goes through it or not at all, except Google's
-  sign-in page on the phones, which is the system's browser.
+  sign-in page on the phones, which is the system's browser, and speakers at home.
 - A look for a newer version once a day, among this repository's releases with a tag like `blood-v0.2`. It opens the page.
 - A backup of likes, playlists, history and settings in one file in the music folder.
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
@@ -92,7 +96,7 @@ still the full one, and nothing here changes it.
 - Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
   The watch's queue has no covers.
 - Backups to Google Drive, which need a key that belongs to the Kotlin app. Telling YouTube what you played.
-- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting, files over SMB, and moving covers.
+- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, files over SMB, and moving covers.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 

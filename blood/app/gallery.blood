@@ -42,6 +42,9 @@ pub struct Stage {
     /// What lies over the cover, to fade it into them.
     pub below: ui.ImageId = ui.ImageId { raw: 0 }
     pub beside: ui.ImageId = ui.ImageId { raw: 0 }
+    /// Those colours as `cover.mesh` has them: the still cover's, and a film's while one plays.
+    priv still: Vec<f32> = []
+    priv tint: Vec<f32> = []
 }
 
 priv struct Drawn { px: Vec<u8>, w: u64, h: u64 }
@@ -223,5 +226,6 @@ priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, host
         right: put(host, bitchord.cover.field(mesh, bitchord.cover.MESH / 2, bitchord.cover.MESH))
         below: put(host, bitchord.cover.below_cover(mesh))
         beside: put(host, bitchord.cover.beside_cover(mesh))
+        still: mesh
     }
 }

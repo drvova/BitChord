@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "vulkan_check.h"
 #undef ANativeActivity_onCreate
 #undef blood_android_open
 #undef blood_android_close
@@ -119,6 +120,8 @@ static jboolean JNICALL film_picture(JNIEnv *env, jclass c, jint id, jobject y, 
     return bitchord_film_picture((uint32_t)id, plane, room, (int32_t[]){s[0], s[2], s[4]}, (int32_t[]){s[1], s[3], s[5]}, s[6], s[7], s[8], s[9], s[10] != 0, s[11] != 0, next);
 }
 
+static jboolean JNICALL blind(JNIEnv *env, jclass c) { (void)env; (void)c; return !vulkan_fits(); }
+
 __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActivity *a, void *saved, size_t size) {
     vm = a->vm;
     JNIEnv *env = a->env;
@@ -133,6 +136,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
         {"pull", "(Ljava/nio/ByteBuffer;II)V", (void *)dac_pull}, {"lost", "()V", (void *)dac_lost},
         {"filmWanted", "(I)I", (void *)film_wanted}, {"filmEnd", "(IZ)V", (void *)film_end},
         {"filmPicture", "(ILjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;[IJ)Z", (void *)film_picture},
+        {"blind", "()Z", (void *)blind},
     };
     (*env)->RegisterNatives(env, (*env)->GetObjectClass(env, a->clazz), ways, sizeof ways / sizeof *ways);
     if (android_get_device_api_level() >= 34) bc_audio_exact_way(&java_dac);

@@ -137,10 +137,16 @@ still the full one, and nothing here changes it.
   Music that have one in the list the Kotlin app's community keeps, under 200 so far. The whole list is read, on the device, so
   nobody hears of songs that aren't in it. The host of a film sees that somebody plays its song when the film is first
   fetched. A film is fetched once, up to 8 MB, and the last 150 MB of them stay. It stands still
-  while the music does, and stops when the player is closed. A switch turns it off, and another allows it on mobile data.
+  while the music does, and stops when the player is closed. An album's page has its cover at the top, and there the film of a
+  song on that album plays, with or without music, until the cover is scrolled away or something else opens. Only one runs at a
+  time. The player's colours follow the film ten times a second, as in the Kotlin app. A switch turns it off, and another allows it on mobile data.
   A desktop shows them only on Linux or a Mac with the `ffmpeg` program installed, and goes on while its window is
   minimized; the few that are MPEG-TS stand still on an iPhone. Decoding on an Android phone and on an iPhone is written
   and compiles, or passes a syntax check, but has not been seen running there yet.
+- The shelves of YouTube Music's pages move under a finger, with a trackpad, and with shift and the wheel, besides their buttons. One
+  that is flung slows down as on Android and stops with a card in front. How it feels on a touch screen has not been tried: it
+  was driven with a mouse on Linux and by tests. On Linux a trackpad moves the page only up and down, for Blood passes on
+  nothing else there. On a television there are only the remote and its arrows.
 - The bars are frosted glass. Blood blurs only on Apple's systems, so `app/frost.blood` does it on the CPU, for all.
 
 ## What it does not do yet
@@ -149,7 +155,6 @@ still the full one, and nothing here changes it.
   nothing online plays.
 - Live broadcasts with DRM: Widevine and FairPlay open only for licensed players.
 - Going on with a download while the app is out of sight and silent.
-- Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
 - Installing the watch app from the phone the first time. That takes a computer.
@@ -160,10 +165,12 @@ still the full one, and nothing here changes it.
   [a hint](https://developer.apple.com/library/archive/qa/qa1631/_index.html); it can read the rate that came of it, but not the
   depth, nor whether the system mixed something in or turned the volume down. So nothing could be promised, and the setting isn't there.
 - Moving covers from Apple Music, Spotify and Tidal. The Kotlin app gets those with a token taken from their web players.
-  Nor do the ones there are move on an album's page, or give the player its colours.
 - Songs from Tidal, JioSaavn and the like.
 - Playing on an Apple Watch itself, or choosing from it where the phone's sound goes, which iOS leaves to its own list.
-- Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
+- Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan 1.1. Blood 0.0.26 compiles for
+  Android only as 64-bit ARM (`docs/targets.md`), its Android host needs 64-bit addresses (`native_activity.c`), and Vulkan is
+  the one way it draws there (`vulkan_android.c`). Android refuses to install the app on a 32-bit system. On a 64-bit one
+  without Vulkan it says that it can't run there. The Kotlin app is for those.
 
 ## Backups to Google Drive
 
@@ -213,7 +220,7 @@ Keep the `fonts` folder beside the program. Without it, text is in the system's 
 
 Linux also needs [wgpu-native](https://github.com/gfx-rs/wgpu-native) where the C compiler finds it.
 
-**Android** 9 or newer, 64-bit ARM, with Vulkan. Set `ANDROID_NDK_HOME` and `ANDROID_HOME`, and have a JDK, 17 or newer:
+**Android** 9 or newer, 64-bit ARM, with Vulkan 1.1. Set `ANDROID_NDK_HOME` and `ANDROID_HOME`, and have a JDK, 17 or newer:
 
 ```sh
 android/build.sh

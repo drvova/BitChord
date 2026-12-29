@@ -58,3 +58,12 @@ test "canvas: picks a film's version, and what to fetch of it" {
     // One that goes on, one that is locked, parts of two files, and one without https.
     for bad in [one.replace("#EXT-X-ENDLIST", ""), one.replace("#EXTINF:3,", "#EXT-X-KEY:METHOD=AES-128,URI=\"k\""), one.replace("50\nf.mp4", "50\ng.mp4"), "#EXTM3U\n#EXTINF:1,\nhttp://v.test/a.ts\n#EXT-X-ENDLIST", "#EXTM3U\n#EXT-X-ENDLIST"] { assert bitchord.hls.film(bad, base) is .None }
 }
+
+priv fn of_album(all: Vec<bitchord.canvas.Clip>, title: str, by: str) -> str { if bitchord.canvas.find_album(all, title, by) is .Some(c) { c.url.clone() } else { "" } }
+test "canvas: an album's film is that of a song on it" {
+    let body = "{\"items\":[{\"song\":\"One\",\"artist\":\"Ada Mare\",\"album\":\"Other\",\"url\":\"https://c.test/1.mp4\"},{\"song\":\"Two\",\"artist\":\"Bo & Ada Mare\",\"album\":\"Roads\",\"url\":\"https://c.test/2.mp4\"},{\"song\":\"Three\",\"artist\":\"Ada Mare\",\"album\":\"Roads\",\"url\":\"https://c.test/3.mp4\"}]}"
+    let all = bitchord.canvas.index(std.bytes.of_str(body))
+    assert of_album(all, "ROADS", "Ada Mare") == "https://c.test/2.mp4" && of_album(all, "Other [Official]", "ada mare") == "https://c.test/1.mp4"
+    // The first one with something of the name decides.
+    assert of_album(all, "Roads", "Ada") == "" && of_album(all, "Road", "Ada Mare") == "" && of_album(all, "One", "Ada Mare") == "" && of_album(all, "", "Ada Mare") == "" && of_album(all, "Roads", "") == ""
+}

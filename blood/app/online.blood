@@ -10,6 +10,9 @@ pub struct Page {
     pub title: str = ""
     pub browse: str = ""
     pub params: str = ""
+    /// The cover, and the line under it, of the card it was opened from.
+    pub art: str = ""
+    pub line: str = ""
     pub query: str = ""
     pub load: Load = .Unasked
     /// Something to say under its shelves.
@@ -108,7 +111,7 @@ fn Page.clone_rows(p: Page, from: u64) -> Option<(Vec<bitchord.catalog.Item>, bo
 fn Page.growing(p: Page) -> bool { p.load == .Ready && (p.more.len() > 0 || !p.token.is_empty()) }
 
 pub fn Online.open(mut o: Online, item: bitchord.catalog.Item) {
-    o.opened.push(Page { title: item.title.clone(), browse: item.browse.clone(), params: item.params.clone(), load: .Waiting })
+    o.opened.push(Page { title: item.title.clone(), browse: item.browse.clone(), params: item.params.clone(), art: item.art.clone(), line: item.subtitle.clone(), load: .Waiting })
 }
 pub fn Online.back(mut o: Online) {
     let n = o.opened.len()
@@ -237,6 +240,7 @@ priv fn wanted(s: State) -> Vec<str> {
         return out
     }
     let p = s.page()
+    if p.is_album() && !p.art.is_empty() { out.push(p.art.clone()) }
     // From what is on screen down, and then what is above it.
     let n = p.shelves.len()
     for step in 0..n {
@@ -245,7 +249,7 @@ priv fn wanted(s: State) -> Vec<str> {
         let whole = (p.shelves[i].list && !p.shelves[i].paged) || p.shelves[i].grid
         let passed = if step == 0 && whole { std.num.min(s.online.near_item, all.len()) } else { 0 }
         let from = if whole { if passed > 4 { passed - 4 } else { 0 } } else { p.along[i] }
-        for at in from..std.num.min(all.len(), from + if whole { 40 } else { CARDS_LOADED }) {
+        for at in from..std.num.min(all.len(), from + if whole { 40 } else if p.shelves[i].paged { COLUMNS_LOADED } else { CARDS_LOADED }) {
             if out.len() >= MAX_ART { return out }
             if !all[at].art.is_empty() && !has(out, all[at].art) { out.push(all[at].art.clone()) }
         }
@@ -275,6 +279,8 @@ priv const NEAR_STEP: u64 = 8
 
 /// Cards of a shelf that are loaded: what the widest page shows, so moving along finds some ready.
 priv const CARDS_LOADED: u64 = 8
+/// The same of songs, in columns of four: three columns.
+priv const COLUMNS_LOADED: u64 = 12
 priv fn has(all: Vec<str>, x: str) -> bool {
     for a in all { if a == x { return true } }
     false

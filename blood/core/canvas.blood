@@ -47,6 +47,22 @@ pub fn find(all: Vec<Clip>, title: str, artist: str, album: str) -> Option<Clip>
     .None
 }
 
+/// The film for an album's page, as `CanvasRepository.canvasForAlbum` finds it: the first song that says it is on that album, by
+/// somebody of that name.
+pub fn find_album(all: Vec<Clip>, title: str, artist: str) -> Option<Clip> {
+    let title = cleaned(title)
+    let artist = cleaned(artist)
+    let want = normal(title)
+    let by = normal(artist)
+    if want.is_empty() || by.is_empty() { return .None }
+    for c in all {
+        let credited = normal(c.artist)
+        if normal(c.album) != want || credited.is_empty() || !(by.contains(credited) || credited.contains(by)) { continue }
+        return if matches(Clip { song: c.album.clone(), ..c.clone() }, title, artist, title) { .Some(c.clone()) } else { .None }
+    }
+    .None
+}
+
 /// `CanvasArtwork.matches`: the same title, everybody who sings it, and the same album where both know one.
 pub fn matches(c: Clip, title: str, artist: str, album: str) -> bool {
     if normal(c.song) != normal(title) { return false }

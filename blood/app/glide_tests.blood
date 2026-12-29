@@ -1,0 +1,264 @@
+namespace bitchord.app_tests
+
+/// The clock the shelves go by, which the test sets.
+layer ShelfClock(at: str): bitchord.net.Line needs { std.sys.Fs } {
+    fn dial(_url: str, _token: str) -> bool { false }
+    fn hang_up() {}
+    fn tone() -> bitchord.net.Tone { .Down }
+    fn say(_text: str) {}
+    fn hear() -> Option<(str, i64)> { .None }
+    fn now() -> i64 { std.num.parse_i64(noted(at, "ms")) ?? 0 }
+    fn date() -> i64 { 1700000000 }
+    fn fresh() -> str { "d1" }
+}
+
+priv fn shelved() -> bitchord.app.State {
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.tab = .Home
+    let cards: Vec<bitchord.catalog.Item> = []
+    let songs: Vec<bitchord.catalog.Item> = []
+    for i in 0u64..12 { cards.push(bitchord.catalog.Item { title: "Card $i", subtitle: "Playlist", browse: "VL$i" }) }
+    for i in 0u64..11 { songs.push(bitchord.catalog.Item { title: "Song $i", subtitle: "Ann", video: "video$i" }) }
+    s.online.home.load = .Ready
+    s.online.home.along = [0, 0, 0, 0]
+    s.online.home.shelves = [
+        bitchord.catalog.Shelf { title: "Cards", items: cards.clone() }
+        bitchord.catalog.Shelf { title: "Songs", list: true, paged: true, items: songs.clone() }
+        bitchord.catalog.Shelf { title: "Two", items: cards.slice(0, 2).clone() }
+        bitchord.catalog.Shelf { title: "Many", grid: true, items: cards.clone() }
+    ]
+    s
+}
+
+/// Twelve cards of 150 in 390 points: 1572 of them past the right edge.
+priv fn twelve() -> bitchord.app.Rail { bitchord.app.cards_rail(12, 390.0) }
+priv fn x_of(s: bitchord.app.State) -> f32 { s.slid(0, twelve(), s.online.home.along[0]) }
+/// A finger's way in steps of 10 ms, from where it comes down.
+priv fn draws(mut s: bitchord.app.State, from: (f32, f32), by: (f32, f32), steps: i64, at: i64) -> i64 {
+    let _ = bitchord.app.swipe(mut s, 0, twelve(), bitchord.app.Touch { does: .Down, x: from.0, y: from.1 }, at)
+    for i in 1i64..steps + 1 {
+        let dx = by.0 * i.to_f32() / steps.to_f32()
+        let dy = by.1 * i.to_f32() / steps.to_f32()
+        let _ = bitchord.app.swipe(mut s, 0, twelve(), bitchord.app.Touch { does: .Move, x: from.0 + dx, y: from.1 + dy, dx, dy }, at + i * 10)
+    }
+    at + steps * 10
+}
+priv fn lifts(mut s: bitchord.app.State, from: (f32, f32), by: (f32, f32), at: i64) -> bool {
+    bitchord.app.swipe(mut s, 0, twelve(), bitchord.app.Touch { does: .Up, x: from.0 + by.0, y: from.1 + by.1, dx: by.0, dy: by.1 }, at)
+}
+/// Lets it go on until it rests, and gives back when: it never turns back, and never jumps by more than `most` in a frame.
+priv fn settles(mut s: bitchord.app.State, at: i64, most: f32) -> i64 {
+    let x = x_of(s)
+    let to = x
+    let way: f32 = 0.0
+    let ms = at
+    while s.gliding() && ms < at + 10000 {
+        ms += 16
+        bitchord.app.tend_glide(mut s, ms)
+        let next = x_of(s)
+        assert std.f32.abs(next - x) <= most
+        assert std.f32.abs(next - x) <= most
+        if way * (next - x) < -0.01 { assert false }
+        if next != x { way = next - x }
+        x = next
+        to = x
+    }
+    assert !s.gliding() && (to == twelve().most || std.f32.abs(to / 162.0 - std.f32.round(to / 162.0)) < 0.001)
+    ms
+}
+
+test "app: a finger moves a shelf along, up and down is the page's, and what hardly moves is a tap" {
+    let s = shelved()
+    assert twelve().most == 1574.0
+    // Less than the slop, and a tap.
+    let _ = draws(mut s, (200.0, 300.0), (5.0, -4.0), 3, 1000)
+    assert lifts(mut s, (200.0, 300.0), (5.0, -4.0), 1040) && x_of(s) == 0.0 && !s.gliding()
+    // Sideways, less what it took to tell.
+    let at = draws(mut s, (300.0, 300.0), (-107.0, 30.0), 20, 2000)
+    assert std.f32.abs(x_of(s) - 100.0) < 0.01 && s.glide.page == 0.0 && s.sweeping() && !s.gliding()
+    // Held still before it lets go, so to the nearest card, which is no tap.
+    assert !lifts(mut s, (300.0, 300.0), (-107.0, 30.0), at + 500)
+    let _ = settles(mut s, at + 500, 20.0)
+    assert x_of(s) == 162.0 && s.online.home.along[0] == 1
+    // Once it goes along the shelf it stays there, however it goes on.
+    let _ = draws(mut s, (300.0, 300.0), (-20.0, 0.0), 2, 4000)
+    let _ = bitchord.app.swipe(mut s, 0, twelve(), bitchord.app.Touch { does: .Move, x: 280.0, y: 500.0, dx: -20.0, dy: 200.0 }, 4100)
+    assert s.glide.page == 0.0 && std.f32.abs(x_of(s) - 175.0) < 0.01
+    assert !lifts(mut s, (300.0, 300.0), (-20.0, 200.0), 4500)
+    let _ = settles(mut s, 4500, 20.0)
+    // Up is down the page, the whole of it, and leaves the shelf alone.
+    let _ = draws(mut s, (200.0, 300.0), (-30.0, -90.0), 9, 6000)
+    assert std.f32.abs(s.glide.page - 90.0) < 0.01 && x_of(s) == 162.0
+    assert !lifts(mut s, (200.0, 300.0), (-30.0, -90.0), 6100) && x_of(s) == 162.0 && !s.gliding()
+    // The system took the finger away.
+    let _ = draws(mut s, (300.0, 300.0), (-207.0, 0.0), 5, 7000)
+    assert !bitchord.app.swipe(mut s, 0, twelve(), bitchord.app.Touch { does: .Lost, x: 300.0, y: 300.0 }, 7060)
+    let _ = settles(mut s, 7060, 20.0)
+    assert x_of(s) == 324.0
+}
+
+test "app: a flung shelf slows down to a card, stops at its ends, and can be caught" {
+    let s = shelved()
+    // 1000 points a second goes some 200 further.
+    let at = draws(mut s, (380.0, 300.0), (-107.0, 0.0), 10, 1000)
+    let v: f32 = 1070.0
+    let _ = lifts(mut s, (380.0, 300.0), (-107.0, 0.0), at)
+    // It goes on at the finger's speed.
+    bitchord.app.tend_glide(mut s, at + 16)
+    assert std.f32.abs(x_of(s) - 100.0 - v * 0.016) < 3.0
+    let done = settles(mut s, at + 16, 18.0)
+    assert x_of(s) == 324.0 && s.online.home.along[0] == 2 && done - at > 300 && done - at < 1200
+    // A short flick still goes one card on, and one back.
+    at = draws(mut s, (300.0, 300.0), (-25.0, 0.0), 5, 5000)
+    let _ = lifts(mut s, (300.0, 300.0), (-25.0, 0.0), at)
+    let _ = settles(mut s, at, 20.0)
+    assert x_of(s) == 486.0
+    at = draws(mut s, (300.0, 300.0), (25.0, 0.0), 5, 7000)
+    let _ = lifts(mut s, (300.0, 300.0), (25.0, 0.0), at)
+    let _ = settles(mut s, at, 20.0)
+    assert x_of(s) == 324.0
+    // Hard, to the end and no further, and past it a finger pulls only a little.
+    at = draws(mut s, (380.0, 300.0), (-300.0, 0.0), 6, 9000)
+    let _ = lifts(mut s, (380.0, 300.0), (-300.0, 0.0), at)
+    let _ = settles(mut s, at, 100.0)
+    assert x_of(s) == 1574.0
+    at = draws(mut s, (380.0, 300.0), (-107.0, 0.0), 10, 12000)
+    assert std.f32.abs(x_of(s) - 1604.0) < 0.01
+    let _ = lifts(mut s, (380.0, 300.0), (-107.0, 0.0), at)
+    let _ = settles(mut s, at, 20.0)
+    assert x_of(s) == 1574.0
+    at = draws(mut s, (10.0, 300.0), (300.0, 0.0), 6, 14000)
+    let _ = lifts(mut s, (10.0, 300.0), (300.0, 0.0), at)
+    // Caught on the way: it stays under the finger, and that is no tap.
+    bitchord.app.tend_glide(mut s, at + 100)
+    let there = x_of(s)
+    assert there > 0.0 && there < 1200.0
+    let _ = bitchord.app.swipe(mut s, 0, twelve(), bitchord.app.Touch { does: .Down, x: 100.0, y: 300.0 }, at + 116)
+    bitchord.app.tend_glide(mut s, at + 200)
+    assert x_of(s) == there && !s.gliding()
+    assert !bitchord.app.swipe(mut s, 0, twelve(), bitchord.app.Touch { does: .Up, x: 100.0, y: 300.0 }, at + 300)
+    let _ = settles(mut s, at + 300, 20.0)
+    // Another page has shelves of its own.
+    at = draws(mut s, (10.0, 300.0), (-300.0, 0.0), 6, 18000)
+    let _ = lifts(mut s, (10.0, 300.0), (-300.0, 0.0), at)
+    s.online.open(bitchord.catalog.Item { title: "Other", browse: "VL" })
+    bitchord.app.tend_glide(mut s, at + 16)
+    assert !s.gliding()
+}
+
+test "app: a wheel moves a shelf by cards, and a trackpad as far as it goes" {
+    let s = shelved()
+    let r = twelve()
+    bitchord.app.roll(mut s, 0, r, 24.0, false, 1000)
+    bitchord.app.tend_glide(mut s, 1040)
+    // Three quick notches are three cards.
+    bitchord.app.roll(mut s, 0, r, 24.0, false, 1040)
+    bitchord.app.roll(mut s, 0, r, 24.0, false, 1060)
+    let _ = settles(mut s, 1060, 75.0)
+    assert x_of(s) == 486.0
+    // Small ones add up, and turning round starts over.
+    for i in 0i64..3 { bitchord.app.roll(mut s, 0, r, 8.0, false, 3000 + i) }
+    let _ = settles(mut s, 3010, 75.0)
+    assert x_of(s) == 648.0
+    bitchord.app.roll(mut s, 0, r, 20.0, false, 5000)
+    bitchord.app.roll(mut s, 0, r, -8.0, false, 5001)
+    assert x_of(s) == 648.0 && !s.gliding()
+    for _ in 0..9 { bitchord.app.roll(mut s, 0, r, -24.0, false, 5002) }
+    let _ = settles(mut s, 5002, 90.0)
+    assert x_of(s) == 0.0
+    for i in 0i64..10 { bitchord.app.roll(mut s, 0, r, 9.0, true, 7000 + i * 16); bitchord.app.tend_glide(mut s, 7000 + i * 16) }
+    assert std.f32.abs(x_of(s) - 90.0) < 0.01
+    let _ = settles(mut s, 7144, 20.0)
+    assert x_of(s) == 162.0
+    bitchord.app.roll(mut s, 0, r, -999.0, true, 9000)
+    assert x_of(s) == 0.0
+}
+
+/// What a shell hands on, 16 ms after the last: what came of it, and then a frame.
+priv fn points(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>, dir: str, ev: ui.Input) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    note(dir, "ms", "${bitchord.net.Line.now() + 16}")
+    scene.input_with(mut p, ev, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
+    let all = std.mem.replace(mut p.inbox, [])
+    for msg in all { let _ = bitchord.app.update(mut p.state, msg.clone()) }
+    shows(mut p, mut scene)
+    let _ = bitchord.app.follow_finger(mut p.state, mut scene)
+}
+priv fn shows(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>) {
+    scene.invalidate()
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(p, mut shell, ui.OutlineText {}, bitchord.app.Phone.draw)
+}
+priv fn rests(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>, dir: str) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    for _ in 0..100 {
+        if !p.state.gliding() { break }
+        note(dir, "ms", "${bitchord.net.Line.now() + 16}")
+        let _ = bitchord.app.update(mut p.state, .Paint)
+    }
+    shows(mut p, mut scene)
+}
+
+test "app: swipes on the page itself: along a shelf, up over one, a tap, and a wheel" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-shelves")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        note(dir, "ms", "1000")
+        provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
+            let p = bitchord.app.phone_with(shelved())
+            let scene = ui.Scene.open<bitchord.app.Msg>(256, 390.0, 844.0)
+            scene.prefer(.Instant)
+            shows(mut p, mut scene)
+            let list = ui.key("root").child("page").child("column").child("list")
+            let run = list.index(0).child("cards").child("run")
+            let .Some(first) = scene.rect_of(run.index(0)) else { assert false; return }
+            let .Some(third) = scene.rect_of(run.index(2)) else { assert false; return }
+            assert first.x == 16.0 && first.w == 150.0 && third.x == 340.0 && scene.rect_of(run.index(3)) is .None
+            let y = first.y + 60.0
+            // Along the shelf, further than what was drawn at first.
+            points(mut p, mut scene, dir, .Down { x: 300.0, y })
+            for i in 1..15 { points(mut p, mut scene, dir, .Move { x: 300.0 - i.to_f32() * 20.0, y: y + 3.0 }) }
+            let .Some(moved) = scene.rect_of(run.index(2)) else { assert false; return }
+            assert std.f32.abs(moved.x - 67.0) < 0.01 && scene.rect_of(run.index(3)) is .Some(_) && scene.is_dragging()
+            points(mut p, mut scene, dir, .Up { x: 20.0, y })
+            rests(mut p, mut scene, dir)
+            // Nothing was opened, and a card is in front.
+            assert p.state.online.opened.len() == 0 && p.state.online.home.along[0] > 2
+            let .Some(front) = scene.rect_of(run.index(p.state.online.home.along[0])) else { assert false; return }
+            assert std.f32.abs(front.x - 16.0) < 0.01
+            // Up over the shelf: the page goes, and the shelf stays.
+            let was = p.state.online.home.along[0]
+            points(mut p, mut scene, dir, .Down { x: 300.0, y })
+            for i in 1..11 { points(mut p, mut scene, dir, .Move { x: 300.0 + i.to_f32(), y: y - i.to_f32() * 10.0 }) }
+            points(mut p, mut scene, dir, .Up { x: 310.0, y: y - 100.0 })
+            assert std.f32.abs(scene.scroll_of(list) - 100.0) < 0.01 && p.state.online.home.along[0] == was && p.state.online.opened.len() == 0
+            points(mut p, mut scene, dir, .Wheel { x: 200.0, y: 300.0, dy: -100.0, precise: true })
+            // A column of songs, taken by the button at a row's end.
+            points(mut p, mut scene, dir, .Tick { now_ns: 0 })
+            let songs = list.index(1).child("cards").child("run")
+            let .Some(button) = scene.rect_of(songs.index(0).index(1).child("more").child("dots")) else { assert false; return }
+            points(mut p, mut scene, dir, .Down { x: button.x + 9.0, y: button.y + 9.0 })
+            for i in 1..11 { points(mut p, mut scene, dir, .Move { x: button.x + 9.0 - i.to_f32() * 25.0, y: button.y + 9.0 }) }
+            points(mut p, mut scene, dir, .Up { x: button.x - 241.0, y: button.y + 9.0 })
+            rests(mut p, mut scene, dir)
+            assert p.state.online.home.along[1] == 8 && !p.state.menu.on
+            let .Some(end) = scene.rect_of(songs.index(2)) else { assert false; return }
+            assert std.f32.abs(end.x + end.w - 390.0) < 0.01
+            // A shelf that is all on show has nothing to move.
+            assert scene.rect_of(list.index(2).child("cards").child("run").index(1)) is .Some(_)
+            // A wheel over the shelf, sideways, with shift, and without.
+            let at = scene.scroll_of(list)
+            points(mut p, mut scene, dir, .Wheel { x: 200.0, y, dy: 0.0, dx: -24.0 })
+            rests(mut p, mut scene, dir)
+            assert p.state.online.home.along[0] == was - 1 && scene.scroll_of(list) == at
+            points(mut p, mut scene, dir, .Wheel { x: 200.0, y, dy: 24.0, dx: 3.0 })
+            assert !p.state.gliding() && scene.scroll_of(list) == at + 24.0
+            points(mut p, mut scene, dir, .Wheel { x: 200.0, y, dy: -24.0 })
+            // A tap still opens the card.
+            points(mut p, mut scene, dir, .Tick { now_ns: 0 })
+            points(mut p, mut scene, dir, .Down { x: 100.0, y })
+            points(mut p, mut scene, dir, .Move { x: 103.0, y: y + 2.0 })
+            points(mut p, mut scene, dir, .Up { x: 103.0, y: y + 2.0 })
+            assert p.state.online.opened.len() == 1 && p.state.page().title == "Card ${was - 1}"
+        }
+    }
+}

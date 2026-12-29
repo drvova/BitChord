@@ -156,3 +156,5 @@ static bool with_java(bool (*what)(JNIEnv *, const char *), const char *text) {
 bool bitchord_open_url(const char *url) { return with_java(view, url); }
 bool bitchord_sign_in(void) { return with_java(login, ""); }
 void bitchord_bars(bool light) { with_java(bars, light ? "1" : "0"); }
+
+#include "chromecast.h"

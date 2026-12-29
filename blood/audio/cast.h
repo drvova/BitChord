@@ -83,6 +83,13 @@ static void *cast_serve(void *arg) {
     if (!cast_send(me.fd, yes, strlen(yes)) || !cast_send(me.fd, wav, sizeof wav)) goto end;
     atomic_fetch_add(&cast.listeners, 1);
     uint64_t at = atomic_load(&cast.wrote);
+    // It begins with the silence that there is too little of, and always has as much in hand.
+    static const int16_t none[4096 * 2];
+    for (uint64_t lack = at < ahead ? ahead - at : 0; lack;) {
+        uint64_t some = lack < 4096 ? lack : 4096;
+        if (!cast_send(me.fd, none, (size_t)some * 4)) goto done;
+        lack -= some;
+    }
     at = at > ahead ? at - ahead : 0;
     while (atomic_load(&cast.on) && atomic_load(&cast.turn) == me.turn) {
         uint64_t to = atomic_load_explicit(&cast.wrote, memory_order_acquire);
@@ -94,6 +101,7 @@ static void *cast_serve(void *arg) {
         if (!cast_send(me.fd, cast.ring + at % CAST_RING * 2, (size_t)some * 4)) break;
         at += some;
     }
+done:
     atomic_fetch_sub(&cast.listeners, 1);
 end:
     close(me.fd);

@@ -133,3 +133,24 @@ test "chromecast: is found by name" {
     b[53] = 52
     assert answered(b).len() == 0
 }
+
+test "chromecast: nonsense does no harm" {
+    let seed: u64 = 7
+    let word: Vec<u8> = said("web-1", MEDIA, "{\"type\":\"MEDIA_STATUS\",\"requestId\":2,\"status\":[{\"mediaSessionId\":2,\"playerState\":\"PLAYING\"}]}")
+    let name: Vec<u8> = question()
+    name[2] = 132
+    name[7] = 1
+    let more: Vec<u8> = [192, 12, 0, 33, 0, 1, 0, 0, 0, 120, 0, 9, 0, 0, 0, 0, 31, 73, 1, 72, 0]
+    for b in more { name.push(b) }
+    for _ in 0..3000 {
+        let (a, b) = (word.clone(), name.clone())
+        for _ in 0..3 {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            a[(seed / 256) % a.len()] = (seed / 65536 % 256).to_u8()
+            b[(seed / 256) % b.len()] = (seed / 65536 % 256).to_u8()
+        }
+        let t = playing()
+        t.hear(a, 3)
+        let _ = answered(b)
+    }
+}

@@ -132,7 +132,7 @@ static bool tls_open(uint32_t ip, uint32_t port) {
         && SSLSetSessionOption(line.ssl, kSSLSessionOptionBreakOnServerAuth, true) == noErr) for (;;) {
         OSStatus s = SSLHandshake(line.ssl);
         if (s == noErr) return true;
-        if (s == errSSLServerAuthCompleted) continue;
+        if (s == errSSLPeerAuthCompleted) continue;
         if (s != errSSLWouldBlock || !cast_ready(fd, POLLIN, until)) break;
     }
     tls_close();

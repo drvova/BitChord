@@ -156,6 +156,7 @@ typedef struct BloodVkFrame {
     VkDescriptorSet pixel_set;
     uint64_t generation;
     uint32_t offsets[ANDROID_IMAGE_SLOTS];
+    uint64_t serials[ANDROID_IMAGE_SLOTS]; // BitChord: what is at each offset.
     bool acquire_fence_pending;
 } BloodVkFrame;
 
@@ -1365,8 +1366,12 @@ static void vk_upload_images(BloodVkFrame *f, const AndroidImages *images) {
     for (uint32_t i = 0; i < ANDROID_IMAGE_SLOTS; i++) {
         AndroidImage image = images->slots[i];
         if (!image.rgba) continue;
-        f->offsets[i] = offset / 4;
-        memcpy((uint8_t *)f->vb_mapped + offset, image.rgba, android_image_bytes(image));
+        // BitChord: a film changes one picture many times a second, so the others stay where they are.
+        if (!f->generation || f->offsets[i] != offset / 4 || f->serials[i] != image.serial) {
+            f->offsets[i] = offset / 4;
+            f->serials[i] = image.serial;
+            memcpy((uint8_t *)f->vb_mapped + offset, image.rgba, android_image_bytes(image));
+        }
         offset += android_image_bytes(image);
     }
     f->generation = images->generation;

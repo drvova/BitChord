@@ -56,7 +56,7 @@ pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { b
     // Without a message too: a phone that was just opened has icons to load.
     let more = p.state.tend(host)
     if more {
-        ui.dispatch_with(mut scene, mut p, .Tick, Phone.draw) { mut _p, move _msg, move cmds => cmds.after(std.time.millis(1), .Paint); move cmds }
+        ui.dispatch_with(mut scene, mut p, .Tick, Phone.draw) { mut p, move _msg, move cmds => cmds.after(std.time.millis(p.state.nap()), .Paint); move cmds }
     }
     if changed || more { scene.invalidate() }
 }
@@ -92,6 +92,7 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
     }
     let _ = update(mut p.state, move msg)
     let _ = tend_poster(mut p.state)
+    rest_film(mut p.state)
     // The surface's own ticks take over again when it is back.
     p.state.ticking = p.due
     if !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }

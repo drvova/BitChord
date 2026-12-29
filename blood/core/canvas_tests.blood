@@ -1,0 +1,60 @@
+namespace bitchord.canvas_tests
+
+priv fn list() -> Vec<bitchord.canvas.Clip> {
+    bitchord.canvas.index(std.bytes.of_str("{\"items\":[
+        {\"song\":\"Night Drive\",\"artist\":\"Ada Mare\",\"url\":\"https://c.test/1.mp4\",\"album\":\"Roads\"},
+        {\"song\":\"Night Drive\",\"artist\":\"Ada Mare & Béla\",\"url\":\"https://c.test/2.m3u8\",\"album\":\"\"},
+        {\"song\":\"Lüge\",\"artist\":\"Émile, Joan\",\"url\":\"https://c.test/3.m3u8\"},
+        {\"song\":\"No address\",\"artist\":\"Ada Mare\"}, {\"song\":\"Plain\",\"artist\":\"Ada Mare\",\"url\":\"http://c.test/4.mp4\"}, {\"song\":7}, 5]}"))
+}
+priv fn found(title: str, artist: str, album: str) -> str { if bitchord.canvas.find(list(), title, artist, album) is .Some(c) { c.url.clone() } else { "" } }
+
+test "canvas: reads the list, and leaves out what is no use" {
+    assert list().len() == 3 && list()[2].album == ""
+    for bad in ["", "[]", "{}", "{\"items\":5}", "<html>"] { assert bitchord.canvas.index(std.bytes.of_str(bad)).len() == 0 }
+}
+
+test "canvas: finds the very song, and nothing that only looks like it" {
+    assert found("Night Drive", "Ada Mare", "") == "https://c.test/1.mp4"
+    assert found("NIGHT DRIVE! (Official Video) | Some Label", "ada mare", "Roads") == "https://c.test/1.mp4"
+    // Another album is another recording.
+    assert found("Night Drive", "Ada Mare", "Roads (Live)") == "https://c.test/2.m3u8" && found("Night Drive", "Ada Mare & Bela", "Roads") == ""
+    // Something like it is found first, and then it isn't it.
+    assert found("Night Drive (Remix)", "Ada Mare", "") == ""
+    assert found("Drive", "Ada Mare", "") == ""
+    assert found("Night Drive", "Ada", "") == ""
+    // Everybody the song names has to be there; the list may name more.
+    assert found("Luge", "Emile & Joan", "") == "https://c.test/3.m3u8" && found("Luge", "Emile, Joan", "") == "https://c.test/3.m3u8"
+    assert found("Lüge", "Joan", "") == "https://c.test/3.m3u8"
+    // Not even in another order, there or here.
+    assert found("Lüge", "Joan & Émile", "") == "" && found("Lüge", "Émile, Joan, Max", "") == ""
+    assert found("", "Ada Mare", "") == "" && found("Night Drive", "", "") == "" && found("夜", "Ada Mare", "") == ""
+}
+
+test "canvas: names without accents, signs and packaging, as the Kotlin app has them" {
+    assert bitchord.canvas.normal("  Beyoncé – CRAZY   in Love (feat. JAY-Z)") == "beyonce crazy in love feat jay z"
+    assert bitchord.canvas.artists("A ft. B & C x D featuring E, Max × Félix with F") == ["a", "b", "c", "d", "e", "max", "felix", "f"]
+    // A name that begins like one of the words is a name.
+    assert bitchord.canvas.artists("Xavier Withers Feature") == ["xavier withers feature"]
+    assert bitchord.canvas.cleaned("One [4K] (From \"Film\") Two (Live)") == "One Two (Live)"
+    assert bitchord.canvas.cleaned("Song Official Music Video") == "Song"
+    assert bitchord.canvas.cleaned("Lyrically (Official") == "Lyrically (Official"
+    assert bitchord.canvas.cleaned("[Intro]") == "[Intro]"
+}
+
+priv fn line(codec: str, side: str, rate: str, to: str) -> str { "#EXT-X-STREAM-INF:BANDWIDTH=$rate,CODECS=\"$codec\",RESOLUTION=$side\n$to\n" }
+
+test "canvas: picks a film's version, and what to fetch of it" {
+    let base = "https://v.test/a/master.m3u8"
+    let master = "#EXTM3U\n${line("avc1.64", "1080x1080", "9", "big")}${line("hvc1.2", "768x768", "5", "new")}${line("avc1.64", "486x486", "4", "s2")}${line("avc1.64", "768x768", "7", "/m")}${line("avc1.64", "486x486", "3", "s1")}"
+    assert bitchord.hls.films(master, base) == ["https://v.test/m", "https://v.test/a/s1", "https://v.test/a/s2", "https://v.test/a/big"]
+    assert bitchord.hls.films("<html>", base).len() == 0 && bitchord.hls.films("#EXTM3U\n#EXTINF:2,\na.ts", base) == [base.clone()]
+    // Apple's are one file, named again for each part of it.
+    let one = "#EXTM3U\n#EXT-X-MAP:URI=\"f.mp4\",BYTERANGE=\"868@0\"\n#EXTINF:3,\n#EXT-X-BYTERANGE:100@868\nf.mp4\n#EXTINF:3,\n#EXT-X-BYTERANGE:50\nf.mp4\n#EXT-X-ENDLIST"
+    let .Some(film) = bitchord.hls.film(one, base) else { assert false; return }
+    assert film == bitchord.hls.Film { parts: ["https://v.test/a/f.mp4"], size: 1018 }
+    let .Some(many) = bitchord.hls.film("#EXTM3U\n#EXTINF:2,\na.ts\n#EXTINF:2,\nhttps://w.test/b.ts\n#EXT-X-ENDLIST", base) else { assert false; return }
+    assert many.parts == ["https://v.test/a/a.ts", "https://w.test/b.ts"] && many.size == 0
+    // One that goes on, one that is locked, parts of two files, and one without https.
+    for bad in [one.replace("#EXT-X-ENDLIST", ""), one.replace("#EXTINF:3,", "#EXT-X-KEY:METHOD=AES-128,URI=\"k\""), one.replace("50\nf.mp4", "50\ng.mp4"), "#EXTM3U\n#EXTINF:1,\nhttp://v.test/a.ts\n#EXT-X-ENDLIST", "#EXTM3U\n#EXT-X-ENDLIST"] { assert bitchord.hls.film(bad, base) is .None }
+}

@@ -7,11 +7,13 @@
 // The activity owns the pixels, not the swapchain. Only its event thread accesses
 // this table. Bound both the number of IDs and the packed copy per frame slot.
 #define ANDROID_IMAGE_SLOTS 1024u
-#define ANDROID_IMAGE_BYTES (16u * 1024u * 1024u)
+// BitChord: 24 MiB instead of 16, so a moving cover fits beside the still ones.
+#define ANDROID_IMAGE_BYTES (24u * 1024u * 1024u)
 
 typedef struct AndroidImage {
     uint8_t *rgba;
     uint32_t width, height;
+    uint64_t serial; // BitChord: the generation it was put at.
 } AndroidImage;
 
 typedef struct AndroidImages {
@@ -40,9 +42,8 @@ static inline uint32_t android_image_put(AndroidImages *images, uint64_t id,
     if (!copy) return 0;
     memcpy(copy, rgba, len);
     free(slot->rgba);
-    *slot = (AndroidImage){ copy, (uint32_t)w, (uint32_t)h };
+    *slot = (AndroidImage){ copy, (uint32_t)w, (uint32_t)h, ++images->generation };
     images->bytes = other + (uint32_t)len;
-    images->generation++;
     return (uint32_t)id;
 }
 

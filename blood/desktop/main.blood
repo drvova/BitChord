@@ -50,7 +50,7 @@ pub fn main() -> u8 {
         let scene = ui.Scene.new<bitchord.app.Msg>(1080.0, 720.0)
         ui.dispatch_with(mut scene, mut state, .Open, bitchord.app.draw) { mut s, move msg, move cmds =>
             if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
-            if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }
+            if s.tend(host) { cmds.after(std.time.millis(s.nap()), .Paint) }
             move cmds
         }
         // `Window.run_with`, but with a look at each frame after it is shown.
@@ -58,7 +58,7 @@ pub fn main() -> u8 {
         loop {
             let open = shell.poll_inputs_with(16, mut events, mut scene, mut state, ui.OutlineText {}, bitchord.app.draw) { mut s, move msg, move cmds =>
                 if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
-                if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }
+                if s.tend(host) { cmds.after(std.time.millis(s.nap()), .Paint) }
                 move cmds
             }
             if !open || scene.quit { break }
@@ -68,7 +68,7 @@ pub fn main() -> u8 {
             if state.look(mut scene, shell.core.fb, host) {
                 ui.dispatch_with(mut scene, mut state, .Paint, bitchord.app.draw) { mut s, move msg, move cmds =>
                     if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
-                    if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }
+                    if s.tend(host) { cmds.after(std.time.millis(s.nap()), .Paint) }
                     move cmds
                 }
             }

@@ -1,0 +1,73 @@
+/// A short film that comes as a playlist, as moving covers do. It is brought here whole, once, and
+/// not by the system's player, which would fetch it again each time it starts over.
+namespace bitchord.hls
+
+/// How large a picture is still worth it, on its shorter side. More than a phone shows at the size of a cover.
+priv const MOST_SIDE: u64 = 768
+priv const MOST_PARTS: u64 = 40
+
+/// The files that make up a film, in order: read one after the other they are one file. `size` is how
+/// large the only one is, when the playlist says.
+@derive(Eq, Show)
+pub struct Film { pub parts: Vec<str> = [], pub size: u64 = 0 }
+
+/// The versions of a film every phone can decode, H.264, the best one first. A list of pieces is its own answer.
+pub fn films(text: str, base: str) -> Vec<str> {
+    if !text.trim().starts_with("#EXTM3U") { return [] }
+    if text.contains("#EXTINF:") { return [base.clone()] }
+    let found: Vec<(u64, str)> = []
+    let rank: u64 = 0
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.starts_with("#EXT-X-STREAM-INF:") {
+            let codecs = attribute(line, "CODECS")
+            let of = attribute(line, "RESOLUTION")
+            let across = of.find("x") ?? of.len()
+            let side = std.num.min(std.num.parse_u64(of[0..across]) ?? 0, std.num.parse_u64(of[std.num.min(across + 1, of.len())..of.len()]) ?? 0)
+            let rate = std.num.min(std.num.parse_u64(attribute(line, "BANDWIDTH")) ?? 0, 99_999_999)
+            // The largest that isn't too large, and of those the lightest; then the ones that are, smallest first.
+            let far = if side <= MOST_SIDE { MOST_SIDE - side } else { side }
+            rank = if codecs.is_empty() || codecs.contains("avc1") { std.num.min(far, 100_000) * 100_000_000 + rate + 1 } else { 0 }
+        } else if !line.is_empty() && !line.starts_with("#") {
+            if rank > 0 { found.push((rank, resolve(base, line))) }
+            rank = 0
+        }
+    }
+    found.sort_by_key(|x| x.0)
+    let out: Vec<str> = []
+    for f in found { out.push(f.1.clone()) }
+    out
+}
+
+/// What to fetch for a list of pieces. None when it is locked, goes on for ever, or its pieces are parts of several files.
+pub fn film(text: str, base: str) -> Option<Film> {
+    if !text.trim().starts_with("#EXTM3U") || !text.contains("#EXT-X-ENDLIST") { return .None }
+    let out = Film {}
+    let ranged = false
+    let next: u64 = 0
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.starts_with("#EXT-X-KEY:") && attribute(line, "METHOD") != "NONE" { return .None }
+        if line.starts_with("#EXT-X-BYTERANGE:") { ranged = true; next = reach(line[17..line.len()], next) }
+        let url = ""
+        if line.starts_with("#EXT-X-MAP:") {
+            url = resolve(base, attribute(line, "URI"))
+            if !attribute(line, "BYTERANGE").is_empty() { ranged = true; next = reach(attribute(line, "BYTERANGE"), 0) }
+        } else if !line.is_empty() && !line.starts_with("#") { url = resolve(base, line) }
+        if url.is_empty() { continue }
+        let n = out.parts.len()
+        if n == 0 || !ranged || out.parts[n - 1] != url { out.parts.push(url) }
+        if ranged && out.parts.len() > 1 { return .None }
+        if out.parts.len() > MOST_PARTS { return .None }
+        out.size = std.num.max(out.size, next)
+    }
+    if out.parts.len() == 0 { return .None }
+    for p in out.parts { if !p.starts_with("https://") { return .None } }
+    .Some(out)
+}
+/// Where "length@from" ends. Without a "from" it goes on from `next`.
+priv fn reach(range: str, next: u64) -> u64 {
+    let at = range.find("@") ?? range.len()
+    let n = std.num.min(std.num.parse_u64(range[0..at].trim()) ?? 0, 1 << 40)
+    n + if at < range.len() { std.num.min(std.num.parse_u64(range[at + 1..range.len()].trim()) ?? 0, 1 << 40) } else { next }
+}

@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #undef ANativeActivity_onCreate
 #undef blood_android_open
@@ -68,6 +69,29 @@ static bool leanback(JNIEnv *env) {
     return is;
 }
 
+// For `Film.java`'s thread. In audio/film.c.
+extern int bitchord_film_wanted(uint32_t id);
+extern void bitchord_film_end(uint32_t id, bool lost);
+extern bool bitchord_film_picture(uint32_t id, const uint8_t *const plane[3], const size_t room[3], const int32_t row[3], const int32_t step[3],
+                                  int32_t left, int32_t top, int32_t width, int32_t height, bool sd, bool full, int64_t next);
+static jint JNICALL film_wanted(JNIEnv *env, jclass c, jint id) { (void)env; (void)c; return bitchord_film_wanted((uint32_t)id); }
+static void JNICALL film_end(JNIEnv *env, jclass c, jint id, jboolean lost) { (void)env; (void)c; bitchord_film_end((uint32_t)id, lost); }
+static jboolean JNICALL film_picture(JNIEnv *env, jclass c, jint id, jobject y, jobject u, jobject v, jintArray shape, jlong next) {
+    (void)c;
+    jobject from[3] = {y, u, v};
+    const uint8_t *plane[3];
+    size_t room[3];
+    for (int i = 0; i < 3; i++) {
+        jlong n = from[i] ? (*env)->GetDirectBufferCapacity(env, from[i]) : 0;
+        plane[i] = n > 0 ? (*env)->GetDirectBufferAddress(env, from[i]) : NULL;
+        room[i] = n > 0 ? (size_t)n : 0;
+    }
+    jint s[12];
+    if (!shape || (*env)->GetArrayLength(env, shape) != 12) return JNI_FALSE;
+    (*env)->GetIntArrayRegion(env, shape, 0, 12, s);
+    return bitchord_film_picture((uint32_t)id, plane, room, (int32_t[]){s[0], s[2], s[4]}, (int32_t[]){s[1], s[3], s[5]}, s[6], s[7], s[8], s[9], s[10] != 0, s[11] != 0, next);
+}
+
 __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActivity *a, void *saved, size_t size) {
     vm = a->vm;
     JNIEnv *env = a->env;
@@ -79,6 +103,8 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     const JNINativeMethod ways[] = {
         {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"queue", "()[B", (void *)queue}, {"picture", "()[B", (void *)picture},
         {"poke", "()V", (void *)poke},
+        {"filmWanted", "(I)I", (void *)film_wanted}, {"filmEnd", "(IZ)V", (void *)film_end},
+        {"filmPicture", "(ILjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;[IJ)Z", (void *)film_picture},
     };
     (*env)->RegisterNatives(env, (*env)->GetObjectClass(env, a->clazz), ways, sizeof ways / sizeof *ways);
     blood_host_on_create(a, saved, size);
@@ -133,6 +159,16 @@ static bool bars(JNIEnv *env, const char *light) {
     return !(*env)->ExceptionCheck(env);
 }
 
+// MainActivity.film("7 /path")
+static bool film(JNIEnv *env, const char *text) {
+    jclass here = (*env)->GetObjectClass(env, activity);
+    jmethodID way = here ? (*env)->GetStaticMethodID(env, here, "film", "(Ljava/lang/String;)V") : NULL;
+    jstring what = way ? (*env)->NewStringUTF(env, text) : NULL;
+    if (!what) return false;
+    (*env)->CallStaticVoidMethod(env, here, way, what);
+    return !(*env)->ExceptionCheck(env);
+}
+
 static bool with_java(bool (*what)(JNIEnv *, const char *), const char *text) {
     if (!vm || !activity) return false;
     JNIEnv *env = NULL;
@@ -154,5 +190,10 @@ static bool with_java(bool (*what)(JNIEnv *, const char *), const char *text) {
 }
 
 bool bitchord_open_url(const char *url) { return with_java(view, url); }
+bool bitchord_film(uint32_t id, const char *path) {
+    char text[4096];
+    int n = snprintf(text, sizeof text, "%u %s", id, path);
+    return n > 0 && (size_t)n < sizeof text && with_java(film, text);
+}
 bool bitchord_sign_in(void) { return with_java(login, ""); }
 void bitchord_bars(bool light) { with_java(bars, light ? "1" : "0"); }

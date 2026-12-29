@@ -1,0 +1,23 @@
+namespace bitchord.audio_tests
+
+/// Where the decoder is a program that may not be installed, there is nothing to see.
+test "audio: a short film goes round and round, and stops when nobody looks" {
+    provide { std.sys.Host, bitchord.audio.Player } {
+        if bitchord.audio.Player.film_can() {
+            assert bitchord.audio.Player.film_open(std.bytes.of_str("audio/testdata/film.mp4"))
+            let wait: i64 = 0
+            let px = std.Vec.filled<u8>(720 * 720 * 4, 0)
+            let seen: u64 = 0
+            // More than its one second has.
+            for _ in 0..4000 {
+                let side = bitchord.audio.Player.film_look(mut wait)
+                if side < 0 || seen >= 30 { break }
+                if side == 720 { assert bitchord.audio.Player.film_take(mut px); seen += 1 }
+                std.time.sleep(std.time.millis(wait))
+            }
+            assert seen == 30 && px[0] > 210 && px[1] < 60 && px[2] < 45 && px[3] == 255
+            bitchord.audio.Player.film_close()
+            assert bitchord.audio.Player.film_look(mut wait) == -1 && !bitchord.audio.Player.film_take(mut px)
+        }
+    }
+}

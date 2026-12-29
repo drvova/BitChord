@@ -49,6 +49,7 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
             v.col("look", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v => switch_row(s, mut v, "light", "Light theme", .Sun, s.light, .Theme) } }
             footer(s, mut v, "look footer", "The player keeps the colours of the cover.")
         }
+        film_settings(s, mut v, card)
         heading(s, mut v, "lyrics heading", "LYRICS")
         v.col("lyrics", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
             line_to(s, mut v, "tongue", "Translate to", .Lyrics, if s.tongue.is_empty() { "Off" } else { bitchord.translate.name(s.tongue) }, .Pick { part: .Tongue })

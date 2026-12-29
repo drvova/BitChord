@@ -1,0 +1,88 @@
+namespace bitchord.app_tests
+
+/// The list of moving covers, two of them as playlists. Writes down what it is asked for.
+layer Films(move dir: str, move clip: Vec<u8>): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, _body: str, _who: str) -> u32 {
+        note(dir, "asked", "${noted(dir, "asked")}${url[url.rfind("/") ?? 0..url.len()]} ")
+        if !noted(dir, "down").is_empty() { return 9 }
+        if url == bitchord.canvas.INDEX { 1 } else if url.ends_with("/plain.mp4") { 2 } else if url.ends_with("/master.m3u8") { 3 } else if url.ends_with("/big") { 4 } else if url.ends_with("/small") { 5 } else if url.ends_with("/a.ts") || url.ends_with("/b.ts") { 6 } else if url.ends_with("/page.mp4") { 7 } else { 9 }
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let text = match id {
+            1 => "{\"items\":[{\"song\":\"Plain\",\"artist\":\"Ann\",\"url\":\"https://v.test/plain.mp4\"},{\"song\":\"Listed\",\"artist\":\"Ann\",\"url\":\"https://v.test/x/master.m3u8\"},{\"song\":\"Page\",\"artist\":\"Ann\",\"url\":\"https://v.test/page.mp4\"}]}"
+            2 => return .Back { body: clip.clone() }
+            3 => "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"avc1.64\",RESOLUTION=768x768\nbig\n#EXT-X-STREAM-INF:BANDWIDTH=5,CODECS=\"avc1.64\",RESOLUTION=360x360\nsmall\n"
+            4 => "#EXTM3U\n#EXT-X-MAP:URI=\"big.mp4\",BYTERANGE=\"9@0\"\n#EXTINF:3,\n#EXT-X-BYTERANGE:99999999@9\nbig.mp4\n#EXT-X-ENDLIST"
+            5 => "#EXTM3U\n#EXTINF:3,\na.ts\n#EXTINF:3,\nb.ts\n#EXT-X-ENDLIST"
+            6 => { let ts = Vec.filled<u8>(376, 0); ts[0] = 0x47; ts[188] = 0x47; return .Back { body: ts } }
+            7 => "<html>not a film at all</html>"
+            _ => return .Failed
+        }
+        .Back { body: std.bytes.of_str(text) }
+    }
+    fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
+}
+
+priv fn look(mut s: bitchord.app.State, now: i64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } { for _ in 0..12 { bitchord.app.tend_film(mut s, now) } }
+priv fn asked(dir: str) -> str needs { std.sys.Fs } { let all = noted(dir, "asked"); note(dir, "asked", ""); all }
+
+test "app: a song's moving cover is found and kept, and only when it would be seen" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-films")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        provide { bitchord.audio.Player, Alone, Films(dir.clone(), std.sys.Fs.read("audio/testdata/film.mp4")?) } {
+            let s = bitchord.app.State.new("/nowhere", std.path.join(dir, "settings"))
+            for x in ["Plain", "Listed", "Page", "None"] { s.songs.push(bitchord.library.Song { path: x.clone(), title: x.clone(), artist: "Ann", video: "id$x" }) }
+            s.songs.push(bitchord.library.Song { path: "own", title: "Plain", artist: "Ann" })
+            s.queue.order = [0, 1, 2, 3, 4]
+            s.film.here = true
+
+            // Nobody is asked while it stands still, is put away, is switched off, or costs money.
+            look(mut s, 1000)
+            s.now.playing = true
+            look(mut s, 1000)
+            s.open = true
+            s.metered = true
+            look(mut s, 1000)
+            s.metered = false
+            s.film.on = false
+            look(mut s, 1000)
+            assert asked(dir) == ""
+
+            s.film.on = true
+            look(mut s, 1000)
+            assert asked(dir) == "/canvas.json /plain.mp4 " && there(s.film.path) && s.film.path.ends_with(".mp4")
+            // Two halves make one, and the version that is too large is passed over.
+            s.queue.at = 1
+            look(mut s, 2000)
+            assert asked(dir) == "/master.m3u8 /big /small /a.ts /b.ts " && s.film.path.ends_with(".ts") && std.sys.Fs.read(s.film.path)?.len() == 752
+            // Something that isn't a film, a song without one, and a file of one's own.
+            s.queue.at = 2
+            look(mut s, 3000)
+            assert asked(dir) == "/page.mp4 " && s.film.path.is_empty()
+            for at in [3u64, 4] { s.queue.at = at; look(mut s, 4000); assert asked(dir) == "" && s.film.path.is_empty() }
+            // It is there the next time, without the network, and on mobile data only when that is wanted.
+            note(dir, "down", "yes")
+            s.queue.at = 0
+            look(mut s, 5000)
+            assert asked(dir) == "" && there(s.film.path)
+            s.metered = true
+            look(mut s, 5000)
+            assert s.film.path.is_empty()
+            s.film.mobile = true
+            look(mut s, 5000)
+            assert !s.film.path.is_empty()
+            // The list is read again after half an hour, and the old one kept when it doesn't come.
+            s.queue.at = 1
+            look(mut s, 1000 + bitchord.canvas.TTL_MS + 1)
+            assert asked(dir) == "/canvas.json /canvas.json " && !s.film.path.is_empty()
+
+            s.film.on = false
+            let later = bitchord.app.State.new("/nowhere", "")
+            later.restore(s.save())
+            assert !later.film.on && later.film.mobile
+        }
+    }
+}

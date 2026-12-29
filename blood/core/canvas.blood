@@ -1,0 +1,155 @@
+/// Moving covers: which short film belongs to a song, by the list `CommunityCanvas.kt` asks. It is one file of songs and
+/// addresses that people keep by hand, so a song is looked up here and nobody is told which. The other
+/// places the Kotlin app asks want a token taken from somebody's web player, and are left out.
+namespace bitchord.canvas
+
+pub const INDEX: str = "https://vivimusicanvas.mkmdevilmi.workers.dev/canvas.json"
+/// How long the list is good for, in milliseconds.
+pub const TTL_MS: i64 = 30 * 60 * 1000
+priv const MOST_CLIPS: u64 = 20000
+
+@derive(Eq, Show)
+pub struct Clip { pub song: str, pub artist: str, pub album: str = "", pub url: str }
+
+/// The songs in the list. Entries without a song, an artist or an https address are left out.
+pub fn index(body: [u8]) -> Vec<Clip> {
+    let out: Vec<Clip> = []
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return out }
+    let .Some(items) = doc.root().get("items") else { return out }
+    let it = items.elems()
+    while it.next(items) is .Some(x) {
+        let clip = Clip { song: text(x, "song"), artist: text(x, "artist"), album: text(x, "album"), url: text(x, "url") }
+        if clip.song.is_empty() || clip.artist.is_empty() || !clip.url.starts_with("https://") || out.len() >= MOST_CLIPS { continue }
+        out.push(move clip)
+    }
+    out
+}
+priv fn text(n: std.json.DocNode, key: str) -> str { if n.get(key) is .Some(x) { x.as_str() ?? "" } else { "" } }
+
+/// The film for a song, as `CanvasRepository.canvasFor` finds it: the first entry that says something like the song's
+/// names, and that only when it is the very song. `album` may be "", as it often isn't known.
+pub fn find(all: Vec<Clip>, title: str, artist: str, album: str) -> Option<Clip> {
+    let title = cleaned(title)
+    let artist = cleaned(artist)
+    if title.is_empty() || artist.is_empty() { return .None }
+    let want = normal(title)
+    let by = normal(artist)
+    let from = normal(album)
+    for c in all {
+        let song = normal(c.song)
+        let credited = normal(c.artist)
+        let listed = normal(c.album)
+        if song.is_empty() || !(want.contains(song) || song.contains(want)) { continue }
+        if credited.is_empty() || !(by.contains(credited) || credited.contains(by)) { continue }
+        if !listed.is_empty() && !from.is_empty() && listed != from { continue }
+        return if matches(c, title, artist, album) { .Some(c.clone()) } else { .None }
+    }
+    .None
+}
+
+/// `CanvasArtwork.matches`: the same title, everybody who sings it, and the same album where both know one.
+pub fn matches(c: Clip, title: str, artist: str, album: str) -> bool {
+    if normal(c.song) != normal(title) { return false }
+    let theirs = artists(c.artist)
+    let ours = artists(artist)
+    if ours.len() == 0 || theirs.len() == 0 { return false }
+    for want in ours {
+        let there = false
+        for x in theirs { if x == want { there = true } }
+        if !there { return false }
+    }
+    c.album.trim().is_empty() || album.trim().is_empty() || normal(c.album) == normal(album)
+}
+
+/// `normalizeForMatch`: small letters and digits without accents, and one space for everything else.
+pub fn normal(s: str) -> str {
+    let out = ""
+    let gap = false
+    for c in s.chars() { plain(c, mut out, mut gap) }
+    out
+}
+priv fn plain(c: std.text.Char, mut out: str, mut gap: bool) {
+    let raw: u32 = c
+    // The accents themselves, where they come apart from their letter.
+    if raw >= 0x300 && raw <= 0x36f { return }
+    let b: u8 = if raw < 128 { std.text.ascii_lower(raw.to_u8()) } else if raw >= 0xc0 && raw < 0x250 { LATIN.byte((raw - 0xc0).to_u64()) } else if raw >= 0x1e00 && raw < 0x1f00 { MORE.byte((raw - 0x1e00).to_u64()) } else { '-' }
+    if !((b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')) { gap = true; return }
+    if gap && !out.is_empty() { out.push(" ") }
+    gap = false
+    out.push_byte(b)
+}
+/// The letters under the accents of U+00C0 to U+024F and U+1E00 to U+1EFF, by Unicode's decompositions, and "-" where there is
+/// none: Blood 0.0.26 has no normalization of its own.
+priv const LATIN: str = "aaaaaa-ceeeeiiii-nooooo--uuuuy--aaaaaa-ceeeeiiii-nooooo--uuuuy-yaaaaaaccccccccdd--eeeeeeeeeegggggggghh--iiiiiiiii---jjkk-llllll----nnnnnn---oooooo--rrrrrrsssssssstttt--uuuuuuuuuuuuwwyyyzzzzzz---------------------------------oo-------------uu----------------------------aaiioouuuuuuuuuu-aaaa----ggkkoooo--j---gg--nnaa----aaaaeeeeiiiioooorrrruuuusstt--hh------aaeeooooooooyy----------------------------"
+priv const MORE: str = "aabbbbbbccddddddddddeeeeeeeeeeffgghhhhhhhhhhiiiikkkkkkllllllllmmmmmmnnnnnnnnoooooooopppprrrrrrrrssssssssssttttttttuuuuuuuuuuvvvvwwwwwwwwwwxxxxyyzzzzzzhtwy------aaaaaaaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeeeeeiiiioooooooooooooooooooooooouuuuuuuuuuuuuuyyyyyyyy------"
+
+/// `splitArtists`: who is named in a credit, each as `normal` writes it.
+pub fn artists(credit: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    let i: u64 = 0
+    while i < credit.len() {
+        let end = i
+        while end < credit.len() && wordy(credit.byte(end)) { end += 1 }
+        if end > i {
+            let word = credit[i..end].lower()
+            let alone = (i > 0 && credit.byte(i - 1) == ' ') && (end < credit.len() && credit.byte(end) == ' ')
+            if word == "feat" || word == "ft" || word == "featuring" || word == "with" || (alone && (word == "x" || word == "×")) { add(mut out, credit[from..i]); from = end }
+            i = end
+            continue
+        }
+        if credit.byte(i) == ',' || credit.byte(i) == '&' { add(mut out, credit[from..i]); from = i + 1 }
+        i += 1
+    }
+    add(mut out, credit[from..credit.len()])
+    out
+}
+priv fn add(mut out: Vec<str>, name: str) { let n = normal(name); if !n.is_empty() { out.push(n) } }
+/// Part of a word: also every byte of a letter outside ASCII.
+priv fn wordy(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b >= 128 }
+
+priv const PACKED: [str; 5] = ["from", "official", "lyrical", "video", "audio"]
+priv const LOOSE: [str; 6] = ["official video", "official audio", "official music video", "lyrical", "full song", "4k video"]
+
+/// `cleaned`: a title without the packaging YouTube puts round it, or as it is when nothing else is left.
+pub fn cleaned(title: str) -> str {
+    let low = lower(title)
+    let out = ""
+    let from: u64 = 0
+    let i: u64 = 0
+    while i < title.len() {
+        let to = i
+        let b = title.byte(i)
+        if b == '(' || b == '[' {
+            let close: u8 = if b == '(' { ')' } else { ']' }
+            let end = i + 1
+            while end < title.len() && title.byte(end) != close { end += 1 }
+            let drop = b == '['
+            for p in PACKED { if std.text.matches_at(low, i + 1, p) { drop = true } }
+            if drop && end < title.len() { to = end + 1 }
+        } else if i == 0 || !wordy(title.byte(i - 1)) {
+            for p in LOOSE { if std.text.matches_at(low, i, p) && (i + p.len() == title.len() || !wordy(title.byte(i + p.len()))) { to = i + p.len() } }
+        }
+        if to == i { i += 1; continue }
+        out.push(title[from..i])
+        out.push(" ")
+        from = to
+        i = to
+    }
+    out.push(title[from..title.len()])
+    out = out[0..out.find(" | ") ?? out.len()].clone()
+    let kept: Vec<str> = []
+    for w in out.split(" ") { if !w.trim().is_empty() { kept.push(w.trim().clone()) } }
+    if kept.len() == 0 { title.clone() } else { std.text.join(kept, " ") }
+}
+/// Small ASCII letters, with every byte where it was.
+priv fn lower(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..s.len() { out.push_byte(std.text.ascii_lower(s.byte(i))) }
+    out.to_str() ?? s.clone()
+}
+
+/// What a film's file is by its first bytes: ".mp4", ".ts", or "" for anything else.
+pub fn kind(b: [u8]) -> str {
+    if b.len > 12 && b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p' { ".mp4" } else if b.len > 376 && b[0] == 0x47 && b[188] == 0x47 && b[376] == 0x47 { ".ts" } else { "" }
+}

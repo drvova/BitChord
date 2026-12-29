@@ -1,0 +1,214 @@
+/// Moving covers: `CanvasRepository.kt` and `CanvasArtworkPlayer.kt`. A short film some songs have, over the cover of the open
+/// player while it plays. The still cover is always under it, so whatever goes wrong here leaves that.
+namespace bitchord.app
+
+/// What there is to do for the playing song's film.
+@derive(Copy, Eq, Show)
+enum Reel { Look, Versions, Pieces, Parts, Over }
+
+struct Film {
+    /// This device can show them at all.
+    here: bool = false
+    on: bool = true
+    /// Also where the network is paid by the byte.
+    mobile: bool = false
+    /// The list of songs that have one, when it came or didn't, and whether it was asked for at all.
+    index: Vec<bitchord.canvas.Clip> = []
+    came: i64 = 0
+    asked: bool = false
+    /// Whose film it is: `reel_key`.
+    song: str = ""
+    step: Reel = .Look
+    url: str = ""
+    versions: Vec<str> = []
+    parts: Vec<str> = []
+    at: u64 = 0
+    bytes: Vec<u8> = []
+    request: u32 = 0
+    tries: u64 = 0
+    /// The file, once it is here.
+    path: str = ""
+    /// The decoder has it.
+    rolls: bool = false
+    picture: ui.ImageId = ui.ImageId { raw: 0 }
+    px: Vec<u8> = []
+    /// How much of the cover it hides.
+    seen: f32 = 0.0
+    nap: i64 = 1
+}
+priv const FILM_TRIES: u64 = 2
+/// No reply is longer than this either.
+priv const MOST_FILM: u64 = 8 << 20
+/// `CanvasCache.CACHE_LIMIT_BYTES`.
+priv const FILMS_KEPT: u64 = 150 << 20
+
+/// The song a film is looked for, by its names: another recording's number is the same song. A file from elsewhere is
+/// never asked about, as in the Kotlin app.
+priv fn reel_key(s: State) -> str {
+    let .Some(song) = s.song() else { return "" }
+    if number(s.songs[song]).is_empty() { "" } else { "${s.songs[song].title}\n${s.songs[song].artist}" }
+}
+priv fn film_allowed(s: State) -> bool { s.film.here && s.film.on && (!s.metered || s.film.mobile) && !s.settings.is_empty() }
+priv fn film_on_show(s: State) -> bool { s.open && s.panel == .Cover && s.now.playing }
+
+/// The film's picture and how much of the cover it hides, for the player.
+fn State.film_now(s: State) -> Option<(ui.ImageId, f32)> { if s.film.picture.is_none() || s.film.seen <= 0.0 { .None } else { .Some((s.film.picture, s.film.seen)) } }
+/// In how many milliseconds `tend` wants to be called again, after it said so.
+pub fn State.nap(s: State) -> i64 { s.film.nap }
+
+/// Lets go of what there is for the song before.
+fn drop_film(mut s: State) needs { bitchord.audio.Player } {
+    if s.film.rolls { bitchord.audio.Player.film_close(); s.film.rolls = false }
+    if s.film.request != 0 { s.online.dropped.push(s.film.request); s.film.request = 0 }
+    s.film.song = ""
+    s.film.step = .Look
+    s.film.url = ""
+    s.film.versions = []
+    s.film.parts = []
+    s.film.bytes = []
+    s.film.at = 0
+    s.film.tries = 0
+    s.film.path = ""
+    take_down(mut s)
+}
+priv fn take_down(mut s: State) { if !s.film.picture.is_none() { s.gallery.release(s.film.picture) }; s.film.picture = ui.ImageId.none(); s.film.seen = 0.0 }
+/// Out of sight the decoder is given back. The last picture stays until there is a new one.
+fn rest_film(mut s: State) needs { bitchord.audio.Player } { if s.film.rolls { bitchord.audio.Player.film_close(); s.film.rolls = false } }
+/// Nothing is asked for, or shown, any more for this song.
+priv fn give_up_film(mut s: State) needs { bitchord.audio.Player } {
+    let song = s.film.song.clone()
+    drop_film(mut s)
+    s.film.song = song
+    s.film.step = .Over
+}
+
+/// The part of the settings that is about them.
+fn film_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
+    heading(s, mut v, "covers heading", "COVERS")
+    v.col("covers", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+        switch_row(s, mut v, "covers", "Animated cover art", .RowDisc, s.film.on, .Covers { mobile: false })
+        if s.film.on && s.handset && !s.tv {
+            rule(s, mut v, 0, 56.0)
+            switch_row(s, mut v, "mobile", "Play animated cover over cellular", .Cell, s.film.mobile, .Covers { mobile: true })
+        }
+    } }
+    footer(s, mut v, "covers footer", if s.film.here { "Plays the looping video a few songs have instead of a still sleeve, from a list that people keep by hand." } else { "This computer has no ffmpeg program, so covers stand still." })
+}
+
+fn switch_covers(mut s: State, mobile: bool) needs { bitchord.audio.Player } {
+    if mobile { s.film.mobile = !s.film.mobile } else { s.film.on = !s.film.on }
+    if !film_allowed(s) { drop_film(mut s) }
+}
+
+/// The next bit of finding and fetching. Nothing goes out before the player is open on a song that could have one.
+fn tend_film(mut s: State, now: i64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    let key = reel_key(s)
+    if key.is_empty() || !film_allowed(s) { if !s.film.song.is_empty() { drop_film(mut s) }; return }
+    if key != s.film.song { drop_film(mut s); s.film.song = move key }
+    if s.film.step == .Over || !film_on_show(s) { return }
+    match s.film.step {
+        .Look => {
+            if !s.film.asked || now - s.film.came > bitchord.canvas.TTL_MS {
+                let .Some(body) = film_asks(mut s, bitchord.canvas.INDEX) else { return }
+                s.film.asked = true
+                s.film.came = now
+                let list = bitchord.canvas.index(body)
+                // An old one is better than none.
+                if list.len() > 0 { s.film.index = list }
+            }
+            let one = s.film.song.split("\n")
+            let .Some(clip) = bitchord.canvas.find(s.film.index, one[0], one[1], "") else { s.film.step = .Over; return }
+            s.film.url = clip.url.clone()
+            for end in [".mp4", ".ts"] { let path = film_at(s, end); if here(path) { s.film.path = path; s.film.step = .Over; return } }
+            s.film.parts = [clip.url.clone()]
+            s.film.step = if clip.url.contains(".m3u8") { .Versions } else { .Parts }
+        }
+        .Versions => {
+            let url = s.film.url.clone()
+            let .Some(body) = film_asks(mut s, url) else { return }
+            let text = std.text.from_utf8_slice(body) ?? ""
+            s.film.versions = bitchord.hls.films(text, url)
+            if s.film.versions.len() == 1 && s.film.versions[0] == url { film_pieces(mut s, text, url) } else { s.film.step = if s.film.versions.len() > 0 { .Pieces } else { .Over } }
+        }
+        .Pieces => {
+            let url = s.film.versions[0].clone()
+            let .Some(body) = film_asks(mut s, url) else { return }
+            film_pieces(mut s, std.text.from_utf8_slice(body) ?? "", url)
+        }
+        .Parts => {
+            let url = s.film.parts[s.film.at].clone()
+            let .Some(body) = film_asks(mut s, url) else { return }
+            if body.len() == 0 || s.film.bytes.len() + body.len() > MOST_FILM { give_up_film(mut s); return }
+            s.film.bytes.append_cloned(body)
+            s.film.at += 1
+            if s.film.at < s.film.parts.len() { return }
+            let end = bitchord.canvas.kind(s.film.bytes)
+            let path = film_at(s, end)
+            film_room(s, s.film.bytes.len())
+            let done = !end.is_empty() && try { std.sys.Fs.make_dir_all(beside(s, "films"))?; std.sys.Fs.write_atomic(path, s.film.bytes)?; true } catch { std.sys.IoError { .. } => false }
+            s.film.bytes = []
+            if done { s.film.path = path }
+            s.film.step = .Over
+        }
+        .Over => ()
+    }
+}
+/// Goes on with one version's list of pieces, or with the next one when it is too much or can't be read.
+priv fn film_pieces(mut s: State, text: str, url: str) {
+    if bitchord.hls.film(text, url) is .Some(film) && film.size <= MOST_FILM { s.film.parts = film.parts.clone(); s.film.step = .Parts; return }
+    let rest: Vec<str> = []
+    for i in 1..s.film.versions.len() { rest.push(s.film.versions[i].clone()) }
+    s.film.versions = rest
+    s.film.step = if s.film.versions.len() > 0 { .Pieces } else { .Over }
+}
+/// The answer once it is here, and nothing at all when it won't come.
+priv fn film_asks(mut s: State, url: str) -> Option<Vec<u8>> needs { bitchord.net.Net } {
+    if s.film.request == 0 { s.film.request = bitchord.net.Net.start(url, "", ""); return .None }
+    let body = match bitchord.net.Net.check(s.film.request) { .Waiting => return .None, .Failed => [], .Back { body } => body }
+    s.film.request = 0
+    s.film.tries += 1
+    if body.len() == 0 && s.film.tries < FILM_TRIES { return .None }
+    s.film.tries = 0
+    .Some(body)
+}
+priv fn film_at(s: State, end: str) -> str { std.path.join(beside(s, "films"), "${bitchord.lastfm.md5(s.film.url)}$end") }
+/// Removes the films fetched longest ago, until there is room for `more` bytes.
+priv fn film_room(s: State, more: u64) needs { std.sys.Fs } {
+    let dir = beside(s, "films")
+    let all: Vec<(i64, u64, str)> = []
+    let sum = more
+    for e in try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] } {
+        let path = std.path.join(dir, e.name)
+        let is = try { std.sys.Fs.stat(path)? } catch { std.sys.IoError { .. } => continue }
+        sum += is.len
+        all.push((is.modified.ns, is.len, path))
+    }
+    all.sort_by_key(|x| x.0)
+    for x in all { if sum <= FILMS_KEPT { return }; remove(x.2); sum -= x.1 }
+}
+
+/// Puts the film's next picture in the window `host`. True while there will be more, in `nap` milliseconds. The decoder
+/// stops by itself when this doesn't ask: while the music is paused, or another panel is open.
+fn roll_film(mut s: State, host: u64) -> bool needs { bitchord.audio.Player, ui.WindowHost } {
+    if host == 0 || s.film.path.is_empty() { return false }
+    // The player was put away.
+    if !s.open || !film_allowed(s) { rest_film(mut s); take_down(mut s); return false }
+    if !film_on_show(s) || reel_key(s) != s.film.song { return false }
+    if !s.film.rolls {
+        s.film.rolls = bitchord.audio.Player.film_open(std.bytes.of_str(s.film.path))
+        if !s.film.rolls { give_up_film(mut s); return false }
+    }
+    let wait: i64 = 1
+    let side = bitchord.audio.Player.film_look(mut wait)
+    if side < 0 { give_up_film(mut s); return false }
+    s.film.nap = std.num.max(wait, 1)
+    if side == 0 { return true }
+    let n = side.to_u64()
+    if s.film.px.len() != n * n * 4 { s.film.px = std.Vec.filled<u8>(n * n * 4, 0) }
+    if !bitchord.audio.Player.film_take(mut s.film.px) { return true }
+    s.film.picture = ui.ImageId { raw: ui.WindowHost.image(host, s.film.picture.raw.to_u64(), s.film.px, n, n).to_u32() }
+    // No room for it.
+    if s.film.picture.is_none() { give_up_film(mut s); return false }
+    s.film.seen = std.num.min(s.film.seen + 0.1, 1.0)
+    true
+}

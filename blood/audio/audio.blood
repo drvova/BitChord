@@ -55,6 +55,15 @@ pub extern service Player {
     fn cast_stop() = "bc_audio_cast_stop"
     /// How many fetch it now.
     fn cast_listeners() -> u32 = "bc_audio_cast_listeners"
+    /// Whether short films can be shown here: see `film.h`.
+    fn film_can() -> bool = "bc_audio_film_can"
+    /// Rolls a file over and over, without its sound, for as long as `film_look` is called.
+    fn film_open(path: [u8]) -> bool = "bc_audio_film_open"
+    fn film_close() = "bc_audio_film_close"
+    /// The side of its next picture, 0 while there is none, or -1 when there won't be; and in how many milliseconds to look again.
+    fn film_look(mut wait: i64) -> i32 = "bc_audio_film_look"
+    /// That picture, a square of RGBA.
+    fn film_take(mut out: [u8]) -> bool = "bc_audio_film_take"
     fn render(mut out: [f32]) = "bc_audio_render"
 }
 

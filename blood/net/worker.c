@@ -12,13 +12,20 @@ typedef int bc_net_is_in_the_host;
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
 #else
+#include <fcntl.h>
 #include <pthread.h>
 #include <spawn.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <sys/wait.h>
+#include <unistd.h>
 #endif
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -275,6 +282,127 @@ void bc_net_line_heard(uint32_t call, const uint8_t *text, size_t len, uint64_t 
     unlock_line();
     if (!ok) free(s);
 }
+
+// The way to Discord's own app, on a desktop: a socket or pipe it listens on. A message has two numbers
+// in front, what it is for and how long it is. Nothing here waits, so it needs no thread, and what
+// doesn't go through at once closes it.
+#if !defined(__ANDROID__) && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+enum { MAX_FRAME = 64 << 10 };
+static uint8_t frame[8 + MAX_FRAME];
+static size_t frame_len;
+#ifdef _WIN32
+#include <stdio.h>
+static HANDLE desk = INVALID_HANDLE_VALUE;
+static bool desk_is_open(void) { return desk != INVALID_HANDLE_VALUE; }
+static void desk_close(void) { CloseHandle(desk); desk = INVALID_HANDLE_VALUE; }
+static bool desk_find(void) {
+    for (int i = 0; i < 10; i++) {
+        char name[40];
+        snprintf(name, sizeof name, "\\\\.\\pipe\\discord-ipc-%d", i);
+        desk = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+        if (!desk_is_open()) continue;
+        DWORD mode = PIPE_READMODE_BYTE | PIPE_NOWAIT;
+        if (SetNamedPipeHandleState(desk, &mode, NULL, NULL)) return true;
+        desk_close();
+    }
+    return false;
+}
+static bool desk_write(const uint8_t *p, size_t n) { DWORD did = 0; return WriteFile(desk, p, (DWORD)n, &did, NULL) && did == n; }
+// How much came, 0 when nothing has, -1 when it is closed.
+static long desk_read(uint8_t *p, size_t n) {
+    DWORD there = 0, did = 0;
+    if (!PeekNamedPipe(desk, NULL, 0, NULL, &there, NULL)) return -1;
+    if (!there) return 0;
+    return ReadFile(desk, p, there < n ? there : (DWORD)n, &did, NULL) ? (long)did : -1;
+}
+uint32_t bc_net_desk_pid(void) { return GetCurrentProcessId(); }
+#else
+#include <errno.h>
+static int desk = -1;
+static bool desk_is_open(void) { return desk >= 0; }
+static void desk_close(void) { close(desk); desk = -1; }
+static bool desk_try(const char *dir, const char *in, int i) {
+    struct sockaddr_un to = {.sun_family = AF_UNIX};
+    int n = snprintf(to.sun_path, sizeof to.sun_path, "%s/%sdiscord-ipc-%d", dir, in, i);
+    struct stat is;
+    // In a folder everybody can write to, it could be anybody's.
+    if (n < 0 || (size_t)n >= sizeof to.sun_path || stat(to.sun_path, &is) != 0 || !S_ISSOCK(is.st_mode) || is.st_uid != getuid()) return false;
+    desk = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (desk < 0) return false;
+    fcntl(desk, F_SETFD, FD_CLOEXEC);
+    fcntl(desk, F_SETFL, O_NONBLOCK);
+#ifdef SO_NOSIGPIPE
+    setsockopt(desk, SOL_SOCKET, SO_NOSIGPIPE, &(int){1}, sizeof(int));
+#endif
+    if (connect(desk, (struct sockaddr *)&to, sizeof to) == 0) return true;
+    desk_close();
+    return false;
+}
+static bool desk_find(void) {
+    const char *dirs[] = {getenv("XDG_RUNTIME_DIR"), getenv("TMPDIR"), getenv("TMP"), getenv("TEMP"), "/tmp"};
+    // As it is, and from Flatpak and Snap.
+    const char *in[] = {"", "app/com.discordapp.Discord/", "snap.discord/"};
+    for (size_t d = 0; d < sizeof dirs / sizeof *dirs; d++)
+        for (size_t k = 0; dirs[d] && *dirs[d] && k < sizeof in / sizeof *in; k++)
+            for (int i = 0; i < 10; i++) if (desk_try(dirs[d], in[k], i)) return true;
+    return false;
+}
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+static bool desk_write(const uint8_t *p, size_t n) { return send(desk, p, n, MSG_NOSIGNAL) == (ssize_t)n; }
+static long desk_read(uint8_t *p, size_t n) {
+    ssize_t got = recv(desk, p, n, 0);
+    if (got > 0) return (long)got;
+    return got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) ? 0 : -1;
+}
+uint32_t bc_net_desk_pid(void) { return (uint32_t)getpid(); }
+#endif
+bool bc_net_desk_open(void) {
+    if (desk_is_open()) desk_close();
+    frame_len = 0;
+    return desk_find();
+}
+void bc_net_desk_close(void) { if (desk_is_open()) desk_close(); }
+static uint32_t whole(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+bool bc_net_desk_say(uint32_t what, const uint8_t *text, size_t len) {
+    static uint8_t out[8 + MAX_FRAME];
+    if (!desk_is_open() || len > MAX_FRAME) return false;
+    for (int i = 0; i < 4; i++) { out[i] = (uint8_t)(what >> 8 * i); out[4 + i] = (uint8_t)(len >> 8 * i); }
+    if (len) memcpy(out + 8, text, len);
+    if (desk_write(out, 8 + len)) return true;
+    desk_close();
+    return false;
+}
+// Copies the next message's text into `out` and says how long it is: -1 when there is none, -2 when the way is closed.
+int64_t bc_net_desk_hear(uint32_t *what, uint8_t *out, size_t len) {
+    if (!desk_is_open()) return -2;
+    for (;;) {
+        size_t want = 8;
+        if (frame_len >= 8) {
+            uint32_t n = whole(frame + 4);
+            if (n > MAX_FRAME || n > len) { desk_close(); return -2; }
+            want = 8 + n;
+            if (frame_len == want) {
+                *what = whole(frame);
+                if (n) memcpy(out, frame + 8, n);
+                frame_len = 0;
+                return n;
+            }
+        }
+        long got = desk_read(frame + frame_len, want - frame_len);
+        if (got < 0) { desk_close(); return -2; }
+        if (got == 0) return -1;
+        frame_len += (size_t)got;
+    }
+}
+// Milliseconds since 1970.
+uint64_t bc_net_desk_time(void) {
+    struct timespec t;
+    timespec_get(&t, TIME_UTC);
+    return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000;
+}
+#endif
 
 // Opens a link in the browser, or in the app that handles it. On the phones only their own hosts can:
 // android/bridge.c and ios/main.m.

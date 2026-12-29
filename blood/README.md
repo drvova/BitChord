@@ -33,6 +33,8 @@ still the full one, and nothing here changes it.
   (`backend/`), or one of your own. A song, a pause, a skip or a seek happens for everybody, or only the host decides.
   A call silences only the phone that rings. Files on your device play for you alone. A party has no repeat and no
   Automix, its queue stays with you when you leave, and closing the app leaves the party.
+- On a desktop, showing the song in Discord: a switch in the library, off at first. It goes through Discord's own app on the
+  same computer, so there is nothing to sign in to.
 - Radio: the queue goes on with songs like the last one.
 - Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
 - Lyrics for online songs, from [LRCLIB](https://lrclib.net), which gets the song's title, artist and length.
@@ -53,7 +55,7 @@ still the full one, and nothing here changes it.
 - Live broadcasts with DRM: Widevine and FairPlay open only for licensed players.
 - Going on with a download while the app is out of sight and silent.
 - Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
-- Discord.
+- Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
 - Titles and artists from tags, and M4A, OGG or Opus files.
 - TV and Wear OS.

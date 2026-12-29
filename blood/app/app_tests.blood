@@ -128,7 +128,7 @@ test "app: finds songs, plays through the queue by itself, and keeps up with see
         send(mut s, .Toggle)
         assert s.now.playing && s.now.position < 1.0
         provide { Tube(long_tone()?) } { online_songs(dir.path()) }
-        provide { InParty(dir.path().clone()), Station(std.sys.Fs.read("audio/testdata/tone.webm")?, [std.sys.Fs.read("audio/testdata/live0.ts")?, std.sys.Fs.read("audio/testdata/live1.ts")?, std.sys.Fs.read("audio/testdata/live2.ts")?]) } { imports(dir.path()); party(dir.path()); more_online(dir.path()) }
+        provide { InParty(dir.path().clone()), Station(std.sys.Fs.read("audio/testdata/tone.webm")?, [std.sys.Fs.read("audio/testdata/live0.ts")?, std.sys.Fs.read("audio/testdata/live1.ts")?, std.sys.Fs.read("audio/testdata/live2.ts")?]) } { imports(dir.path()); party(dir.path()); provide { Told(dir.path().clone()) } { discord(dir.path()) }; more_online(dir.path()) }
     } }
 }
 
@@ -499,6 +499,62 @@ priv fn noted(dir: str, name: str) -> str needs { std.sys.Fs } { try { std.sys.F
 /// What was said since the last time.
 priv fn told(dir: str) -> str needs { std.sys.Fs } { let all = noted(dir, "said"); note(dir, "said", ""); all }
 priv fn state(video: str, seq: u64, playing: bool, place: u64, anchor: u64) -> str { "{\"type\":\"state\",\"playback\":{\"seq\":$seq,\"queueSeq\":1,\"track\":{\"videoId\":\"$video\",\"title\":\"T\",\"artist\":\"A\"},\"isPlaying\":$playing,\"positionMs\":$place,\"anchorMs\":$anchor}}" }
+
+/// Discord's app, played by files: what it was told, what it says next, and the time.
+layer Told(move dir: str): bitchord.net.Desk needs { std.sys.Fs } {
+    fn open() -> bool { note(dir, "desk", noted(dir, "desk there")); !noted(dir, "desk").is_empty() }
+    fn close() { note(dir, "desk", "") }
+    fn say(what: u32, text: str) -> bool { note(dir, "said", "${noted(dir, "said")}$what $text\n"); true }
+    fn hear() -> (Option<(u32, str)>, bool) {
+        let text = noted(dir, "heard")
+        note(dir, "heard", "")
+        (if text.is_empty() { .None } else { .Some((if text == "ping" { 3 } else { 1 }, text)) }, !noted(dir, "desk").is_empty())
+    }
+    fn pid() -> u32 { 7 }
+    fn time() -> i64 { moment(dir) }
+}
+
+/// The part of the playing test about Discord.
+priv fn discord(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, bitchord.net.Desk } {
+    let s = bitchord.app.State.new(dir, std.path.join(dir, "set"))
+    s.restore(bitchord.app.State.new(dir, "").save())
+    note(dir, "now", "100000")
+    send(mut s, .Follow { item: bitchord.catalog.Item { title: "One", subtitle: "Ann • 3:00", video: "aaaaaaaaaaa" } })
+    ticks(mut s, 8)
+    assert s.now.playing && !s.tell_discord() && told(dir) == ""
+    // It isn't running yet, and is looked for again later.
+    send(mut s, .Discord)
+    assert !s.tell_discord() && told(dir) == ""
+    note(dir, "desk there", "yes")
+    let _ = s.tell_discord()
+    assert told(dir) == ""
+    note(dir, "now", "116000")
+    let _ = s.tell_discord()
+    assert told(dir).starts_with("0 {\"v\":1")
+    let _ = s.tell_discord()
+    assert told(dir) == ""
+    note(dir, "heard", "{\"evt\":\"READY\"}")
+    let _ = s.tell_discord()
+    let first = told(dir)
+    assert first.starts_with("1 ") && first.contains("\"details\":\"One\"") && first.contains("watch?v=aaaaaaaaaaa") && first.contains("\"pid\":7")
+    note(dir, "heard", "ping")
+    let _ = s.tell_discord()
+    assert told(dir) == "4 ping\n"
+    // A pause takes the card away, but not sooner than Discord allows, and asks for ticks until then.
+    send(mut s, .Toggle)
+    send(mut s, .Tick)
+    assert s.tell_discord() && told(dir) == ""
+    note(dir, "now", "121000")
+    assert !s.tell_discord()
+    let last = told(dir)
+    assert last.contains("SET_ACTIVITY") && !last.contains("activity\"")
+    // The choice is kept.
+    let again = bitchord.app.State.new(dir, "")
+    again.restore(s.save())
+    assert again.save() == s.save() && again.save().ends_with(" 1")
+    send(mut s, .Discord)
+    assert !s.tell_discord() && noted(dir, "desk").is_empty()
+}
 
 /// The part of the playing test about listening together.
 priv fn party(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {

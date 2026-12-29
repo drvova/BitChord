@@ -30,8 +30,14 @@ priv fn program() -> str needs { std.sys.Env } {
     if std.os.argv0_bytes() is .Some(b) { b.to_str() ?? "" } else { "" }
 }
 
+/// Handles one message, and then tells Discord what came of it.
+priv fn act(mut s: bitchord.app.State, move msg: bitchord.app.Msg) -> bool needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, bitchord.net.Desk, std.sys.Fs } {
+    let tick = bitchord.app.update(mut s, move msg)
+    s.tell_discord() || tick
+}
+
 pub fn main() -> u8 {
-    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket, ui.WindowHost } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket, bitchord.net.DeskSocket, bitchord.net.ToDiscord, ui.WindowHost } {
         if bitchord.audio.Player.open(true) != 0 { std.sys.Stdio.eprintln("bitchord: no sound output found") }
         let state = bitchord.app.State.new(music_dir(), settings())
         let shell = ui.Window.open(1080.0, 720.0, "BitChord", .Dark, .Standard {})
@@ -41,7 +47,7 @@ pub fn main() -> u8 {
         let host = shell.host_handle()
         let scene = ui.Scene.new<bitchord.app.Msg>(1080.0, 720.0)
         ui.dispatch_with(mut scene, mut state, .Open, bitchord.app.draw) { mut s, move msg, move cmds =>
-            if bitchord.app.update(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
+            if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
             if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }
             move cmds
         }
@@ -49,7 +55,7 @@ pub fn main() -> u8 {
         let events: Vec<ui.engine.HostEvent> = Vec.filled(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
         loop {
             let open = shell.poll_inputs_with(16, mut events, mut scene, mut state, ui.OutlineText {}, bitchord.app.draw) { mut s, move msg, move cmds =>
-                if bitchord.app.update(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
+                if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
                 if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }
                 move cmds
             }
@@ -59,7 +65,7 @@ pub fn main() -> u8 {
             let _ = shell.present(mut scene, kind, scene.wants_frame())
             if state.look(scene, shell.core.fb, host) {
                 ui.dispatch_with(mut scene, mut state, .Paint, bitchord.app.draw) { mut s, move msg, move cmds =>
-                    if bitchord.app.update(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
+                    if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
                     if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }
                     move cmds
                 }

@@ -1,0 +1,28 @@
+namespace bitchord.presence_tests
+
+test "presence: a card is JSON Discord takes, whatever is in the song's name" {
+    let card = bitchord.presence.Card { title: "A \"quote\"\n", artist: "Ann", art: "https://i.ytimg.com/a", video: "aaaaaaaaaaa", from_ms: 1000, to_ms: 61000 }
+    let doc = std.json.Doc.parse(bitchord.presence.show(7, .Some(card), 3))?
+    let .Some(args) = doc.root().get("args") else { assert false; return }
+    let .Some(activity) = args.get("activity") else { assert false; return }
+    let .Some(details) = activity.get("details") else { assert false; return }
+    assert (details.as_str() ?? "") == "A \"quote\""
+    let .Some(buttons) = activity.get("buttons") else { assert false; return }
+    assert buttons.at(1) is .Some(_) && buttons.at(2) is .None
+    assert bitchord.presence.show(7, .None, 4) == "{\"cmd\":\"SET_ACTIVITY\",\"nonce\":\"4\",\"args\":{\"pid\":7}}"
+}
+
+test "presence: lines keep to Discord's lengths, and a file has no link" {
+    let long = ""
+    for _ in 0..140 { long.push("é") }
+    let text = bitchord.presence.show(7, .Some(bitchord.presence.Card { title: long.clone(), artist: "X", art: "/home/ann/cover.jpg", from_ms: 5 }), 1)
+    assert text.contains("é…\"") && !text.contains(long) && !text.contains("cover.jpg") && !text.contains("watch?v") && !text.contains("\"end\"")
+    assert !text.contains("\"state\":\"X\"") && std.json.Doc.parse(text)?.root().is_object()
+}
+
+test "presence: a seek is news, the clock going on isn't" {
+    let a = bitchord.presence.Card { title: "T", from_ms: 1000, to_ms: 61000 }
+    assert a.same(bitchord.presence.Card { from_ms: 1900, to_ms: 61900, ..a.clone() })
+    assert !a.same(bitchord.presence.Card { from_ms: 4000, to_ms: 64000, ..a.clone() })
+    assert !a.same(bitchord.presence.Card { title: "U", ..a.clone() })
+}

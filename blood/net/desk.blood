@@ -1,0 +1,40 @@
+/// The way to Discord's own app on the same computer. Only the desktop has one.
+namespace bitchord.net
+
+pub extern service DeskSocket {
+    fn open() -> bool = "bc_net_desk_open"
+    fn close() = "bc_net_desk_close"
+    fn say(what: u32, text: [u8]) -> bool = "bc_net_desk_say"
+    fn hear(mut what: u32, mut out: [u8]) -> i64 = "bc_net_desk_hear"
+    fn pid() -> u32 = "bc_net_desk_pid"
+    fn time() -> u64 = "bc_net_desk_time"
+}
+
+/// None of these waits.
+pub service Desk {
+    fn open() -> bool;
+    fn close();
+    /// False when the way there is closed, which it stays until `open`.
+    fn say(what: u32, text: str) -> bool;
+    /// The next message, if one has come, and whether the way is still open.
+    fn hear() -> (Option<(u32, str)>, bool);
+    /// This process.
+    fn pid() -> u32;
+    /// Milliseconds since 1970.
+    fn time() -> i64;
+}
+
+pub layer ToDiscord: Desk needs { DeskSocket } {
+    fn open() -> bool { DeskSocket.open() }
+    fn close() { DeskSocket.close() }
+    fn say(what: u32, text: str) -> bool { DeskSocket.say(what, std.bytes.of_str(text)) }
+    fn hear() -> (Option<(u32, str)>, bool) {
+        let what: u32 = 0
+        let out = std.Vec.filled<u8>(65536, 0)
+        let n = DeskSocket.hear(mut what, mut out)
+        if n < 0 { return (.None, n == -1) }
+        (.Some((what, std.text.from_utf8_slice(out[0..n.to_u64()]) ?? "")), true)
+    }
+    fn pid() -> u32 { DeskSocket.pid() }
+    fn time() -> i64 { DeskSocket.time().to_i64() }
+}

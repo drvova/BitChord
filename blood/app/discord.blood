@@ -1,0 +1,81 @@
+/// Showing the song in Discord, as `data/discord/` does, but through Discord's own app on the same
+/// computer: that asks for no account. Phones have no such way in.
+namespace bitchord.app
+
+priv struct Discord {
+    on: bool = false
+    open: bool = false
+    /// Discord has said hello back, and takes cards now.
+    ready: bool = false
+    shown: Option<bitchord.presence.Card> = .None
+    turn: u64 = 0
+    next: i64 = 0
+}
+/// Discord may not be running, or start later.
+priv const LOOK_AGAIN_MS: i64 = 15000
+
+/// Brings Discord up to date. The desktop calls it after every `update`. True asks for a `Tick`, as there.
+pub fn State.tell_discord(mut s: State) -> bool needs { bitchord.net.Desk } {
+    let now = bitchord.net.Desk.time()
+    if !s.discord.on {
+        // Discord takes the card away when nobody is left to speak for it.
+        if s.discord.open { bitchord.net.Desk.close(); s.discord = Discord {} }
+        return false
+    }
+    // Between two songs the last one stays, rather than going and coming back.
+    if s.loading || (s.now.playing && s.now.waiting) { return false }
+    let want: Option<bitchord.presence.Card> = if s.now.playing { card_of(s, now) } else { .None }
+    if s.discord.open { listen(mut s, now) }
+    if !s.discord.open {
+        if want is .None || now < s.discord.next { return false }
+        s.discord.next = now + LOOK_AGAIN_MS
+        if !bitchord.net.Desk.open() { return false }
+        s.discord.open = bitchord.net.Desk.say(bitchord.presence.HELLO, bitchord.presence.hello())
+        return wait_for(mut s)
+    }
+    if !s.discord.ready { return wait_for(mut s) }
+    let same = match want {
+        .Some(card) => match s.discord.shown { .Some(old) => old.same(card), .None => false }
+        .None => s.discord.shown is .None
+    }
+    if same { return false }
+    if now < s.discord.next { return wait_for(mut s) }
+    s.discord.turn += 1
+    if bitchord.net.Desk.say(bitchord.presence.FRAME, bitchord.presence.show(bitchord.net.Desk.pid(), want.clone(), s.discord.turn)) {
+        s.discord.shown = want.clone()
+        s.discord.next = now + bitchord.presence.GAP_MS
+    } else { lost(mut s, now) }
+    false
+}
+
+/// While a song plays there are ticks anyway. After a pause this keeps them coming until Discord knows.
+priv fn wait_for(mut s: State) -> bool {
+    if s.ticking { return false }
+    s.ticking = true
+    true
+}
+
+priv fn lost(mut s: State, now: i64) needs { bitchord.net.Desk } {
+    bitchord.net.Desk.close()
+    s.discord = Discord { on: s.discord.on, next: now + LOOK_AGAIN_MS }
+}
+
+priv fn listen(mut s: State, now: i64) needs { bitchord.net.Desk } {
+    loop {
+        let (heard, open) = bitchord.net.Desk.hear()
+        if !open { lost(mut s, now); return }
+        let .Some(it) = heard else { return }
+        if it.0 == bitchord.presence.CLOSE { lost(mut s, now); return }
+        if it.0 == bitchord.presence.PING { let _ = bitchord.net.Desk.say(bitchord.presence.PONG, it.1) }
+        // The first thing it says is that it is ready.
+        if it.0 == bitchord.presence.FRAME && !s.discord.ready { s.discord.ready = true; s.discord.next = now }
+    }
+}
+
+priv fn card_of(s: State, now: i64) -> Option<bitchord.presence.Card> {
+    let .Some(song) = s.song() else { return .None }
+    let one = s.songs[song]
+    let from = now - (s.now.position * 1000.0).to_i64()
+    let to = if s.now.live || s.now.duration <= 0.0 { 0 } else { from + (s.now.duration * 1000.0).to_i64() }
+    .Some(bitchord.presence.Card { title: one.title.clone(), artist: one.artist.clone(), art: bitchord.catalog.large(one.art), video: number(one), from_ms: from, to_ms: to })
+}

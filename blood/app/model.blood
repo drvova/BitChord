@@ -82,6 +82,8 @@ pub enum Msg {
     LeaveParty
     /// Only the host may touch the music, or everybody.
     HostOnly
+    /// Whether Discord shows the song.
+    Discord
     /// Downloads the current song, calls that off, or removes the file.
     Download
     /// Songs like the last one at the end of the queue, or not.
@@ -102,6 +104,7 @@ pub struct State {
     pub lists: Vec<List> = []
     pub import: Import = Import {}
     pub room: Room = Room {}
+    pub discord: Discord = Discord {}
     pub all_matches: bool = false
     pub outputs: Vec<bitchord.audio.Output> = []
     pub sheet: bool = false
@@ -180,7 +183,7 @@ pub fn State.save(s: State) -> str {
     let out = "1 ${if s.eq_on { "1" } else { "0" }} ${if s.blend { "1" } else { "0" }}"
     // Half decibels above the bottom of the range: whole numbers, never negative.
     for b in s.bands { out.push(" ${((b + bitchord.eq.MANUAL_RANGE_DB) * 2.0).to_u64()}") }
-    "$out ${if s.radio { "1" } else { "0" }}"
+    "$out ${if s.radio { "1" } else { "0" }} ${if s.discord.on { "1" } else { "0" }}"
 }
 
 /// Puts back what `save` wrote. Anything else is left alone.
@@ -190,10 +193,11 @@ pub fn State.restore(mut s: State, saved: str) {
         let x = std.num.parse_u64(part) ?? std.u64.MAX
         if x <= 48 { n.push(x) }
     }
-    // The last one is newer than the rest.
+    // The last two are newer than the rest.
     let all = 3 + s.bands.len
-    if (n.len() != all && n.len() != all + 1) || n[0] != 1 { return }
+    if n.len() < all || n.len() > all + 2 || n[0] != 1 { return }
     if n.len() > all { s.radio = n[all] == 1 }
+    if n.len() > all + 1 { s.discord.on = n[all + 1] == 1 }
     s.eq_on = n[1] == 1
     s.blend = n[2] == 1
     for i in 0..s.bands.len { s.bands[i] = n[3 + i].to_f32() / 2.0 - bitchord.eq.MANUAL_RANGE_DB }
@@ -347,6 +351,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         }
         .Shuffle => { s.queue.toggle_shuffle(s.seed); forget_next(mut s) }
         .Repeat => { s.queue.cycle_repeat(); forget_next(mut s) }
+        .Discord => { s.discord.on = !s.discord.on; keep(s) }
         .Blend => { s.blend = !s.blend; forget_next(mut s); keep(s) }
         .Band { band, db } => if band < s.bands.len { s.bands[band] = db; equalise(s); keep(s) }
         .Preset { index } => {

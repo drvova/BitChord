@@ -17,8 +17,9 @@
 #define MSG_NOSIGNAL 0
 #endif
 
-// Four seconds. A speaker that connects gets the last two at once, and has those in hand from then on.
-enum { CAST_RING = RATE * 4, CAST_AHEAD = RATE * 2, CAST_MOST = 4 };
+// A speaker that connects gets the last two seconds at once, and has those in hand from then on. A Chromecast doesn't begin
+// with so little, or stops again to get more: it gets eight.
+enum { CAST_RING = RATE * 12, CAST_AHEAD = RATE * 2, CAST_FAR = RATE * 8, CAST_MOST = 4 };
 static struct {
     _Atomic bool on;
     _Atomic uint64_t wrote;     // frames since it began
@@ -66,11 +67,15 @@ static void *cast_serve(void *arg) {
         ask[n] = 0;
     }
     bool head = !strncmp(ask, "HEAD ", 5);
-    snprintf(line, sizeof line, " /%s/bitchord.wav ", cast.key);
+    snprintf(line, sizeof line, " /%s/bitchord.wav", cast.key);
     const char *no = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
     const char *yes = "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nConnection: close\r\nCache-Control: no-cache\r\nAccept-Ranges: none\r\n"
         "transferMode.dlna.org: Streaming\r\ncontentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n";
     bool good = (head || !strncmp(ask, "GET ", 4)) && !strncmp(ask + (head ? 4 : 3), line, strlen(line));
+    // The app asks for more with "?8".
+    const char *rest = good ? ask + (head ? 4 : 3) + strlen(line) : "";
+    const uint64_t ahead = !strncmp(rest, "?8 ", 3) ? CAST_FAR : CAST_AHEAD;
+    good = ahead == CAST_FAR || *rest == ' ';
     if (!good || head) { cast_send(me.fd, good ? yes : no, strlen(good ? yes : no)); goto end; }
     // As long as a WAV can say, which players take for no end.
     static const uint8_t wav[44] = { 'R','I','F','F',255,255,255,255,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,2,0,
@@ -78,17 +83,25 @@ static void *cast_serve(void *arg) {
     if (!cast_send(me.fd, yes, strlen(yes)) || !cast_send(me.fd, wav, sizeof wav)) goto end;
     atomic_fetch_add(&cast.listeners, 1);
     uint64_t at = atomic_load(&cast.wrote);
-    at = at > CAST_AHEAD ? at - CAST_AHEAD : 0;
+    // It begins with the silence that there is too little of, and always has as much in hand.
+    static const int16_t none[4096 * 2];
+    for (uint64_t lack = at < ahead ? ahead - at : 0; lack;) {
+        uint64_t some = lack < 4096 ? lack : 4096;
+        if (!cast_send(me.fd, none, (size_t)some * 4)) goto done;
+        lack -= some;
+    }
+    at = at > ahead ? at - ahead : 0;
     while (atomic_load(&cast.on) && atomic_load(&cast.turn) == me.turn) {
         uint64_t to = atomic_load_explicit(&cast.wrote, memory_order_acquire);
         // Too slow: what it missed is written over soon.
-        if (to - at > CAST_RING - RATE / 2) at = to - CAST_AHEAD;
+        if (to - at > CAST_RING - RATE / 2) at = to - ahead;
         if (at == to) { ma_sleep(10); continue; }
         uint64_t some = to - at < 4096 ? to - at : 4096, left = CAST_RING - at % CAST_RING;
         if (some > left) some = left;
         if (!cast_send(me.fd, cast.ring + at % CAST_RING * 2, (size_t)some * 4)) break;
         at += some;
     }
+done:
     atomic_fetch_sub(&cast.listeners, 1);
 end:
     close(me.fd);

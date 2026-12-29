@@ -59,6 +59,12 @@ still the full one, and nothing here changes it.
   Opus, so all of YouTube Music, are not lossless: they go at their own rate, rounded once to 24 bits. It needs Android 14 and a phone
   whose maker built it in, or Linux, where the DAC must be free (`BITCHORD_DAC=hw:1,0` names one that isn't on USB). Not tried with
   a real DAC yet: on Linux what ALSA gives out was compared, byte for byte, with what `ffmpeg` decodes.
+- The same on a Chromecast, or a group of them, without Google's library: about eight seconds behind, because it
+  wants that much in hand. Pausing it, setting its volume or closing it from elsewhere is noticed here. It shows
+  "BitChord" and not the song's name or cover, and the sound goes there uncompressed. Its certificate can't be checked,
+  as each makes its own, so only addresses at home are called. Linux needs OpenSSL 3 or 1.1 for it. So far it has only
+  met a stand-in for a Chromecast, not a real one, and that on Linux. Android's TLS part met it outside of a phone, and
+  what the Mac and iPhone have of their own hasn't run at all.
 - A proxy, HTTP or SOCKS5, with a login where it wants one. Everything goes through it or not at all, except Google's
   sign-in page on the phones, which is the system's browser, and speakers and file shares at home.
 - A look for a newer version once a day, among this repository's releases with a tag like `blood-v0.2`. It opens the page.
@@ -131,19 +137,12 @@ still the full one, and nothing here changes it.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
 - Installing the watch app from the phone the first time. That takes a computer.
-- Backups to Google Drive, which need a key that belongs to the Kotlin app. Telling YouTube what you played.
-- Songs from Tidal, JioSaavn and the like, casting to a Chromecast, files over SMB, and moving covers.
+- Adding up what all your devices listened to, as the Kotlin app does over Google Drive. Here a backup is one device's, and
+  joins another only when you restore it there. The two apps don't read each other's backups.
 - Bit-perfect sound on Windows, macOS and iPhones, and on phones that have to have their USB port taken over for it.
-- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, and files over SMB.
 - Moving covers from Apple Music, Spotify and Tidal. The Kotlin app gets those with a token taken from their web players.
   Nor do the ones there are move on an album's page, or give the player its colours.
-- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, and moving covers.
-- Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
-  The watch's queue has no covers.
-- Adding up what all your devices listened to, as the Kotlin app does over Google Drive. Here a backup is one device's, and
-  joins another only when you restore it there. The two apps don't read each other's backups. Telling YouTube what you played.
-- Backups to Google Drive, which need a key that belongs to the Kotlin app.
-- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, files over SMB, and moving covers.
+- Songs from Tidal, JioSaavn and the like.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 

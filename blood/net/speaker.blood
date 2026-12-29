@@ -8,12 +8,14 @@ priv const LOOK_NS: u64 = 3_000_000_000
 priv const SPEAKERS: u64 = 16
 
 /// The speakers there are, as `bitchord.speaker.write` has them, or a line for none.
-priv fn speakers() -> Vec<u8> needs { std.sys.Net, std.sys.Dns, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } {
+priv fn speakers() -> Vec<u8> needs { Receiver, std.sys.Net, std.sys.Dns, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } {
     let places: Vec<str> = []
+    let found: Vec<bitchord.speaker.Speaker> = if Receiver.can() { receivers() } else { [] }
     let _ = try {
         let fd = std.sys.bind_udp(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(0), 0))?
         let _ = try {
             let all = std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(4026531834), 1900)
+            let casts = std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(3758096635), 5353)
             let poll = std.sys.Poll.open()?
             let _ = try {
                 std.sys.Poll.register_fd(mut poll, fd.borrow(), std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))?
@@ -22,10 +24,15 @@ priv fn speakers() -> Vec<u8> needs { std.sys.Net, std.sys.Dns, std.sys.Clock, s
                 // Said a few times: nobody says when one of these is lost.
                 let next: u64 = 0
                 while left(until) > 0 && places.len() < SPEAKERS {
-                    if std.sys.Clock.now() >= next { let _ = std.sys.Net.send_to(fd, all, std.bytes.of_str(bitchord.speaker.SEARCH))?; next = std.sys.Clock.now() + LOOK_NS / 3 }
+                    if std.sys.Clock.now() >= next { let _ = std.sys.Net.send_to(fd, all, std.bytes.of_str(bitchord.speaker.SEARCH))?; next = std.sys.Clock.now() + LOOK_NS / 3; if Receiver.can() { let _ = std.sys.Net.send_to(fd, casts, bitchord.chromecast.question())? } }
                     if std.sys.Poll.wait(mut poll, mut events, .Some(std.num.min(left(until), LOOK_NS / 6)))? == 0 { continue }
                     let said = std.bytes.Bytes.new()
-                    let from = std.sys.Net.recv_from(fd, mut said, 4096)?
+                    let from = std.sys.Net.recv_from(fd, mut said, 9000)?
+                    for one in bitchord.chromecast.answered(said.view_of()) {
+                        let new = is_at_home(one.transport) && found.len() < SPEAKERS
+                        for f in found { if f.transport == one.transport { new = false } }
+                        if new { found.push(one.clone()) }
+                    }
                     let url = bitchord.speaker.location(std.text.from_utf8_slice(said.view_of()) ?? "")
                     // It speaks for itself only.
                     if !url.starts_with("http://") || bitchord.speaker.ip(url) == 0 { continue }
@@ -42,14 +49,14 @@ priv fn speakers() -> Vec<u8> needs { std.sys.Net, std.sys.Dns, std.sys.Clock, s
         std.sys.Net.close_quiet(move fd)
         true
     } catch { std.sys.IoError { .. } => false }
-    let found: Vec<bitchord.speaker.Speaker> = []
     for p in places { if bitchord.speaker.described(at_home(p, "GET", "", []), p) is .Some(one) { found.push(one.clone()) } }
     let out = std.bytes.of_str(bitchord.speaker.write(found))
     if out.len() == 0 { std.bytes.of_str("\n") } else { out }
 }
 
 /// Gives a speaker an order.
-priv fn tell(url: str, who: str, body: [u8]) -> Vec<u8> needs { std.sys.Net, std.sys.Dns, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } {
+priv fn tell(url: str, who: str, body: [u8]) -> Vec<u8> needs { Receiver, std.sys.Net, std.sys.Dns, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } {
+    if url.starts_with(bitchord.chromecast.SCHEME) { return receive(url, who[8..who.len()], std.text.from_utf8_slice(body) ?? "") }
     at_home(url, "POST", "Content-Type: text/xml; charset=\"utf-8\"\r\nSOAPACTION: \"${who[8..who.len()]}\"\r\n", body)
 }
 

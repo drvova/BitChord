@@ -69,6 +69,9 @@ public final class MainActivity extends NativeActivity {
         super.onDestroy();
     }
 
+    /** The line to a Chromecast at `ip`, four bytes in a number. Called from chromecast.h. */
+    static CastLine castLine(int ip, int port) throws Exception { return new CastLine(ip, port); }
+
     /** Black signs in the system's bars over a white page, and white ones over a dark one. Called from bridge.c. */
     @SuppressWarnings("deprecation") // What replaced it needs Android 11.
     void bars(boolean light) {

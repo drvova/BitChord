@@ -11,6 +11,7 @@ still the full one, and nothing here changes it.
 | `net/` | Requests, each on a thread of its own, over Blood's HTTP client. |
 | `app/` | The state, what each action does, and every screen. |
 | `desktop/`, `android/`, `ios/` | What each system needs to start it. |
+| `watchos/` | The Apple Watch app, in Swift, because Blood has nothing for watches. The Wear OS app is in `../wearos/`. |
 
 ## What it does
 
@@ -105,6 +106,12 @@ still the full one, and nothing here changes it.
   sight and silent, Android may not let the phone go on, and then the song stays on the phone, paused.
 - Picking the phone's output from the watch: its speaker, a cable, Bluetooth. The phone's own list has the same ones.
 - Updating the watch app from the phone's settings, once it was installed from a computer.
+- Apple Watch, with an app of its own in `watchos/` that looks and works like the one for Wear OS: the song, its cover and
+  colours, play, skip, seek, like, shuffle, repeat and the queue with its covers. It is a remote: nothing plays on the watch.
+  The crown turns BitChord's own volume, the slider in the phone's player, or that of the speaker the music is on, because
+  iOS lets no app set the phone's. The app has to have been opened on the phone, and to be still there: iOS wakes it for
+  the watch when it is out of sight, but may not let it start to play then, and the watch goes on showing it paused. Not even
+  compiled for a watch yet: see [Tests of the Apple Watch app](#tests-of-the-apple-watch-app).
 - Radio: the queue goes on with songs like the last one.
 - Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
 - Lyrics for online songs, from LyricsPlus, which knows many songs word by word, then [LRCLIB](https://lrclib.net), then
@@ -143,7 +150,7 @@ still the full one, and nothing here changes it.
 - Moving covers from Apple Music, Spotify and Tidal. The Kotlin app gets those with a token taken from their web players.
   Nor do the ones there are move on an album's page, or give the player its colours.
 - Songs from Tidal, JioSaavn and the like.
-- A watch app for iPhones.
+- Playing on an Apple Watch itself, or choosing from it where the phone's sound goes, which iOS leaves to its own list.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 
 ## Backups to Google Drive
@@ -223,6 +230,44 @@ xcrun simctl install booted target/ios-sim-arm64/BitChord.app
 
 `ios/build.sh device` builds for a phone; the script says how to sign it. Copy songs into BitChord's folder
 in the Files app.
+
+**With the Apple Watch app**, for watchOS 10 or newer, add `watch`. It needs watchOS in Xcode, under *Settings*, *Components*.
+
+```sh
+BLOOD_SRC=~/src/blood ios/build.sh sim watch
+xcrun simctl list pairs                  # a phone and a watch that belong together; boot both
+xcrun simctl install <phone> target/ios-sim-arm64/BitChord.app
+xcrun simctl install <watch> target/ios-sim-arm64/BitChord.app/Watch/BitChordWatch.app
+```
+
+On real devices both apps have to be signed, each with a profile of its own that lists the device it is for. A bundle ID belongs
+to one developer, so choose your own:
+
+1. Have Xcode make the profiles. Create a throwaway project, *iOS*, *App*, and add a target to it, *watchOS*, *App*, for that
+   existing app. Give the first the bundle ID `<yours>` and the second `<yours>.watchkitapp`, choose your team for both under *Signing &
+   Capabilities*, and run it once on the phone and the watch. With a paid account you can make both on developer.apple.com instead.
+2. Find them, in `~/Library/Developer/Xcode/UserData/Provisioning Profiles`. `security cms -D -i <file>` shows which is which.
+   `security find-identity -v -p codesigning` shows the name of your certificate.
+3. Delete the throwaway apps from the devices, build, and install the phone app. The watch app is in it.
+
+```sh
+BUNDLE_ID=<yours> CODESIGN_IDENTITY="Apple Development: ..." \
+PROVISIONING_PROFILE=phone.mobileprovision WATCH_PROVISIONING_PROFILE=watch.mobileprovision \
+BLOOD_SRC=~/src/blood ios/build.sh device watch
+xcrun devicectl list devices
+xcrun devicectl device install app --device <phone> target/ios-arm64/BitChord.app
+```
+
+The watch gets it by itself, or from the *Watch* app on the phone, at the bottom of *My Watch*. Both apps take their version from `ios/Info.plist`.
+What this builds is for your own devices: the App Store wants more.
+
+### Tests of the Apple Watch app
+
+`watchos/tests/run.sh` runs on Linux and on a Mac, with Swift 5.9 or newer. On Linux it needs clang and GNUstep too
+(`gobjc`, `libgnustep-base-dev`). It makes messages with the iPhone's own code (`ios/wire.m`), of what the app says of itself,
+reads them with the watch's (`watchos/model/`), and the other way round. The screens (`watchos/ui/`) and the iPhone's side of the line
+(`ios/apple_watch.m`) have only been checked against stand-ins for Apple's libraries that were written for it. Neither has been compiled with
+Xcode or run, on a simulator or a watch, and nor has the part of `ios/build.sh` that builds them.
 
 ## Copied code
 

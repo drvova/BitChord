@@ -1,6 +1,7 @@
 // What the app is to the rest of the phone: the music on the lock screen and with the screen off, and
 // Google's sign-in page. The Android counterparts are in android/java.
 #include "system.h"
+#include "apple_watch.h"
 #import <AVFoundation/AVFoundation.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import <Network/Network.h>
@@ -25,6 +26,7 @@ static atomic_bool expensive;
 @property(nonatomic) BOOL away, resume, metered;
 @property(nonatomic) NSString *song;
 @property(nonatomic) MPMediaItemArtwork *art;
+@property(nonatomic) UIImage *cover;
 @property(nonatomic) int looks, bits;
 @property(nonatomic) double told, toldAt;
 @property(nonatomic) BOOL toldArt;
@@ -55,6 +57,7 @@ static atomic_bool expensive;
     nw_path_monitor_set_queue(paths, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
     nw_path_monitor_set_update_handler(paths, ^(nw_path_t path) { atomic_store(&expensive, nw_path_is_expensive(path) || nw_path_is_constrained(path)); });
     nw_path_monitor_start(paths);
+    bitchord_wrist_open(window, ^(uint32_t order, double value) { [me order:order at:value]; });
     [self every:.5];
     return self;
 }
@@ -122,6 +125,7 @@ static atomic_bool expensive;
         if (_song) center.nowPlayingInfo = nil;
         _song = nil;
         _bits = -1;
+        bitchord_wrist_show(nil, nil);
         return;
     }
     double position = lines[2].doubleValue, now = CACurrentMediaTime();
@@ -133,6 +137,7 @@ static atomic_bool expensive;
     if (!same) { _song = song; _art = nil; _looks = 0; }
     // From the network it takes a moment, and some songs have none.
     if (!_art && _looks < 40) { _looks++; _art = [self cover:app]; }
+    bitchord_wrist_show(text, _art ? _cover : nil);
     double expected = _told + (runs ? (now - _toldAt) * speed : 0);
     // The system counts on by itself, so it is told of a change and not of every second.
     if (same && bits == _bits && _toldArt == (_art != nil) && (live || fabs(position - expected) < 1.5)) return;
@@ -157,6 +162,7 @@ static atomic_bool expensive;
     NSMutableData *data = [NSMutableData dataWithLength:8 << 20];
     data.length = bitchord_ios_picture(app, data.mutableBytes, data.length);
     UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
+    _cover = image;
     return image ? [[MPMediaItemArtwork alloc] initWithBoundsSize:image.size requestHandler:^(CGSize size) { (void)size; return image; }] : nil;
 }
 @end

@@ -1,0 +1,25 @@
+/// What the Apple Watch is told. watchos/tests makes messages of the same two files, and reads those in Swift.
+namespace bitchord.app_tests
+
+test "app: the Apple Watch's samples are what the app says, and its crown turns the volume" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        let p = bitchord.app.Phone.new("/nowhere", "")
+        p.turn(0.5)
+        assert p.state.loudness() == 1.0f32
+        for name in ["Zoë & Co - Straße \"7\".mp3", "B - Two\tb.mp3", "日本 - 夜 🌙.mp3", "D - Four.mp3"] {
+            let .Some(song) = bitchord.library.song(name) else { assert false; return }
+            p.state.songs.push(song.clone())
+        }
+        p.state.queue.replace([0, 1, 2, 3], 2, 1)
+        p.opened = true
+        p.state.now = bitchord.audio.Now { playing: true, position: 61.4, duration: 187.9 }
+        p.state.queue.repeat = .All
+        p.state.speed = 1.25
+        assert p.card() == std.sys.Fs.read_text("watchos/tests/samples/card.txt")?
+        assert p.queue(30) == std.sys.Fs.read_text("watchos/tests/samples/queue.txt")?
+        p.turn(0.5)
+        assert p.state.loudness() == 0.5f32
+        p.turn(7.0)
+        assert p.state.loudness() == 1.0f32
+    } }
+}

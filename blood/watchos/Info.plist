@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- ios/build.sh writes the versions and the bundle IDs, from ios/Info.plist: they have to be the phone app's. -->
+    <key>CFBundleIdentifier</key><string>com.music.bitchord.blood.watchkitapp</string>
+    <key>WKCompanionAppBundleIdentifier</key><string>com.music.bitchord.blood</string>
+    <key>CFBundleShortVersionString</key><string>0.1</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleName</key><string>BitChord</string>
+    <key>CFBundleDisplayName</key><string>BitChord</string>
+    <key>CFBundleExecutable</key><string>BitChordWatch</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>WKApplication</key><true/>
+    <key>MinimumOSVersion</key><string>10.0</string>
+    <key>UIDeviceFamily</key><array><integer>4</integer></array>
+</dict>
+</plist>

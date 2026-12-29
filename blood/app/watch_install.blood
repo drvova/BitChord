@@ -1,0 +1,180 @@
+/// Putting the watch app on a watch the first time, as `WearOsSettings.kt` asks for it. The shell finds the watch, pairs
+/// with it and sends the app, in `WatchInstall.java`; it says how that goes in lines of news, and takes orders, as `Wrist` does.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum InstallStep { Idle, Looking, Pairing, Sending, Done }
+
+struct WatchInstall {
+    /// The shell is on a phone and has the watch app with it.
+    can: bool = false
+    step: InstallStep = .Idle
+    /// The watches that show a code: the name of each, and the address it shows with the code.
+    found: Vec<(str, str)> = []
+    /// Why nothing is found yet, or why it didn't work: a word of the shell's, and what the watch said.
+    trouble: str = ""
+    detail: str = ""
+    percent: i64 = 0
+}
+/// What can be asked of it.
+@derive(Copy, Eq, Show)
+pub enum InstallAsk {
+    /// Opens the page for it.
+    Open
+    /// With the code that was typed, on the only watch there is, or on one of several.
+    Go
+    On { at: u64 }
+    Stop
+}
+
+/// The shell goes on by itself, but what was begun here has to be ended here.
+fn WatchInstall.busy(w: WatchInstall) -> bool { w.step == .Looking }
+priv fn WatchInstall.working(w: WatchInstall) -> bool { w.step == .Pairing || w.step == .Sending }
+
+fn ask_install(mut s: State, to: InstallAsk) {
+    if !s.fitting.can { return }
+    match to {
+        .Open => {
+            s.menu = Menu { on: true, part: .WatchCode }
+            // While it works, or found one, it is only looked at again.
+            if s.fitting.working() || s.fitting.step == .Looking { return }
+            s.fitting = WatchInstall { can: true, step: .Looking }
+            s.wrist.orders.push("install\tlook")
+        }
+        .Go => {
+            if s.fitting.step == .Idle { ask_install(mut s, .Open); return }
+            if s.fitting.step == .Done { close_menu(mut s); return }
+            if s.fitting.found.len() == 0 { s.say("No watch shows a code yet"); return }
+            if code_in(s.menu.text).is_empty() { s.say("Type the six digits the watch shows"); return }
+            if s.fitting.found.len() > 1 { s.menu.part = .WhichWatch; return }
+            begin_install(mut s, 0)
+        }
+        .On { at } => begin_install(mut s, at)
+        .Stop => {
+            s.wrist.orders.push("install\tstop")
+            s.fitting = WatchInstall { can: true, trouble: "stopped" }
+        }
+    }
+}
+priv fn begin_install(mut s: State, at: u64) {
+    let code = code_in(s.menu.text)
+    if s.fitting.step != .Looking || at >= s.fitting.found.len() || code.is_empty() { return }
+    s.fitting.step = .Pairing
+    s.fitting.trouble = ""
+    s.menu.text = ""
+    s.menu.part = .WatchCode
+    s.wrist.orders.push("install\tgo\t${s.fitting.found[at].0}\t$code")
+}
+/// The six digits in it, with or without spaces, or "".
+priv fn code_in(text: str) -> str {
+    let out = text.replace(" ", "").replace("-", "").trim().clone()
+    if out.len() != 6 { return "" }
+    for b in std.bytes.of_str(out) { if b < 48 || b > 57 { return "" } }
+    out
+}
+
+/// It looks only while somebody looks at the page.
+fn tend_install(mut s: State) {
+    if s.fitting.step == .Looking && !(s.menu.on && (s.menu.part == .WatchCode || s.menu.part == .WhichWatch)) {
+        // Why it didn't work stays under the settings' row.
+        let hint = s.fitting.trouble == "slow" || s.fitting.trouble == "nowifi"
+        s.fitting = WatchInstall { can: true, trouble: if hint { "" } else { s.fitting.trouble.clone() }, detail: s.fitting.detail.clone() }
+        s.wrist.orders.push("install\tstop")
+    }
+}
+
+/// Takes in what the shell says of it: `cells` after "install".
+fn install_news(mut s: State, cells: Vec<str>) {
+    if cells.len() < 2 { return }
+    match cells[1] {
+        "can" => s.fitting = WatchInstall { can: true }
+        "found" => {
+            s.fitting.found = []
+            for i in 1..cells.len() / 2 { s.fitting.found.push((cells[i * 2].clone(), cells[i * 2 + 1].clone())) }
+            if s.fitting.step == .Looking && s.fitting.found.len() > 0 && (s.fitting.trouble == "slow" || s.fitting.trouble == "nowifi") { s.fitting.trouble = "" }
+        }
+        "hint" => if s.fitting.step == .Looking && cells.len() > 2 { s.fitting.trouble = cells[2].clone() }
+        "sending" => if s.fitting.working() { s.fitting.step = .Sending; s.fitting.percent = number_at(cells, 2) }
+        "failed" => if s.fitting.step != .Idle && cells.len() > 2 {
+            let over = cells[2] == "none" || cells[2] == "nowifi"
+            s.fitting.step = if over { .Idle } else { .Looking }
+            if over { s.fitting.found = [] }
+            s.fitting.trouble = cells[2].clone()
+            s.fitting.detail = if cells.len() > 3 { cells[3].clone() } else { "" }
+            if !(s.menu.on && s.menu.part == .WatchCode) { s.say("BitChord didn't get onto the watch") }
+        }
+        "done" => if s.fitting.working() { s.fitting = WatchInstall { can: true, step: .Done }; s.say("BitChord is on your watch") }
+        _ => ()
+    }
+}
+
+/// What the row in the settings says.
+pub fn State.install_line(s: State) -> str {
+    match s.fitting.step { .Pairing => "Pairing", .Sending => "${s.fitting.percent}%", .Done => "Installed", _ => "" }
+}
+/// Under the steps: how it goes, and what to do about it.
+pub fn State.install_says(s: State) -> str {
+    let w = s.fitting
+    let wrong = trouble_with(w)
+    match w.step {
+        .Pairing => "Pairing…"
+        .Sending => if w.percent < 100 { "Installing BitChord on your watch… ${w.percent}%" } else { "Your watch is unpacking it…" }
+        .Done => "Installed. You can turn Wireless debugging off again."
+        .Idle => wrong
+        .Looking => if !wrong.is_empty() { wrong } else if w.found.len() == 0 { "Looking for your watch on Wi-Fi…" } else if w.found.len() == 1 { "Found a watch at ${w.found[0].1}. If yours shows that address, type the six-digit code above it." } else { "Found ${w.found.len()} watches. You choose yours next." }
+    }
+}
+priv fn trouble_with(w: WatchInstall) -> str {
+    match w.trouble {
+        "" => ""
+        "slow" => "No watch found yet. Is it on the same Wi-Fi as this phone, and does it show its code?"
+        "nowifi" => "This phone isn't on Wi-Fi. It has to be on the same one as the watch."
+        "none" => "No watch was found. It has to be on the same Wi-Fi and show its code. Guest networks often keep devices apart."
+        "code" => "That code wasn't right. Type the one the watch shows now."
+        "late" => "The watch stopped answering, and pairing timed out. Keep its screen on, and try again with the code it shows now."
+        "gone" => "The watch no longer shows that code. Tap Pair new device on it again."
+        "far" => "The watch was found but can't be reached. Is it still on the same Wi-Fi? Some networks keep devices apart."
+        "noline" => "The watch took the code, but then wasn't found on the Wi-Fi. Turn its Wireless debugging off and on, and pair again."
+        "stranger" => "The watch took the code, but then didn't let this phone in. Turn its Wireless debugging off and on, and pair again."
+        "lost" => "The connection to the watch broke off, and nothing was installed. Keep it near and awake, and try again."
+        "key" => "The watch has a BitChord that somebody else signed. Uninstall that one on the watch first."
+        "space" => "There isn't enough space on the watch. Remove something there, and try again."
+        "newer" => "The watch has a newer BitChord than the one in here."
+        "old" => "BitChord doesn't run on this watch: its Wear OS is too old, or it has another kind of processor."
+        "forbidden" => "The watch doesn't allow it. Look at its screen for a question, and try again."
+        "nowatch" => "That isn't a Wear OS watch, so nothing was installed on it."
+        "damaged" => "The watch app in this BitChord is damaged. Install BitChord on the phone again."
+        "stopped" => "Stopped. Nothing goes to the watch any more."
+        "refused" => if w.detail.is_empty() { "The watch refused it without saying why." } else { "The watch refused it: ${w.detail}." }
+        _ => "That didn't work: the watch said something unexpected. Try again."
+    }
+}
+
+priv fn install_footer(s: State) -> str {
+    if s.fitting.step != .Looking && !s.install_says().is_empty() { s.install_says() } else if !s.wrist.app.is_empty() { s.wrist.app.clone() }
+    else { "Puts BitChord on a Wear OS watch over Wi-Fi, with no computer. The watch shows a code for it." }
+}
+priv fn install_row(s: State, mut v: ui.View<Msg>) {
+    line_to(s, mut v, "install", if s.wrist.app.is_empty() { "Install on your watch" } else { "Install on another watch" }, .Save, s.install_line(), .InstallWatch { to: .Open })
+}
+priv fn install_form(s: State) -> Form {
+    let w = s.fitting
+    let steps = "1. Connect your watch to the same Wi-Fi as this phone.\n\n2. Turn on Developer options on the watch. Galaxy Watch: Settings, About watch, Software information, tap Software version five times. Pixel Watch: Settings, System, About, tap Build number seven times.\n\n3. In Developer options, turn on ADB debugging and Wireless debugging.\n\n4. Tap Pair new device, then type the six-digit code the watch shows."
+    let ready = w.step == .Looking
+    Form {
+        title: "Install on your watch"
+        // A watch that shows its code has all that behind it, and the keyboard needs the room.
+        how: if (ready && w.found.len() == 0) || w.step == .Idle { steps } else { "" }
+        news: s.install_says()
+        // It goes on when this is closed.
+        close: if w.working() || w.step == .Done { "Close" } else { "Cancel" }
+        hints: if ready { ["Pairing code"] } else { [] }
+        go: match w.step { .Idle => "Look again", .Looking => "Install", .Done => "Done", _ => "Stop" }
+        msg: .InstallWatch { to: if w.working() { .Stop } else { .Go } }
+    }
+}
+priv fn which_watch(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    for i in 0..s.fitting.found.len() { out.push(Choice { glyph: .Clock, label: s.fitting.found[i].1.clone(), detail: s.fitting.found[i].0.clone(), msg: .InstallWatch { to: .On { at: i } } }) }
+    out
+}

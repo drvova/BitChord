@@ -34,6 +34,9 @@ pub enum Part {
     /// The backups in Google Drive.
     Drive { what: DrivePage }
     Addon { what: AddonPage }
+    /// The code of a watch that is to get the app, and which watch that is.
+    WatchCode
+    WhichWatch
     /// Whether to really forget what was listened to.
     Forget
     /// Whether to send songs to a DAC at full volume.

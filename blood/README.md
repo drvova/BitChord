@@ -92,7 +92,7 @@ still the full one, and nothing here changes it.
   met a stand-in for a Chromecast, not a real one, and that on Linux. Android's TLS part met it outside of a phone, and
   what the Mac and iPhone have of their own hasn't run at all.
 - A proxy, HTTP or SOCKS5, with a login where it wants one. Everything goes through it or not at all, except Google's
-  sign-in page on the phones, which is the system's browser, and speakers and file shares at home.
+  sign-in page on the phones, which is the system's browser, and speakers, file shares and a watch at home.
 - A look for a newer version once a day, among this repository's releases with a tag like `blood-v0.2`. It opens the page.
 - A backup of likes, playlists, history and settings in one file in the music folder.
 - The same backup in your Google Drive: now, or by itself every day, week or month while the app is open, on the phones
@@ -135,7 +135,11 @@ still the full one, and nothing here changes it.
   player decides which files it can play, and one it can't stops there. Asked from the watch while the phone app is out of
   sight and silent, Android may not let the phone go on, and then the song stays on the phone, paused.
 - Picking the phone's output from the watch: its speaker, a cable, Bluetooth. The phone's own list has the same ones.
-- Updating the watch app from the phone's settings, once it was installed from a computer.
+- Installing the watch app from the phone's settings, with no computer, and updating it there later: see
+  [BitChord on a watch](#bitchord-on-a-watch). The phone talks to the watch as `adb` does, in code of its own, because Android
+  keeps from apps what the usual library needs and the way around that is megabytes. It was tried against the real `adbd` and
+  the real pairing of an Android 14 image, running on Linux, but the installer behind them was a stand-in, and so was the
+  finding on the Wi-Fi. No real phone or watch has done it yet.
 - Apple Watch, with an app of its own in `watchos/` that looks and works like the one for Wear OS: the song, its cover and
   colours, play, skip, seek, like, shuffle, repeat and the queue with its covers. It is a remote: nothing plays on the watch.
   The crown turns BitChord's own volume, the slider in the phone's player, or that of the speaker the music is on, because
@@ -178,7 +182,7 @@ still the full one, and nothing here changes it.
 - Going on with a download while the app is out of sight and silent.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models on Macs with an Intel processor and on Windows for ARM: the build has no ONNX Runtime for those.
-- Installing the watch app from the phone the first time. That takes a computer.
+- Installing the watch app on a watch that isn't found on the Wi-Fi: there is no field to type its address in. Nor over Bluetooth.
 - Counting the plays of the Kotlin app and of this one together, unless both sign in through one Google project. Nor do the
   two read each other's backups.
 - Bit-perfect sound on phones that have to have their USB port taken over for it.
@@ -242,6 +246,24 @@ What it can't do:
   in the Kotlin app only. This app sends no albums.
 - When a file on two devices has the same title and artist it counts as one song.
 
+## BitChord on a watch
+
+The first time, from an Android phone, when its APK has the watch app in it (see [Build](#build)):
+
+1. Connect the watch to the same Wi-Fi as the phone. Many guest networks keep devices apart, and then it can't work.
+2. Turn on Developer options on the watch. Galaxy Watch: *Settings*, *About watch*, *Software information*, tap *Software version*
+   five times. Pixel Watch: *Settings*, *System*, *About*, tap *Build number* seven times.
+3. In Developer options turn on *ADB debugging* and *Wireless debugging*.
+4. On the phone, open the settings and choose *Install on your watch*, under *BitChord for Wear OS*.
+5. On the watch, tap *Pair new device* and type its six digits on the phone. The phone shows the address of the watch it
+   found, which is also under the code; if several watches show a code, choose yours by it.
+
+The phone pairs, installs and opens the app there. Leave BitChord open until it says so. Then turn Wireless debugging off again.
+
+It only starts when you ask, only goes to a watch that took your code, and only sends the watch app this APK was built with,
+after checking its SHA-256. The key the watch knows the phone by is made on the phone, stays in the app's private folder, and is
+in no backup. To take it back, forget the device under Wireless debugging on the watch.
+
 ## Build
 
 Install Blood 0.0.26, the version `workspace.blood` names, and run these in this folder.
@@ -288,8 +310,8 @@ adb -s <watch> install target/android/bitchord-watch.apk
 adb -s <phone> install -r target/android/bitchord.apk
 ```
 
-The second one now has the watch app in it. Installed on the phone, it offers a newer build to the watch in the settings,
-under "BitChord for Wear OS", and the watch asks before it installs it.
+The second one now has the watch app in it. Installed on the phone, it puts it on a watch in the settings, under "BitChord for
+Wear OS", so the middle line isn't needed. It offers a newer build there as well, and the watch asks before it installs that.
 
 **iOS** 17.4 or newer, on a Mac with Xcode and a checkout of Blood at the same version:
 

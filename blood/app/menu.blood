@@ -73,6 +73,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Fade => ("Crossfade", "While Automix is off")
                 .Drive { what } => drive_head(s, what)
                 .Addon { what } => addon_head(s, what)
+                .WhichWatch => ("Which one is yours?", "The address is under the code on the watch")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
             }
             one_line(mut v, "title", title, 17.0, SEMIBOLD, white(s, 1.0), room)
@@ -86,9 +87,10 @@ priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg }
 priv fn menu_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
     match s.menu.part {
-        .Name { .. } | .Token | .LastFm | .Proxy | .Server | .Share => ()
+        .Name { .. } | .Token | .LastFm | .Proxy | .Server | .Share | .WatchCode => ()
         .Drive { what } => return drive_rows(s, what)
         .Addon { what } => return addon_menu(s, what)
+        .WhichWatch => return which_watch(s)
         .Tongue => {
             out.push(Choice { glyph: if s.tongue.is_empty() { .Check } else { .Leave }, label: "Off", msg: .Tongue { to: "" } })
             for t in bitchord.translate.TONGUES { out.push(Choice { glyph: if s.tongue == t.0 { .Check } else { .Lyrics }, label: t.1.clone(), msg: .Tongue { to: t.0.clone() } }) }
@@ -211,7 +213,7 @@ priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
 }
 
 /// What is asked for in fields, before something is connected.
-priv struct Form { title: str, how: str, hints: Vec<str>, go: str, msg: Msg }
+priv struct Form { title: str, how: str, hints: Vec<str>, go: str, msg: Msg, news: str = "", close: str = "Cancel" }
 priv fn form_of(s: State) -> Option<Form> {
     match s.menu.part {
         .Token => .Some(Form { title: "ListenBrainz", how: "Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.", hints: ["User token"], go: "Connect", msg: .Brainz { on: true } })
@@ -221,6 +223,7 @@ priv fn form_of(s: State) -> Option<Form> {
         .Share => .Some(Form { title: "Music on a file share", how: "A shared folder of a Windows PC or a network drive at home. Its songs join your library, and each comes here before it plays. Leave the name empty to come as a guest.", hints: ["smb://server/share/folder", "Name", "Password"], go: "Connect", msg: .JoinServer })
         .Drive { what } => drive_form(s, what)
         .Addon { what } => addon_form(s, what)
+        .WatchCode => .Some(install_form(s))
         _ => .None
     }
 }
@@ -234,9 +237,10 @@ priv fn form_sheet(s: State, mut v: ui.View<Msg>, full: f32, form: Form) {
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: v.style(ui.Style { bg: .Some(raised(s)), radius: 24.0 }), pad: ui.Insets.all(20.0) }) { mut v =>
             v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
                 v.row("title", ui.Box {}) { mut v => words(mut v, "text", form.title, 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
-                pill(s, mut v, "close", "Cancel", 84.0, .CloseMenu)
+                pill(s, mut v, "close", form.close, 84.0, .CloseMenu)
             }
-            words(mut v, "how", form.how, 14.0, REGULAR, muted(s))
+            if !form.how.is_empty() { words(mut v, "how", form.how, 14.0, REGULAR, muted(s)) }
+            if !form.news.is_empty() { words(mut v, "news", form.news, 15.0, REGULAR, white(s, 1.0)) }
             for i in 0..form.hints.len() {
                 let text = s.menu.field(i)
                 let look = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })

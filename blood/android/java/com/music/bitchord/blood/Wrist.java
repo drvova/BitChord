@@ -61,6 +61,7 @@ final class Wrist {
         level = most = 0;
         moved = true;
         television = c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        if (!television) WatchInstall.open(c);
         if (listening) return;
         listening = true;
         c.getApplicationContext().getSystemService(AudioManager.class).registerAudioDeviceCallback(new AudioDeviceCallback() {
@@ -72,6 +73,7 @@ final class Wrist {
 
     /** The app goes, and the watch has nobody to play for. */
     static void close(Context c) {
+        WatchInstall.stop(c);
         MainActivity.Card card = MainActivity.Card.read();
         if (card != null && card.onWatch()) say(c, "stop", new byte[0]);
     }
@@ -148,6 +150,7 @@ final class Wrist {
             case "place": chosen = Integer.parseInt(value); if (asked) outputs(c); break;
             case "look": WatchApp.look(c); break;
             case "update": WatchApp.send(c); break;
+            case "install": WatchInstall.order(c, order); break;
             default:
         }
     }

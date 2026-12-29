@@ -223,6 +223,7 @@ pub struct State {
     exact: Exact = Exact {}
     pub film: Film = Film {}
     drive: Drive = Drive {}
+    totals: Totals = Totals {}
     /// The way out, "" for a straight one.
     pub proxy: str = ""
     fresh: Fresh = Fresh {}

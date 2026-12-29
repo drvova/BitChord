@@ -1,0 +1,456 @@
+/// Several devices that add up what they played, against a small Google Drive made of files.
+namespace bitchord.app_tests
+
+/// As `GoogleTime`, with the time zone that the test wrote.
+layer TotalsTime(at: str): bitchord.net.Line needs { std.sys.Fs } {
+    fn dial(_url: str, _token: str) -> bool { false }
+    fn hang_up() {}
+    fn tone() -> bitchord.net.Tone { .Down }
+    fn say(_text: str) {}
+    fn hear() -> Option<(str, i64)> { .None }
+    fn now() -> i64 { std.num.parse_i64(noted(at, "now")) ?? 0 }
+    fn date() -> i64 { std.num.parse_i64(noted(at, "date")) ?? 0 }
+    fn shift(_date: i64) -> i64 { std.num.parse_i64(noted(at, "shift")) ?? 0 }
+    fn fresh() -> str { let n = count(at, "names"); "name$n" }
+}
+/// "shelf" has a line for each file: its number, "device" or "replay", the device and the month; what is in it lies
+/// beside it. "asks" is what it was asked, and "good for" after how many requests it breaks down: before it does what
+/// it is asked for, or after that with "deaf". "stale" is after how many the key is over.
+layer TotalsDrive(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, who: str) -> u32 {
+        let n = count(at, "asked")
+        let parts = who.split("\n")
+        if parts.len() != 4 || parts[0] != "Google" { note(at, "back$n", ""); return n.to_u32() }
+        count(at, "googled")
+        let left = std.num.parse_i64(noted(at, "good for")) ?? 1000
+        note(at, "good for", "${left - 1}")
+        let deaf = left == 1 && noted(at, "deaf") == "1"
+        let back = if left <= 1 && !deaf { "" } else { shelf(at, url, body, parts[1], parts[2], parts[3]) }
+        note(at, "back$n", if deaf { "" } else { back })
+        n.to_u32()
+    }
+    fn check(id: u32) -> bitchord.net.Reply { let back = noted(at, "back$id"); if back.is_empty() { .Failed } else { .Back { body: std.bytes.of_str(back) } } }
+    fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
+}
+priv fn shelf_row(at: str, line: str) -> str needs { std.sys.Fs } {
+    let x = line.split("\t")
+    let month = if x[3].is_empty() { "" } else { ",\"month\":\"${x[3]}\"" }
+    let text = noted(at, "file ${x[0]}")
+    "{\"id\":\"${x[0]}\",\"name\":\"n\",\"md5Checksum\":\"${bitchord.lastfm.md5(text)}\",\"modifiedTime\":\"2023-11-14T22:13:20.000Z\",\"size\":\"${if text == "huge" { 2_000_000 } else { text.len() }}\",\"appProperties\":{\"kind\":\"${x[1]}\",\"deviceId\":\"${x[2]}\"$month}}"
+}
+priv fn shelf(at: str, url: str, body: str, how: str, kind: str, key: str) -> str needs { std.sys.Fs } {
+    if url == "https://oauth2.googleapis.com/token" { let n = count(at, "keys"); note(at, "key", "ya29.$n"); return "200\n{\"access_token\":\"ya29.$n\",\"expires_in\":3600}" }
+    let stale = std.num.parse_i64(noted(at, "stale")) ?? 1000
+    note(at, "stale", "${stale - 1}")
+    if key != noted(at, "key") || stale == 1 { note(at, "key", "none"); return "401\n{}" }
+    let all = noted(at, "shelf")
+    if url.starts_with("https://www.googleapis.com/upload/drive/v3/files") {
+        // The other thing that goes there is a backup.
+        if !kind.starts_with("gzip multipart/related; boundary=") { return "200\n{\"id\":\"b\",\"appProperties\":{\"device\":\"d\",\"stamp\":\"${between(body, "\"stamp\":\"", "\"")}\"}}" }
+        let id = if how == "PATCH" { between(url, "/files/", "?") } else { "f${count(at, "files")}" }
+        if how == "PATCH" && !all.contains("$id\t") { return "404\n{}" }
+        let line = "$id\t${between(body, "\"kind\":\"", "\"")}\t${between(body, "\"deviceId\":\"", "\"")}\t${between(body, "\"month\":\"", "\"")}"
+        note(at, "asks", "${noted(at, "asks")}$how ${line[id.len() + 1..line.len()]}\n")
+        note(at, "file $id", body.split("\0")[1])
+        let left = ""
+        for x in all.split("\n") { if !x.is_empty() && !x.starts_with("$id\t") { left.push("$x\n") } }
+        note(at, "shelf", "$left$line\n")
+        return "200\n${shelf_row(at, line)}"
+    }
+    let id = if url.contains("/files/") { between(url, "/files/", "?") } else { "" }
+    if id.is_empty() {
+        // Three on a page.
+        let rows = [x.clone() for x in all.split("\n") if !x.is_empty()]
+        let from = std.num.parse_u64(between(url, "&pageToken=", "&")) ?? 0
+        let out = ""
+        for i in from..std.num.min(from + 3, rows.len()) { out.push("${if out.is_empty() { "" } else { "," }}${shelf_row(at, rows[i])}") }
+        return "200\n{${if from + 3 < rows.len() { "\"nextPageToken\":\"${from + 3}\"," } else { "" }}\"files\":[$out]}"
+    }
+    if !all.contains("$id\t") { return "404\n{}" }
+    note(at, "asks", "${noted(at, "asks")}$how $id\n")
+    if how == "DELETE" {
+        let left = ""
+        for x in all.split("\n") { if !x.is_empty() && !x.starts_with("$id\t") { left.push("$x\n") } }
+        note(at, "shelf", left)
+        return "204\n"
+    }
+    assert kind == "gzip "
+    "200\n${noted(at, "file $id")}"
+}
+/// The number of a device's file for a month, or of its list with "".
+priv fn file_of(at: str, device: str, month: str) -> str needs { std.sys.Fs } {
+    for x in noted(at, "shelf").split("\n") { let y = x.split("\t"); if y.len() == 4 { if y[2] == device && y[3] == month { return y[0].clone() } } }
+    "none"
+}
+/// A device that is connected, does nothing by itself, and has played these: a name of one letter for each song, so
+/// many days before the test's own.
+priv const TOTALS_DAY: i64 = 1700000000
+priv fn play_of(name: str, days: i64) -> bitchord.history.Play { bitchord.history.Play { at: TOTALS_DAY - days * 86400 - name.byte(0).to_i64(), heard: 60, title: name.clone(), artist: "$name and Co", video: "video-----$name", file: "" } }
+priv fn gadget(at: str, name: str, plays: [(str, i64)]) -> bitchord.app.State needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let folder = std.path.join(at, name)
+    let _ = try {
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.Fs.write(std.path.join(folder, "drive"), std.bytes.of_str("id\nsecret\n1//lasting\n\n\n\n0\n0\n0\n$name\n"))?
+        std.sys.Fs.write(std.path.join(folder, "history"), std.bytes.of_str(bitchord.history.write([play_of(p.0, p.1) for p in plays])))?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    let s = bitchord.app.State.new(at, std.path.join(folder, "settings"))
+    send(mut s, .Open)
+    s
+}
+priv fn hears(mut s: bitchord.app.State, name: str, days: i64) needs { std.sys.Fs } { s.history.plays.push(play_of(name, days)); bitchord.app.owe_totals(mut s) }
+priv fn adds_up(mut s: bitchord.app.State) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    send(mut s, .Drive { to: .AddUp })
+    for _ in 0..200 { if s.drive.job == .Nothing { return }; send(mut s, .Tick) }
+    assert false
+}
+/// The most played songs of all devices: "a2 b1" for two plays of a and one of b, in the order of the alphabet.
+priv fn everywhere(mut s: bitchord.app.State, days: i64) -> str needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    send(mut s, .History { days })
+    send(mut s, .Drive { to: .All { on: true } })
+    let out: Vec<str> = []
+    if s.page().shelves.len() > 0 { for x in s.page().shelves[0].items { out.push("${x.title}${between(x.subtitle, "• ", " ")}") } }
+    out.sort()
+    send(mut s, .Drive { to: .All { on: false } })
+    let all = ""
+    for x in out { all.push("${if all.is_empty() { "" } else { " " }}$x") }
+    all
+}
+priv fn does(mut s: bitchord.app.State, id: str, move what: bitchord.app.Ride) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    send(mut s, .Drive { to: .Open { what: .Devices } })
+    send(mut s, .Drive { to: .Member { id: id.clone() } })
+    assert drawn(s, (390.0, 844.0)).rect_of(ui.key("root").child("menu")) is .Some(_)
+    send(mut s, .Drive { to: what })
+    for _ in 0..200 { if s.drive.job == .Nothing { return }; send(mut s, .Tick) }
+    assert false
+}
+
+test "app: what all devices played adds up, and nothing is counted or sent twice" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-totals")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        note(at, "date", "$TOTALS_DAY")
+        note(at, "now", "1000")
+        provide { bitchord.audio.Player, TotalsTime(at.clone()), TotalsDrive(at.clone()) } {
+            // The 14th of November: 20 days before is in October.
+            let a = gadget(at, "Ann", [("x", 20), ("a", 1), ("x", 0)])
+            let b = gadget(at, "Bob", [("x", 2), ("b", 1)])
+            adds_up(mut a)
+            assert a.toast == "Added up" && a.totals.peers.len() == 0 && !a.adds()
+            let own = a.totals.book.device.clone()
+            // The list is the last.
+            assert noted(at, "asks") == "POST replay\t$own\t2023-10\nPOST replay\t$own\t2023-11\nPOST device\t$own\t\n"
+            adds_up(mut b)
+            send(mut b, .History { days: 7 })
+            assert drawn(b, (390.0, 844.0)).rect_of(ui.key("root")) is .Some(_)
+            assert b.totals.peers.len() == 1 && b.totals.peers[0].name == "Ann" && everywhere(mut b, 0) == "a1 b1 x3" && everywhere(mut b, 7) == "a1 b1 x2"
+            adds_up(mut a)
+            assert everywhere(mut a, 0) == "a1 b1 x3" && a.page().note == "3 songs, 0 hours 3 minutes".replace("0 hours ", "")
+            // For this device alone nothing is different.
+            send(mut a, .History { days: 0 })
+            assert a.page().shelves[0].items.len() == 2 && a.page().shelves.len() == 3 && a.page().shelves[2].title == "Lately"
+
+            // Nothing new, nothing sent, and nothing fetched.
+            note(at, "asks", "")
+            adds_up(mut a)
+            adds_up(mut b)
+            assert noted(at, "asks") == ""
+            // Of what is new only its month goes, and only that is fetched.
+            hears(mut a, "x", 0)
+            adds_up(mut a)
+            assert noted(at, "asks") == "PATCH replay\t$own\t2023-11\nPATCH device\t$own\t\n"
+            note(at, "asks", "")
+            adds_up(mut b)
+            assert lines(at, "asks") == 2 && everywhere(mut b, 0) == "a1 b1 x4"
+            // It is all still known after the app was closed.
+            b = bitchord.app.State.new(at, std.path.join(at, "Bob/settings"))
+            send(mut b, .Open)
+            assert everywhere(mut b, 0) == "a1 b1 x4"
+
+            // A backup of Ann's brings her plays to Bob's list. They aren't his, and aren't counted again.
+            assert bitchord.app.take_backup(mut b, bitchord.app.backup_text(a)) && b.history.plays.len() == 6
+            note(at, "asks", "")
+            adds_up(mut b)
+            assert noted(at, "asks") == "" && everywhere(mut b, 0) == "a1 b1 x4"
+            hears(mut b, "b", 0)
+            adds_up(mut b)
+            adds_up(mut a)
+            assert everywhere(mut a, 0) == "a1 b2 x4" && everywhere(mut b, 0) == "a1 b2 x4"
+
+            // What is forgotten here goes from there too, and the other's stays.
+            bitchord.app.forget_history(mut b)
+            adds_up(mut b)
+            adds_up(mut a)
+            assert everywhere(mut a, 0) == "a1 x3" && everywhere(mut b, 0) == "a1 x3"
+
+            // Without the account there are no other devices, and nothing is asked.
+            send(mut b, .Drive { to: .Leave })
+            let asked = noted(at, "googled")
+            hears(mut b, "b", 0)
+            ticks(mut b, 5)
+            assert noted(at, "googled") == asked && !b.adds() && everywhere(mut b, 0) == "b1" && !there(std.path.join(at, "Bob/totals/peer-$own-2023-10.json"))
+        }
+    }
+}
+
+/// Breaks off after so many requests, and goes on.
+priv fn breaks_off(at: str, way: i64, stop: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    note(at, "date", "$TOTALS_DAY")
+    note(at, "now", "1000")
+    let a = gadget(at, "Ann", [("x", 20), ("a", 1)])
+    adds_up(mut a)
+    let b = gadget(at, "Bob", [("x", 50), ("x", 20), ("b", 1)])
+    // The answer is lost, or the question, or the key is over: that one goes on by itself.
+    note(at, if way == 2 { "stale" } else { "good for" }, "$stop")
+    note(at, "deaf", "$way")
+    adds_up(mut b)
+    assert way != 2 || (b.toast == "Added up" && everywhere(mut b, 0) == "a1 b1 x3")
+    note(at, "good for", "")
+    note(at, "stale", "")
+    hears(mut b, "b", 0)
+    if stop % 2 == 0 { b = bitchord.app.State.new(at, std.path.join(at, "Bob/settings")); b.history.plays.push(play_of("b", 0)); send(mut b, .Open) }
+    adds_up(mut b)
+    adds_up(mut a)
+    assert b.toast == "Added up" && b.totals.book.name == "" && a.totals.peers.len() == 1
+    assert everywhere(mut a, 0) == "a1 b2 x3" && everywhere(mut b, 0) == "a1 b2 x3"
+    // No file is there twice.
+    adds_up(mut b)
+    assert lines(at, "shelf") == 7
+}
+test "app: adding up comes out right when a question got lost" {
+    provide { std.sys.Host } {
+        for stop in 1..12 {
+            let dir = std.r#test.TempDir.with_prefix("bitchord-totals")?
+            defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+            let at = dir.path().clone()
+            provide { bitchord.audio.Player, TotalsTime(at.clone()), TotalsDrive(at.clone()) } { breaks_off(at, 0, stop) }
+        }
+    }
+}
+test "app: adding up comes out right when an answer got lost" {
+    provide { std.sys.Host } {
+        for stop in 1..12 {
+            let dir = std.r#test.TempDir.with_prefix("bitchord-totals")?
+            defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+            let at = dir.path().clone()
+            provide { bitchord.audio.Player, TotalsTime(at.clone()), TotalsDrive(at.clone()) } { breaks_off(at, 1, stop) }
+        }
+    }
+}
+test "app: adding up goes on by itself when the key is over" {
+    provide { std.sys.Host } {
+        for stop in 1..12 {
+            let dir = std.r#test.TempDir.with_prefix("bitchord-totals")?
+            defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+            let at = dir.path().clone()
+            provide { bitchord.audio.Player, TotalsTime(at.clone()), TotalsDrive(at.clone()) } { breaks_off(at, 2, stop) }
+        }
+    }
+}
+
+test "app: a device takes another one's place, and one is taken out" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-totals")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        note(at, "date", "$TOTALS_DAY")
+        note(at, "now", "1000")
+        provide { bitchord.audio.Player, TotalsTime(at.clone()), TotalsDrive(at.clone()) } {
+            let a = gadget(at, "Ann", [("x", 20), ("a", 1)])
+            let b = gadget(at, "Bob", [("b", 1)])
+            adds_up(mut a)
+            adds_up(mut b)
+            let ann = a.totals.book.device.clone()
+            // A new one that never sent anything. It only looks until it played something.
+            let c = gadget(at, "Cid", [])
+            adds_up(mut c)
+            assert c.totals.book.device == "" && c.totals.peers.len() == 2
+            hears(mut c, "c", 0)
+            // Broken off in the middle nothing has changed.
+            note(at, "good for", "4")
+            does(mut c, ann, .Become)
+            assert c.totals.book.device == "" && c.toast == "Google Drive doesn't answer" && everywhere(mut c, 0) == "a1 b1 c1 x1"
+            note(at, "good for", "")
+            does(mut c, ann, .Become)
+            assert c.totals.book.device == ann && c.totals.peers.len() == 1 && everywhere(mut c, 0) == "a1 b1 c1 x1"
+
+            // The old one played on, and finds out. What it sent is the other's now.
+            hears(mut a, "a", 0)
+            hears(mut a, "z", 0)
+            adds_up(mut a)
+            assert a.totals.book.device != ann && a.totals.book.name == "Ann (2)" && a.totals.book.parted != ""
+            assert everywhere(mut a, 0) == "a2 b1 c1 x1 z1"
+            adds_up(mut b)
+            adds_up(mut c)
+            assert everywhere(mut b, 0) == "a2 b1 c1 x1 z1" && everywhere(mut c, 0) == "a2 b1 c1 x1 z1" && b.totals.peers.len() == 2
+            // It is so once, and not each time.
+            adds_up(mut a)
+            assert a.totals.book.name == "Ann (2)"
+
+            // One that has sent something goes on as another, and what it was stays there on its own.
+            hears(mut b, "b", 0)
+            does(mut b, ann, .Become)
+            adds_up(mut c)
+            assert c.totals.book.name == "Ann (2)" && everywhere(mut b, 0) == "a2 b2 c1 x1 z1" && everywhere(mut c, 0) == "a2 b2 c1 x1 z1"
+            adds_up(mut a)
+            assert everywhere(mut a, 0) == "a2 b2 c1 x1 z1"
+
+            // Its place was taken by a copy of the app's own folder, too: the list has a name that this one didn't give.
+            let own = a.totals.book.device.clone()
+            let list = file_of(at, own, "")
+            note(at, "file $list", noted(at, "file $list").replace("\"stamp\":\"", "\"stamp\":\"other"))
+            adds_up(mut a)
+            assert a.totals.book.name == "Ann (2) (2)" && everywhere(mut a, 0) == "a2 b2 c1 x1 z1"
+
+            // Taken out, after a question. Its files go, the list the last, and its plays from all sums.
+            let gone = b.totals.book.device.clone()
+            send(mut a, .Drive { to: .Member { id: gone.clone() } })
+            send(mut a, .Drive { to: .Open { what: .Remove } })
+            assert a.menu.on && a.menu.part == (.Drive { what: .Remove }) && file_of(at, gone, "") != "none"
+            note(at, "asks", "")
+            does(mut a, gone, .Remove)
+            assert a.toast == "Removed" && !noted(at, "shelf").contains("\t$gone\t") && noted(at, "asks").split("\n").len() == 4
+            adds_up(mut c)
+            assert !everywhere(mut c, 0).contains("b2") && !everywhere(mut a, 0).contains("b2")
+            // This device: it stays out until it is asked back, and still sees the others.
+            let mine = c.totals.book.device.clone()
+            does(mut c, mine, .Remove)
+            assert c.totals.book.out && !noted(at, "shelf").contains("\t$mine\t")
+            hears(mut c, "c", 0)
+            adds_up(mut c)
+            assert !noted(at, "shelf").contains("\t$mine\t") && c.totals.peers.len() > 0
+            does(mut c, mine, .Count)
+            assert noted(at, "shelf").contains("\t$mine\t") && noted(at, "file ${file_of(at, mine, "2023-11")}").contains("\"title\":\"c\"")
+        }
+    }
+}
+
+test "app: what another device left behind spoiled is left alone" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-totals")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        note(at, "date", "$TOTALS_DAY")
+        note(at, "now", "1000")
+        provide { bitchord.audio.Player, TotalsTime(at.clone()), TotalsDrive(at.clone()) } {
+            let a = gadget(at, "Ann", [("o", 50), ("x", 20), ("a", 1)])
+            let b = gadget(at, "Bob", [("b", 1)])
+            adds_up(mut a)
+            let ann = a.totals.book.device.clone()
+            let old = file_of(at, ann, "2023-09")
+            let month = file_of(at, ann, "2023-10")
+            let last = file_of(at, ann, "2023-11")
+            let list = file_of(at, ann, "")
+            let whole = noted(at, "file $month")
+            // One month is another's, one is far too big, and one is as it should be.
+            note(at, "file $old", "huge")
+            note(at, "file $month", whole.replace("2023-10", "2023-12"))
+            adds_up(mut b)
+            assert b.toast == "Added up" && everywhere(mut b, 0) == "a1 b1"
+            // It isn't fetched again while it is the same.
+            note(at, "asks", "")
+            adds_up(mut b)
+            assert noted(at, "asks") == ""
+            for bad in ["{", "[]", "{\"month\":\"2023-10\",\"tracks\":[{\"id\":\"q\",\"ms\":-5}]}", whole.replace("\"plays\":1", "\"plays\":99999999999"), whole.replace("\"hours\":[", "\"hours\":[1,"), whole.replace("\"days\":{\"25\"", "\"days\":{\"77\"")] {
+                note(at, "file $month", bad)
+                adds_up(mut b)
+                assert b.toast == "Added up" && everywhere(mut b, 0) == "a1 b1"
+            }
+            // An empty answer may be the way's fault, so that one is asked for the next time.
+            note(at, "file $month", "")
+            adds_up(mut b)
+            note(at, "asks", "")
+            adds_up(mut b)
+            assert noted(at, "asks") == "GET $month\n"
+            note(at, "file $month", whole)
+            adds_up(mut b)
+            assert everywhere(mut b, 0) == "a1 b1 x1"
+            // A list from a later app, or a broken one, changes nothing about what is here.
+            let good = noted(at, "file $list")
+            for bad in [good.replace("\"schema\":1", "\"schema\":2"), "no", good.replace(ann, "else")] {
+                note(at, "file $list", bad)
+                adds_up(mut b)
+                assert b.toast == "Added up" && everywhere(mut b, 0) == "a1 b1 x1" && b.totals.peers.len() == 1
+            }
+            // Its own, when it is broken, is written again, and so is a month that isn't as it was sent.
+            note(at, "file $list", "no")
+            note(at, "file $last", "no")
+            adds_up(mut a)
+            assert noted(at, "file $list").contains("\"deviceId\":\"$ann\"") && noted(at, "file $last").contains("2023-11") && a.totals.book.device == ann
+            // The far too big one was sent again as well. A month that the list doesn't have isn't there for the others.
+            note(at, "file $list", good.replace("2023-10", "2022-01"))
+            adds_up(mut b)
+            assert everywhere(mut b, 0) == "a1 b1 o1"
+            // Neither is a device without a list, as long as it hasn't sent all.
+            let shelf = noted(at, "shelf")
+            note(at, "shelf", shelf.replace("$list\tdevice\t$ann\t\n", ""))
+            adds_up(mut b)
+            assert b.totals.peers.len() == 0 && !b.adds()
+            note(at, "shelf", "${shelf}q1\tdevice\t../../x\t\nq2\treplay\tq\t2023-1x\nq3\tother\tq\t\n")
+            adds_up(mut b)
+            assert b.totals.peers.len() == 1
+
+            // Its clock was wrong: all time has it, this week hasn't. A day ahead is only another time zone.
+            hears(mut a, "f", -400)
+            hears(mut a, "t", -1)
+            adds_up(mut a)
+            adds_up(mut b)
+            assert everywhere(mut b, 0).contains("f1") && !everywhere(mut b, 7).contains("f1") && everywhere(mut b, 7).contains("t1")
+            // What it goes by is the day on the wall.
+            note(at, "shift", "19800")
+            let d = gadget(at, "Dee", [("d", 0)])
+            adds_up(mut d)
+            assert noted(at, "file ${file_of(at, d.totals.book.device, "2023-11")}").contains("\"2023-11-15\"")
+        }
+    }
+}
+
+test "app: adding up goes along with the backups, and once a day" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-totals")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        note(at, "date", "$TOTALS_DAY")
+        note(at, "now", "1000")
+        provide { bitchord.audio.Player, TotalsTime(at.clone()), TotalsDrive(at.clone()) } {
+            let a = gadget(at, "Ann", [("a", 1)])
+            ticks(mut a, 30)
+            assert noted(at, "googled") == ""
+            send(mut a, .Drive { to: .BackUp })
+            ticks(mut a, 40)
+            assert a.toast == "Backed up to Google Drive" && lines(at, "shelf") == 2 && a.drive.job == .Nothing
+            // Off means that nothing goes by itself.
+            note(at, "date", "${TOTALS_DAY + 86400 * 3}")
+            hears(mut a, "a", 0)
+            note(at, "asks", "")
+            send(mut a, .Show { tab: .Settings })
+            ticks(mut a, 40)
+            assert noted(at, "asks") == ""
+            send(mut a, .Drive { to: .Every { days: 30 } })
+            ticks(mut a, 40)
+            hears(mut a, "a", 0)
+            note(at, "asks", "")
+            note(at, "date", "${TOTALS_DAY + 86400 * 4}")
+            a.metered = true
+            send(mut a, .Show { tab: .Settings })
+            ticks(mut a, 40)
+            assert noted(at, "asks") == ""
+            a.metered = false
+            // It fails quietly, says so in the settings, and waits a while.
+            note(at, "good for", "1")
+            send(mut a, .Show { tab: .Settings })
+            ticks(mut a, 40)
+            let asked = noted(at, "googled")
+            note(at, "good for", "")
+            send(mut a, .Show { tab: .Settings })
+            ticks(mut a, 40)
+            assert noted(at, "googled") == asked && a.totals.trouble == "Google Drive doesn't answer" && a.toast != "Google Drive doesn't answer"
+            note(at, "now", "90000000")
+            send(mut a, .Show { tab: .Settings })
+            ticks(mut a, 40)
+            assert lines(at, "asks") == 2 && a.totals.trouble == ""
+        }
+    }
+}

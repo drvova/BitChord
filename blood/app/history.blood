@@ -78,6 +78,7 @@ fn tend_history(mut s: State, now: i64, wall: i64) needs { bitchord.net.Net, std
             s.history.counted = true
             if !s.history.token.is_empty() { s.history.owing += 1 }
             if !s.fm.session.is_empty() { s.fm.owing += 1; keep_fm(s) }
+            owe_totals(mut s)
             keep_history(s)
             keep_token(s)
         }
@@ -182,9 +183,9 @@ priv fn tell_brainz(mut s: State, now: i64) needs { bitchord.net.Net, std.sys.Fs
 
 priv const DAY: i64 = 86400
 /// Opens the page of what was listened to, for the last `days`, or for all time with 0.
-fn open_history(mut s: State, days: i64) needs { bitchord.net.Line } {
+fn open_history(mut s: State, days: i64) needs { bitchord.net.Line, std.sys.Fs } {
     let wall = bitchord.net.Line.date()
-    let page = history_page(s, days, wall)
+    let page = if s.totals.all && s.adds() { totals_page(mut s, days, wall) } else { history_page(s, days, wall) }
     if s.page().browse.starts_with(HISTORY) && s.online.opened.len() > 0 { s.online.opened = s.online.opened.slice(0, s.online.opened.len() - 1).clone() }
     s.open = false
     s.online.opened.push(move page)
@@ -222,6 +223,7 @@ fn forget_history(mut s: State) needs { std.sys.Fs } {
     s.history.owing = 0
     s.fm.owing = 0
     remove(beside(s, "history"))
+    forget_totals(mut s)
     keep_token(s)
     keep_fm(s)
 }

@@ -21,27 +21,73 @@ priv fn ask_google(url: str, body: [u8], who: str) -> Vec<u8> needs { http.Clien
     try {
         let ask = match parts[1] { "GET" => http.ClientRequest.get(url), "POST" => http.ClientRequest.post(url), "PATCH" => http.ClientRequest.patch(url), "DELETE" => http.ClientRequest.delete(url), _ => return [] }
         ask = (move ask).with_header("User-Agent", "BitChord")?
-        if body.len > 0 { ask = (move ask).with_text_body(std.text.from_utf8_slice(body) ?? "").with_header("Content-Type", parts[2])? }
+        let packed = parts[2].starts_with(bitchord.drive.PACKED)
+        let sum = ""
+        if packed && body.len > 0 {
+            let (whole, md5) = pack(std.text.from_utf8_slice(body) ?? "")
+            sum = md5
+            ask = (move ask).with_bytes_body(move whole).with_header("Content-Type", parts[2][bitchord.drive.PACKED.len()..parts[2].len()].clone())?
+        } else if body.len > 0 { ask = (move ask).with_text_body(std.text.from_utf8_slice(body) ?? "").with_header("Content-Type", parts[2])? }
         if !parts[3].is_empty() { ask = (move ask).with_bearer(parts[3])? }
         // A backup may be large, and the way up slow.
         ask = (move ask).with_timeout(http.ClientTimeout { headers_ms: 90_000, total_ms: 180_000 })
         let r = http.Client.execute(ask)?
         let out = std.bytes.of_str("${r.status}\n")
-        out.append_cloned(r.body)
+        if packed && r.status == 200 && body.len == 0 { out.append_cloned(unpack(r.body)) } else { out.append_cloned(r.body) }
+        // It says what it keeps, so what went wrong on the way isn't taken for whole.
+        if !sum.is_empty() && r.status == 200 && !(std.text.from_utf8_slice(r.body) ?? "").contains(sum) { return std.bytes.of_str("502\n") }
         out
     } catch { _ => [] }
 }
 
+/// What a month may be when it is unpacked.
+priv const UNPACKED: u64 = 6_000_000
+/// Packs what is between the two zeros of an order's body, and says that one's MD5.
+priv fn pack(body: str) -> (Vec<u8>, str) {
+    let x = body.split("\0")
+    if x.len() != 3 { return ([], "-") }
+    let inner = std.compress.gzip.compress(std.bytes.of_str(x[1]))
+    let out = std.bytes.of_str(x[0])
+    out.append_cloned(inner)
+    out.append_cloned(std.bytes.of_str(x[2]))
+    (out, std.enc.hex_str(std.crypto.md5(inner)))
+}
+/// Nothing when it is damaged, is no text, or is too big.
+priv fn unpack(raw: [u8]) -> Vec<u8> {
+    if raw.len > bitchord.totals.FILE { return [] }
+    let out = std.compress.gzip.decompress(raw, UNPACKED) ?? []
+    if std.bytes.is_valid_utf8(out) { out } else { [] }
+}
+
+test "net: what goes to Google packed comes back as it was, and damage as nothing" {
+    let (whole, sum) = pack("head\0é {}\0tail")
+    let inner = whole[4..whole.len() - 4].to_vec()
+    assert std.enc.hex_str(std.crypto.md5(inner)) == sum && inner[0] == 31 && inner[1] == 139 && unpack(inner) == std.bytes.of_str("é {}")
+    for i in 0..inner.len() { if i < 4 || i > 9 { let bad = inner.clone(); bad[i] = bad[i] ^ 255; assert unpack(bad).len() == 0 } }
+    assert unpack(inner[0..inner.len() - 1]).len() == 0 && unpack([]).len() == 0 && unpack(std.bytes.of_str("{}")).len() == 0
+    let big: Vec<u8> = Vec.filled(UNPACKED + 1, 32)
+    assert unpack(std.compress.gzip.compress(big)).len() == 0 && unpack(std.compress.gzip.compress([255, 254])).len() == 0
+    let o = bitchord.drive.put_packed("", "d", "2026-12", "{}", "edge")
+    provide { http.Client.Stub(.empty()) } {
+        let key = google(o, "ya29.x")
+        http.ClientStubCtrl.on_post("/upload/drive/v3/files", 200, "{\"md5Checksum\":\"${pack(o.body).1}\"}")
+        assert (std.text.from_utf8_slice(fetch(o.url, std.bytes.of_str(o.body), key)) ?? "").starts_with("200\n{")
+        assert fetch(o.url, std.bytes.of_str(o.body.replace("{}", "[]")), key) == std.bytes.of_str("502\n")
+        http.ClientStubCtrl.on_get("/drive/v3/files/f1", 200, "no gzip")
+        assert fetch(bitchord.drive.fetch_packed("f1").url, [], google(bitchord.drive.fetch_packed("f1"), "ya29.x")) == std.bytes.of_str("200\n")
+    }
+}
+
 test "net: a key for Google's Drive goes there and nowhere else" {
-    let key = google(bitchord.drive.ask_files(), "ya29.x")
+    let key = google(bitchord.drive.ask_files(""), "ya29.x")
     let door = google(bitchord.drive.ask_code("me"), "")
-    assert signed(bitchord.drive.ask_files().url, key, 9) == key && signed("https://www.googleapis.com/upload/drive/v3/files/x", key, 9) == key
+    assert signed(bitchord.drive.ask_files("").url, key, 9) == key && signed("https://www.googleapis.com/upload/drive/v3/files/x", key, 9) == key
     for url in ["https://www.googleapis.com/youtube/v3/", "https://www.googleapis.com.evil.test/drive/v3/files", "http://www.googleapis.com/drive/v3/files", "https://oauth2.googleapis.com/token", ""] { assert signed(url, key, 9) == GOOGLE }
     assert signed("https://oauth2.googleapis.com/token", door, 9) == door && signed("https://evil.test/token", door, 9) == GOOGLE
-    assert signed(bitchord.drive.ask_files().url, google(bitchord.drive.ask_files(), "a\nb"), 9) == GOOGLE
+    assert signed(bitchord.drive.ask_files("").url, google(bitchord.drive.ask_files(""), "a\nb"), 9) == GOOGLE
     provide { http.Client.Stub(.empty()) } {
         http.ClientStubCtrl.on_get("/drive/v3/files", 401, "no")
-        assert fetch(bitchord.drive.ask_files().url, [], key) == std.bytes.of_str("401\nno")
+        assert fetch(bitchord.drive.ask_files("").url, [], key) == std.bytes.of_str("401\nno")
         assert fetch("https://evil.test/", [], GOOGLE).len() == 0
         http.ClientStubCtrl.on_post("/device/code", 200, "yes")
         assert fetch("https://oauth2.googleapis.com/device/code", std.bytes.of_str("a=b"), door) == std.bytes.of_str("200\nyes")

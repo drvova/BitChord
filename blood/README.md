@@ -73,6 +73,11 @@ still the full one, and nothing here changes it.
   only on Wi-Fi unless you say otherwise. Each device keeps one there, as in the Kotlin app, over which it writes. You see
   them all, and can restore or delete one after a question. It wants a client ID that you make: see
   [Backups to Google Drive](#backups-to-google-drive). It has been tried against a stand-in for Google, not yet the real one.
+- What all your devices played, added up over your Google Drive: *Your listening* shows this device or all of them. Each
+  device sends its own months only, after a backup or once a day while backups go by themselves, and reads the others'. A
+  play is counted once, also after a restore, and a new device can go on as an old one. It too has met only a stand-in for
+  Google. What holds between this app and the Kotlin one is under
+  [All your devices together](#all-your-devices-together).
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
 - Seven equalizer sliders, with BitChord's presets.
 - Home, Explore and search from YouTube Music. A song there plays in the app, while it is still
@@ -137,8 +142,8 @@ still the full one, and nothing here changes it.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
 - Installing the watch app from the phone the first time. That takes a computer.
-- Adding up what all your devices listened to, as the Kotlin app does over Google Drive. Here a backup is one device's, and
-  joins another only when you restore it there. The two apps don't read each other's backups.
+- Counting the plays of the Kotlin app and of this one together, unless both sign in through one Google project. Nor do the
+  two read each other's backups.
 - Bit-perfect sound on Windows, macOS and iPhones, and on phones that have to have their USB port taken over for it.
 - Moving covers from Apple Music, Spotify and Tidal. The Kotlin app gets those with a token taken from their web players.
   Nor do the ones there are move on an album's page, or give the player its colours.
@@ -169,6 +174,30 @@ deletes them and has Google end the sign-in, which may end it on your other devi
 delete them, choose them in the app, or disconnect it in Drive's settings under *Manage apps*, which deletes them all.
 A backup may have 5 MB. When a copy of the app has gone on with a device's backup, that one is left as it is, and
 the device gets another.
+
+### All your devices together
+
+Beside the backups, each device keeps a file for every month in the same folder: its songs, artists, hours and days, and a list
+of its months, which it writes last. Under *Your devices* in the settings you see them all. *Remove* deletes a device's
+files after a question; one that is still in use sends them again. *Go on as this device* is for one that was reset or
+replaced: this device takes over its name and its months, and if the old one still plays, that one becomes a device of its
+own and sends only what it played since.
+
+The files have the Kotlin app's names and contents, so both can read them, but normally neither gets to see the other's. Google
+gives each project a hidden folder of its own, and the Kotlin app signs in with BitChord's project, this one with yours. They
+would meet only if both used one project, for instance in a Kotlin app you built yourself with a client from yours. Google's
+pages don't promise even that in so many words, and it wasn't tried. If you do: don't let the Kotlin app *restore as* one of this
+app's devices when you want to keep its settings. It takes over the other device's, and there are none in these files.
+
+What it can't do:
+
+- Plays that came from another device's backup before this version was installed count as this device's own.
+- Plays that you restore from a backup show on that device only. They are the other device's, and that one has to send them.
+- A device sends its last 36 months, 600 songs and 400 artists each. It reads up to 32 other devices with 60 months each,
+  and leaves out a file that is damaged or over 1 MB.
+- Both apps count a play once half of the song or four minutes were heard. The minutes of one that was left earlier count
+  in the Kotlin app only. This app sends no albums.
+- When a file on two devices has the same title and artist it counts as one song.
 
 ## Build
 

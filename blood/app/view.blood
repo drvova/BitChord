@@ -463,7 +463,7 @@ priv fn opened(s: State, mut v: ui.View<Msg>, width: f32) {
         if s.editable() { control(s, mut v, "more", "Change this playlist", .More, 44.0, 0.92, .ListMenu) }
     }
     v.scroll("page${s.online.opened.len()}", ui.Box { h: .Fill }) { mut v =>
-        if s.history_days() is .Some(days) { spans(s, mut v, days, p.note) }
+        if s.history_days() is .Some(days) { if s.adds() { total_spans(s, mut v) }; spans(s, mut v, days, p.note) }
         contents(s, mut v, p, width, true)
         if !p.note.is_empty() && !p.browse.starts_with(HISTORY) { v.col("note", ui.Box { pad: sides(GUTTER, 6.0) }) { mut v => words(mut v, "text", p.note, 14.0, REGULAR, muted(s)) } }
         gap(mut v, "end", clearance(s))

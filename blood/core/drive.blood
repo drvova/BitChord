@@ -122,9 +122,10 @@ pub struct Kept {
     pub device: str = ""
     pub stamp: str = ""
 }
-/// The newest ones first.
-pub fn ask_files() -> Order {
-    Order { url: "$API?spaces=appDataFolder&orderBy=${bitchord.lrclib.escaped("modifiedTime desc")}&pageSize=100&q=${bitchord.lrclib.escaped("trashed = false")}&fields=${bitchord.lrclib.escaped("files($FIELDS)")}" }
+/// The newest ones first, a page at a time. `after` is what the page before said, or "".
+pub fn ask_files(after: str) -> Order {
+    let next = if after.is_empty() { "" } else { "&pageToken=${bitchord.lrclib.escaped(after)}" }
+    Order { url: "$API?spaces=appDataFolder&orderBy=${bitchord.lrclib.escaped("modifiedTime desc")}&pageSize=1000&q=${bitchord.lrclib.escaped("trashed = false")}&fields=${bitchord.lrclib.escaped("nextPageToken,files($FIELDS)")}$next" }
 }
 priv fn kept(x: std.json.DocNode) -> Option<Kept> {
     let id = at(x, "id")

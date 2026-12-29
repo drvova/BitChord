@@ -114,6 +114,8 @@ pub enum Msg {
     Restore
     /// Films in place of covers, or not, and also on mobile data.
     Covers { mobile: bool }
+    /// The backups in Google Drive: `drive.blood`.
+    Drive { to: Ride }
     /// Black on white, or white on black.
     Theme
     /// Has the lyrics translated, or not, with "".
@@ -218,6 +220,7 @@ pub struct State {
     wrist: Wrist = Wrist {}
     exact: Exact = Exact {}
     pub film: Film = Film {}
+    drive: Drive = Drive {}
     /// The way out, "" for a straight one.
     pub proxy: str = ""
     fresh: Fresh = Fresh {}
@@ -386,10 +389,11 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_server(mut s)
             tend_cast(mut s, bitchord.net.Line.now())
             tend_film(mut s, bitchord.net.Line.now())
+            tend_drive(mut s, bitchord.net.Line.now(), bitchord.net.Line.date())
             tend_fresh(mut s, bitchord.net.Line.date())
             if s.together != s.room.on() { set_pace(mut s) }
         }
-        .Show { tab } => show(mut s, tab)
+        .Show { tab } => { show(mut s, tab); s.drive.look = s.drive.on() }
         .History { days } => open_history(mut s, days)
         .Tongue { to } => { s.tongue = move to; close_menu(mut s); keep(s) }
         .Covers { mobile } => { switch_covers(mut s, mobile); keep(s) }
@@ -413,7 +417,8 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Sing => { s.sing = !s.sing; close_menu(mut s); shape(s) }
         .Widen => { s.wide = !s.wide; shape(s); keep(s) }
         .Backup => write_backup(mut s)
-        .Restore => { let dac = s.exact.on; if read_backup(mut s) { s.exact.on = dac; equalise(s); shape(s); set_pace(mut s); forget_next(mut s); keep(s) } }
+        .Restore => { if read_backup(mut s) { restored(mut s) } }
+        .Drive { to } => ride(mut s, move to)
         .Follow { item } => if item.browse.starts_with(ARTIST) { let text = item.title.clone(); show(mut s, .Search); let _ = update(mut s, .Search { text }) } else if !is_song(item) { s.online.open(item) } else { play_online(mut s, item) }
         .Elsewhere => if s.song() is .Some(song) {
             if !s.songs[song].video.is_empty() && !bitchord.net.Net.open(bitchord.catalog.link(s.songs[song].video)) { s.problem = .Some("No app here opens it") }
@@ -586,7 +591,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); read_drive(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -594,7 +599,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
+    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.drive.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -646,6 +651,9 @@ priv fn move_along(mut p: Page, shelf: u64, to: u64) {
 priv fn equalise(s: State) needs { bitchord.audio.Player } {
     bitchord.audio.apply(if s.eq_on { bitchord.eq.manual_curve(s.bands) } else { bitchord.eq.Curve.flat() })
 }
+
+/// Has what came out of a backup heard and kept.
+fn restored(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } { equalise(s); shape(s); set_pace(mut s); forget_next(mut s); keep(s) }
 
 /// Takes back a handover to a song that is no longer next.
 fn forget_next(mut s: State) needs { bitchord.audio.Player } {

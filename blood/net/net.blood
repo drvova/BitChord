@@ -140,6 +140,7 @@ priv const PARTY: str = "X-BitChord: party"
 /// The headers that make a request `who`'s, a line each. A cookie goes nowhere but where it came from,
 /// and the client follows no redirect that could take it further.
 priv fn signed(url: str, who: str, now: u64) -> str {
+    if who.starts_with(GOOGLE) { return for_google(url, who) }
     if who.starts_with("Party\n") {
         let parts = who.split("\n")
         if parts.len() != 3 || parts[1].is_empty() || !url.starts_with("${parts[1]}/") { return "" }
@@ -168,6 +169,7 @@ priv fn form(body: str) -> bool { !body.is_empty() && !body.starts_with("{") && 
 
 /// The reply's body, or nothing. `head` has more headers, a line each.
 pub fn fetch(url: str, body: [u8], head: str) -> Vec<u8> needs { http.Client } {
+    if head.starts_with(GOOGLE) { return ask_google(url, body, head) }
     try {
         let ask = if body.len == 0 { http.ClientRequest.get(url) } else {
             let text = std.text.from_utf8_slice(body) ?? ""

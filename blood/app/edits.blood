@@ -31,6 +31,8 @@ pub enum Part {
     Proxy
     Server
     Share
+    /// The backups in Google Drive.
+    Drive { what: DrivePage }
     /// Whether to really forget what was listened to.
     Forget
     /// Whether to send songs to a DAC at full volume.

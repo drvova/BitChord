@@ -63,6 +63,10 @@ still the full one, and nothing here changes it.
   sign-in page on the phones, which is the system's browser, and speakers and file shares at home.
 - A look for a newer version once a day, among this repository's releases with a tag like `blood-v0.2`. It opens the page.
 - A backup of likes, playlists, history and settings in one file in the music folder.
+- The same backup in your Google Drive: now, or by itself every day, week or month while the app is open, on the phones
+  only on Wi-Fi unless you say otherwise. Each device keeps one there, as in the Kotlin app, over which it writes. You see
+  them all, and can restore or delete one after a question. It wants a client ID that you make: see
+  [Backups to Google Drive](#backups-to-google-drive). It has been tried against a stand-in for Google, not yet the real one.
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
 - Seven equalizer sliders, with BitChord's presets.
 - Home, Explore and search from YouTube Music. A song there plays in the app, while it is still
@@ -128,8 +132,37 @@ still the full one, and nothing here changes it.
 - Moving covers from Apple Music, Spotify and Tidal. The Kotlin app gets those with a token taken from their web players.
   Nor do the ones there are move on an album's page, or give the player its colours.
 - Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, and moving covers.
+- Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
+  The watch's queue has no covers.
+- Adding up what all your devices listened to, as the Kotlin app does over Google Drive. Here a backup is one device's, and
+  joins another only when you restore it there. The two apps don't read each other's backups. Telling YouTube what you played.
+- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, files over SMB, and moving covers.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
+
+## Backups to Google Drive
+
+Google wants every program to have a client ID. The Kotlin app's belongs to it, so you make one of your own, once, for free,
+in a browser where you are signed in to Google. The app has a button for each of these pages.
+
+1. Open [Personal mode](https://console.cloud.google.com/auth/overview/personal), take any application type, agree and
+   continue. The ID it shows is of the wrong type: leave it. This made a project, `personal-mode-app`. Choose that one at the
+   top of the next two pages.
+2. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and choose *Enable*.
+3. Open [Clients](https://console.cloud.google.com/auth/clients), choose *Create client* and the type *TVs and Limited Input
+   devices*. Copy its client ID and its secret, and keep them: Google doesn't show the secret again.
+4. In the app's settings, under *Google Drive*, type both. It shows a code. Open the page, type the code there and say yes.
+
+On your other devices do only step 4, with the same ID and secret. Every project has a folder of its own, so with
+another one you wouldn't see these backups. A project in personal mode is for the Google account that made it. In an older kind of
+project, one whose status is *Testing*, Google ends the sign-in after a week.
+
+The app asks for one thing only, `drive.appdata`: a hidden folder that nothing else sees, not your other files. The ID, the secret
+and Google's keys are in a file of their own beside the settings, readable to nobody else, and in no backup. *Disconnect*
+deletes them and has Google end the sign-in, which may end it on your other devices too. The app leaves the backups there; to
+delete them, choose them in the app, or disconnect it in Drive's settings under *Manage apps*, which deletes them all.
+A backup may have 5 MB. When a copy of the app has gone on with a device's backup, that one is left as it is, and
+the device gets another.
 
 ## Build
 

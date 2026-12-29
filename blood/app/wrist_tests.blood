@@ -105,9 +105,9 @@ test "app: the watch plays the queue, goes on by itself, and hands the song back
             assert heard(mut p, "") == "repeat 2"
             // The timer for the end of the song leaves nothing to go on with.
             send(mut p.state, .SleepAfter)
-            assert heard(mut p, "") == "ahead"
+            assert heard(mut p, "") == "ahead | repeat 0"
             send(mut p.state, .SleepOff)
-            assert heard(mut p, "") == "ahead | track 8 Two A bitchord://song/8.wav | track 9 Three B bitchord://song/9.wav"
+            assert heard(mut p, "") == "ahead | track 8 Two A bitchord://song/8.wav | track 9 Three B bitchord://song/9.wav | repeat 2"
 
             // At the end of the queue it stops, and Play starts that song again.
             for _ in 0..2 { send(mut p.state, .Repeat) }

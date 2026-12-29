@@ -1,5 +1,5 @@
 /// One file with what is kept on this device, for the next one: likes, playlists, history and settings. The
-/// Kotlin app does this over Google Drive, which would need a key of its own.
+/// Kotlin app does this over Google Drive only: `drive.blood`.
 namespace bitchord.app
 
 @derive(std.Json)
@@ -11,22 +11,28 @@ priv struct Backup {
 }
 const BACKUP: str = "BitChord backup.json"
 
+fn backup_text(s: State) -> str { std.json.encode<Backup>(Backup { bitchord: 1, settings: s.save(), history: bitchord.history.write(s.history.plays), lists: s.lists.clone() }) }
 fn write_backup(mut s: State) needs { std.sys.Fs } {
-    let all = Backup { bitchord: 1, settings: s.save(), history: bitchord.history.write(s.history.plays), lists: s.lists.clone() }
     let done = try {
         std.sys.Fs.make_dir_all(s.music_dir)?
-        std.sys.Fs.write_atomic(std.path.join(s.music_dir, BACKUP), std.bytes.of_str(std.json.encode<Backup>(all)))?
+        std.sys.Fs.write_atomic(std.path.join(s.music_dir, BACKUP), std.bytes.of_str(backup_text(s)))?
         true
     } catch { std.sys.IoError { .. } => false }
     s.say(if done { "Saved as $BACKUP" } else { "Can't write to the music folder" })
 }
 
-/// Playlists come back beside the ones that are here, and one that is here too gets the songs it lacks.
 fn read_backup(mut s: State) -> bool needs { std.sys.Fs } {
     let text = read(std.path.join(s.music_dir, BACKUP))
     if text.is_empty() { s.say("There is no $BACKUP in the music folder"); return false }
+    take_backup(mut s, text)
+}
+/// Playlists come back beside the ones that are here, and one that is here too gets the songs it lacks.
+fn take_backup(mut s: State, text: str) -> bool needs { std.sys.Fs } {
     let all = try { std.json.decode<Backup>(text)? } catch { std.json.Bad { .. } => { s.say("That backup can't be read"); return false } }
+    // Which way the sound goes, and how loud, is this device's own business.
+    let dac = s.exact.on
     s.restore(all.settings)
+    s.exact.on = dac
     for one in all.lists {
         // The key becomes a file's name.
         if one.key.is_empty() || one.key.contains("/") || one.key.contains("\\") || one.key.contains("..") { continue }

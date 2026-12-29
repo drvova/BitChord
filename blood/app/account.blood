@@ -96,17 +96,20 @@ fn tend_account(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     take_up(mut s, who)
 }
 
-/// Writes a file only the user can read.
+/// Writes a file only the user can read. The one before it stays until this one is whole.
 fn write_private(path: str, text: str) -> bool needs { std.sys.Fs } {
     if path.is_empty() { return false }
-    remove(path)
-    try {
+    let new = "$path.new"
+    remove(new)
+    let done = try {
         std.sys.Fs.make_dir_all(std.path.parent(path) ?? ".")?
-        let file = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), .CreateNew, 384)?
+        let file = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(new), .CreateNew, 384)?
         defer std.sys.Fs.close_quiet(move file)
         std.sys.Fs.write_all(file, std.bytes.of_str(text))?
         true
-    } catch { std.sys.IoError { .. } => false }
+    } catch { std.sys.IoError { .. } => false } && try { std.sys.Fs.rename(new, path)?; true } catch { std.sys.IoError { .. } => false }
+    if !done { remove(new) }
+    done
 }
 
 fn remove(path: str) needs { std.sys.Fs } {

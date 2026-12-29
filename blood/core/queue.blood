@@ -1,0 +1,80 @@
+/// What plays next. Holds indexes into the library, never the songs themselves.
+namespace bitchord.queue
+
+@derive(Copy, Eq, Show)
+pub enum Repeat { Off, All, One }
+
+pub struct Queue {
+    /// The songs in the order they were queued, and in the order they play.
+    priv source: Vec<u64> = []
+    pub order: Vec<u64> = []
+    pub at: u64 = 0
+    pub shuffled: bool = false
+    pub repeat: Repeat = .Off
+}
+
+pub fn Queue.new() -> Queue { Queue {} }
+
+/// Plays `songs` from the one at `start`.
+pub fn Queue.replace(mut q: Queue, songs: [u64], start: u64, seed: u64) {
+    q.source = songs.to_vec()
+    q.order = songs.to_vec()
+    q.at = if start < songs.len() { start } else { 0 }
+    if q.shuffled { q.shuffled = false; q.toggle_shuffle(seed) }
+}
+
+pub fn Queue.current(q: Queue) -> Option<u64> { if q.at < q.order.len() { .Some(q.order[q.at]) } else { .None } }
+
+/// Where the queue goes from here. `asked` is a press of Next, which leaves a repeated song.
+pub fn Queue.next_at(q: Queue, asked: bool) -> Option<u64> {
+    if q.order.len() == 0 { return .None }
+    if q.repeat == .One && !asked { return .Some(q.at) }
+    if q.at + 1 < q.order.len() { return .Some(q.at + 1) }
+    if q.repeat == .Off { .None } else { .Some(0) }
+}
+
+/// Moves to the next song, or stays put at the end and returns false.
+pub fn Queue.advance(mut q: Queue, asked: bool) -> bool {
+    let .Some(at) = q.next_at(asked) else { return false }
+    q.at = at
+    true
+}
+
+pub fn Queue.back(mut q: Queue) { if q.at > 0 { q.at -= 1 } else if q.repeat != .Off && q.order.len() > 0 { q.at = q.order.len() - 1 } }
+
+/// Shuffling keeps the playing song and puts it first; turning it off returns to the queued order
+/// at that same song.
+pub fn Queue.toggle_shuffle(mut q: Queue, seed: u64) {
+    q.shuffled = !q.shuffled
+    let playing = q.current()
+    q.order = q.source.clone()
+    let .Some(song) = playing else { return }
+    if q.shuffled {
+        let n = q.order.len()
+        let state = seed ^ 0x9E3779B97F4A7C15
+        while n > 1 {
+            // xorshift64: any order will do, as long as a seed always gives the same one.
+            state = if state == 0 { 1 } else { state }
+            state ^= state << 13
+            state ^= state >> 7
+            state ^= state << 17
+            let j = state % n
+            n -= 1
+            let held = q.order[n]
+            q.order[n] = q.order[j]
+            q.order[j] = held
+        }
+    }
+    let found: u64 = 0
+    for i in 0..q.order.len() { if q.order[i] == song { found = i } }
+    if q.shuffled {
+        q.order[found] = q.order[0]
+        q.order[0] = song
+        found = 0
+    }
+    q.at = found
+}
+
+pub fn Queue.cycle_repeat(mut q: Queue) {
+    q.repeat = match q.repeat { .Off => .All, .All => .One, .One => .Off }
+}

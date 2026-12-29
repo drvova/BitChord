@@ -1,0 +1,394 @@
+/// Everything on screen, for a phone and for a window. Reads the state and never changes it.
+namespace bitchord.app
+
+/// `ui/theme/Theme.kt`'s dark colours.
+priv fn accent() -> ui.Color { ui.Color.srgb(250, 45, 72, 1.0) }
+priv fn surface() -> ui.Color { ui.Color.srgb(13, 13, 15, 1.0) }
+priv fn raised() -> ui.Color { ui.Color.srgb(28, 28, 30, 1.0) }
+priv fn outline() -> ui.Color { ui.Color.srgb(44, 44, 46, 1.0) }
+priv fn muted() -> ui.Color { ui.Color.srgb(142, 142, 147, 1.0) }
+priv fn ink() -> ui.Color { ui.Color.srgb(255, 255, 255, 1.0) }
+
+/// From here up there is room for a sidebar; below it the tabs go along the bottom.
+priv const WIDE: f32 = 720.0
+priv const SIDEBAR: f32 = 208.0
+priv const TOUCH: f32 = 44.0
+
+priv fn sides(x: f32, y: f32) -> ui.Insets { ui.Insets.xy(x, y) }
+
+priv fn words(mut v: ui.View<Msg>, key: str, text: str, size: f32, face: u8, color: ui.Color) {
+    let style = v.style(ui.Style { font: ui.Font.sized(size, face), color: .Some(color) })
+    v.text(key, text, style)
+}
+
+/// `text` on one line of `width`, ending in "…" when it doesn't fit.
+priv fn one_line(mut v: ui.View<Msg>, key: str, text: str, size: f32, face: u8, color: ui.Color, width: f32) {
+    let font = ui.Font.sized(size, face)
+    if v.measure_text(text, font) <= width { words(mut v, key, text, size, face, color); return }
+    let fits: u64 = 0
+    let over = text.len()
+    while over - fits > 1 {
+        let mid = (fits + over) / 2
+        if v.measure_text("${text[0..text.floor_char_boundary(mid)]}…", font) <= width { fits = mid } else { over = mid }
+    }
+    words(mut v, key, "${text[0..text.floor_char_boundary(fits)].trim()}…", size, face, color)
+}
+
+/// The search field: a phone keeps its keyboard up while this has the focus.
+pub fn search_id() -> ui.Id { ui.key("root").child("body").child("page").child("search") }
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let width = v.width()
+    let wide = width >= WIDE
+    let root = v.style(ui.Style { bg: .Some(surface()), snap_children: true })
+    v.col("root", ui.Box { h: .Fill, style: root }) { mut v =>
+        v.key(.Escape, ui.Mods {}, .Show { tab: .Songs })
+        v.row("body", ui.Box { h: .Fill }) { mut v =>
+            if wide { sidebar(s, mut v) }
+            let room = if wide { width - SIDEBAR } else { width }
+            v.col("page", ui.Box { h: .Fill, pad: sides(if wide { 28.0 } else { 18.0 }, 0.0) }) { mut v =>
+                let inner = room - if wide { 56.0 } else { 36.0 }
+                match s.tab {
+                    .Songs => songs(s, mut v, inner)
+                    .Playing => playing(s, mut v, inner)
+                    .Equalizer => equalizer(s, mut v, inner)
+                }
+            }
+        }
+        if s.song() is .Some(song) && s.tab != .Playing { mini(s, mut v, song, width) }
+        if !wide { tab_bar(s, mut v) }
+    }
+}
+
+priv const TABS: [(Tab, Icon, str); 3] = [(.Songs, .Songs, "Songs"), (.Playing, .Note, "Playing"), (.Equalizer, .Sliders, "Equalizer")]
+
+priv fn sidebar(s: State, mut v: ui.View<Msg>) {
+    let style = v.style(ui.Style { bg: .Some(raised()), pad: ui.Insets.all(14.0) })
+    v.col("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR }, h: .Fill, gap: 4.0, style }) { mut v =>
+        v.row("brand", ui.Box { h: .Fixed { pt: 52.0 }, align: .Center, pad: sides(10.0, 0.0) }) { mut v =>
+            words(mut v, "name", "BitChord", 20.0, ui.FACE_BOLD, ink())
+        }
+        for t in TABS {
+            let on = s.tab == t.0
+            let row = v.style(ui.Style { radius: 10.0, bg: .Some(if on { outline() } else { raised() }), hover_bg: .Some(outline()) })
+            v.row(t.2, ui.Box { h: .Fixed { pt: TOUCH }, gap: 12.0, align: .Center, style: row, pad: sides(10.0, 0.0) }) { mut v =>
+                v.on_click(.Show { tab: t.0 })
+                v.describe_label(t.2)
+                icon(mut v, "icon", t.1, 20.0, if on { accent() } else { muted() })
+                words(mut v, "label", t.2, 15.0, if on { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }, ink())
+            }
+        }
+    }
+}
+
+priv fn tab_bar(s: State, mut v: ui.View<Msg>) {
+    let style = v.style(ui.Style { bg: .Some(raised()) })
+    v.row("tabs", ui.Box { h: .Fixed { pt: 60.0 }, style }) { mut v =>
+        for t in TABS {
+            let color = if s.tab == t.0 { accent() } else { muted() }
+            v.col(t.2, ui.Box { h: .Fill, gap: 3.0, align: .Center, justify: .Center }) { mut v =>
+                v.on_click(.Show { tab: t.0 })
+                v.describe_label(t.2)
+                icon(mut v, "icon", t.1, 22.0, color)
+                words(mut v, "label", t.2, 11.0, ui.FACE_MEDIUM, color)
+            }
+        }
+    }
+}
+
+priv fn heading(mut v: ui.View<Msg>, text: str) {
+    v.row("heading", ui.Box { h: .Fixed { pt: 68.0 }, align: .Center }) { mut v =>
+        words(mut v, "text", text, 28.0, ui.FACE_BOLD, ink())
+        v.describe_heading()
+        v.space()
+        if text == "Songs" { control(mut v, "rescan", "Look for songs again", .Again, 18.0, muted(), .Rescan) }
+    }
+}
+
+priv fn songs(s: State, mut v: ui.View<Msg>, width: f32) {
+    heading(mut v, "Songs")
+    let field = v.style(ui.Style {
+        bg: .Some(raised()), radius: 10.0, color: .Some(if s.query.is_empty() { muted() } else { ink() }), pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, ui.FACE_REGULAR)
+    })
+    v.field("search", "Search your songs", s.query, ui.FieldSpec { h: .Fixed { pt: 40.0 }, style: field }) { move text => .Search { text } }
+    v.spacer("gap", .Fill, .Fixed { pt: 10.0 })
+    if s.songs.len() == 0 {
+        v.col("empty", ui.Box { h: .Fill, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
+            words(mut v, "title", "No songs yet", 18.0, ui.FACE_SEMIBOLD, ink())
+            words(mut v, "hint", "Put MP3, FLAC or WAV files in", 14.0, ui.FACE_REGULAR, muted())
+            words(mut v, "where", s.music_dir, 14.0, ui.FACE_REGULAR, ink())
+        }
+        return
+    }
+    if s.shown.len() == 0 { words(mut v, "none", "Nothing matches", 15.0, ui.FACE_REGULAR, muted()) }
+    v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+        for i in s.shown { song_row(s, mut v, i, i, s.song() == .Some(i), width, .Play { song: i }) }
+    }
+}
+
+priv fn song_row(s: State, mut v: ui.View<Msg>, key: u64, song: u64, on: bool, width: f32, move msg: Msg) {
+    let style = v.style(ui.Style { radius: 10.0, hover_bg: .Some(raised()), pressed_bg: .Some(raised()), pad: sides(8.0, 7.0) })
+    let title = s.songs[song].title
+    let artist = s.songs[song].artist
+    v.row_ix(key, ui.Box { gap: 12.0, align: .Center, style }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label("$title, $artist")
+        art(mut v, title, 44.0)
+        v.col("text", ui.Box { gap: 2.0 }) { mut v =>
+            one_line(mut v, "title", title, 15.0, ui.FACE_MEDIUM, if on { accent() } else { ink() }, width - 72.0)
+            one_line(mut v, "artist", if artist.is_empty() { "Unknown artist" } else { artist }, 13.0, ui.FACE_REGULAR, muted(), width - 72.0)
+        }
+    }
+}
+
+/// A square in the song's own colour, standing in for artwork the player doesn't read.
+priv fn art(mut v: ui.View<Msg>, title: str, size: f32) {
+    let hues = [ui.Color.srgb(196, 61, 92, 1.0), ui.Color.srgb(88, 86, 214, 1.0), ui.Color.srgb(35, 128, 158, 1.0), ui.Color.srgb(176, 98, 32, 1.0), ui.Color.srgb(58, 132, 84, 1.0), ui.Color.srgb(142, 68, 173, 1.0)]
+    let style = v.style(ui.Style { radius: size * 0.14, squircle: true, bg: .Some(hues[bitchord.mix.pair_hash(title, "") % hues.len]) })
+    v.row("art", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style }) { mut v =>
+        icon(mut v, "note", .Note, size * 0.45, ink().with_alpha(0.9))
+    }
+}
+
+/// A round target big enough for a finger.
+priv fn control(mut v: ui.View<Msg>, key: str, label: str, shape: Icon, size: f32, color: ui.Color, move msg: Msg) {
+    let style = v.style(ui.Style { corners: .Circle, hover_bg: .Some(outline()), pressed_bg: .Some(outline()) })
+    let side = std.num.max(TOUCH, size + 20.0)
+    v.row(key, ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, align: .Center, justify: .Center, style }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        icon(mut v, "icon", shape, size, color)
+    }
+}
+
+priv fn play_control(s: State, mut v: ui.View<Msg>, size: f32) {
+    control(mut v, "toggle", if s.now.playing { "Pause" } else { "Play" }, if s.now.playing { .Pause } else { .Play }, size, ink(), .Toggle)
+}
+
+priv fn mini(s: State, mut v: ui.View<Msg>, song: u64, width: f32) {
+    let style = v.style(ui.Style { bg: .Some(raised()), pad: sides(14.0, 8.0) })
+    v.row("mini", ui.Box { gap: 12.0, align: .Center, style }) { mut v =>
+        v.row("open", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            v.on_click(.Show { tab: .Playing })
+            v.describe_label("Open the player")
+            art(mut v, s.songs[song].title, 44.0)
+            v.col("text", ui.Box { gap: 2.0 }) { mut v =>
+                one_line(mut v, "title", s.songs[song].title, 15.0, ui.FACE_MEDIUM, ink(), width - 200.0)
+                one_line(mut v, "artist", s.songs[song].artist, 13.0, ui.FACE_REGULAR, muted(), width - 200.0)
+            }
+        }
+        play_control(s, mut v, 22.0)
+        control(mut v, "next", "Next song", .Next, 20.0, ink(), .Next)
+    }
+}
+
+priv fn playing(s: State, mut v: ui.View<Msg>, width: f32) {
+    let .Some(song) = s.song() else {
+        v.col("empty", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            words(mut v, "text", "Nothing is playing", 18.0, ui.FACE_SEMIBOLD, muted())
+        }
+        return
+    }
+    let side_by_side = width >= 700.0
+    if side_by_side {
+        v.row("split", ui.Box { h: .Fill, gap: 36.0 }) { mut v =>
+            v.col("left", ui.Box { w: .Fixed { pt: 340.0 }, h: .Fill, justify: .Center }) { mut v => deck(s, mut v, song, 340.0, 300.0) }
+            v.col("right", ui.Box { h: .Fill }) { mut v => beside(s, mut v, width - 376.0, 80.0) }
+        }
+    } else {
+        v.spacer("top", .Fill, .Fixed { pt: 18.0 })
+        deck(s, mut v, song, width, std.num.min(width * 0.52, 240.0))
+        beside(s, mut v, width, 14.0)
+    }
+}
+
+/// The song, where it is, and the buttons.
+priv fn deck(s: State, mut v: ui.View<Msg>, song: u64, width: f32, cover: f32) {
+    v.col("deck", ui.Box { gap: 14.0, align: .Center }) { mut v =>
+        art(mut v, s.songs[song].title, cover)
+        v.col("name", ui.Box { gap: 3.0, align: .Center }) { mut v =>
+            one_line(mut v, "title", s.songs[song].title, 21.0, ui.FACE_BOLD, ink(), width)
+            one_line(mut v, "artist", s.songs[song].artist, 15.0, ui.FACE_REGULAR, muted(), width)
+        }
+        let through = if s.now.duration > 0.0 { (s.now.position / s.now.duration).to_f32() } else { 0.0 }
+        v.col("time", ui.Box { gap: 0.0 }) { mut v =>
+            slider(mut v, "seek", "Position", through, width, 0.0) { to => .Seek { to } }
+            v.row("clocks", ui.Box {}) { mut v =>
+                words(mut v, "at", bitchord.library.clock(s.now.position), 12.0, ui.FACE_REGULAR, muted())
+                v.spacer("mid", .Fill, .Fixed { pt: 1.0 })
+                words(mut v, "left", "-${bitchord.library.clock(s.now.duration - s.now.position)}", 12.0, ui.FACE_REGULAR, muted())
+            }
+        }
+        v.row("buttons", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            control(mut v, "shuffle", if s.queue.shuffled { "Shuffle is on" } else { "Shuffle is off" }, .Shuffle, 20.0, if s.queue.shuffled { accent() } else { muted() }, .Shuffle)
+            control(mut v, "back", "Previous song", .Back, 26.0, ink(), .Back)
+            play_control(s, mut v, 38.0)
+            control(mut v, "next", "Next song", .Next, 26.0, ink(), .Next)
+            v.stack("repeat", ui.Box.hug()) { mut v =>
+                let (label, color) = match s.queue.repeat {
+                    .Off => ("Repeat is off", muted())
+                    .All => ("Repeating the queue", accent())
+                    .One => ("Repeating this song", accent())
+                }
+                control(mut v, "button", label, .Repeat, 20.0, color, .Repeat)
+                if s.queue.repeat == .One { words(mut v, "one", "1", 10.0, ui.FACE_BOLD, accent()) }
+            }
+        }
+        if s.problem is .Some(p) { words(mut v, "problem", p, 13.0, ui.FACE_REGULAR, accent()) }
+    }
+}
+
+/// Lyrics when the song has them, what plays next when it doesn't.
+priv fn beside(s: State, mut v: ui.View<Msg>, width: f32, above: f32) {
+    v.spacer("above", .Fill, .Fixed { pt: above })
+    if s.lyrics.len() == 0 {
+        words(mut v, "next", "Up next", 17.0, ui.FACE_SEMIBOLD, ink())
+        v.spacer("under", .Fill, .Fixed { pt: 6.0 })
+        v.scroll("queue", ui.Box { h: .Fill }) { mut v =>
+            for at in s.queue.at + 1..s.queue.order.len() { song_row(s, mut v, at, s.queue.order[at], false, width, .Jump { at }) }
+        }
+        return
+    }
+    let ms = (s.now.position * 1000.0).to_u64()
+    let on = bitchord.lyrics.active(s.lyrics, ms)
+    let first = if on is .Some(i) && i > 1 { i - 1 } else { 0 }
+    // The page follows the singing, so it starts one line above the one being sung.
+    let clip = v.style(ui.Style { clip_children: true })
+    v.col("lyrics", ui.Box { h: .Fill, gap: 14.0, style: clip }) { mut v =>
+        for i in first..std.num.min(first + 14, s.lyrics.len()) {
+            let live = on == .Some(i)
+            let line = s.lyrics[i]
+            v.col_ix(i, ui.Box { gap: 2.0 }) { mut v =>
+                if line.text.is_empty() { words(mut v, "rest", "• • •", LYRIC_PT, ui.FACE_BOLD, if live { ink() } else { outline() }) }
+                else if live && line.words.len() > 0 { sung(mut v, line, ms, width) }
+                else { sung(mut v, bitchord.lyrics.Line { time_ms: if live { 0 } else { std.u64.MAX }, text: line.text.clone() }, ms, width) }
+            }
+        }
+    }
+}
+
+priv const LYRIC_PT: f32 = 20.0
+priv const WORD_GAP: f32 = 6.0
+
+/// One line, wrapped to `width`, each word lit from when it is sung. A line without word times is
+/// lit as a whole.
+priv fn sung(mut v: ui.View<Msg>, line: bitchord.lyrics.Line, ms: u64, width: f32) {
+    let texts: Vec<str> = []
+    let starts: Vec<u64> = []
+    if line.words.len() > 0 {
+        for w in line.words { texts.push(w.text.clone()); starts.push(w.start_ms) }
+    } else {
+        for w in line.text.split(" ") { if !w.is_empty() { texts.push(w.clone()); starts.push(line.time_ms) } }
+    }
+    let font = ui.Font.sized(LYRIC_PT, ui.FACE_BOLD)
+    let from: u64 = 0
+    while from < texts.len() {
+        let to = from
+        let used: f32 = 0.0
+        while to < texts.len() {
+            let w = v.measure_text(texts[to], font)
+            if to > from && used + w > width { break }
+            used += w + WORD_GAP
+            to += 1
+        }
+        v.row_ix(from, ui.Box { gap: WORD_GAP }) { mut v =>
+            for w in from..to {
+                let style = v.style(ui.Style { font, color: .Some(if starts[w] <= ms { ink() } else { muted().with_alpha(0.7) }) })
+                v.text_box("w$w", texts[w], .Hug, .Hug, style)
+            }
+        }
+        from = to
+    }
+}
+
+priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
+    heading(mut v, "Equalizer")
+    v.scroll("scroll", ui.Box { h: .Fill, gap: 8.0 }) { mut v =>
+        switch_row(mut v, "on", "Equalizer", s.eq_on, .Bypass)
+        switch_row(mut v, "blend", "Crossfade between songs", s.blend, .Blend)
+        let custom = bitchord.eq.matching_preset(s.bands)
+        for i in 0..bitchord.eq.MANUAL_COUNT {
+            let hz = bitchord.eq.LAYOUT[i].hz
+            let db = s.bands[i]
+            v.row_at("band", i, ui.Box { h: .Fixed { pt: TOUCH }, gap: 10.0, align: .Center }) { mut v =>
+                let label = if hz >= 1000.0 { "${tenths(hz / 1000.0)} kHz" } else { "${hz.to_u64()} Hz" }
+                v.row("name", ui.Box { w: .Fixed { pt: 64.0 } }) { mut v => words(mut v, "hz", label, 13.0, ui.FACE_REGULAR, muted()) }
+                let range = bitchord.eq.MANUAL_RANGE_DB
+                slider(mut v, "slider", label, (db + range) / (2.0 * range), width - 148.0, 0.5) { to =>
+                    .Band { band: i, db: std.f32.round((to * 2.0 - 1.0) * range * 2.0) / 2.0 }
+                }
+                v.row("value", ui.Box { w: .Fixed { pt: 64.0 }, justify: .End }) { mut v =>
+                    words(mut v, "db", "${if db > 0.0 { "+" } else { "" }}${tenths(db)} dB", 13.0, ui.FACE_REGULAR, ink())
+                }
+            }
+        }
+        words(mut v, "presets", if custom is .None { "Presets · Custom" } else { "Presets" }, 17.0, ui.FACE_SEMIBOLD, ink())
+        let across: u64 = if width >= 700.0 { 4 } else { 2 }
+        let all = bitchord.eq.presets()
+        for r in 0..(all.len() + across - 1) / across {
+            v.row_at("presets", r, ui.Box { gap: 8.0 }) { mut v =>
+                for i in r * across..std.num.min((r + 1) * across, all.len()) {
+                    let on = custom == .Some(i)
+                    let style = v.style(ui.Style { radius: 10.0, bg: .Some(if on { accent() } else { raised() }), hover_bg: .Some(if on { accent() } else { outline() }) })
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: TOUCH }, align: .Center, justify: .Center, style }) { mut v =>
+                        v.on_click(.Preset { index: i })
+                        v.describe_label(all[i].name)
+                        words(mut v, "name", all[i].name, 14.0, ui.FACE_MEDIUM, ink())
+                    }
+                }
+            }
+        }
+        v.spacer("end", .Fill, .Fixed { pt: 16.0 })
+    }
+}
+
+/// "2.5", or "6" when there is nothing after the point.
+priv fn tenths(x: f32) -> str {
+    let n = std.f32.round(std.f32.abs(x) * 10.0).to_u64()
+    let sign = if x < 0.0 && n > 0 { "-" } else { "" }
+    if n % 10 == 0 { "$sign${n / 10}" } else { "$sign${n / 10}.${n % 10}" }
+}
+
+priv fn switch_row(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    v.row(key, ui.Box { h: .Fixed { pt: TOUCH }, align: .Center }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        v.describe_switch(on)
+        words(mut v, "label", label, 15.0, ui.FACE_REGULAR, ink())
+        v.spacer("space", .Fill, .Fixed { pt: 1.0 })
+        let track = v.style(ui.Style { corners: .Capsule, bg: .Some(if on { accent() } else { outline() }), pad: ui.Insets.all(3.0) })
+        v.row("track", ui.Box { w: .Fixed { pt: 50.0 }, h: .Fixed { pt: 30.0 }, justify: if on { .End } else { .Start }, style: track }) { mut v =>
+            let knob = v.style(ui.Style { corners: .Circle, bg: .Some(ink()) })
+            v.rect("knob", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, style: knob })
+        }
+    }
+}
+
+priv fn bar(mut c: ui.canvas.Ctx, from: f32, to: f32, width: f32, color: ui.Color) {
+    c.line(ui.canvas.Pt.new(7.0 + from, 16.0), ui.canvas.Pt.new(7.0 + to, 16.0), ui.canvas.StrokeStyle { width, ink: color, caps: ui.CAP_ROUND })
+}
+
+/// A bar filled from `origin` to `value`, both 0 to 1. Drag it, or step it with the arrow keys.
+priv fn slider(mut v: ui.View<Msg>, key: str, label: str, value: f32, width: f32, origin: f32, send: |f32| -> Msg) {
+    let at = std.f32.clamp(value, 0.0, 1.0)
+    let travel = width - 14.0
+    v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 32.0 } }) { mut v =>
+        let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
+        v.button_box("grip", "", .Fill, .Fill, clear, send(at))
+        v.describe_label(label)
+        v.describe_range(at, 0.0, 1.0, true, true)
+        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+            if ev.kind == .Cancel { return .None }
+            .Some(send(std.f32.clamp((ev.x - ev.rect.x - 7.0) / travel, 0.0, 1.0)))
+        })
+        v.on_key(.Left, ui.Mods {}, send(std.f32.clamp(at - 0.02, 0.0, 1.0)))
+        v.on_key(.Right, ui.Mods {}, send(std.f32.clamp(at + 0.02, 0.0, 1.0)))
+        v.canvas_static("bar", ui.Size { w: width, h: 32.0 }) { mut c =>
+            bar(mut c, 0.0, travel, 4.0, outline())
+            let from = travel * std.num.min(at, origin)
+            let to = travel * std.num.max(at, origin)
+            if to - from > 0.1 { bar(mut c, from, to, 4.0, accent()) }
+            bar(mut c, travel * at - 0.05, travel * at + 0.05, 14.0, ink())
+        }
+    }
+}

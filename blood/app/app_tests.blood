@@ -1,0 +1,161 @@
+/// Drives the real update and draw code, with real files and no window or sound device. One
+/// process has one player, so the playing test is a single one.
+namespace bitchord.app_tests
+
+/// `seconds` of 16-bit mono silence.
+priv fn silence(seconds: u32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_str("RIFF")
+    b.push_u32_le(36 + seconds * 16000)
+    b.push_str("WAVEfmt ")
+    b.push_u32_le(16)
+    b.push_u16_le(1)
+    b.push_u16_le(1)
+    b.push_u32_le(8000)
+    b.push_u32_le(16000)
+    b.push_u16_le(2)
+    b.push_u16_le(16)
+    b.push_str("data")
+    b.push_u32_le(seconds * 16000)
+    b.push_bytes(Vec.filled((seconds * 16000).to_u64(), 0u8))
+    std.bytes.Bytes.into_vec(move b)
+}
+
+priv fn send(mut s: bitchord.app.State, move msg: bitchord.app.Msg) needs { bitchord.audio.Player, std.sys.Fs } {
+    let _ = bitchord.app.update(mut s, move msg)
+}
+
+/// Lets `seconds` of sound out, then ticks the way the window does.
+priv fn wait(mut s: bitchord.app.State, seconds: u64) needs { bitchord.audio.Player, std.sys.Fs } {
+    let out: Vec<f32> = Vec.filled(seconds * 96000, 0.0f32)
+    bitchord.audio.Player.render(mut out)
+    send(mut s, .Tick)
+}
+
+priv fn title(s: bitchord.app.State) -> str {
+    if s.song() is .Some(i) { s.songs[i].title.clone() } else { "" }
+}
+
+test "app: finds songs, plays through the queue by itself, and keeps up with seeks and changes" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-app")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        std.sys.Fs.make_dir_all(std.path.join(dir.path(), "album"))?
+        std.sys.Fs.write(std.path.join(dir.path(), "A - One.wav"), silence(60))?
+        std.sys.Fs.write(std.path.join(dir.path(), "album/B - Two.wav"), silence(60))?
+        std.sys.Fs.write(std.path.join(dir.path(), "album/C - Broken.wav"), std.bytes.of_str("not a song"))?
+        std.sys.Fs.write(std.path.join(dir.path(), "D - Four.wav"), silence(60))?
+        std.sys.write_text(std.path.join(dir.path(), "album/B - Two.lrc"), "[00:01.00]Hello")?
+        std.sys.write_text(std.path.join(dir.path(), "notes.txt"), "no")?
+
+        assert bitchord.audio.Player.open(false) == 1
+        let s = bitchord.app.State.new(dir.path(), std.path.join(dir.path(), "new/settings"))
+        send(mut s, .Rescan)
+        assert s.songs.len() == 4 && s.song() == .None
+        send(mut s, .Search { text: "two" })
+        assert s.shown == [1]
+        send(mut s, .Search { text: "" })
+
+        send(mut s, .Play { song: 0 })
+        assert title(s) == "One" && s.now.playing && s.lyrics.len() == 0
+        send(mut s, .Toggle)
+        assert !s.now.playing
+        send(mut s, .Toggle)
+
+        // Close to the end the next song is armed; a seek away drops it, and it is armed again later.
+        send(mut s, .Seek { to: 0.5 })
+        wait(mut s, 1)
+        assert bitchord.audio.now().armed
+        send(mut s, .Seek { to: 0.1 })
+        assert !bitchord.audio.now().armed
+        send(mut s, .Seek { to: 0.9 })
+        send(mut s, .Tick)
+        wait(mut s, 7)
+        assert title(s) == "Two" && s.now.playing && s.lyrics.len() == 1
+
+        // Turning repeat on takes back the handover to the song that is no longer next.
+        send(mut s, .Repeat)
+        send(mut s, .Repeat)
+        send(mut s, .Seek { to: 0.9 })
+        send(mut s, .Tick)
+        wait(mut s, 7)
+        assert title(s) == "Two" && s.now.position < 10.0
+        send(mut s, .Repeat)
+
+        // The settings come back when the app does.
+        send(mut s, .Preset { index: 2 })
+        send(mut s, .Blend)
+        let later = bitchord.app.State.new("/nowhere", std.path.join(dir.path(), "new/settings"))
+        send(mut later, .Open)
+        assert later.bands == s.bands && !later.blend && later.eq_on
+        send(mut s, .Blend)
+
+        // A file that can't be played is passed over, by hand and at a song's end.
+        send(mut s, .Next)
+        assert title(s) == "Four" && s.problem is .Some(_)
+        send(mut s, .Back)
+        assert title(s) == "Four"
+        send(mut s, .Play { song: 1 })
+        send(mut s, .Seek { to: 0.95 })
+        send(mut s, .Tick)
+        wait(mut s, 5)
+        send(mut s, .Tick)
+        assert title(s) == "Four" && s.now.playing
+
+        // The end of the queue is the end; play starts the song again.
+        send(mut s, .Seek { to: 0.95 })
+        wait(mut s, 5)
+        assert s.now.ended && !s.now.playing
+        send(mut s, .Toggle)
+        assert s.now.playing && s.now.position < 1.0
+    } }
+}
+
+test "app: presets move the sliders, and moving one makes it custom" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player } {
+        let s = bitchord.app.State.new("/nowhere", "")
+        send(mut s, .Preset { index: 2 })
+        assert bitchord.eq.matching_preset(s.bands) == .Some(2)
+        send(mut s, .Band { band: 0, db: 1.5 })
+        assert bitchord.eq.matching_preset(s.bands) == .None
+        send(mut s, .Band { band: 99, db: 1.5 })
+    } }
+}
+
+test "app: settings survive being closed, and nonsense changes nothing" {
+    let a = bitchord.app.State.new("/nowhere", "")
+    a.bands = [-12.0, 12.0, 0.0, 1.5, -2.5, 0.5, 6.0]
+    a.eq_on = false
+    let b = bitchord.app.State.new("/nowhere", "")
+    b.restore(a.save())
+    assert b.bands == a.bands && !b.eq_on && b.blend
+    for bad in ["", "1 0", "2 1 1 0 0 0 0 0 0 0", "1 1 1 0 0 0 0 0 0 99", "\u{0}x"] {
+        b.restore(bad)
+        assert b.bands == a.bands && !b.eq_on
+    }
+}
+
+test "app: every page draws at phone and window size, with controls a finger can hit" {
+    let s = bitchord.app.State.new("/nowhere", "")
+    for name in ["A - One.mp3", "B - A very long title that has to be cut short to fit on the row.mp3"] {
+        let .Some(song) = bitchord.library.song(name) else { assert false; return }
+        s.shown.push(s.songs.len())
+        s.songs.push(song.clone())
+    }
+    s.queue.replace([0, 1], 0, 1)
+    for size in [(360.0f32, 640.0f32), (1080.0, 720.0)] {
+        for tab in [bitchord.app.Tab.Songs, bitchord.app.Tab.Playing, bitchord.app.Tab.Equalizer] {
+            s.tab = tab
+            let scene = ui.Scene.open<bitchord.app.Msg>(256, size.0, size.1)
+            scene.prefer(.Instant)
+            let shell = ui.Window.headless(.Dark)
+            let _ = scene.step_with(s, mut shell, ui.OutlineText {}, bitchord.app.draw)
+            let .Some(root) = scene.rect_of(ui.key("root")) else { assert false; return }
+            assert root.w == size.0 && root.h == size.1
+            if size.0 < 720.0 {
+                let .Some(tabs) = scene.rect_of(ui.key("root").child("tabs")) else { assert false; return }
+                assert tabs.y + tabs.h <= size.1 && tabs.h >= 44.0
+            }
+        }
+    }
+}

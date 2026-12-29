@@ -1,0 +1,41 @@
+/// What the Android and iOS shells share: one app behind a handle, fed the host's events.
+namespace bitchord.app
+
+/// The state, and messages the surface has routed but not handled. Routing on a phone can't reach
+/// the player or the file system, so it only collects; `Phone.handle` does the work.
+pub struct Phone {
+    pub state: State
+    pub inbox: Vec<Msg> = []
+    pub opened: bool = false
+}
+
+pub fn Phone.new(music_dir: str, settings: str) -> Phone {
+    Phone { state: State.new(music_dir, settings), inbox: [.Open] }
+}
+
+pub fn Phone.draw(p: Phone, mut v: ui.View<Msg>) { draw(p.state, mut v) }
+
+/// The surface's `on`: keeps the message for `handle`.
+pub fn Phone.keep(mut p: Phone, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    p.inbox.push(move msg)
+    move cmds
+}
+
+/// Handles everything collected, in order.
+pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>) needs { bitchord.audio.Player, std.sys.Fs } {
+    if !p.opened {
+        p.opened = true
+        let _ = bitchord.audio.Player.open(true)
+    }
+    if p.inbox.len() == 0 { return }
+    let waiting = std.mem.replace(mut p.inbox, [])
+    let wake = false
+    for msg in waiting { if update(mut p.state, msg.clone()) { wake = true } }
+    if wake {
+        ui.dispatch_with(mut scene, mut p, .Tick, Phone.draw) { mut _p, move _msg, move cmds => cmds.after(std.time.millis(TICK_MS), .Tick); move cmds }
+    }
+    scene.invalidate()
+}
+
+/// Bytes of keyboard session to ask the host for: some while the search field is in use.
+pub fn typing(scene: ui.Scene<Msg>) -> u32 { if scene.focused() == search_id() { 256 } else { 0 } }

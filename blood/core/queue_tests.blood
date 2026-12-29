@@ -1,0 +1,44 @@
+namespace bitchord.queue_tests
+
+priv fn five() -> bitchord.queue.Queue {
+    let q = bitchord.queue.Queue.new()
+    q.replace([10, 11, 12, 13, 14], 2, 7)
+    q
+}
+
+test "queue: stops at the end unless it repeats" {
+    let q = five()
+    assert q.current() == .Some(12)
+    assert q.advance(false) && q.advance(false) && !q.advance(false)
+    assert q.current() == .Some(14)
+    q.cycle_repeat()
+    assert q.advance(false) && q.current() == .Some(10)
+}
+
+test "queue: a repeated song is only left by pressing next" {
+    let q = five()
+    q.cycle_repeat()
+    q.cycle_repeat()
+    assert q.repeat == .One
+    assert q.advance(false) && q.current() == .Some(12)
+    assert q.advance(true) && q.current() == .Some(13)
+}
+
+test "queue: an empty one has nowhere to go" {
+    let q = bitchord.queue.Queue.new()
+    assert q.current() == .None && !q.advance(true)
+    q.back()
+    q.toggle_shuffle(1)
+    assert q.current() == .None
+}
+
+test "queue: shuffle keeps every song and the playing one, and undoes itself" (seed: u64, mut random: std.Tape) {
+    let q = five()
+    q.toggle_shuffle(random.pick(1000000))
+    assert q.current() == .Some(12) && q.at == 0
+    let sorted = q.order.clone()
+    sorted.sort()
+    assert sorted == [10, 11, 12, 13, 14]
+    q.toggle_shuffle(0)
+    assert q.order == [10, 11, 12, 13, 14] && q.current() == .Some(12)
+}

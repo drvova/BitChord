@@ -1,0 +1,45 @@
+namespace bitchord.lyrics_tests
+
+test "lyrics: stamps, tags, and the break before the first line" {
+    let l = bitchord.lyrics.parse("[ar:Someone]\n[00:12.34]First\n[00:15.500]Second\n[1:02]Third")
+    assert l.len() == 4
+    assert l[0].time_ms == 0 && l[0].text == ""
+    assert l[1].time_ms == 12340 && l[1].text == "First"
+    assert l[2].time_ms == 15500
+    assert l[3].time_ms == 62000 && l[3].text == "Third"
+}
+
+test "lyrics: a repeated line is sung at each of its stamps" {
+    let l = bitchord.lyrics.parse("[00:01.00] [00:03.00]Chorus\n[00:02.00]Verse")
+    assert l.len() == 3
+    assert l[0].text == "Chorus" && l[1].text == "Verse" && l[2].text == "Chorus"
+}
+
+test "lyrics: only a long silence is kept as a break" {
+    let l = bitchord.lyrics.parse("[00:01.00]A\n[00:03.00]\n[00:05.00]B\n[00:07.00]\n[00:12.00]C")
+    assert l.len() == 4
+    assert l[1].text == "B" && l[2].text == "" && l[2].time_ms == 7000
+}
+
+test "lyrics: word stamps run until the next word, the last until the next line" {
+    let l = bitchord.lyrics.parse("[00:01.00]<00:01.00>Don&#x27;t <00:01.50>stop\n[00:04.00]<00:04.00>Now")
+    assert l[0].text == "Don't stop" && l[0].words.len() == 2
+    assert l[0].words[0] == bitchord.lyrics.Word { start_ms: 1000, end_ms: 1500, text: "Don't" }
+    assert l[0].words[1].end_ms == 4000
+    assert l[1].words[0].end_ms == 4800
+}
+
+test "lyrics: the active line is the last one whose stamp has passed" {
+    let l = bitchord.lyrics.parse("[00:01.00]A\n[00:03.00]B")
+    assert bitchord.lyrics.active(l, 500) == .None
+    assert bitchord.lyrics.active(l, 1000) == .Some(0)
+    assert bitchord.lyrics.active(l, 9000) == .Some(1)
+}
+
+test "lyrics: nothing in the text can trap the reader" (seed: u64, mut random: std.Tape) {
+    let alphabet = ["[", "]", "<", ">", "0", "1", ":", ".", "\n", " ", "é", "&", "00:01.00", "a"]
+    let s = ""
+    for _ in 0..random.pick(60) { s.push(alphabet[random.pick(alphabet.len())]) }
+    let lines = bitchord.lyrics.parse(s)
+    for i in 1..lines.len() { assert lines[i - 1].time_ms <= lines[i].time_ms }
+}

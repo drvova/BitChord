@@ -1,0 +1,37 @@
+#!/bin/sh
+# Builds BitChord.app on a Mac with Xcode: `ios/build.sh sim` (the default) or `ios/build.sh device`.
+# BLOOD_SRC is a checkout of Blood at the tag workspace.blood names; the UIKit and Metal host is there.
+# A device build is signed when CODESIGN_IDENTITY and PROVISIONING_PROFILE are set. The profile must
+# cover com.music.bitchord.blood.
+set -eu
+cd "$(dirname "$0")/.."
+: "${BLOOD_SRC:?set it to a checkout of github.com/anomalyco/blood}"
+case ${1:-sim} in
+    sim) sdk=iphonesimulator target=ios-sim-arm64 triple=arm64-apple-ios17.4-simulator ;;
+    device) sdk=iphoneos target=ios-arm64 triple=arm64-apple-ios17.4 ;;
+    *) echo "usage: ios/build.sh [sim|device]" >&2; exit 2 ;;
+esac
+out=target/$target
+app=$out/BitChord.app
+mkdir -p "$app"
+
+blood build bitchord.ios --emit staticlib --target "$target" --emit-header "$out/BloodApp.h" -o "$out/libbitchord.a"
+xcrun --sdk "$sdk" clang -target "$triple" -std=gnu23 -fobjc-arc -O2 \
+    -I "$out" -I "$BLOOD_SRC/pkg/ui" -I "$BLOOD_SRC/pkg/ui/ios" -I "$BLOOD_SRC/pkg/ui/mac" \
+    ios/main.m ios/player.m "$BLOOD_SRC/pkg/ui/ios/BloodViewController.m" "$BLOOD_SRC/pkg/ui/mac/metal_mac.m" \
+    "$out/libbitchord.a" \
+    -framework UIKit -framework Metal -framework QuartzCore -framework CoreText -framework CoreGraphics \
+    -framework ImageIO -framework UniformTypeIdentifiers -framework CoreVideo -framework IOSurface \
+    -framework AVFoundation -framework AudioToolbox -framework CoreFoundation \
+    -o "$app/BitChord"
+cp ios/Info.plist "$app/"
+
+if [ "$sdk" = iphonesimulator ]; then
+    codesign --force --sign - "$app"
+elif [ -n "${CODESIGN_IDENTITY:-}" ] && [ -n "${PROVISIONING_PROFILE:-}" ]; then
+    cp "$PROVISIONING_PROFILE" "$app/embedded.mobileprovision"
+    security cms -D -i "$PROVISIONING_PROFILE" >"$out/profile.plist"
+    plutil -extract Entitlements xml1 -o "$out/entitlements.plist" "$out/profile.plist"
+    codesign --force --sign "$CODESIGN_IDENTITY" --entitlements "$out/entitlements.plist" "$app"
+fi
+echo "$app"

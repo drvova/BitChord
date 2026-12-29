@@ -1,0 +1,71 @@
+/// What a file name says about a song. Tags are not read.
+namespace bitchord.library
+
+@derive(Eq, Show)
+pub struct Song { pub path: str, pub title: str, pub artist: str }
+
+/// The formats the player decodes.
+priv const PLAYABLE: [str; 3] = [".mp3", ".flac", ".wav"]
+
+priv fn extension(name: str) -> Option<str> {
+    let at = name.len()
+    while at > 0 {
+        at -= 1
+        if name.byte(at) == '/' { return .None }
+        if name.byte(at) == '.' { return .Some(name[at..name.len()].clone()) }
+    }
+    .None
+}
+
+/// The song at `path`, or none when it isn't one. "01 - Artist - Title.mp3" loses its track number.
+pub fn song(path: str) -> Option<Song> {
+    let .Some(ext) = extension(path) else { return .None }
+    let known = false
+    for p in PLAYABLE { if std.text.eq_ignore_ascii_case(ext, p) { known = true } }
+    if !known { return .None }
+    let from: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '/' || path.byte(i) == '\\' { from = i + 1 } }
+    if path.byte(from) == '.' { return .None }
+    let parts: Vec<str> = []
+    let stem = path[from..path.len() - ext.len()].clone()
+    for p in stem.split(" - ") {
+        let text = p.trim()
+        if !text.is_empty() { parts.push(text.clone()) }
+    }
+    if parts.len() > 1 && is_number(parts[0]) { parts = parts.slice(1, parts.len()) }
+    if parts.len() == 0 { return .None }
+    if parts.len() == 1 { return .Some(Song { path: path.clone(), title: parts[0].clone(), artist: "" }) }
+    let artist = parts[0].clone()
+    .Some(Song { path: path.clone(), title: std.text.join(parts.slice(1, parts.len()), " - "), artist })
+}
+
+priv fn is_number(s: str) -> bool {
+    for i in 0..s.len() { if s.byte(i) < '0' || s.byte(i) > '9' { return false } }
+    s.len() > 0 && s.len() <= 3
+}
+
+/// Where a song's lyrics would be: the same name, ending in `.lrc`.
+pub fn lyrics_path(path: str) -> str {
+    let .Some(ext) = extension(path) else { return "${path}.lrc" }
+    "${path[0..path.len() - ext.len()]}.lrc"
+}
+
+/// Whether `query` is somewhere in the title or the artist. Case matters only outside ASCII.
+pub fn matches(s: Song, query: str) -> bool {
+    let q = query.trim()
+    if q.is_empty() { return true }
+    lower("${s.artist} ${s.title}").contains(lower(q))
+}
+
+priv fn lower(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..s.len() { out.push_byte(std.text.ascii_lower(s.byte(i))) }
+    out.to_str() ?? s.clone()
+}
+
+/// "3:07".
+pub fn clock(seconds: f64) -> str {
+    let s = if seconds > 0.0 { seconds.to_u64() } else { 0 }
+    let rest = s % 60
+    if rest < 10 { "${s / 60}:0$rest" } else { "${s / 60}:$rest" }
+}

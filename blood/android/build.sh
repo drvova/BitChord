@@ -1,0 +1,26 @@
+#!/bin/sh
+# Builds bitchord.apk, signed with a debug key it makes on first use.
+# Needs ANDROID_NDK_HOME (r27 or newer), and ANDROID_HOME with build-tools and a platform (35).
+set -eu
+cd "$(dirname "$0")/.."
+: "${ANDROID_NDK_HOME:?set it to an Android NDK}" "${ANDROID_HOME:?set it to an Android SDK}"
+tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
+out=${1:-target/android}
+mkdir -p "$out/lib/arm64-v8a" "$out/res/mipmap-xxxhdpi"
+
+blood build bitchord.android --emit cdylib --target android-arm64 -o "$out/lib/arm64-v8a/libapp.so"
+
+# The Kotlin app's own icon, so there is one copy of it.
+cp ../app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp "$out/res/mipmap-xxxhdpi/"
+"$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
+"$tools/aapt2" link -I "$platform/android.jar" --manifest android/AndroidManifest.xml -o "$out/unaligned.apk" "$out/res.zip"
+# Stored, not compressed, and on a 16 KB boundary: Android maps the library straight from the APK.
+(cd "$out" && zip -q -0 unaligned.apk lib/arm64-v8a/libapp.so)
+"$tools/zipalign" -f -P 16 4 "$out/unaligned.apk" "$out/bitchord.apk"
+
+key=${BITCHORD_KEYSTORE:-$out/debug.keystore}
+[ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias debug \
+    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Debug" 2>/dev/null
+"$tools/apksigner" sign --ks "$key" --ks-pass "pass:${BITCHORD_KEYSTORE_PASS:-android}" "$out/bitchord.apk"
+echo "$out/bitchord.apk"

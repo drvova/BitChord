@@ -1,0 +1,49 @@
+/// The four calls Blood's Android host makes, over one app and its surface.
+namespace bitchord.android
+
+/// The app's own folder on shared storage: it needs no permission, and a computer can copy into it.
+priv const MUSIC: str = "/storage/emulated/0/Android/data/com.music.bitchord.blood/files/Music"
+
+/// Private to the app.
+priv const SETTINGS: str = "/data/data/com.music.bitchord.blood/files/settings"
+
+priv struct App {
+    surface: ui.android.Surface<bitchord.app.Msg>
+    phone: bitchord.app.Phone
+}
+
+@export("blood_android_open")
+pub fn open(_snapshot: [u8]) -> u64 {
+    let app = App {
+        surface: ui.android.Surface.new<bitchord.app.Msg>(256, .Dark)
+        phone: bitchord.app.Phone.new(MUSIC, SETTINGS)
+    }
+    match std.hot.try_box_new<App>(move app) { .Ok(handle) => handle, .Err(_) => 0 }
+}
+
+@export("blood_android_close")
+pub fn close(handle: u64) -> bool {
+    provide { bitchord.audio.Player } { bitchord.audio.Player.play(false) }
+    std.hot.try_box_drop<App>(handle)
+}
+
+@export("blood_android_event")
+pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, _text: [u8]) -> u32 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
+    app.surface.inner.window.prefer(if reduce_motion { .Reduced } else { .Full })
+    ui.android.route_with(mut app.surface.inner.window, mut app.phone, ev, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
+    provide { std.sys.Host } { provide { bitchord.audio.Player, ui.WindowHost } {
+        // So there is a folder to copy songs into. Without it the library is just empty.
+        if !app.phone.opened { let _ = try { std.sys.Fs.make_dir_all(MUSIC)?; true } catch { std.sys.IoError { .. } => false } }
+        app.phone.handle(mut app.surface.inner.window)
+        if kind == ui.engine.EV_TICK || kind == ui.engine.EV_RESIZE { app.surface.frame_with(app.phone, handle, bitchord.app.Phone.draw) }
+    } }
+    let requests = app.surface.requests(bitchord.app.typing(app.surface.inner.window), false)
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    requests
+}
+
+/// Nothing: the settings are in a file of their own.
+@export("blood_android_snapshot")
+pub fn snapshot(_handle: u64, mut _out: [u8]) -> u64 { 0 }

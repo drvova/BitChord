@@ -44,3 +44,24 @@ test "the limiter catches a peak at once and lets go slowly" {
     for _ in 0..48000u64 { let _ = l.gain_for(0.1) }
     assert l.gain_for(0.1) > 0.99
 }
+
+/// |x + y z^-1 + z z^-2|² on the unit circle at `w`.
+priv fn power_at(x: f32, y: f32, z: f32, w: f64) -> f64 {
+    let re = x.to_f64() + y.to_f64() * std.f64.cos(w) + z.to_f64() * std.f64.cos(2.0 * w)
+    let im = y.to_f64() * std.f64.sin(w) + z.to_f64() * std.f64.sin(2.0 * w)
+    re * re + im * im
+}
+
+test "biquads land where the drawn curve says they do" {
+    let rate: f64 = 48000.0
+    for slot in bitchord.eq.LAYOUT {
+        for gain in [-9.0f32, 6.0] {
+            for hz in [40.0f32, 200.0, 1000.0, 3000.0] {
+                let c = bitchord.eq.biquad(slot, gain, 0.8, rate)
+                let w = 2.0 * std.f64.PI * hz.to_f64() / rate
+                let db = 10.0 * std.f64.log10(power_at(c[0], c[1], c[2], w) / power_at(1.0, c[3], c[4], w))
+                assert std.f64.abs(db - bitchord.eq.section_gain_db(slot, gain, 0.8, hz).to_f64()) < 0.35
+            }
+        }
+    }
+}

@@ -1,0 +1,71 @@
+/// The player's C side as a service. One process has one player.
+namespace bitchord.audio
+
+pub extern service Player {
+    /// 0 when sound will come out, 1 when only `render` works, -1 on failure.
+    fn open(with_device: bool) -> i32 = "bc_audio_open"
+    /// Opens a file on the live deck or the waiting one, `at` seconds in: its length, or -1.
+    fn load(waiting: bool, path: [u8], at: f64) -> f64 = "bc_audio_load"
+    fn mix(start: f64, length: f64, delay: f64, out: [f32], into: [f32]) -> bool = "bc_audio_mix"
+    fn unmix() = "bc_audio_unmix"
+    fn play(on: bool) = "bc_audio_play"
+    fn seek(at: f64) = "bc_audio_seek"
+    fn eq(coefficients: [f32], preamp: f32) -> bool = "bc_audio_eq"
+    fn state(mut position: f64, mut duration: f64, mut handovers: u32) -> u32 = "bc_audio_state"
+    fn render(mut out: [f32]) = "bc_audio_render"
+}
+
+pub const RATE: f64 = 48000.0
+/// Gains in one half of a handover, evenly spaced.
+pub const CURVE: u64 = 65
+
+/// What the player is doing now.
+@derive(Copy, Eq, Show)
+pub struct Now {
+    pub position: f64 = 0.0
+    pub duration: f64 = 0.0
+    /// Goes up by one each time the waiting song takes over.
+    pub handovers: u32 = 0
+    pub playing: bool = false
+    pub ended: bool = false
+    pub armed: bool = false
+}
+
+pub fn now() -> Now needs { Player } {
+    let n = Now {}
+    let bits = Player.state(mut n.position, mut n.duration, mut n.handovers)
+    n.playing = bits & 1 != 0
+    n.ended = bits & 2 != 0
+    n.armed = bits & 4 != 0
+    n
+}
+
+/// Opens `path` on the live deck or the waiting one: its length in seconds, or none when it can't
+/// be played.
+pub fn load(waiting: bool, path: str, at: f64) -> Option<f64> needs { Player } {
+    let length = Player.load(waiting, std.bytes.of_str(path), at)
+    if length < 0.0 { .None } else { .Some(length) }
+}
+
+/// Runs the song through `curve`.
+pub fn apply(curve: bitchord.eq.Curve) needs { Player } {
+    let all: Vec<f32> = []
+    for i in 0..bitchord.eq.SLOTS {
+        for c in bitchord.eq.biquad(bitchord.eq.LAYOUT[i], curve.gains_db[i], curve.qs[i], RATE) { all.push(c) }
+    }
+    let _ = Player.eq(all, std.f64.pow(10.0, curve.preamp_db.to_f64() / 20.0).to_f32())
+}
+
+/// Arms the handover `plan` describes. Only its gains are played: the filter, echo and tempo lanes
+/// need the song analysis that is not ported, and no plan uses them without it.
+pub fn arm(plan: bitchord.mix.Plan) -> bool needs { Player } {
+    let style = bitchord.mix.style(plan.decision.style)
+    let out: Vec<f32> = []
+    let into: Vec<f32> = []
+    for i in 0..CURVE {
+        let x = i.to_f64() / (CURVE - 1).to_f64()
+        out.push(style.value(true, .Gain, x).to_f32())
+        into.push(style.value(false, .Gain, x).to_f32())
+    }
+    Player.mix(plan.mix_out, plan.duration, plan.in_delay, out, into)
+}

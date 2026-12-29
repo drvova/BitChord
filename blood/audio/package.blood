@@ -1,0 +1,16 @@
+/// `bitchord.audio`: local-file playback over miniaudio (vendored, public domain or MIT-0).
+Package {
+    name: "bitchord.audio"
+    caps: []
+    test_caps: [.Env, .Fs]
+    deps: [Dep { name: "bitchord.core" }]
+    ffi: Ffi {
+        symbols: ["bc_audio_*"]
+        // Android reads `common` alone. On iOS `player.c` compiles to nothing by itself: its audio
+        // session needs Objective-C, so `ios/player.m` includes it.
+        common: Link { c_sources: ["player.c"], c_flags: ["-std=c23", "-O2"] }
+        macos: Link { frameworks: ["CoreFoundation", "CoreAudio", "AudioToolbox"] }
+        linux: Link { libs: ["m", "dl", "pthread"] }
+        windows: Link { libs: ["ole32", "user32"] }
+    }
+}

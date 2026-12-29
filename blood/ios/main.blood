@@ -1,0 +1,68 @@
+/// The four calls Blood's iOS view controller makes, over one app and its surface.
+namespace bitchord.ios
+
+priv struct App {
+    surface: ui.ios.Surface<bitchord.app.Msg>
+    phone: bitchord.app.Phone
+}
+
+@export("blood_ios_open")
+pub fn open(_snapshot: [u8]) -> u64 {
+    let home = provide { std.sys.Host } { std.sys.Env.var("HOME") ?? "/" }
+    let app = App {
+        surface: ui.ios.Surface.new<bitchord.app.Msg>(256, .Dark)
+        // The Files app shows Documents, and a computer can copy into it.
+        phone: bitchord.app.Phone.new(std.path.join(home, "Documents"), std.path.join(home, "Library/Application Support/settings"))
+    }
+    match std.hot.try_box_new<App>(move app) { .Ok(handle) => handle, .Err(_) => 0 }
+}
+
+@export("blood_ios_close")
+pub fn close(handle: u64) -> bool {
+    provide { bitchord.audio.Player } { bitchord.audio.Player.play(false) }
+    std.hot.try_box_drop<App>(handle)
+}
+
+@export("blood_ios_event")
+pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce_motion: bool, text: [u8]) -> u32 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
+    app.surface.window.prefer(if reduce_motion { .Reduced } else { .Full })
+    // A native text field mirrors ours and sends all of its text after each change.
+    if kind == ui.engine.EV_COMMIT || kind == ui.engine.EV_PREEDIT {
+        if bitchord.app.typing(app.surface.window) > 0 { app.phone.inbox.push(.Search { text: std.text.from_utf8_slice(text) ?? "" }) }
+    } else {
+        ui.ios.route_with(mut app.surface.window, mut app.phone, ev, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
+    }
+    provide { std.sys.Host } { provide { bitchord.audio.Player, ui.WindowHost } {
+        app.phone.handle(mut app.surface.window)
+        app.surface.frame_with(app.phone, handle, bitchord.app.Phone.draw)
+    } }
+    let requests = app.surface.requests(bitchord.app.typing(app.surface.window), false)
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    requests
+}
+
+/// Nothing: the settings are in a file of their own.
+@export("blood_ios_snapshot")
+pub fn snapshot(_handle: u64, mut _out: [u8]) -> u64 { 0 }
+
+priv fn searched(handle: u64) -> str { std.hot.try_with_box_mut<App, str>(handle) { mut app => app.phone.state.query.clone() } ?? "" }
+
+test "ios: typing replaces the search, and the keyboard follows the field" {
+    let handle = open([])
+    assert handle != 0
+    let answers: Vec<u32> = []
+    // Touch the search field, type, then touch the equalizer tab, which has no field.
+    let events: Vec<(u32, i32, i32, str)> = [
+        (ui.engine.EV_RESIZE, 390, 760, ""), (ui.engine.EV_DOWN, 180, 88, ""), (ui.engine.EV_UP, 180, 88, ""),
+        (ui.engine.EV_PREEDIT, 0, 0, "q"), (ui.engine.EV_COMMIT, 0, 0, "qu"), (ui.engine.EV_TICK, 390, 760, ""),
+        (ui.engine.EV_DOWN, 325, 730, ""), (ui.engine.EV_UP, 325, 730, ""), (ui.engine.EV_COMMIT, 0, 0, "late"),
+    ]
+    for e in events { answers.push(event(handle, e.0, 0, e.1 * 16, e.2 * 16, 1_000_000_000, true, std.bytes.of_str(e.3)) & ui.ios.REQ_WANTS_KEYBOARD) }
+    let keyboard = "$answers"
+    assert keyboard == "[0, 0, 2, 2, 2, 2, 0, 0, 0]"
+    assert searched(handle) == "qu"
+    assert close(handle)
+    assert event(handle, ui.engine.EV_TICK, 0, 0, 0, 0, true, []) == 0
+}

@@ -1,0 +1,98 @@
+/// Renders real files through the C player without a sound device. One process has one player, so
+/// this is a single test.
+namespace bitchord.audio_tests
+
+priv const RATE: u64 = 48000
+
+/// A 16-bit stereo WAV of a sine.
+priv fn wav(hz: f64, seconds: f64, level: f64) -> Vec<u8> {
+    let frames = (seconds * RATE.to_f64()).to_u64()
+    let b = std.bytes.Bytes.new()
+    b.push_str("RIFF")
+    b.push_u32_le((36 + frames * 4).to_u32())
+    b.push_str("WAVEfmt ")
+    b.push_u32_le(16)
+    b.push_u16_le(1)
+    b.push_u16_le(2)
+    b.push_u32_le(48000)
+    b.push_u32_le(192000)
+    b.push_u16_le(4)
+    b.push_u16_le(16)
+    b.push_str("data")
+    b.push_u32_le((frames * 4).to_u32())
+    for i in 0..frames {
+        let v = (std.f64.sin(2.0 * std.f64.PI * hz * i.to_f64() / RATE.to_f64()) * level * 32767.0).to_i64()
+        let u = (if v < 0 { v + 65536 } else { v }).to_u16()
+        b.push_u16_le(u)
+        b.push_u16_le(u)
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+/// How much of `hz` the next `seconds` hold, as an amplitude.
+priv fn heard(hz: f64, seconds: f64) -> f64 needs { bitchord.audio.Player } {
+    let frames = (seconds * RATE.to_f64()).to_u64()
+    let out: Vec<f32> = Vec.filled(frames * 2, 0.0f32)
+    bitchord.audio.Player.render(mut out)
+    tone(out, hz)
+}
+
+priv fn tone(out: [f32], hz: f64) -> f64 {
+    let frames = out.len() / 2
+    let re: f64 = 0.0
+    let im: f64 = 0.0
+    for i in 0..frames {
+        let w = 2.0 * std.f64.PI * hz * i.to_f64() / RATE.to_f64()
+        re += out[i * 2].to_f64() * std.f64.cos(w)
+        im += out[i * 2].to_f64() * std.f64.sin(w)
+    }
+    2.0 * std.f64.sqrt(re * re + im * im) / frames.to_f64()
+}
+
+test "player: plays, seeks, equalises, crossfades and ends" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-audio")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let low = std.path.join(dir.path(), "a.wav")
+        let high = std.path.join(dir.path(), "b.wav")
+        std.sys.Fs.write(low, wav(400.0, 4.0, 0.25))?
+        std.sys.Fs.write(high, wav(3000.0, 4.0, 0.25))?
+
+        assert bitchord.audio.Player.open(false) == 1
+        assert bitchord.audio.load(false, "/nowhere.wav", 0.0) == .None
+        assert bitchord.audio.load(false, low, 0.0) == .Some(4.0)
+        assert heard(400.0, 0.1) == 0.0 // Loaded is not playing.
+
+        bitchord.audio.Player.play(true)
+        assert std.f64.abs(heard(400.0, 0.5) - 0.25) < 0.01
+        assert std.f64.abs(bitchord.audio.now().position - 0.5) < 0.01
+
+        // -12 dB on the 400 Hz band is a quarter of the level.
+        bitchord.audio.apply(bitchord.eq.manual_curve([0.0, 0.0, -12.0, 0.0, 0.0, 0.0, 0.0]))
+        let _ = heard(400.0, 0.1)
+        assert std.f64.abs(heard(400.0, 0.5) - 0.0628) < 0.01
+        bitchord.audio.apply(bitchord.eq.Curve.flat())
+
+        bitchord.audio.Player.seek(2.0)
+        assert std.f64.abs(bitchord.audio.now().position - 2.0) < 0.001
+
+        assert bitchord.audio.load(true, high, 0.0) == .Some(4.0)
+        let nothing = bitchord.mix.TrackAnalysis {}
+        let plan = bitchord.mix.plan(nothing, bitchord.mix.TrackAnalysis {}, bitchord.mix.PairInput {
+            out_id: "a", in_id: "b", out_duration: 4.0, in_duration: 4.0
+        })
+        assert bitchord.audio.arm(plan) && bitchord.audio.now().armed
+        let whole: Vec<f32> = Vec.filled((plan.mix_out - 2.0).to_u64() * RATE * 2, 0.0f32)
+        bitchord.audio.Player.render(mut whole)
+        assert bitchord.audio.now().handovers == 0
+        let _ = heard(400.0, 4.0 - bitchord.audio.now().position)
+        let after = bitchord.audio.now()
+        assert after.handovers == 1 && after.playing && !after.armed
+        assert std.f64.abs(heard(3000.0, 0.5) - 0.25) < 0.01
+        assert bitchord.audio.now().position > after.position
+
+        let _ = heard(3000.0, 4.0)
+        assert bitchord.audio.now().ended && !bitchord.audio.now().playing
+        assert heard(3000.0, 0.1) < 0.001
+    } }
+}

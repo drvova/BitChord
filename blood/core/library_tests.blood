@@ -1,0 +1,29 @@
+namespace bitchord.library_tests
+
+priv fn named(path: str) -> (str, str) {
+    let .Some(s) = bitchord.library.song(path) else { return ("", "") }
+    (s.artist.clone(), s.title.clone())
+}
+
+test "library: names say artist, title and track number" {
+    assert named("/m/Daft Punk - One More Time.mp3") == ("Daft Punk", "One More Time")
+    assert named("/m/01 - Air - La femme d'argent.FLAC") == ("Air", "La femme d'argent")
+    assert named("/m/07 - Alone.wav") == ("", "Alone")
+    assert named("/m/A - B - C.mp3") == ("A", "B - C")
+    assert named("C:\\Music\\X - Y.mp3") == ("X", "Y")
+}
+
+test "library: anything else is not a song" {
+    assert bitchord.library.song("/m/cover.jpg") == .None
+    assert bitchord.library.song("/m/.mp3") == .None
+    assert bitchord.library.song("/m/._X - Y.mp3") == .None
+    assert bitchord.library.song("/m.mp3/readme") == .None
+}
+
+test "library: lyrics sit beside the song, search ignores case, clocks pad" {
+    assert bitchord.library.lyrics_path("/m/a.b.mp3") == "/m/a.b.lrc"
+    let .Some(s) = bitchord.library.song("/m/Beyoncé - Halo.mp3") else { assert false; return }
+    assert bitchord.library.matches(s, "HALO") && bitchord.library.matches(s, "yoncé ha")
+    assert !bitchord.library.matches(s, "sweet")
+    assert bitchord.library.clock(187.9) == "3:07" && bitchord.library.clock(-1.0) == "0:00"
+}

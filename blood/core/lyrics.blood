@@ -1,0 +1,128 @@
+/// Synced lyrics: plain LRC, and the "A2" kind with a stamp in front of each word. Ported from
+/// `data/lyrics/LrcLib.kt`, `EnhancedLrc.kt` and `LyricGaps.kt`. Syllable gluing, backing vocals,
+/// duet sides and translations are not ported.
+namespace bitchord.lyrics
+
+/// One word and the stretch of the song it is sung over.
+@derive(Eq, Show)
+pub struct Word { pub start_ms: u64, pub end_ms: u64, pub text: str }
+
+/// One synced line. A blank `text` is an instrumental stretch.
+@derive(Eq, Show)
+pub struct Line { pub time_ms: u64, pub text: str, pub words: Vec<Word> = [] }
+
+/// Shorter instrumental breaks aren't worth interrupting the line for.
+pub const MIN_GAP_MS: u64 = 4000
+/// How long the closing word of a song is lit for: nothing says when it ends.
+priv const TAIL_MS: u64 = 800
+
+/// Reads the digits of `s` from `at`: their value, how many there were, and where they stop.
+priv fn digits(s: str, at: u64) -> (u64, u64, u64) {
+    let i = at
+    let value: u64 = 0
+    while i < s.len() && s.byte(i) >= '0' && s.byte(i) <= '9' && i - at < 4 {
+        value = value * 10 + (s.byte(i) - '0').to_u64()
+        i += 1
+    }
+    (value, i - at, i)
+}
+
+/// A `[mm:ss.xx]` or `<mm:ss.xx>` stamp at `at`: its milliseconds and the byte after it. Two
+/// fraction digits mean centiseconds, three mean milliseconds; the fraction can be left out.
+priv fn stamp(s: str, at: u64, open: u8, close: u8) -> Option<(u64, u64)> {
+    if at >= s.len() || s.byte(at) != open { return .None }
+    let (minutes, m_len, i) = digits(s, at + 1)
+    if m_len == 0 || m_len > 3 || i >= s.len() || s.byte(i) != ':' { return .None }
+    let (seconds, s_len, j) = digits(s, i + 1)
+    if s_len != 2 || j >= s.len() { return .None }
+    let fraction: u64 = 0
+    if s.byte(j) == '.' || s.byte(j) == ':' {
+        let (f, f_len, k) = digits(s, j + 1)
+        if f_len == 2 { fraction = f * 10 } else if f_len == 3 { fraction = f } else { return .None }
+        j = k
+    }
+    if j >= s.len() || s.byte(j) != close { return .None }
+    .Some((minutes * 60000 + seconds * 1000 + fraction, j + 1))
+}
+
+priv struct Run { at: u64, raw: str }
+
+/// The runs behind each `<mm:ss.xx>` in `body`, spacing kept, and the text left without them.
+priv fn word_runs(body: str) -> (Vec<Run>, str) {
+    let runs: Vec<Run> = []
+    let plain = ""
+    let i: u64 = 0
+    let from: u64 = 0
+    while i < body.len() {
+        if stamp(body, i, '<', '>') is .Some(hit) {
+            let text = body[from..i]
+            plain.push(text)
+            if runs.len() > 0 { runs[runs.len() - 1].raw = text.clone() }
+            runs.push(Run { at: hit.0, raw: "" })
+            i = hit.1
+            from = i
+        } else { i += 1 }
+    }
+    let rest = body[from..body.len()]
+    plain.push(rest)
+    if runs.len() > 0 { runs[runs.len() - 1].raw = rest.clone() }
+    (runs, plain)
+}
+
+/// The five named entities and the apostrophe SimpMusic escapes. `&amp;` last, so nothing decodes twice.
+pub fn decode_entities(s: str) -> str {
+    if !s.contains("&") { return s.clone() }
+    s.replace("&#x27;", "'").replace("&#39;", "'").replace("&apos;", "'").replace("&quot;", "\"")
+        .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+}
+
+priv struct Row { at: u64, body: str }
+
+/// Every sung line of `lrc` in order, with a blank line over each instrumental stretch of at least
+/// `MIN_GAP_MS`. Tags such as `[ar:...]` carry no stamp and fall out on their own.
+pub fn parse(lrc: str) -> Vec<Line> {
+    let rows: Vec<Row> = []
+    for raw in lrc.lines() {
+        let line = raw.trim()
+        let at: u64 = 0
+        let stamps: Vec<u64> = []
+        // `[00:12.00][00:45.00]Chorus` is one line sung at each stamp.
+        while stamp(line, at, '[', ']') is .Some(hit) {
+            stamps.push(hit.0)
+            at = hit.1
+            while at < line.len() && line.byte(at) == ' ' { at += 1 }
+        }
+        for t in stamps { rows.push(Row { at: t, body: line[at..line.len()].clone() }) }
+    }
+    rows.sort_by_key(|r| r.at)
+    let out: Vec<Line> = []
+    for i in 0..rows.len() {
+        let (runs, plain) = word_runs(rows[i].body)
+        let text = decode_entities(plain).trim().clone()
+        let next: Option<u64> = if i + 1 < rows.len() { .Some(rows[i + 1].at) } else { .None }
+        if text.is_empty() {
+            let silence = if next is .Some(n) { n - rows[i].at } else { 0 }
+            let doubled = out.len() > 0 && out[out.len() - 1].text.is_empty()
+            if silence >= MIN_GAP_MS && !doubled { out.push(Line { time_ms: rows[i].at, text: "" }) }
+            continue
+        }
+        // Nothing stands for the intro, so the run-up gets its own break.
+        if out.len() == 0 && rows[i].at >= MIN_GAP_MS { out.push(Line { time_ms: 0, text: "" }) }
+        let words: Vec<Word> = []
+        for w in 0..runs.len() {
+            let sung = decode_entities(runs[w].raw).trim().clone()
+            if sung.is_empty() { continue }
+            let end = if w + 1 < runs.len() { runs[w + 1].at } else { next ?? runs[w].at + TAIL_MS }
+            words.push(Word { start_ms: runs[w].at, end_ms: std.num.max(runs[w].at, end), text: sung })
+        }
+        out.push(Line { time_ms: rows[i].at, text, words })
+    }
+    out
+}
+
+/// The line being sung at `position_ms`: the last one whose stamp has passed.
+pub fn active(lines: [Line], position_ms: u64) -> Option<u64> {
+    let found: Option<u64> = .None
+    for i in 0..lines.len() { if lines[i].time_ms <= position_ms { found = .Some(i) } }
+    found
+}

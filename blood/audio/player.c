@@ -1,0 +1,290 @@
+// Two decks into one output: decode, crossfade, equalise, limit. miniaudio picks the platform's
+// own output (CoreAudio, AAudio, ALSA/PulseAudio/PipeWire, WASAPI).
+//
+// A handover is armed ahead of time and runs on the audio thread, so a song change does not wait
+// for the UI. `g.lock` guards everything the callback reads; files are opened and closed outside it.
+#if defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__) && !defined(__OBJC__)
+// iOS's audio session is Objective-C: `ios/player.m` includes this file, and alone it is empty.
+typedef int bc_audio_in_player_m;
+#else
+#define MA_NO_ENCODING
+#define MA_NO_GENERATION
+#define MA_NO_ENGINE
+#define MINIAUDIO_IMPLEMENTATION
+#include "vendor/miniaudio.h"
+
+#include <math.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { RATE = 48000, CHUNK = 256, SLOTS = 10, CURVE = 65 };
+
+typedef struct {
+    ma_decoder *decoder;
+    uint64_t at, frames;
+} Deck;
+
+typedef struct { float b0, b1, b2, a1, a2, x1[2], x2[2], y1[2], y2[2]; } Biquad;
+
+static struct {
+    ma_mutex lock;
+    ma_device device;
+    bool ready, has_device, playing, ended;
+    Deck deck[2];
+    int live;
+    uint32_t handovers;
+    struct {
+        bool armed;
+        uint64_t start, length, delay;
+        float out[CURVE], in[CURVE];
+    } mix;
+    Biquad eq[SLOTS];
+    float preamp, reduction;
+} g;
+
+// Reads up to `n` stereo frames and pads the rest with silence.
+static uint32_t deck_read(Deck *d, float *out, uint32_t n) {
+    ma_uint64 got = 0;
+    if (d->decoder && n) ma_decoder_read_pcm_frames(d->decoder, out, n, &got);
+    memset(out + got * 2, 0, (n - (uint32_t)got) * 2 * sizeof(float));
+    d->at += got;
+    return (uint32_t)got;
+}
+
+static float curve_at(const float *c, double x) {
+    if (x <= 0) return c[0];
+    if (x >= 1) return c[CURVE - 1];
+    double p = x * (CURVE - 1);
+    int i = (int)p;
+    return c[i] + (c[i + 1] - c[i]) * (float)(p - i);
+}
+
+static void hand_over(void) {
+    g.live = !g.live;
+    g.mix.armed = false;
+    g.handovers++;
+}
+
+static void render_chunk(float *out, uint32_t n) {
+    Deck *a = &g.deck[g.live], *b = &g.deck[!g.live];
+    uint64_t from = a->at;
+    uint32_t got = deck_read(a, out, n);
+    bool over = got < n;
+    if (g.mix.armed) {
+        uint64_t in_start = g.mix.start + g.mix.delay, end = g.mix.start + g.mix.length;
+        uint32_t lead = from >= in_start ? 0 : in_start - from < n ? (uint32_t)(in_start - from) : n;
+        // The file can be shorter than its header says; never wait past its real end.
+        if (over && lead > got) lead = got;
+        float in[CHUNK * 2] = {0};
+        if (lead < n) deck_read(b, in + lead * 2, n - lead);
+        for (uint32_t i = 0; i < n; i++) {
+            double x = g.mix.length ? ((double)(from + i) - (double)g.mix.start) / (double)g.mix.length
+                                    : (from + i >= g.mix.start ? 1.0 : 0.0);
+            float ga = curve_at(g.mix.out, x), gb = over ? 1.0f : curve_at(g.mix.in, x);
+            out[i * 2] = out[i * 2] * ga + in[i * 2] * gb;
+            out[i * 2 + 1] = out[i * 2 + 1] * ga + in[i * 2 + 1] * gb;
+        }
+        if (over || from + n >= end) hand_over();
+    } else if (over) {
+        g.playing = false;
+        g.ended = true;
+    }
+}
+
+static void equalise(float *out, uint32_t n) {
+    for (int s = 0; s < SLOTS; s++) {
+        Biquad *q = &g.eq[s];
+        if (q->b0 == 1 && q->b1 == 0 && q->b2 == 0 && q->a1 == 0 && q->a2 == 0) {
+            // Flat: only keep its history, so bringing the band back in does not click.
+            for (int c = 0; c < 2; c++) {
+                if (n < 2) continue;
+                q->x1[c] = q->y1[c] = out[(n - 1) * 2 + c];
+                q->x2[c] = q->y2[c] = out[(n - 2) * 2 + c];
+            }
+            continue;
+        }
+        for (uint32_t i = 0; i < n; i++) for (int c = 0; c < 2; c++) {
+            float x = out[i * 2 + c];
+            float y = q->b0 * x + q->b1 * q->x1[c] + q->b2 * q->x2[c] - q->a1 * q->y1[c] - q->a2 * q->y2[c];
+            q->x2[c] = q->x1[c]; q->x1[c] = x;
+            q->y2[c] = q->y1[c]; q->y1[c] = y;
+            out[i * 2 + c] = y;
+        }
+    }
+    // `bitchord.eq.PeakLimiter`, which has the tests: instant attack, 100 ms release.
+    const float ceiling = 0.985f, release = 1.0f - expf(-1.0f / (0.1f * RATE));
+    for (uint32_t i = 0; i < n; i++) {
+        float l = out[i * 2] * g.preamp, r = out[i * 2 + 1] * g.preamp;
+        float peak = fmaxf(fabsf(l), fabsf(r)), wanted = peak > ceiling ? ceiling / peak : 1.0f;
+        g.reduction = wanted < g.reduction ? wanted : g.reduction + (wanted - g.reduction) * release;
+        out[i * 2] = l * g.reduction;
+        out[i * 2 + 1] = r * g.reduction;
+    }
+}
+
+static void render(float *out, uint32_t frames) {
+    ma_mutex_lock(&g.lock);
+    while (frames) {
+        uint32_t n = frames < CHUNK ? frames : CHUNK;
+        if (g.playing) {
+            render_chunk(out, n);
+            equalise(out, n);
+        } else {
+            memset(out, 0, n * 2 * sizeof(float));
+        }
+        out += n * 2;
+        frames -= n;
+    }
+    ma_mutex_unlock(&g.lock);
+}
+
+static void on_device(ma_device *d, void *out, const void *in, ma_uint32 frames) {
+    (void)d; (void)in;
+    render(out, frames);
+}
+
+// Opens the output. 0 when sound will come out, 1 when only `bc_audio_render` works, -1 on failure.
+int32_t bc_audio_open(bool with_device) {
+    if (!g.ready) {
+        if (ma_mutex_init(&g.lock) != MA_SUCCESS) return -1;
+        g.ready = true;
+        g.preamp = g.reduction = 1;
+        for (int i = 0; i < SLOTS; i++) g.eq[i].b0 = 1;
+    }
+    if (g.has_device) return 0;
+    if (!with_device) return 1;
+    ma_device_config c = ma_device_config_init(ma_device_type_playback);
+    c.playback.format = ma_format_f32;
+    c.playback.channels = 2;
+    c.sampleRate = RATE;
+    c.dataCallback = on_device;
+    // iOS: play on with the ring switch off or the app in the background, and never ask to record.
+    ma_context_config context = ma_context_config_init();
+    context.coreaudio.sessionCategory = ma_ios_session_category_playback;
+    if (ma_device_init_ex(NULL, 0, &context, &c, &g.device) != MA_SUCCESS) return 1;
+    if (ma_device_start(&g.device) != MA_SUCCESS) { ma_device_uninit(&g.device); return 1; }
+    g.has_device = true;
+    return 0;
+}
+
+static ma_decoder *open_file(const uint8_t *path, size_t len) {
+    char name[4096];
+    if (len >= sizeof name) return NULL;
+    memcpy(name, path, len);
+    name[len] = 0;
+    ma_decoder *d = malloc(sizeof *d);
+    if (!d) return NULL;
+    ma_decoder_config c = ma_decoder_config_init(ma_format_f32, 2, RATE);
+#ifdef _WIN32
+    wchar_t wide[4096];
+    ma_result r = MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, 4096)
+        ? ma_decoder_init_file_w(wide, &c, d) : MA_INVALID_ARGS;
+#else
+    ma_result r = ma_decoder_init_file(name, &c, d);
+#endif
+    if (r == MA_SUCCESS) return d;
+    free(d);
+    return NULL;
+}
+
+// Opens a song on the live deck, or on the waiting one, `at` seconds in, and disarms any handover.
+// Returns its length in seconds, or -1 when the file can't be played.
+double bc_audio_load(bool waiting, const uint8_t *path, size_t len, double at) {
+    ma_decoder *fresh = g.ready ? open_file(path, len) : NULL;
+    if (!fresh) return -1;
+    ma_uint64 frames = 0, start = at > 0 ? (ma_uint64)(at * RATE) : 0;
+    ma_decoder_get_length_in_pcm_frames(fresh, &frames);
+    if (start && ma_decoder_seek_to_pcm_frame(fresh, start) != MA_SUCCESS) start = 0;
+    ma_mutex_lock(&g.lock);
+    Deck *d = &g.deck[waiting ? !g.live : g.live];
+    ma_decoder *old = d->decoder;
+    *d = (Deck){ .decoder = fresh, .at = start, .frames = frames };
+    g.mix.armed = false;
+    if (!waiting) g.ended = false;
+    ma_mutex_unlock(&g.lock);
+    if (old) { ma_decoder_uninit(old); free(old); }
+    return (double)frames / RATE;
+}
+
+// Hands over to the waiting deck `start` seconds into the live song, across `length` seconds. The
+// waiting song comes in `delay` seconds after that. Both curves are CURVE gains, evenly spaced.
+bool bc_audio_mix(double start, double length, double delay, const float *out, size_t n_out, const float *in, size_t n_in) {
+    if (!g.ready || n_out != CURVE || n_in != CURVE || !(start >= 0) || !(length >= 0) || !(delay >= 0)) return false;
+    ma_mutex_lock(&g.lock);
+    bool ok = g.deck[!g.live].decoder != NULL;
+    if (ok) {
+        g.mix.start = (uint64_t)(start * RATE);
+        g.mix.length = (uint64_t)(length * RATE);
+        g.mix.delay = (uint64_t)(delay * RATE);
+        memcpy(g.mix.out, out, sizeof g.mix.out);
+        memcpy(g.mix.in, in, sizeof g.mix.in);
+        g.mix.armed = true;
+    }
+    ma_mutex_unlock(&g.lock);
+    return ok;
+}
+
+// Takes back an armed handover.
+void bc_audio_unmix(void) {
+    if (!g.ready) return;
+    ma_mutex_lock(&g.lock);
+    g.mix.armed = false;
+    ma_mutex_unlock(&g.lock);
+}
+
+void bc_audio_play(bool on) {
+    if (!g.ready) return;
+    ma_mutex_lock(&g.lock);
+    g.playing = on && g.deck[g.live].decoder && !g.ended;
+    ma_mutex_unlock(&g.lock);
+}
+
+// Moves the live song. A handover armed for the old position is dropped.
+void bc_audio_seek(double at) {
+    if (!g.ready) return;
+    ma_mutex_lock(&g.lock);
+    Deck *d = &g.deck[g.live];
+    ma_uint64 to = at > 0 ? (ma_uint64)(at * RATE) : 0;
+    if (d->frames && to > d->frames) to = d->frames;
+    if (d->decoder && ma_decoder_seek_to_pcm_frame(d->decoder, to) == MA_SUCCESS) d->at = to;
+    g.mix.armed = false;
+    g.ended = false;
+    ma_mutex_unlock(&g.lock);
+}
+
+// Five coefficients for each slot, and the make-up gain.
+bool bc_audio_eq(const float *c, size_t n, float preamp) {
+    if (!g.ready || n != SLOTS * 5) return false;
+    ma_mutex_lock(&g.lock);
+    for (int i = 0; i < SLOTS; i++, c += 5) {
+        Biquad *q = &g.eq[i];
+        q->b0 = c[0]; q->b1 = c[1]; q->b2 = c[2]; q->a1 = c[3]; q->a2 = c[4];
+    }
+    g.preamp = preamp;
+    ma_mutex_unlock(&g.lock);
+    return true;
+}
+
+// Where the live song is, how long it is, and how many handovers there have been. Bit 0 is
+// playing, bit 1 is ended, bit 2 is a handover armed.
+uint32_t bc_audio_state(double *position, double *duration, uint32_t *handovers) {
+    *position = *duration = 0;
+    *handovers = 0;
+    if (!g.ready) return 0;
+    ma_mutex_lock(&g.lock);
+    Deck *d = &g.deck[g.live];
+    *position = (double)d->at / RATE;
+    *duration = (double)d->frames / RATE;
+    *handovers = g.handovers;
+    uint32_t bits = (g.playing ? 1u : 0) | (g.ended ? 2u : 0) | (g.mix.armed ? 4u : 0);
+    ma_mutex_unlock(&g.lock);
+    return bits;
+}
+
+// Renders without a device, for tests: `n` is samples, two to a frame.
+void bc_audio_render(float *out, size_t n) {
+    if (g.ready && !g.has_device) render(out, (uint32_t)(n / 2));
+}
+#endif

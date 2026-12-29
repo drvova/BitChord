@@ -1,0 +1,13 @@
+/// `bitchord.app`: the app itself, the same on every platform. The shells in `desktop/`, `android/`
+/// and `ios/` only open a surface and say where the music is.
+Package {
+    name: "bitchord.app"
+    caps: [.Fs]
+    test_caps: [.Env, .Fs]
+    deps: [
+        Dep { name: "bitchord.audio", allow_ffi: true },
+        Dep { name: "bitchord.core" },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.tokens", source: .Blood },
+    ]
+}

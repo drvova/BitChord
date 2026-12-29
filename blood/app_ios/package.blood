@@ -1,0 +1,12 @@
+Package {
+    name: "app_ios"
+    version: "0.1.0"
+    entry: "app_ios.main"
+    deps: [
+        Dep { name: "core" }
+        Dep { name: "app_ui", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "player", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "net", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

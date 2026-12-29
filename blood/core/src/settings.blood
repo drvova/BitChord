@@ -1,0 +1,43 @@
+namespace core.settings
+
+/// Per-network audio quality ceiling.
+@derive(Copy, Eq, Show)
+pub enum NetworkType {
+    Wifi
+    Mobile
+    Ethernet
+}
+
+/// User-configurable app settings.
+@derive(Show)
+pub struct AppSettings {
+    pub wifi_quality: core.models.AudioQuality = .High
+    pub mobile_quality: core.models.AudioQuality = .Medium
+    pub crossfade_seconds: u64 = 0
+    pub skip_silence: bool = false
+    pub playback_speed: f64 = 1.0
+    pub gapless: bool = true
+    pub automix_enabled: bool = false
+    pub background_playback: bool = true
+    pub lyrics_enabled: bool = true
+    pub dynamic_theme: bool = true
+}
+
+/// Get audio quality for the current network type.
+pub fn quality_for_network(settings: AppSettings, net: NetworkType) -> core.models.AudioQuality {
+    match net {
+        .Wifi => settings.wifi_quality
+        .Mobile => settings.mobile_quality
+        .Ethernet => settings.wifi_quality
+    }
+}
+
+test "wifi returns wifi quality" {
+    let s: AppSettings = AppSettings { wifi_quality: .Lossless }
+    assert quality_for_network(s, .Wifi) is .Lossless
+}
+
+test "mobile returns mobile quality" {
+    let s: AppSettings = AppSettings { mobile_quality: .Low }
+    assert quality_for_network(s, .Mobile) is .Low
+}

@@ -1,0 +1,22 @@
+namespace app_ui.theme
+
+/// Material-style dynamic color palette extracted from album artwork.
+@derive(Copy, Show)
+pub struct ThemePalette {
+    pub primary: u32 = 0xFF_6750A4
+    pub on_primary: u32 = 0xFF_FFFFFF
+    pub surface: u32 = 0xFF_1C1B1F
+    pub on_surface: u32 = 0xFF_E6E1E5
+    pub accent: u32 = 0xFF_D0BCFF
+    pub background: u32 = 0xFF_121212
+}
+
+/// Default dark theme matching BitChord's signature look.
+pub fn dark_default() -> ThemePalette {
+    ThemePalette {}
+}
+
+test "default palette has dark background" {
+    let p = dark_default()
+    assert p.background == 0xFF_121212
+}

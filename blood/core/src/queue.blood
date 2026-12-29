@@ -1,0 +1,55 @@
+namespace core.queue
+
+/// A playback queue holding an ordered list of tracks.
+pub struct PlayQueue {
+    pub tracks: Vec<core.models.Song> = []
+    pub current_index: u64 = 0
+    pub shuffle: bool = false
+}
+
+/// Return the currently selected track, if any.
+pub fn current(q: PlayQueue) -> Option<core.models.Song> {
+    if q.tracks.is_empty() { return .None }
+    q.tracks.get_cloned(q.current_index)
+}
+
+/// Advance to the next track. Wraps around.
+pub fn next_index(q: PlayQueue) -> u64 {
+    if q.tracks.is_empty() { return 0 }
+    (q.current_index + 1) % q.tracks.len()
+}
+
+/// Go to the previous track. Wraps around.
+pub fn prev_index(q: PlayQueue) -> u64 {
+    if q.tracks.is_empty() { return 0 }
+    if q.current_index == 0 { q.tracks.len() - 1 } else { q.current_index - 1 }
+}
+
+test "next wraps around" {
+    let q: PlayQueue = PlayQueue {
+        tracks: [
+            core.models.Song { video_id: "a", title: "A", artist: "X" },
+            core.models.Song { video_id: "b", title: "B", artist: "Y" },
+        ],
+        current_index: 1,
+    }
+    assert next_index(q) == 0
+}
+
+test "prev wraps around" {
+    let q: PlayQueue = PlayQueue {
+        tracks: [
+            core.models.Song { video_id: "a", title: "A", artist: "X" },
+            core.models.Song { video_id: "b", title: "B", artist: "Y" },
+        ],
+        current_index: 0,
+    }
+    assert prev_index(q) == 1
+}
+
+test "empty queue returns zero" {
+    let q: PlayQueue = PlayQueue {}
+    assert next_index(q) == 0
+    assert prev_index(q) == 0
+    assert current(q) is .None
+}

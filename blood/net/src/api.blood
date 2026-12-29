@@ -1,0 +1,61 @@
+namespace net.api
+
+/// The music API service — all network calls go through this abstraction.
+pub service MusicApi {
+    fn search(query: str) -> Vec<core.models.SearchResult>
+        fails { ApiError }
+
+    fn get_stream_url(video_id: str, quality: core.models.AudioQuality) -> str
+        fails { ApiError }
+
+    fn get_playlist(playlist_id: str) -> Vec<core.models.Song>
+        fails { ApiError }
+
+    fn get_lyrics(video_id: str) -> Option<str>
+        fails { ApiError }
+}
+
+@derive(Show)
+pub struct ApiError {
+    pub message: str
+    pub status: u64 = 0
+}
+
+/// A test layer that returns canned data.
+pub layer MusicApi.Mock: MusicApi {
+    fn search(query: str) -> Vec<core.models.SearchResult> fails { ApiError } {
+        [
+            .Track(core.models.Song {
+                video_id: "mock1",
+                title: "Mock Song",
+                artist: "Mock Artist",
+            }),
+        ]
+    }
+
+    fn get_stream_url(video_id: str, quality: core.models.AudioQuality) -> str fails { ApiError } {
+        "https://example.com/stream/$video_id"
+    }
+
+    fn get_playlist(playlist_id: str) -> Vec<core.models.Song> fails { ApiError } {
+        []
+    }
+
+    fn get_lyrics(video_id: str) -> Option<str> fails { ApiError } {
+        .Some("Mock lyrics for $video_id")
+    }
+}
+
+test "mock search returns a track" {
+    provide { MusicApi.Mock } {
+        let results = MusicApi.search("test")?
+        assert results.len() == 1
+    }
+}
+
+test "mock stream url includes video id" {
+    provide { MusicApi.Mock } {
+        let url = MusicApi.get_stream_url("abc", .High)?
+        assert url.contains("abc")
+    }
+}

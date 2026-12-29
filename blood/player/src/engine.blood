@@ -1,0 +1,60 @@
+namespace player.engine
+
+/// The playback engine service — platform implementations provide the real one.
+pub service PlaybackEngine {
+    fn play(url: str) fails { PlaybackError }
+    fn pause() fails { PlaybackError }
+    fn resume() fails { PlaybackError }
+    fn stop()
+    fn seek(position_ms: u64) fails { PlaybackError }
+    fn position_ms() -> u64
+    fn duration_ms() -> u64
+    fn set_speed(rate: f64) fails { PlaybackError }
+}
+
+@derive(Show)
+pub struct PlaybackError {
+    pub message: str
+}
+
+/// A no-op engine for tests and headless runs.
+pub layer PlaybackEngine.Null: PlaybackEngine {
+    fn play(url: str) fails { PlaybackError } {}
+    fn pause() fails { PlaybackError } {}
+    fn resume() fails { PlaybackError } {}
+    fn stop() {}
+    fn seek(position_ms: u64) fails { PlaybackError } {}
+    fn position_ms() -> u64 { 0 }
+    fn duration_ms() -> u64 { 0 }
+    fn set_speed(rate: f64) fails { PlaybackError } {}
+}
+
+/// Manages the queue-aware playback loop.
+pub struct PlayerState {
+    pub queue: core.queue.PlayQueue = core.queue.PlayQueue {}
+    pub state: core.models.PlayState = .Idle
+    pub position_ms: u64 = 0
+    pub duration_ms: u64 = 0
+}
+
+pub fn play_current(move ps: PlayerState) -> PlayerState
+    needs { PlaybackEngine, net.api.MusicApi }
+    fails { PlaybackError, net.api.ApiError }
+{
+    let s = ps
+    let track = core.queue.current(s.queue)
+    if track is .Some(song) {
+        let url = net.api.MusicApi.get_stream_url(song.video_id, .High)?
+        PlaybackEngine.play(url)?
+        PlayerState { state: .Playing, ..s }
+    } else {
+        s
+    }
+}
+
+test "null engine plays without error" {
+    provide { PlaybackEngine.Null } {
+        PlaybackEngine.play("https://example.com/stream")?
+        assert PlaybackEngine.position_ms() == 0
+    }
+}

@@ -1,0 +1,93 @@
+namespace app_ui.app
+
+/// Top-level app messages.
+@derive(Show)
+pub enum Msg {
+    Play
+    Pause
+    Next
+    Previous
+    Seek(u64)
+    Search(str)
+    SetQuality(core.models.AudioQuality)
+    ToggleShuffle
+    ToggleLyrics
+}
+
+/// Top-level app state.
+pub struct AppState {
+    pub player: player.engine.PlayerState = player.engine.PlayerState {}
+    pub settings: core.settings.AppSettings = core.settings.AppSettings {}
+    pub theme: app_ui.theme.ThemePalette = app_ui.theme.dark_default()
+    pub search_results: Vec<core.models.SearchResult> = []
+    pub lyrics: Option<str> = .None
+    pub show_lyrics: bool = false
+}
+
+/// Pure state reducer — no side effects. Takes ownership and returns updated.
+pub fn update(move state: AppState, msg: Msg) -> AppState {
+    let s = state
+    match msg {
+        .Play => AppState { player: player.engine.PlayerState { state: .Playing, ..s.player }, ..s }
+        .Pause => AppState { player: player.engine.PlayerState { state: .Paused, ..s.player }, ..s }
+        .Next => {
+            let idx = core.queue.next_index(s.player.queue)
+            AppState {
+                player: player.engine.PlayerState {
+                    queue: core.queue.PlayQueue { current_index: idx, ..s.player.queue },
+                    ..s.player,
+                },
+                ..s,
+            }
+        }
+        .Previous => {
+            let idx = core.queue.prev_index(s.player.queue)
+            AppState {
+                player: player.engine.PlayerState {
+                    queue: core.queue.PlayQueue { current_index: idx, ..s.player.queue },
+                    ..s.player,
+                },
+                ..s,
+            }
+        }
+        .Seek(ms) => AppState { player: player.engine.PlayerState { position_ms: ms, ..s.player }, ..s }
+        .Search(_query) => s
+        .SetQuality(q) => AppState { settings: core.settings.AppSettings { wifi_quality: q, ..s.settings }, ..s }
+        .ToggleShuffle => {
+            AppState {
+                player: player.engine.PlayerState {
+                    queue: core.queue.PlayQueue { shuffle: !s.player.queue.shuffle, ..s.player.queue },
+                    ..s.player,
+                },
+                ..s,
+            }
+        }
+        .ToggleLyrics => AppState { show_lyrics: !s.show_lyrics, ..s }
+    }
+}
+
+test "play sets playing state" {
+    let s = update(move AppState {}, .Play)
+    assert s.player.state is .Playing
+}
+
+test "next advances index" {
+    let initial: AppState = AppState {
+        player: player.engine.PlayerState {
+            queue: core.queue.PlayQueue {
+                tracks: [
+                    core.models.Song { video_id: "a", title: "A", artist: "X" },
+                    core.models.Song { video_id: "b", title: "B", artist: "Y" },
+                ],
+                current_index: 0,
+            },
+        },
+    }
+    let s = update(move initial, .Next)
+    assert s.player.queue.current_index == 1
+}
+
+test "toggle shuffle flips flag" {
+    let s = update(move AppState {}, .ToggleShuffle)
+    assert s.player.queue.shuffle
+}

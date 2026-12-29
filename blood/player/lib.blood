@@ -1,0 +1,9 @@
+namespace player
+
+pub fn greet() -> str {
+    "hello from player\n"
+}
+
+test "greets" {
+    assert greet() == "hello from player\n"
+}

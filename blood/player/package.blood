@@ -1,0 +1,10 @@
+Package {
+    name: "player"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "core" }
+        Dep { name: "net", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "audio", source: .Blood }
+        Dep { name: "flac", source: .Blood }
+    ]
+}

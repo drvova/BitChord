@@ -1,0 +1,9 @@
+namespace app_ui
+
+pub fn greet() -> str {
+    "hello from app_ui\n"
+}
+
+test "greets" {
+    assert greet() == "hello from app_ui\n"
+}

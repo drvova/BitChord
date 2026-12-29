@@ -1,0 +1,9 @@
+namespace net
+
+pub fn greet() -> str {
+    "hello from net\n"
+}
+
+test "greets" {
+    assert greet() == "hello from net\n"
+}

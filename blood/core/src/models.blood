@@ -1,0 +1,80 @@
+namespace core.models
+
+/// Which tier a track belongs to in the playback queue.
+@derive(Copy, Eq, Show)
+pub enum QueueTier {
+    UserQueue
+    Context
+    Autoplay
+}
+
+/// A credited artist with an optional browse id for navigation.
+@derive(Eq, Show)
+pub struct ArtistRef {
+    pub name: str
+    pub browse_id: Option<str> = .None
+}
+
+/// A playable music track.
+@derive(Show)
+pub struct Song {
+    pub video_id: str
+    pub title: str
+    pub artist: str
+    pub thumbnail_url: Option<str> = .None
+    pub duration_text: Option<str> = .None
+    pub artist_id: Option<str> = .None
+    pub artists: Vec<ArtistRef> = []
+    pub album_id: Option<str> = .None
+    pub album_name: Option<str> = .None
+    pub is_video: bool = false
+    pub is_podcast: bool = false
+    pub queue_tier: QueueTier = .Context
+}
+
+/// Identity of one queue entry, independent of timeline index.
+@derive(Eq, Show)
+pub struct QueueEntryIdentity {
+    pub media_id: str
+    pub queue_entry_id: Option<str> = .None
+    pub occurrence: u64 = 0
+}
+
+/// Audio quality level.
+@derive(Copy, Eq, Ord, Show)
+pub enum AudioQuality {
+    Low
+    Medium
+    High
+    Lossless
+}
+
+/// Playback state.
+@derive(Copy, Eq, Show)
+pub enum PlayState {
+    Idle
+    Loading
+    Playing
+    Paused
+    Buffering
+    Error
+}
+
+/// A playlist or album entry.
+@derive(Show)
+pub struct Playlist {
+    pub id: str
+    pub title: str
+    pub thumbnail_url: Option<str> = .None
+    pub track_count: u64 = 0
+    pub author: str = ""
+}
+
+/// A search result item.
+@derive(Show)
+pub enum SearchResult {
+    Track(Song)
+    PlaylistResult(Playlist)
+    ArtistResult { name: str, browse_id: str, thumbnail_url: Option<str> }
+    AlbumResult { title: str, album_id: str, artist: str, thumbnail_url: Option<str> }
+}

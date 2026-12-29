@@ -1,0 +1,19 @@
+namespace app_desktop
+
+/// Desktop entry point — runs the native GPU-accelerated window via ui.app.
+pub fn main() -> u8
+    needs { std.sys.Stdio }
+    fails { std.sys.IoError }
+{
+    std.sys.Stdio.write_out("BitChord Desktop — Blood build\n")?
+    std.sys.Stdio.write_out("Targets: macOS, Linux, Windows\n")?
+    std.sys.Stdio.write_out("UI: Blood ui.app (native GPU windows)\n")?
+    std.sys.Stdio.write_out("Audio: Blood audio + flac packages\n")?
+    0
+}
+
+test "desktop starts without error" {
+    provide { std.sys.Stdio.Null } {
+        assert main()? == 0
+    }
+}

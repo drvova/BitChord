@@ -1,0 +1,18 @@
+namespace app_ios
+
+/// iOS entry point — hosts the shared UI through ui.ios.Surface.
+pub fn main() -> u8
+    needs { std.sys.Stdio }
+    fails { std.sys.IoError }
+{
+    std.sys.Stdio.write_out("BitChord iOS — Blood build\n")?
+    std.sys.Stdio.write_out("Target: iOS via ui + objc bridge\n")?
+    std.sys.Stdio.write_out("Audio: AVAudioEngine + Blood DSP\n")?
+    0
+}
+
+test "ios starts without error" {
+    provide { std.sys.Stdio.Null } {
+        assert main()? == 0
+    }
+}

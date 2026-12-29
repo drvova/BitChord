@@ -1,0 +1,54 @@
+namespace bitchord.app_tests
+
+/// An album's page, with the network that has its film. `at` counts what was asked.
+priv fn album(browse: str, line: str) -> bitchord.app.State {
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.tab = .Home
+    s.online.open(bitchord.catalog.Item { title: "Roads", subtitle: line.clone(), browse: browse.clone(), art: "https://p.test/a=w226-h226-l90-rj" })
+    let songs: Vec<bitchord.catalog.Item> = []
+    for i in 0u64..30 { songs.push(bitchord.catalog.Item { title: "Song $i", subtitle: "Ann", video: "video$i" }) }
+    s.online.opened[0].shelves = [bitchord.catalog.Shelf { list: true, items: songs.clone() }]
+    s.online.opened[0].along = [0]
+    s.online.opened[0].load = .Ready
+    s
+}
+
+test "app: an album's film is only looked for while its page and its cover are on show" {
+    assert album("MPREb_1", "Album • Bo").online.opened[0].credit() == "Bo" && album("MPREb_1", "EP • 2019").online.opened[0].credit() == "Ann" && album("MPREb_1", "").online.opened[0].credit() == "Ann"
+    assert bitchord.app.album_key(album("MPREb_1", "Album • Bo")) == "Roads\nBo\nalbum" && bitchord.app.album_key(album("VL1", "Album • Bo")) == ""
+    let s = album("MPREb_1", "Album • Bo")
+    s.settings = "/nowhere"
+    s.film.here = true
+    let p = bitchord.app.phone_with(move s)
+    let scene = ui.Scene.open<bitchord.app.Msg>(256, 390.0, 844.0)
+    scene.prefer(.Instant)
+    shows(mut p, mut scene)
+    let list = ui.key("root").child("page").child("column").child("page1")
+    let .Some(frame) = scene.rect_of(list.child("sleeve").child("frame")) else { assert false; return }
+    assert std.f32.abs(frame.w - 296.4) < 0.1 && frame.h == frame.w && std.f32.abs(frame.x + frame.w / 2.0 - 195.0) < 0.1
+    // It comes into sight once, and then there is something to look up.
+    assert !bitchord.app.film_due(p.state) && bitchord.app.look_at_sleeve(mut p.state, scene) && !bitchord.app.look_at_sleeve(mut p.state, scene) && bitchord.app.film_due(p.state)
+    // The switch, and a network that costs money, hold here too.
+    p.state.film.on = false
+    assert !bitchord.app.film_due(p.state)
+    p.state.film.on = true
+    p.state.metered = true
+    assert !bitchord.app.film_due(p.state)
+    p.state.metered = false
+    // Scrolled away, and under the open player.
+    scene.input_with(mut p, .Wheel { x: 200.0, y: 400.0, dy: 500.0, precise: true }, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
+    shows(mut p, mut scene)
+    assert !bitchord.app.look_at_sleeve(mut p.state, scene) && !p.state.film.sleeve && !bitchord.app.film_due(p.state)
+    scene.input_with(mut p, .Wheel { x: 200.0, y: 400.0, dy: -500.0, precise: true }, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
+    shows(mut p, mut scene)
+    assert bitchord.app.look_at_sleeve(mut p.state, scene)
+    p.state.open = true
+    assert !bitchord.app.film_due(p.state) && !bitchord.app.look_at_sleeve(mut p.state, scene) && !p.state.film.sleeve
+}
+
+test "app: a frame that is all but black gives no colours" {
+    let px = std.Vec.filled<u8>(64 * 64 * 4, 5)
+    assert bitchord.app.dark_frame(px, 64)
+    for i in 0..64 * 16 * 4 { px[i] = 200 }
+    assert !bitchord.app.dark_frame(px, 64)
+}

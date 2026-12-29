@@ -259,6 +259,7 @@ pub struct State {
     pub tv: bool = false
     priv steer: Steer = Steer {}
     glide: Glide = Glide {}
+    sleeve: Sleeve = Sleeve {}
     priv panes: [Pane; 2] = [Pane {}, Pane {}]
     pub open: bool = false
     pub panel: Panel = .Cover
@@ -616,7 +617,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.drive.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
+    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.drive.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0 || film_due(s) || s.sleeve.request != 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -625,7 +626,7 @@ priv fn wake(mut s: State) -> bool {
 pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net, bitchord.audio.Player } {
     let poster = tend_poster(mut s)
     let covers = s.gallery.tend(s.songs, s.song(), s.poster.bytes, s.bright(), host) || poster
-    let art = tend_art(mut s, host)
+    let art = tend_art(mut s, host) || tend_sleeve(mut s, host)
     let film = roll_film(mut s, host)
     let glide = s.gliding()
     if covers || art || glide { s.film.nap = 1 }

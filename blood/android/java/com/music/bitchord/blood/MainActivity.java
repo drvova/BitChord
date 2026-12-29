@@ -33,15 +33,23 @@ public final class MainActivity extends NativeActivity {
     static native void filmEnd(int id, boolean lost);
     static native boolean filmPicture(int id, java.nio.ByteBuffer y, java.nio.ByteBuffer u, java.nio.ByteBuffer v, int[] shape, long next);
 
+    /** Blood can't draw on this device: see vulkan_check.h. */
+    static native boolean blind();
+
     /** The one that is open, if any. */
     static MainActivity on;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable look = this::look;
-    private boolean away;
+    private boolean away, unfit;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (unfit = blind()) {
+            startActivity(new Intent(this, Unfit.class));
+            finish();
+            return;
+        }
         on = this;
         Wrist.open(this);
         Watch.open(this);
@@ -60,6 +68,8 @@ public final class MainActivity extends NativeActivity {
     }
 
     @Override protected void onDestroy() {
+        // Nothing was opened.
+        if (unfit) { super.onDestroy(); return; }
         handler.removeCallbacks(look);
         Wrist.close(this);
         if (on == this) on = null;

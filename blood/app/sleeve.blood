@@ -1,0 +1,151 @@
+/// The cover on an album's page, and the moving one over it: the sleeve of `DetailScreen.kt`. And the colours an open player
+/// takes from a moving cover while it plays: `rememberArtworkMesh` in `ArtworkMeshBackdrop.kt`.
+namespace bitchord.app
+
+/// The large cover of the album on show.
+priv struct Sleeve {
+    url: str = ""
+    request: u32 = 0
+    tries: u64 = 0
+    picture: ui.ImageId = ui.ImageId { raw: 0 }
+}
+priv const SLEEVE_PX: u32 = 720
+/// `SLEEVE_FRACTION`, `SLEEVE_MAX_HEIGHT` and `SLEEVE_SHAPE`.
+priv const SLEEVE_WIDE: f32 = 0.76
+priv const SLEEVE_HIGH: f32 = 0.5
+priv const SLEEVE_ROUND: f32 = 12.0
+/// What an album's address begins with.
+priv const ALBUM: str = "MPREb"
+
+fn Page.is_album(p: Page) -> bool { p.browse.starts_with(ALBUM) }
+
+/// Who an album is by: from the line under its card, less what it is and its year, or else from its first song.
+fn Page.credit(p: Page) -> str {
+    let named: Vec<str> = []
+    for part in p.line.split(" • ") {
+        let kind = part.trim().is_empty() || (part.len() == 4 && (std.num.parse_i64(part) ?? 0) > 0)
+        for k in ["Album", "Single", "EP"] { if part == k { kind = true } }
+        if !kind { named.push(part.clone()) }
+    }
+    if named.len() > 0 { return named[0].clone() }
+    for x in p.shelves { if x.items.len() > 0 { return bitchord.catalog.artist(x.items[0]) } }
+    ""
+}
+
+/// The album whose page is on show under a closed player, as `reel_key` has it. It waits for the songs, which may say who it is by.
+fn album_key(s: State) -> str {
+    if s.online.opened.len() == 0 { return "" }
+    let p = s.page()
+    if !p.is_album() || p.load != .Ready { return "" }
+    let by = p.credit()
+    if by.is_empty() { "" } else { "${p.title}\n$by\nalbum" }
+}
+
+/// Notes whether the sleeve is in sight. True when it came into it, and the film has to go on.
+fn look_at_sleeve(mut s: State, scene: ui.Scene<Msg>) -> bool {
+    let was = s.film.sleeve
+    s.film.sleeve = false
+    if s.open || s.online.opened.len() == 0 { return false }
+    let list = page_list(s)
+    let .Some(at) = scene.rect_of(list) else { return false }
+    let .Some(r) = scene.rect_of(list.child("sleeve").child("frame")) else { return false }
+    s.film.sleeve = r.h > 0.0 && r.y + r.h > at.y && r.y < at.y + at.h
+    s.film.sleeve && !was
+}
+
+/// The large cover, over the small one from the card once it is here. True when it came.
+fn tend_sleeve(mut s: State, host: u64) -> bool needs { ui.WindowHost, bitchord.net.Net } {
+    let url = if !s.open && s.online.opened.len() > 0 && s.page().is_album() { bitchord.catalog.large(s.page().art) } else { "" }
+    if url != s.sleeve.url {
+        // The player may only be over it for a while.
+        if s.open && s.online.opened.len() > 0 { return false }
+        if s.sleeve.request != 0 { s.online.dropped.push(s.sleeve.request) }
+        s.gallery.release(s.sleeve.picture)
+        s.sleeve = Sleeve { url }
+    }
+    if host == 0 || s.sleeve.url.is_empty() || !s.sleeve.picture.is_none() || s.sleeve.tries >= 3 { return false }
+    if s.sleeve.request == 0 { s.sleeve.request = bitchord.net.Net.start(s.sleeve.url, "", ""); return false }
+    match bitchord.net.Net.check(s.sleeve.request) {
+        .Waiting => return false
+        .Failed => ()
+        .Back { body } => if bitchord.cover.square(body, SLEEVE_PX) is .Some(p) { s.sleeve.picture = put(host, p) }
+    }
+    s.sleeve.request = 0
+    s.sleeve.tries += 1
+    !s.sleeve.picture.is_none()
+}
+
+/// What an album's page begins with.
+priv fn sleeve(s: State, mut v: ui.View<Msg>, p: Page, width: f32, height: f32) {
+    let side = std.f32.min(width * SLEEVE_WIDE, height * SLEEVE_HIGH)
+    v.col("sleeve", ui.Box { gap: 14.0, align: .Center, pad: sides(GUTTER, 10.0) }) { mut v =>
+        let frame = v.style(ui.Style { radius: SLEEVE_ROUND, bg: .Some(grey(s, 0.14)), clip_children: true })
+        v.stack("frame", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, style: frame }) { mut v =>
+            let small = s.online.picture(p.art)
+            if small.is_none() && s.sleeve.picture.is_none() { v.col("bare", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => icon(s, mut v, .Note, 0.5) } }
+            let round = v.style(ui.Style { radius: SLEEVE_ROUND })
+            if !s.sleeve.picture.is_none() { v.image_styled("large", ui.Size { w: side, h: side }, s.sleeve.picture, round) } else if !small.is_none() { v.image_styled("small", ui.Size { w: side, h: side }, small, round) }
+            if s.film_now(false) is .Some((picture, much)) { v.image_styled("film", ui.Size { w: side, h: side }, picture, v.style(ui.Style { radius: SLEEVE_ROUND, opacity: much })) }
+        }
+        if !p.line.is_empty() { one_line(mut v, "line", p.line, 16.0, REGULAR, muted(s), width - 2.0 * GUTTER) }
+    }
+}
+
+// The player's colours.
+
+/// `MESH_LIVE_REFRESH_MS` and `MESH_LIVE_FADE_MS`: how often a film's colours are read, and how long they take to come.
+priv const TINT_MS: i64 = 100
+/// `isLikelyBlackFrame`: how bright a picture is on average, of 255, not to be a decoder's first one.
+priv const TOO_DARK: u64 = 12
+
+fn dark_frame(px: Vec<u8>, side: u64) -> bool {
+    let step = std.num.max(side / 32, 1)
+    let sum: u64 = 0
+    let n: u64 = 0
+    for y in 0..side / step { for x in 0..side / step {
+        let at = (y * step * side + x * step) * 4
+        sum += (px[at].to_u64() * 30 + px[at + 1].to_u64() * 59 + px[at + 2].to_u64() * 11) / 100
+        n += 1
+    } }
+    n == 0 || sum / n < TOO_DARK
+}
+
+/// The film's picture in `s.film.px` is `ms` after the last one: has the player's colours follow it.
+fn tint_player(mut s: State, side: u64, ms: i64, host: u64) needs { ui.WindowHost } {
+    let .Some(song) = s.song() else { return }
+    if !s.open || s.gallery.stage.path != s.songs[song].path || s.gallery.stage.still.len() == 0 { return }
+    s.film.since += ms
+    if s.film.aim.len() == 0 || s.film.since >= TINT_MS {
+        if !dark_frame(s.film.px, side) {
+            let px = std.mem.replace(mut s.film.px, [])
+            let frame = image.Image { w: side.to_u32(), h: side.to_u32(), pixels: move px }
+            s.film.aim = bitchord.cover.mesh(frame, bitchord.mix.pair_hash(s.songs[song].title, ""))
+            s.film.px = move frame.pixels
+        }
+        s.film.since = 0
+    }
+    if s.film.aim.len() == 0 { return }
+    // There when the next one is read.
+    let part = std.f32.clamp(ms.to_f32() / std.f32.max((TINT_MS - s.film.since).to_f32(), 1.0), 0.0, 1.0)
+    if s.gallery.stage.tint.len() == 0 { s.gallery.stage.tint = s.gallery.stage.still.clone() }
+    for i in 0..s.film.aim.len() { s.gallery.stage.tint[i] = std.f32.lerp(s.gallery.stage.tint[i], s.film.aim[i], part) }
+    dye(s.gallery.stage, s.gallery.stage.tint, host)
+}
+
+/// Gives the player the still cover's colours again, once its film is gone.
+fn untint_player(mut s: State, host: u64) needs { ui.WindowHost } {
+    s.film.aim = []
+    s.film.since = 0
+    if host == 0 || s.gallery.stage.tint.len() == 0 { return }
+    s.gallery.stage.tint = []
+    dye(s.gallery.stage, s.gallery.stage.still, host)
+}
+
+/// Puts other colours in the pictures there are.
+priv fn dye(g: Stage, mesh: Vec<f32>, host: u64) needs { ui.WindowHost } {
+    redraw(host, g.field, bitchord.cover.field(mesh, 0, bitchord.cover.MESH))
+    redraw(host, g.right, bitchord.cover.field(mesh, bitchord.cover.MESH / 2, bitchord.cover.MESH))
+    redraw(host, g.below, bitchord.cover.below_cover(mesh))
+    redraw(host, g.beside, bitchord.cover.beside_cover(mesh))
+}
+priv fn redraw(host: u64, id: ui.ImageId, p: image.Image) needs { ui.WindowHost } { if !id.is_none() { let _ = ui.WindowHost.image(host, id.raw.to_u64(), p.pixels, p.w.to_u64(), p.h.to_u64()) } }

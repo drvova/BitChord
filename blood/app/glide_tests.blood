@@ -75,7 +75,7 @@ test "app: a finger moves a shelf along, up and down is the page's, and what har
     assert lifts(mut s, (200.0, 300.0), (5.0, -4.0), 1040) && x_of(s) == 0.0 && !s.gliding()
     // Sideways, less what it took to tell.
     let at = draws(mut s, (300.0, 300.0), (-107.0, 30.0), 20, 2000)
-    assert std.f32.abs(x_of(s) - 100.0) < 0.01 && s.glide.page == 0.0 && s.swiping(0) && !s.gliding()
+    assert std.f32.abs(x_of(s) - 100.0) < 0.01 && s.glide.page == 0.0 && s.sweeping() && !s.gliding()
     // Held still before it lets go, so to the nearest card, which is no tap.
     assert !lifts(mut s, (300.0, 300.0), (-107.0, 30.0), at + 500)
     let _ = settles(mut s, at + 500, 20.0)

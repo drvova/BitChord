@@ -1,5 +1,6 @@
 /// Moving covers: `CanvasRepository.kt` and `CanvasArtworkPlayer.kt`. A short film some songs have, over the cover of the open
-/// player while it plays. The still cover is always under it, so whatever goes wrong here leaves that.
+/// player while it plays, and over an album's on its page: `sleeve.blood`. One at a time. The still cover is always under it, so
+/// whatever goes wrong here leaves that.
 namespace bitchord.app
 
 /// What there is to do for the playing song's film.
@@ -35,6 +36,12 @@ struct Film {
     px: Vec<u8> = []
     /// How much of the cover it hides.
     seen: f32 = 0.0
+    /// The cover on the album's page is in sight.
+    sleeve: bool = false
+    /// The colours the player is on the way to, and how long ago they were read off the film.
+    aim: Vec<f32> = []
+    since: i64 = 0
+    waited: i64 = 0
     nap: i64 = 1
 }
 priv const FILM_TRIES: u64 = 2
@@ -46,14 +53,17 @@ priv const FILMS_KEPT: u64 = 150 << 20
 /// The song a film is looked for, by its names: another recording's number is the same song. A file from elsewhere is
 /// never asked about, as in the Kotlin app.
 priv fn reel_key(s: State) -> str {
+    if !s.open { let album = album_key(s); if !album.is_empty() { return album } }
     let .Some(song) = s.song() else { return "" }
     if number(s.songs[song]).is_empty() { "" } else { "${s.songs[song].title}\n${s.songs[song].artist}" }
 }
 priv fn film_allowed(s: State) -> bool { s.film.here && s.film.on && (!s.metered || s.film.mobile) && !s.settings.is_empty() }
-priv fn film_on_show(s: State) -> bool { s.open && s.panel == .Cover && s.now.playing }
+priv fn film_on_show(s: State) -> bool { if s.open { s.panel == .Cover && s.now.playing } else { s.film.sleeve && !album_key(s).is_empty() } }
+/// There is something to look up for an album, which nothing else asks a `Tick` for.
+fn film_due(s: State) -> bool { !s.open && film_allowed(s) && film_on_show(s) && (s.film.step != .Over || reel_key(s) != s.film.song) }
 
-/// The film's picture and how much of the cover it hides, for the player.
-fn State.film_now(s: State) -> Option<(ui.ImageId, f32)> { if s.film.picture.is_none() || s.film.seen <= 0.0 { .None } else { .Some((s.film.picture, s.film.seen)) } }
+/// The film's picture and how much of the cover it hides, for the player or else the album's page.
+fn State.film_now(s: State, player: bool) -> Option<(ui.ImageId, f32)> { if s.film.picture.is_none() || s.film.seen <= 0.0 || s.open != player || s.film.song != reel_key(s) { .None } else { .Some((s.film.picture, s.film.seen)) } }
 /// In how many milliseconds `tend` wants to be called again, after it said so.
 pub fn State.nap(s: State) -> i64 { s.film.nap }
 
@@ -122,7 +132,8 @@ fn tend_film(mut s: State, now: i64) needs { bitchord.audio.Player, bitchord.net
                 if list.len() > 0 { s.film.index = list }
             }
             let one = s.film.song.split("\n")
-            let .Some(clip) = bitchord.canvas.find(s.film.index, one[0], one[1], "") else { s.film.step = .Over; return }
+            let hit = if one.len() > 2 { bitchord.canvas.find_album(s.film.index, one[0], one[1]) } else { bitchord.canvas.find(s.film.index, one[0], one[1], "") }
+            let .Some(clip) = hit else { s.film.step = .Over; return }
             s.film.url = clip.url.clone()
             for end in [".mp4", ".ts"] { let path = film_at(s, end); if here(path) { s.film.path = path; s.film.step = .Over; return } }
             s.film.parts = [clip.url.clone()]
@@ -195,9 +206,12 @@ priv fn film_room(s: State, more: u64) needs { std.sys.Fs } {
 /// Puts the film's next picture in the window `host`. True while there will be more, in `nap` milliseconds. The decoder
 /// stops by itself when this doesn't ask: while the music is paused, or another panel is open.
 fn roll_film(mut s: State, host: u64) -> bool needs { bitchord.audio.Player, ui.WindowHost } {
+    if s.film.picture.is_none() || !s.open { untint_player(mut s, host) }
     if host == 0 || s.film.path.is_empty() { return false }
     // The player was put away.
-    if !s.open || !film_allowed(s) { stop_film(mut s); take_down(mut s); return false }
+    if (!s.open && album_key(s).is_empty()) || !film_allowed(s) { stop_film(mut s); take_down(mut s); return false }
+    // Scrolled away. In the player it may only be paused.
+    if !s.open && !film_on_show(s) { stop_film(mut s); return false }
     if !film_on_show(s) || reel_key(s) != s.film.song { return false }
     if !s.film.rolls {
         s.film.rolls = bitchord.audio.Player.film_open(std.bytes.of_str(s.film.path))
@@ -208,6 +222,7 @@ fn roll_film(mut s: State, host: u64) -> bool needs { bitchord.audio.Player, ui.
     let side = bitchord.audio.Player.film_look(mut wait)
     if side < 0 { give_up_film(mut s); return false }
     s.film.nap = std.num.max(wait, 1)
+    s.film.waited += s.film.nap
     if side == 0 { return true }
     let n = side.to_u64()
     if s.film.px.len() != n * n * 4 { s.film.px = std.Vec.filled<u8>(n * n * 4, 0) }
@@ -216,5 +231,7 @@ fn roll_film(mut s: State, host: u64) -> bool needs { bitchord.audio.Player, ui.
     // No room for it.
     if s.film.picture.is_none() { give_up_film(mut s); return false }
     s.film.seen = std.num.min(s.film.seen + 0.1, 1.0)
+    tint_player(mut s, n, s.film.waited, host)
+    s.film.waited = 0
     true
 }

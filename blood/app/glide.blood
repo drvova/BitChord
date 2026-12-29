@@ -111,7 +111,8 @@ fn State.slid(s: State, shelf: u64, r: Rail, along: u64) -> f32 {
 }
 /// A finger moves shelf `shelf`, or has come down on it: what it is on has to stay.
 fn State.touches(s: State, shelf: u64) -> bool { if s.glide.finger is .Some(f) { f.shelf == shelf } else { false } }
-fn State.swiping(s: State, shelf: u64) -> bool { if s.glide.finger is .Some(f) { f.shelf == shelf && f.lane != .Open } else { false } }
+/// A finger is on its way, along a shelf or over it, so what is under it isn't pressed any more.
+fn State.sweeping(s: State) -> bool { if s.glide.finger is .Some(f) { f.lane != .Open } else { false } }
 /// A shelf goes on without being touched, and wants to be drawn again.
 fn State.gliding(s: State) -> bool {
     for l in s.glide.loose { if l.push != .Held { return true } }

@@ -1,0 +1,265 @@
+/// YouTube Music told of plays, against a YouTube that is written here by hand after what `Innertube.kt` reads and
+/// sends. Nothing in it was recorded from the real one, which no test asks.
+namespace bitchord.app_tests
+
+/// A clock the test sets, and names that differ.
+layer Watch(move dir: str): bitchord.net.Line needs { std.sys.Fs } {
+    fn dial(_url: str, _token: str) -> bool { false }
+    fn hang_up() {}
+    fn tone() -> bitchord.net.Tone { .Down }
+    fn say(_text: str) {}
+    fn hear() -> Option<(str, i64)> { .None }
+    fn date() -> i64 { 1700000000 }
+    fn now() -> i64 { moment(dir) }
+    fn fresh() -> str {
+        let n = (std.num.parse_u64(noted(dir, "names")) ?? 0) + 1
+        note(dir, "names", "$n")
+        // The number of a play then starts with n times "b", or "c", and so on.
+        "0${n}0${n}0${n}0${n}000000000000000000000000"
+    }
+}
+priv const WHERE: str = "{\"playabilityStatus\":{\"status\":\"OK\"},\"playbackTracking\":{\"videostatsPlaybackUrl\":{\"baseUrl\":\"https://s.youtube.com/api/stats/playback?docid=ID&el=detailpage\"},\"videostatsWatchtimeUrl\":{\"baseUrl\":\"https://s.youtube.com/api/stats/watchtime?docid=ID\"},\"atrUrl\":{\"baseUrl\":\"https://s.youtube.com/api/stats/atr?docid=ID&ver=2\",\"elapsedMediaTimeSeconds\":5}}}"
+priv const SOUND: str = "{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"adaptiveFormats\":[{\"mimeType\":\"audio/webm; codecs=\\\"opus\\\"\",\"url\":\"https://a.googlevideo.com/v?x=1\",\"contentLength\":\"SIZE\"}]}}"
+
+/// Writes down what it is told in "pings", and doesn't answer such things while "down" is noted. "old" says that
+/// the player's number has changed since.
+layer Studio(move dir: str, move song: Vec<u8>): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, who: str) -> u32 {
+        if url == bitchord.catalog.PLAYER { assert who == ""; return 1 }
+        if url.contains("&range=0-") { return 2 }
+        if url.contains("&range=") { return 3 }
+        let page = url == "https://music.youtube.com/"
+        let player = url.starts_with("https://music.youtube.com/youtubei/v1/player?")
+        let stats = url.contains("/api/stats/")
+        if !page && !player && !stats { return 9 }
+        // Nothing of this without the listener.
+        assert who.starts_with("SAPISID=a\n")
+        let down = noted(dir, "down")
+        if !down.is_empty() && url.contains(down) { note(dir, "missed", "${noted(dir, "missed")}x"); return 9 }
+        if page { note(dir, "pages", "${noted(dir, "pages")}x"); return 4 }
+        if player {
+            assert body.contains("\"clientName\":\"WEB_REMIX\"")
+            if !noted(dir, "old").is_empty() && body.contains("20458") { note(dir, "old", ""); note(dir, "stamp", "20459"); return 5 }
+            if !noted(dir, "never").is_empty() { return 5 }
+            assert body.contains("\"signatureTimestamp\":${if noted(dir, "stamp").is_empty() { "20458" } else { noted(dir, "stamp") }}}")
+            return 6
+        }
+        let kind = url[(url.find("/stats/") ?? 0) + 7..url.find("?") ?? 0]
+        let times = if kind == "watchtime" { " ${said(url, "st")}-${said(url, "et")} ${said(url, "state")}${if said(url, "final") == "1" { " final" } else { "" }}" } else { "" }
+        note(dir, "pings", "${noted(dir, "pings")}$kind ${said(url, "cpn")[0..1]}$times\n")
+        7
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        match id {
+            1 => .Back { body: std.bytes.of_str(SOUND.replace("SIZE", "${song.len()}")) }
+            2 => .Back { body: song.slice(0, std.num.min(song.len(), bitchord.audio.PART)) }
+            3 => .Back { body: song.slice(bitchord.audio.PART, song.len()) }
+            4 => .Back { body: std.bytes.of_str("<script>ytcfg.set({\"STS\":${if noted(dir, "stamp").is_empty() { "20458" } else { noted(dir, "stamp") }}})</script>") }
+            5 => .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"UNPLAYABLE\",\"reason\":\"Video unavailable\"}}") }
+            6 => .Back { body: std.bytes.of_str(WHERE) }
+            7 => .Back { body: std.bytes.of_str("ok") }
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+priv fn said(url: str, name: str) -> str {
+    let at = (url.find("&$name=") ?? return "") + name.len() + 2
+    let rest = url[at..url.len()].clone()
+    rest[0..rest.find("&") ?? rest.len()].clone()
+}
+/// What it was told since the last time.
+priv fn pings(dir: str) -> str needs { std.sys.Fs } { let all = noted(dir, "pings"); note(dir, "pings", ""); all }
+
+/// Lets time go by, with sound when there is any, and enough ticks to say what there is to say.
+priv fn pass(mut s: bitchord.app.State, dir: str, seconds: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    send(mut s, .Tick)
+    for _ in 0..seconds { note(dir, "now", "${moment(dir) + 1000}"); wait(mut s, 1) }
+    for _ in 0..16 { note(dir, "now", "${moment(dir) + 1}"); send(mut s, .Tick) }
+}
+
+test "app: YouTube Music is told once of each play, with the parts that were heard" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-report")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        for n in ["A - One [aaaaaaaaaaa]", "B - Two [bbbbbbbbbbb]", "C - Own"] { std.sys.Fs.write(std.path.join(at, "$n.wav"), silence(200))? }
+        let song = long_tone()?
+        provide { bitchord.audio.Player, Watch(at.clone()), Studio(at.clone(), song.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Rescan)
+            s.blend = false
+            // Nobody is signed in: nobody is told.
+            send(mut s, .Play { song: 0 })
+            pass(mut s, at, 10)
+            assert pings(at) == "" && noted(at, "pages") == ""
+            // Nor of the song that was playing when somebody did.
+            s.who = bitchord.account.Session { cookie: "SAPISID=a" }
+            pass(mut s, at, 10)
+            assert pings(at) == "" && noted(at, "pages") == ""
+
+            // It began, it went on, and then every half minute.
+            send(mut s, .Play { song: 0 })
+            pass(mut s, at, 2)
+            assert pings(at) == "playback b\n"
+            pass(mut s, at, 4)
+            assert pings(at) == "atr b\n"
+            pass(mut s, at, 25)
+            assert pings(at) == "watchtime b 0-30 playing\n"
+            // A pause says how far it got, and then nothing, however long it is.
+            pass(mut s, at, 9)
+            send(mut s, .Toggle)
+            pass(mut s, at, 100)
+            assert pings(at) == "watchtime b 30-40 paused\n" && !s.report.busy(false)
+            // Going on is the same play. A seek leaves out what was not heard.
+            send(mut s, .Toggle)
+            pass(mut s, at, 5)
+            send(mut s, .Seek { to: 0.5 })
+            pass(mut s, at, 12)
+            assert pings(at) == "watchtime b 40-45 playing\n"
+            // Back to its start is still the same one.
+            send(mut s, .Back)
+            pass(mut s, at, 3)
+            assert pings(at) == "watchtime b 100-112 playing\n"
+            // On to the next: that was all of this one, and the other one is another.
+            send(mut s, .Next)
+            pass(mut s, at, 6)
+            assert pings(at) == "watchtime b 0-3 paused final\nplayback c\natr c\n"
+            // Stopped before the end, by hand and in silence, it ends when something else starts.
+            send(mut s, .Toggle)
+            pass(mut s, at, 1)
+            send(mut s, .Next)
+            pass(mut s, at, 10)
+            assert pings(at) == "watchtime c 0-6 paused\nwatchtime c 6-6 paused final\n"
+            // The third is a file of one's own.
+            assert title(s) == "Own" && s.report.plays.len() == 0
+
+            // Repeating a song plays it anew. The queue's end is an end too, and the player's number is asked for once.
+            send(mut s, .Play { song: 0 })
+            send(mut s, .Repeat)
+            send(mut s, .Repeat)
+            assert s.queue.repeat == .One
+            pass(mut s, at, 6)
+            send(mut s, .Seek { to: 0.95 })
+            pass(mut s, at, 12)
+            assert pings(at) == "playback d\natr d\nwatchtime d 0-6 playing\nwatchtime d 189-199 paused final\nplayback e\n" && noted(at, "pages") == "x"
+            send(mut s, .Repeat)
+            send(mut s, .Jump { at: 1 })
+            pass(mut s, at, 4)
+            send(mut s, .Search { text: "two" })
+            send(mut s, .Play { song: 1 })
+            s.radio = false
+            pass(mut s, at, 4)
+            let _ = pings(at)
+            send(mut s, .Seek { to: 0.98 })
+            pass(mut s, at, 8)
+            assert !s.now.playing && pings(at).ends_with(" paused final\n") && s.report.plays.len() == 0 && !s.report.busy(false)
+            send(mut s, .Search { text: "" })
+
+            // The songs of YouTube Music itself, and the sound is still asked for by nobody in particular.
+            s.tab = .Home
+            s.online.home.load = .Ready
+            s.online.home.along = [0]
+            s.online.home.shelves = [bitchord.catalog.Shelf { title: "Songs", list: true, items: [bitchord.catalog.Item { title: "There", subtitle: "Song • X", video: "ccccccccccc" }] }]
+            send(mut s, .Follow { item: s.online.home.shelves[0].items[0].clone() })
+            ticks(mut s, 10)
+            pass(mut s, at, 3)
+            assert s.now.playing && pings(at).starts_with("playback ")
+        }
+    }
+}
+
+test "app: plays wait for the network, and stop being told of when that isn't wanted" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-retell")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        for n in ["A - One [aaaaaaaaaaa]", "B - Two [bbbbbbbbbbb]"] { std.sys.Fs.write(std.path.join(at, "$n.wav"), silence(200))? }
+        provide { bitchord.audio.Player, Watch(at.clone()), Studio(at.clone(), Vec.filled(9, 0u8)) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Rescan)
+            s.blend = false
+            s.who = bitchord.account.Session { cookie: "SAPISID=a" }
+            // Nothing answers: three tries, then one more round every half minute, and the music goes on.
+            note(at, "down", "youtube.com")
+            send(mut s, .Play { song: 0 })
+            pass(mut s, at, 20)
+            assert noted(at, "missed") == "xxx" && s.now.playing && s.now.position > 19.0 && s.problem is .None
+            pass(mut s, at, 25)
+            assert noted(at, "missed") == "xxxxxx" && pings(at) == ""
+            // With the network back, all that was heard is told, once.
+            note(at, "down", "")
+            pass(mut s, at, 30)
+            assert pings(at) == "playback b\natr b\nwatchtime b 0-30 playing\nwatchtime b 30-60 playing\n"
+            // A ping that is lost is sent again, and one that is lost for good takes nothing else with it.
+            note(at, "down", "watchtime")
+            note(at, "missed", "")
+            pass(mut s, at, 14)
+            send(mut s, .Next)
+            pass(mut s, at, 1)
+            note(at, "down", "")
+            pass(mut s, at, 5)
+            assert noted(at, "missed") == "x" && pings(at) == "playback c\nwatchtime b 60-89 paused final\natr c\n"
+            // A song that was passed over before anybody could be told of it was not played.
+            note(at, "down", "youtube.com")
+            send(mut s, .Jump { at: 0 })
+            pass(mut s, at, 1)
+            send(mut s, .Jump { at: 1 })
+            pass(mut s, at, 1)
+            assert s.report.plays.len() == 2 && s.report.plays[0].over
+            // What is over is given up after three tries, in silence too.
+            send(mut s, .Toggle)
+            pass(mut s, at, 10)
+            assert s.report.plays.len() == 1 && s.report.plays[0].rests && !s.report.busy(false)
+            note(at, "down", "")
+            let _ = pings(at)
+            send(mut s, .Toggle)
+            pass(mut s, at, 32)
+            assert pings(at).starts_with("playback ")
+
+            // Turned off, not another word. Turned on again, only from the next song.
+            send(mut s, .TellYouTube)
+            pass(mut s, at, 5)
+            send(mut s, .TellYouTube)
+            pass(mut s, at, 5)
+            assert pings(at) == "" && s.report.plays.len() == 0
+            // The switch for remembering anything rules it as well.
+            send(mut s, .KeepHistory)
+            send(mut s, .Jump { at: 0 })
+            pass(mut s, at, 8)
+            assert pings(at) == ""
+            send(mut s, .KeepHistory)
+            send(mut s, .Jump { at: 1 })
+            pass(mut s, at, 8)
+            assert pings(at).starts_with("playback ")
+            // Signed out in the middle of a song: nobody is there to have heard it.
+            send(mut s, .SignOut)
+            pass(mut s, at, 40)
+            assert pings(at) == "" && s.report.plays.len() == 0
+
+            // The player's number got old: it is looked for once more. A song YouTube has no word for is left at that.
+            s.who = bitchord.account.Session { cookie: "SAPISID=a" }
+            note(at, "old", "1")
+            note(at, "pages", "")
+            send(mut s, .Jump { at: 0 })
+            pass(mut s, at, 6)
+            assert pings(at).starts_with("playback ") && noted(at, "pages") == "x"
+            note(at, "never", "1")
+            send(mut s, .Jump { at: 1 })
+            pass(mut s, at, 40)
+            assert pings(at).ends_with(" paused final\n") && s.report.plays.len() == 0 && s.now.playing
+            // The choice is kept.
+            send(mut s, .TellYouTube)
+            let t = bitchord.app.State.new(at, "")
+            assert t.tells
+            t.restore(s.save())
+            assert !t.tells && t.keeps
+            // The switch is only there for who is signed in.
+            send(mut s, .Show { tab: .Settings })
+            assert drawn(s, (390.0, 4000.0)).rect_of(ui.key("root")) is .Some(_)
+        }
+    }
+}

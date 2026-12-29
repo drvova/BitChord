@@ -1,0 +1,122 @@
+/// What YouTube Music is told about a song that is played, so that the listener's own history and
+/// recommendations follow: `playbackTracking` and the pings after it in `Innertube.kt`.
+/// All of it is signed, by `Session.headers`.
+namespace bitchord.report
+
+/// Where the pings of one play go. A `watch` or `atr` of "" is one YouTube didn't name.
+@derive(Eq, Show)
+pub struct Tracking {
+    pub playback: str
+    pub watch: str = ""
+    pub atr: str = ""
+    /// Seconds into the song that `atr` is due at.
+    pub atr_after: u64 = 5
+}
+
+/// Eleven letters, digits, "-" and "_", as every video's id is.
+pub fn video(id: str) -> bool {
+    if id.len() != 11 { return false }
+    for i in 0..id.len() { if !ALPHABET.contains(id[i..i + 1]) { return false } }
+    true
+}
+
+/// Only these addresses are pinged, and only they get the listener's cookie: the answer that names them
+/// is YouTube's own, but a cookie is not sent wherever an answer says.
+pub fn stats(url: str) -> bool { url.starts_with("https://s.youtube.com/api/stats/") || url.starts_with("https://www.youtube.com/api/stats/") || url.starts_with("https://music.youtube.com/api/stats/") }
+
+/// Asks for a song as the web player and as the listener, only to learn where its pings go: the client
+/// that is asked for the sound is nobody in particular, so it isn't told. `stamp` says which player
+/// asks; without the current one YouTube answers that the page needs to be reloaded.
+pub fn ask(video: str, stamp: str, who: bitchord.account.Session) -> (str, str) {
+    let origin = bitchord.catalog.ORIGIN
+    let from = std.json.encode<str>("$origin/watch?v=$video")
+    ("$origin/youtubei/v1/player?prettyPrint=false", "{${bitchord.catalog.context(who)},\"videoId\":${std.json.encode<str>(video)},\"contentCheckOk\":true,\"racyCheckOk\":true,\"playbackContext\":{\"contentPlaybackContext\":{\"html5Preference\":\"HTML5_PREF_WANTS\",\"referer\":$from,\"signatureTimestamp\":$stamp}}}")
+}
+
+@derive(Eq, Show)
+pub enum Told {
+    Where { to: Tracking }
+    /// It answered, and named nothing.
+    Declined
+    /// Not an answer.
+    Nothing
+}
+pub fn read(body: [u8]) -> Told {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .Nothing }
+    let root = doc.root()
+    if !root.is_object() { return .Nothing }
+    let .Some(all) = root.get("playbackTracking") else { return if root.get("playabilityStatus") is .Some(_) { .Declined } else { .Nothing } }
+    let to = Tracking { playback: base(all, "videostatsPlaybackUrl"), watch: base(all, "videostatsWatchtimeUrl"), atr: base(all, "atrUrl") }
+    if to.playback.is_empty() { return .Declined }
+    if all.get("atrUrl") is .Some(a) { if a.get("elapsedMediaTimeSeconds") is .Some(n) {
+        // A number, or one in quotes.
+        if n.as_str() is .Some(t) { to.atr_after = std.num.parse_u64(t) ?? to.atr_after }
+        if n.as_i64() is .Some(i) { if i >= 0 { to.atr_after = i.to_u64() } }
+    } }
+    .Where { to }
+}
+priv fn base(all: std.json.DocNode, name: str) -> str {
+    let .Some(one) = all.get(name) else { return "" }
+    let url = if one.get("baseUrl") is .Some(u) { (u.as_str() ?? "").clone() } else { "" }
+    if stats(url) { url } else { "" }
+}
+
+/// The number of YouTube's current player, from YouTube Music's home page. "" when it isn't there.
+pub fn stamp(page: str) -> str { digits(page, "\"STS\":") }
+/// Where that page has the player itself, which knows its number too.
+pub fn script(page: str) -> str {
+    for mark in ["\"PLAYER_JS_URL\":\"", "\"jsUrl\":\""] {
+        let at = page.find(mark) ?? continue
+        let rest = page[at + mark.len()..page.len()]
+        let end = rest.find("\"") ?? 0
+        let path = rest[0..end].clone().replace("\\/", "/").clone()
+        if path.starts_with("/s/player/") && path.ends_with(".js") { return "${bitchord.catalog.ORIGIN}$path" }
+    }
+    ""
+}
+pub fn stamp_of(script: str) -> str {
+    let a = digits(script, "signatureTimestamp:")
+    if a.is_empty() { digits(script, "signatureTimestamp=") } else { a }
+}
+priv fn digits(text: str, mark: str) -> str {
+    let at = (text.find(mark) ?? return "") + mark.len()
+    let end = at
+    while end < text.len() && end - at < 6 && text.byte(end) >= '0' && text.byte(end) <= '9' { end += 1 }
+    if end - at == 5 { text[at..end].clone() } else { "" }
+}
+
+priv const ALPHABET: str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+/// The number of one play, which all its pings carry, from 32 random hexadecimal digits. "" from anything else.
+pub fn nonce(random: str) -> str {
+    let out = ""
+    if random.len() != 32 { return out }
+    for i in 0..16 {
+        let n = hex(random.byte(i * 2)) * 16 + hex(random.byte(i * 2 + 1))
+        out.push(ALPHABET[n % 64..n % 64 + 1])
+    }
+    out
+}
+priv fn hex(b: u8) -> u64 { if b >= '0' && b <= '9' { (b - '0').to_u64() } else if b >= 'a' && b <= 'f' { (b - 'a').to_u64() + 10 } else { 0 } }
+
+/// The song can be heard. This makes the entry in the history.
+pub fn playback(url: str, nonce: str) -> str { ping(url, nonce, []) }
+/// The song was played for a few seconds. Its address has everything else already.
+pub fn atr(url: str, nonce: str) -> str { with(url.clone(), "cpn", nonce) }
+/// The song was heard from second `from` to second `to`. The last one of a play says so.
+pub fn watched(url: str, nonce: str, from: u64, to: u64, paused: bool, last: bool) -> str {
+    let more: Vec<(str, str)> = [("st", "$from"), ("et", "$to"), ("cmt", "$to"), ("state", if paused || last { "paused" } else { "playing" })]
+    if last { more.push(("final", "1")) }
+    ping(url, nonce, more)
+}
+/// What the web player says about itself, which is how the whole app asks.
+priv fn ping(url: str, nonce: str, more: [(str, str)]) -> str {
+    let out = url.clone()
+    for x in [("ver", "2"), ("c", "WEB_REMIX"), ("cver", bitchord.catalog.VERSION), ("cpn", nonce.clone()), ("cplayer", "UNIPLAYER"), ("cbr", "Chrome"), ("cbrver", "141.0.0.0"), ("cos", "Windows"), ("cosver", "10.0"), ("hl", "en"), ("cr", "US")] { out = with(out, x.0, x.1) }
+    for x in more { out = with(out, x.0, x.1) }
+    out
+}
+/// Something the address says already isn't said twice.
+priv fn with(url: str, name: str, value: str) -> str {
+    if url.contains("?$name=") || url.contains("&$name=") { return url.clone() }
+    "$url${if url.contains("?") { "&" } else { "?" }}$name=${bitchord.lrclib.escaped(value)}"
+}

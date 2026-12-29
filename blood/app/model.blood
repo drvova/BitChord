@@ -90,6 +90,8 @@ pub enum Msg {
     /// The page of what was listened to, in the last so many days or in all with 0; keeping that, and forgetting it.
     History { days: i64 }
     KeepHistory
+    /// Whether YouTube Music is told of it too.
+    TellYouTube
     ForgetHistory
     /// Connects to ListenBrainz with the token that was typed, or leaves it.
     Brainz { on: bool }
@@ -232,6 +234,9 @@ pub struct State {
     /// Plays are written down.
     pub keeps: bool = true
     history: History = History {}
+    /// YouTube Music is told of the plays, for the account that is signed in.
+    pub tells: bool = true
+    report: Report = Report {}
     /// The pace was set for a party.
     priv together: bool = false
     /// How many of `songs` have been asked for their tags.
@@ -385,6 +390,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_tags(mut s)
             tend_sleep(mut s, bitchord.net.Line.now())
             tend_history(mut s, bitchord.net.Line.now(), bitchord.net.Line.date())
+            tend_report(mut s, bitchord.net.Line.now())
             tend_fm(mut s, bitchord.net.Line.now())
             tend_server(mut s)
             tend_cast(mut s, bitchord.net.Line.now())
@@ -399,6 +405,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Covers { mobile } => { switch_covers(mut s, mobile); keep(s) }
         .Theme => { s.light = !s.light; keep(s) }
         .KeepHistory => { s.keeps = !s.keeps; keep(s) }
+        .TellYouTube => { s.tells = !s.tells; keep(s) }
         .ForgetHistory => { close_menu(mut s); forget_history(mut s); s.say("Forgotten") }
         .Brainz { on } => { if on { let token = s.menu.text.clone(); join_brainz(mut s, token) } else { leave_brainz(mut s); s.say("Disconnected from ListenBrainz") }; close_menu(mut s) }
         .JoinFm { libre } => {
@@ -573,7 +580,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
                 s.next = .None
                 s.now = bitchord.audio.now()
                 return wake(mut s)
-            }
+            } else { s.report.again = true }
             start(mut s)
         }
         .Seek { to } => if !s.loading {
@@ -599,7 +606,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.drive.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
+    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.drive.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -671,6 +678,7 @@ fn start(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
 priv fn begin(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     s.next = .None
     s.loading = false
+    s.report.turn += 1
     s.server.awaited = .None
     s.server.stuck = false
     s.live.drop(mut s.online.dropped)
@@ -704,6 +712,7 @@ priv fn tick(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     if s.now.handovers != before {
         // The waiting song has taken over on the audio thread; the queue catches up with it.
         if s.next is .Some(at) { s.queue.at = at }
+        s.report.turn += 1
         s.next = .None
         s.problem = .None
         s.live.drop(mut s.online.dropped)

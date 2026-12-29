@@ -23,8 +23,8 @@ pub enum Reply { Waiting, Failed, Back { body: Vec<u8> } }
 
 pub service Net {
     /// Asks for `url`, posting `body` unless it is empty. 0 when too many are under way. `who` is a
-    /// `Session.save` to ask as, or "": it is only ever used with music.youtube.com, and
-    /// to ask YouTube for a song's sound. Or it is what `bearer` makes.
+    /// `Session.save` to ask as, or "": it is only ever used with music.youtube.com,
+    /// to ask YouTube for a song's sound, and to tell it of a play, which is answered with "ok". Or it is what `bearer` makes.
     fn start(url: str, body: str, who: str) -> u32;
     /// What has become of a request. After anything but `Waiting` its number is no longer its own.
     fn check(id: u32) -> Reply;
@@ -155,8 +155,9 @@ priv fn signed(url: str, who: str, now: u64) -> str {
         return if parts.len() == 3 && !parts[1].is_empty() && url.starts_with("${parts[1]}/") { "Authorization: Bearer ${parts[2]}\nApp-Platform: WebPlayer" } else { "" }
     }
     let player = url == bitchord.catalog.PLAYER
-    if who.is_empty() || (!player && !url.starts_with("${bitchord.catalog.ORIGIN}/")) { return "" }
-    if bitchord.account.read(who) is .Some(s) { if player { s.player_headers(now) } else { s.headers(now) } } else { "" }
+    let told = bitchord.report.stats(url)
+    if who.is_empty() || (!player && !told && !url.starts_with("${bitchord.catalog.ORIGIN}/")) { return "" }
+    if bitchord.account.read(who) is .Some(s) { if player { s.player_headers(now) } else if told { s.stats_headers(now) } else { s.headers(now) } } else { "" }
 }
 
 /// YouTube Music's own pages and pictures are asked for as its web player does.
@@ -177,7 +178,7 @@ pub fn fetch(url: str, body: [u8], head: str) -> Vec<u8> needs { http.Client } {
             if form(text) { http.ClientRequest.post(url).with_text_body(text).with_header("Content-Type", "application/x-www-form-urlencoded")? } else { http.ClientRequest.post(url).with_json_body(text) }
         }
         // The sound's servers compare who asks with who was given the link.
-        let sound = url.contains("youtube.com/youtubei/v1/player?") || url.contains(".googlevideo.com/")
+        let sound = url.contains("www.youtube.com/youtubei/v1/player?") || url.contains(".googlevideo.com/")
         let words = url.contains("${bitchord.lrclib.HOST}/")
         let dressed = if words { (move ask).with_header("User-Agent", bitchord.lrclib.AGENT)? } else if sound { (move ask).with_header("User-Agent", bitchord.catalog.PLAYER_AGENT)? } else if !of_music(url) { (move ask).with_header("User-Agent", AGENT)? } else {
             (move ask).with_header("User-Agent", AGENT)?.with_header("Origin", "https://music.youtube.com")?
@@ -187,6 +188,8 @@ pub fn fetch(url: str, body: [u8], head: str) -> Vec<u8> needs { http.Client } {
             if at > 0 { dressed = (move dressed).with_header(line[0..at].clone(), line[at + 2..line.len()].clone())? }
         }
         let r = http.Client.execute(dressed)?
+        // What a play is told to answers with nothing at all.
+        if url.contains("youtube.com/api/stats/") { return if r.status / 100 == 2 { [111, 107] } else { [] } }
         if r.status == 200 || head.starts_with(PARTY) || head.starts_with(TOKEN) || (body.len > 0 && form(std.text.from_utf8_slice(body) ?? "")) { r.body.clone() } else { [] }
     } catch { _ => [] }
 }
@@ -199,6 +202,9 @@ test "net: posts a body, and takes only a good answer" {
         assert fetch("https://x.test/gone", [], "").len() == 0
         http.ClientStubCtrl.on_get("/videoplayback", 200, "part")
         assert fetch("https://rr4---sn-vgqsrnld.googlevideo.com/videoplayback?a=1&range=0-3", [], "") == std.bytes.of_str("part")
+        http.ClientStubCtrl.on_get("/api/stats/playback", 204, "")
+        http.ClientStubCtrl.on_get("/api/stats/atr", 403, "no")
+        assert fetch("https://s.youtube.com/api/stats/playback?a=1", [], "Cookie: x") == std.bytes.of_str("ok") && fetch("https://s.youtube.com/api/stats/atr", [], "").len() == 0
         assert fetch("not an address", [], "Cookie: x").len() == 0
     }
 }
@@ -207,7 +213,9 @@ test "net: a cookie goes to YouTube Music and nowhere else" {
     let who = bitchord.account.Session { cookie: "SAPISID=a", user: "me" }.save()
     assert signed("https://music.youtube.com/youtubei/v1/browse", who, 9).starts_with("Cookie: SAPISID=a\nAuthorization: SAPISIDHASH 9_")
     assert signed(bitchord.catalog.PLAYER, who, 9).contains("X-Origin: https://www.youtube.com\n")
-    for url in ["https://www.youtube.com/youtubei/v1/other", "https://music.youtube.com.evil.test/", "http://music.youtube.com/", "https://a.googlevideo.com/music.youtube.com/", "https://lrclib.net/", ""] { assert signed(url, who, 9) == "" }
+    let told = signed("https://s.youtube.com/api/stats/playback?docid=a", who, 9)
+    assert told.starts_with("Cookie: SAPISID=a\n") && told.contains("X-Origin: https://music.youtube.com\n") && told.contains("Referer: https://music.youtube.com/\n") && !told.contains("Client-Name")
+    for url in ["https://s.youtube.com/other", "https://s.youtube.com.evil.test/api/stats/playback", "http://s.youtube.com/api/stats/playback", "https://www.youtube.com/youtubei/v1/other", "https://music.youtube.com.evil.test/", "http://music.youtube.com/", "https://a.googlevideo.com/music.youtube.com/", "https://lrclib.net/", ""] { assert signed(url, who, 9) == "" }
     let key = bearer("https://api.test", "abc")
     assert signed("https://api.test/x", key, 9).starts_with("Authorization: Bearer abc\n")
     for url in ["https://api.test.evil.test/x", "https://evil.test/https://api.test/", bitchord.catalog.PLAYER, ""] { assert signed(url, key, 9) == "" }

@@ -1,6 +1,6 @@
 /// A YouTube Music sign-in: the browser's cookie, who it is for, and how a request is signed with it.
 /// Ported from `SessionScope` and `sapisidHash` in `Innertube.kt`. Only requests to
-/// music.youtube.com are signed, and the one that asks for a song's sound.
+/// music.youtube.com are signed, the one that asks for a song's sound, and what tells of a play.
 namespace bitchord.account
 
 pub struct Session {
@@ -72,6 +72,9 @@ pub fn Session.headers(s: Session, now: u64) -> str { s.sign(bitchord.catalog.OR
 
 /// The same for the request that asks for a song's sound, which goes to YouTube itself.
 pub fn Session.player_headers(s: Session, now: u64) -> str { s.sign("https://www.youtube.com", "X-YouTube-Client-Name: 101\nX-YouTube-Client-Version: 0.1\nOrigin: https://www.youtube.com\n", now) }
+
+/// The same for telling YouTube Music of a play: `statsHeaders`.
+pub fn Session.stats_headers(s: Session, now: u64) -> str { s.sign(bitchord.catalog.ORIGIN, "Referer: ${bitchord.catalog.ORIGIN}/\n", now) }
 
 priv fn Session.sign(s: Session, origin: str, client: str, now: u64) -> str {
     if !s.on() { return "" }

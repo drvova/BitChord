@@ -73,7 +73,13 @@ still the full one, and nothing here changes it.
   arriving, and the songs beside it follow.
 - Signing in to YouTube Music, for your liked songs, playlists, albums, artists, subscriptions and podcasts, and the
   Radio tab. The phones show Google's own page; on a desktop you paste your browser's cookie. The session is kept in
-  a file only you can read and goes only to `music.youtube.com`. Signing out deletes it.
+  a file only you can read and goes only to YouTube. Signing out deletes it.
+- Telling YouTube Music what you played, while you are signed in, so its history and recommendations follow: that a song
+  began, that it went on, and which seconds of it were heard, also around pauses and seeks. It goes for YouTube Music's songs and
+  their downloads, not for broadcasts or your own files. A switch in the settings turns it off, and so does not remembering
+  what you play. A play waits for the network while its song is on, but not until the app is opened again, and closing the
+  app in the middle of a song loses up to half a minute of it. The requests are the Kotlin app's. They were only tried
+  against a made-up YouTube, never with a real account.
 - Public Spotify playlists: paste the link, and the songs are looked up on YouTube Music. The playlist is kept on this
   device, says what wasn't found, and asks for no Spotify account.
 - Listen Together, with everyone in the Kotlin app too: start a party or join one by its code, over the same server
@@ -136,6 +142,7 @@ still the full one, and nothing here changes it.
   The watch's queue has no covers.
 - Adding up what all your devices listened to, as the Kotlin app does over Google Drive. Here a backup is one device's, and
   joins another only when you restore it there. The two apps don't read each other's backups. Telling YouTube what you played.
+- Backups to Google Drive, which need a key that belongs to the Kotlin app.
 - Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, files over SMB, and moving covers.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.

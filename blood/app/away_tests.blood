@@ -1,0 +1,166 @@
+/// Downloads that go on out of sight: what the shells are told, and what holds the downloads up.
+namespace bitchord.app_tests
+
+/// YouTube with one sound for every song. While "mast down" says 1 nothing answers, and "mast log" has what was asked.
+layer Mast(at: str, move song: Vec<u8>): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, _who: str) -> u32 {
+        let what: u32 = if !body.is_empty() { 1 } else if url.contains("&range=0-") { 3 } else if url.contains("&range=") { 4 } else { 5 }
+        note(at, "mast log", "${noted(at, "mast log")}$what")
+        what
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let part = bitchord.audio.PART
+        if noted(at, "mast down") == "1" { return .Failed }
+        match id {
+            1 => .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"adaptiveFormats\":[{\"mimeType\":\"audio/webm; codecs=\\\"opus\\\"\",\"url\":\"https://a.googlevideo.com/v?x=1\",\"contentLength\":\"${song.len()}\"}]}}") }
+            3 => .Back { body: song.slice(0, part) }
+            4 => .Back { body: song.slice(part, song.len()) }
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
+}
+
+/// As the shell calls the app out of sight.
+priv fn beats(mut p: bitchord.app.Phone, n: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    for _ in 0..n { p.beat(.None); let _ = p.picture() }
+}
+priv fn save_songs(mut p: bitchord.app.Phone, names: Vec<str>) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    for x in names {
+        p.state.songs.push(bitchord.library.Song { path: "yt:$x", title: "Song $x", artist: "Some one", video: x.clone(), art: "" })
+        let song = p.state.songs.len() - 1
+        send(mut p.state, .Save { song })
+    }
+}
+priv fn away_phone(at: str) -> bitchord.app.Phone needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let s = bitchord.app.State.new(std.path.join(at, "music"), std.path.join(at, "kept/settings"))
+    s.handset = true
+    send(mut s, .Open)
+    bitchord.app.phone_with(move s)
+}
+priv fn away_file(at: str, x: str) -> str { std.path.join(at, "music/YouTube Music/Some one - Song $x [$x].webm") }
+
+test "app: downloads go on out of sight, wait for a network, and are taken up again" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-away")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        std.sys.Fs.make_dir_all(std.path.join(at, "music"))?
+        std.sys.Fs.write(std.path.join(at, "music/A - One.wav"), silence(60))?
+        let kept = std.path.join(at, "kept/downloads")
+        let sound: Vec<u8> = Vec.filled(700000, 7u8)
+        provide { bitchord.audio.Player, Alone, Mast(at.clone(), sound.clone()) } {
+            let _ = bitchord.audio.Player.open(false)
+            let p = away_phone(at)
+            assert p.work(0) == "" && !there(kept)
+
+            // Two songs, one after the other, with nothing playing and nothing drawn.
+            save_songs(mut p, ["aaaaaaaaaaa", "bbbbbbbbbbb"])
+            assert p.state.toast == "Downloading" && p.work(0) == "song\nSong aaaaaaaaaaa\nSome one\n0\n0\n1\n0"
+            assert noted(at, "kept/downloads").split("\n").len() == 3
+            beats(mut p, 5)
+            assert p.work(0) == "song\nSong aaaaaaaaaaa\nSome one\n524288\n700000\n1\n0"
+            // The music starts and stops meanwhile, and is none of its business.
+            send(mut p.state, .Play { song: 0 })
+            beats(mut p, 1)
+            assert p.state.now.playing && p.card().starts_with("One\nA\n") && p.work(0).starts_with("song\n")
+            p.beat(.Pause)
+            assert !p.state.now.playing
+            beats(mut p, 60)
+            assert p.work(0) == "" && !there(kept) && there(away_file(at, "aaaaaaaaaaa")) && there(away_file(at, "bbbbbbbbbbb")) && p.state.problem is .None
+            assert std.sys.Fs.read(away_file(at, "aaaaaaaaaaa"))? == sound && !p.state.now.playing
+
+            // Without a network nothing is asked for and nothing is lost. Back, it goes on with the part it was at.
+            save_songs(mut p, ["ccccccccccc"])
+            beats(mut p, 5)
+            note(at, "mast log", "")
+            assert p.work(2) == "song\nSong ccccccccccc\nSome one\n524288\n700000\n0\n1"
+            beats(mut p, 2000)
+            assert noted(at, "mast log") == "" && p.state.problem is .None
+            assert p.work(3).ends_with("\n0")
+            beats(mut p, 10)
+            assert !noted(at, "mast log").contains("3") && there(away_file(at, "ccccccccccc"))
+
+            // One that doesn't answer, and that the system knows nothing of, is tried for a while before the song is given up.
+            save_songs(mut p, ["ddddddddddd"])
+            beats(mut p, 5)
+            note(at, "mast down", "1")
+            beats(mut p, 500)
+            assert p.work(0).starts_with("song\nSong ddddddddddd\nSome one\n524288\n")
+            note(at, "mast down", "")
+            beats(mut p, 300)
+            assert there(away_file(at, "ddddddddddd"))
+            save_songs(mut p, ["eeeeeeeeeee"])
+            note(at, "mast down", "1")
+            beats(mut p, 3000)
+            assert p.work(0) == "" && p.state.problem == .Some("Can't download Song eeeeeeeeeee: Can't reach YouTube Music")
+            note(at, "mast down", "")
+
+            // On mobile data they wait for Wi-Fi, unless told otherwise. That is kept.
+            p.beat(.Metered { on: true })
+            save_songs(mut p, ["fffffffffff"])
+            assert p.state.toast == "Downloads once there is Wi-Fi"
+            beats(mut p, 100)
+            assert p.work(0).ends_with("\n0\n0\n0\n2")
+            send(mut p.state, .Show { tab: .Settings })
+            let _ = drawn(p.state, (390.0, 844.0))
+            send(mut p.state, .SaveOnWifi)
+            assert p.work(0).ends_with("\n0") && p.state.save().contains(" saves-wifi=0")
+            beats(mut p, 40)
+            assert there(away_file(at, "fffffffffff"))
+            send(mut p.state, .SaveOnWifi)
+            p.beat(.Metered { on: false })
+
+            // Called off from outside: nothing is left of them, on the disk either, and the music plays on.
+            send(mut p.state, .Play { song: 0 })
+            save_songs(mut p, ["ggggggggggg", "hhhhhhhhhhh"])
+            beats(mut p, 5)
+            assert p.work(1) == "" && !there(kept)
+            beats(mut p, 40)
+            assert p.work(0) == "" && !there(away_file(at, "ggggggggggg")) && p.state.now.playing && p.state.problem is .None
+            send(mut p.state, .Toggle)
+
+            // The app was ended in the middle. Opened again it goes on, and with nothing twice.
+            save_songs(mut p, ["iiiiiiiiiii", "jjjjjjjjjjj"])
+            beats(mut p, 5)
+            let again = away_phone(at)
+            assert again.work(0) == "song\nSong iiiiiiiiiii\nSome one\n0\n0\n1\n0"
+            beats(mut again, 60)
+            assert again.work(0) == "" && there(away_file(at, "iiiiiiiiiii")) && there(away_file(at, "jjjjjjjjjjj")) && !there(kept)
+
+            // Where nothing can be written the rest isn't fetched for nothing.
+            save_songs(mut again, ["kkkkkkkkkkk", "lllllllllll"])
+            again.state.music_dir = std.path.join(at, "music/A - One.wav")
+            beats(mut again, 60)
+            assert again.work(0) == "" && !there(kept)
+            assert (again.state.problem ?? "").starts_with("Can't download Song kkkkkkkkkkk: ")
+        }
+    }
+}
+
+test "app: a backup that is under way is brought to its end out of sight" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-away")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        note(at, "date", "1700000000")
+        note(at, "now", "1000")
+        note(at, "says", "yes")
+        provide { bitchord.audio.Player, GoogleTime(at.clone()), Google(at.clone()) } {
+            let _ = bitchord.audio.Player.open(false)
+            let p = away_phone(at)
+            drive_in(mut p.state, ME, "sec-ret", "Kitchen")
+            calm(mut p.state)
+            note(at, "now", "7000")
+            calm(mut p.state)
+            assert p.state.drive.on() && p.work(0) == ""
+            send(mut p.state, .Drive { to: .BackUp })
+            assert p.work(0) == "backup\n\n\n0\n0\n0\n0"
+            // Calling the downloads off leaves it alone.
+            assert p.work(1).starts_with("backup\n")
+            beats(mut p, 12)
+            assert p.work(0) == "" && lines(at, "store") == 1
+        }
+    }
+}

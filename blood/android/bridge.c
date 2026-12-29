@@ -31,6 +31,7 @@ extern uint64_t bitchord_android_picture(uint64_t handle, uint8_t *out, size_t l
 extern uint64_t bitchord_android_watch(uint64_t handle, const uint8_t *news, size_t news_len, uint8_t *out, size_t len);
 extern uint64_t bitchord_android_source(uint64_t handle, uint64_t id, uint8_t *out, size_t len);
 extern uint64_t bitchord_android_cover(uint64_t handle, uint64_t at, uint8_t *out, size_t len);
+extern uint64_t bitchord_android_work(uint64_t handle, uint32_t news, uint8_t *out, size_t len);
 
 uint64_t bitchord_opened(const uint8_t *snapshot, size_t len) { return app = blood_android_open(snapshot, len); }
 bool bitchord_closed(uint64_t handle) {
@@ -60,6 +61,7 @@ static uint64_t what;
 static uint64_t ask_watch(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_watch(h, news, news_len, b, n); }
 static uint64_t ask_source(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_source(h, what, b, n); }
 static uint64_t ask_cover(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_cover(h, what, b, n); }
+static uint64_t ask_work(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_work(h, (uint32_t)what, b, n); }
 static jbyteArray watch(JNIEnv *env, jclass c, jbyteArray said) {
     (void)c;
     jbyte *b = said ? (*env)->GetByteArrayElements(env, said, NULL) : NULL;
@@ -73,6 +75,13 @@ static jbyteArray watch(JNIEnv *env, jclass c, jbyteArray said) {
 }
 static jbyteArray source(JNIEnv *env, jclass c, jlong id) { (void)c; what = (uint64_t)id; return fetch(env, ask_source, 16 << 10); }
 static jbyteArray cover(JNIEnv *env, jclass c, jint at) { (void)c; what = (uint64_t)(uint32_t)at; return fetch(env, ask_cover, 8 << 20); }
+// Nothing to do is an empty answer, and none at all is for an app that isn't open yet.
+static jbyteArray work(JNIEnv *env, jclass c, jint told) {
+    (void)c;
+    what = (uint64_t)(uint32_t)told;
+    jbyteArray out = fetch(env, ask_work, 16 << 10);
+    return out || !app ? out : (*env)->NewByteArray(env, 0);
+}
 // Has the window look at itself again: what it does when it gets the focus, which it has.
 static void poke(JNIEnv *env, jclass c) {
     (void)env; (void)c;
@@ -133,6 +142,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     const JNINativeMethod ways[] = {
         {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"queue", "()[B", (void *)queue}, {"picture", "()[B", (void *)picture},
         {"poke", "()V", (void *)poke}, {"watch", "([B)[B", (void *)watch}, {"source", "(J)[B", (void *)source}, {"cover", "(I)[B", (void *)cover},
+        {"work", "(I)[B", (void *)work},
         {"pull", "(Ljava/nio/ByteBuffer;II)V", (void *)dac_pull}, {"lost", "()V", (void *)dac_lost},
         {"filmWanted", "(I)I", (void *)film_wanted}, {"filmEnd", "(IZ)V", (void *)film_end},
         {"filmPicture", "(ILjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;[IJ)Z", (void *)film_picture},

@@ -25,6 +25,8 @@ public final class MainActivity extends NativeActivity {
     static native byte[] watch(byte[] news);
     static native byte[] source(long id);
     static native byte[] cover(int at);
+    /** See DownloadService. */
+    static native byte[] work(int news);
     // In dac.h, for the DAC's own thread: the song's next frames, and that they get nowhere now.
     static native void pull(java.nio.ByteBuffer into, int frames, int bits);
     static native void lost();
@@ -58,13 +60,15 @@ public final class MainActivity extends NativeActivity {
     @Override protected void onResume() {
         away = false;
         super.onResume();
+        DownloadService.back(this);
         look();
     }
 
     @Override protected void onPause() {
         super.onPause();
         away = true;
-        look();
+        // For a moment Android still lets a service start.
+        look(true);
     }
 
     @Override protected void onDestroy() {
@@ -74,6 +78,7 @@ public final class MainActivity extends NativeActivity {
         Wrist.close(this);
         if (on == this) on = null;
         stopService(new Intent(this, PlaybackService.class));
+        stopService(new Intent(this, DownloadService.class));
         Watch.show(this, null);
         Widget.show(this, null, null);
         super.onDestroy();
@@ -116,16 +121,25 @@ public final class MainActivity extends NativeActivity {
 
     /** The app was told that the network is a metered one. */
     private boolean metered;
+    /** And that there is none. */
+    private boolean offline;
+    /** The app is there to be told: it opens with its window, after `onResume`. */
+    private boolean hears;
 
     private void meter() {
+        if (!hears && !(hears = work(DownloadService.ASK) != null)) return;
         android.net.ConnectivityManager net = getSystemService(android.net.ConnectivityManager.class);
         boolean now = net != null && net.getActiveNetwork() != null && net.isActiveNetworkMetered();
-        if (now == metered) return;
+        boolean none = net != null && net.getActiveNetwork() == null;
+        if (none != offline) { offline = none; work(none ? DownloadService.OFFLINE : DownloadService.ONLINE); }
+        // What there is without one says nothing.
+        if (now == metered || none) return;
         metered = now;
         beat(METERED, now ? 1 : 0);
     }
 
-    private void look() {
+    private void look() { look(false); }
+    private void look(boolean leaving) {
         handler.removeCallbacks(look);
         meter();
         if (away) beat(NONE, 0);
@@ -136,9 +150,12 @@ public final class MainActivity extends NativeActivity {
         else if (card != null && (card.playing() || card.onWatch())) PlaybackService.start(this);
         Watch.show(this, card);
         Widget.show(this, card, service == null ? null : service.cover(card));
+        boolean saving = DownloadService.look(this, away, leaving);
         if (!away) handler.postDelayed(look, 500);
         // With nothing playing for long the service stops, and then this does.
-        else if (service != null || PlaybackService.starting) handler.postDelayed(look, card != null && card.playing() ? 250 : 1000);
+        else if (service != null || PlaybackService.starting) handler.postDelayed(look, (card != null && card.playing()) || saving ? 250 : 1000);
+        else if (saving || DownloadService.waits()) handler.postDelayed(look, saving ? 250 : 1000);
+        else DownloadService.left(this);
     }
 
     /** Called from bridge.c: "7 /path" rolls that file as film 7. */

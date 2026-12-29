@@ -106,6 +106,15 @@ pub fn turn(handle: u64, to: f64) {
     let _ = std.hot.try_box_put<App>(handle, move app)
 }
 
+/// What is left to do out of sight, once `news` was taken in: `Phone.work`. How long it is.
+@export("bitchord_ios_work")
+pub fn work(handle: u64, news: u32, mut out: [u8]) -> u64 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let left = provide { std.sys.Host } { provide { bitchord.audio.Player } { app.phone.work(news) } }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    give(std.bytes.of_str(left), mut out)
+}
+
 /// Nothing: the settings are in a file of their own.
 @export("blood_ios_snapshot")
 pub fn snapshot(_handle: u64, mut _out: [u8]) -> u64 { 0 }

@@ -13,17 +13,23 @@ extern void bitchord_ios_beat(uint64_t handle, uint32_t order, double seconds);
 extern uint64_t bitchord_ios_card(uint64_t handle, uint8_t *out, size_t len);
 extern bool bitchord_ios_bright(uint64_t handle);
 extern uint64_t bitchord_ios_picture(uint64_t handle, uint8_t *out, size_t len);
+extern uint64_t bitchord_ios_work(uint64_t handle, uint32_t news, uint8_t *out, size_t len);
 
 // `Order` in app/phone.blood.
 enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK, HUSH, METERED = 10 };
 
 // The network is one that is paid by the byte. Another thread finds that out.
 static atomic_bool expensive;
+// There is none.
+static atomic_bool gone;
 
 @interface BitChordSystem : NSObject
 @property(nonatomic, weak) UIWindow *window;
 @property(nonatomic) NSTimer *timer;
-@property(nonatomic) BOOL away, resume, metered;
+@property(nonatomic) BOOL away, resume, metered, offline;
+// The time iOS gives to finish downloads out of sight, and that it is used up.
+@property(nonatomic) UIBackgroundTaskIdentifier grace;
+@property(nonatomic) BOOL spent;
 @property(nonatomic) NSString *song;
 @property(nonatomic) MPMediaItemArtwork *art;
 @property(nonatomic) UIImage *cover;
@@ -37,6 +43,7 @@ static atomic_bool expensive;
     if (!(self = [super init])) return nil;
     _window = window;
     _bits = -1;
+    _grace = UIBackgroundTaskInvalid;
     NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
     [nc addObserver:self selector:@selector(leave) name:UIApplicationWillResignActiveNotification object:nil];
     [nc addObserver:self selector:@selector(back) name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -55,7 +62,7 @@ static atomic_bool expensive;
     static nw_path_monitor_t paths;
     paths = nw_path_monitor_create();
     nw_path_monitor_set_queue(paths, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
-    nw_path_monitor_set_update_handler(paths, ^(nw_path_t path) { atomic_store(&expensive, nw_path_is_expensive(path) || nw_path_is_constrained(path)); });
+    nw_path_monitor_set_update_handler(paths, ^(nw_path_t path) { atomic_store(&expensive, nw_path_is_expensive(path) || nw_path_is_constrained(path)); atomic_store(&gone, nw_path_get_status(path) == nw_path_status_unsatisfied); });
     nw_path_monitor_start(paths);
     bitchord_wrist_open(window, ^(uint32_t order, double value) { [me order:order at:value]; });
     [self every:.5];
@@ -72,7 +79,26 @@ static atomic_bool expensive;
 // Out of sight there are no frames, so this calls the app in their place. iOS lets it for as long as
 // something plays.
 - (void)leave { _away = YES; [self every:.25]; }
-- (void)back { _away = NO; [self every:.5]; }
+- (void)back { _away = NO; _spent = NO; [self rest]; [self every:.5]; }
+
+// A download, or a backup that is under way, may go on for the half minute or so that iOS allows. While music plays the
+// app runs anyway, and the time is kept for when it stops. What isn't done by then waits for the app to be opened.
+- (void)finish:(uint64_t)app {
+    uint8_t raw[16 << 10];
+    bool none = atomic_load(&gone);
+    if (none != _offline) { _offline = none; bitchord_ios_work(app, none ? 2 : 3, raw, sizeof raw); }
+    BOOL left = _away && !(_bits >= 0 && (_bits & 1)) && bitchord_ios_work(app, 0, raw, sizeof raw) > 0;
+    if (!left) { [self rest]; return; }
+    if (_spent || _grace != UIBackgroundTaskInvalid) return;
+    __weak BitChordSystem *me = self;
+    _grace = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"Downloads" expirationHandler:^{ me.spent = YES; [me rest]; }];
+}
+- (void)rest {
+    if (_grace == UIBackgroundTaskInvalid) return;
+    UIBackgroundTaskIdentifier was = _grace;
+    _grace = UIBackgroundTaskInvalid;
+    [UIApplication.sharedApplication endBackgroundTask:was];
+}
 
 - (MPRemoteCommandHandlerStatus)order:(uint32_t)order at:(double)seconds {
     uint64_t app = bitchord_app(_window);
@@ -112,6 +138,7 @@ static atomic_bool expensive;
     bool metered = atomic_load(&expensive);
     if (metered != _metered) { _metered = metered; bitchord_ios_beat(app, METERED, metered); }
     if (_away) bitchord_ios_beat(app, NONE, 0);
+    [self finish:app];
     // The clock in black over a white page.
     UIUserInterfaceStyle style = bitchord_ios_bright(app) ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark;
     if (_window.overrideUserInterfaceStyle != style) _window.overrideUserInterfaceStyle = style;

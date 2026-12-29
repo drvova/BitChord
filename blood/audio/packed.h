@@ -25,6 +25,8 @@ typedef struct {
     uint32_t n, cap, next;
     uint64_t start;   // frames the encoder put in front
     uint64_t skip;    // frames to pass over before the ones wanted
+    uint64_t from, till;  // an MP4's song, in its own clock
+    uint32_t scale;       // steps of that in a second
     OpusDecoder *opus;
     NeAACDecHandle aac;
     const uint8_t *config;
@@ -165,6 +167,8 @@ static bool mp4_song(Packed *p) {
         }
     }
     uint64_t end = (uint64_t)((double)time * RATE / scale);
+    p->scale = scale;
+    p->till = time;
     // What the encoder put in front, and how much of the rest is the song. The length is in the movie's time.
     b = box_path(trak, in, (const char *const[]){"edts", "elst", NULL}, &elst_len);
     size_t whole;
@@ -173,7 +177,14 @@ static bool mp4_song(Packed *p) {
         uint64_t length = b[0] ? be64(b + 8) : be32(b + 8), from = b[0] ? be64(b + 16) : be32(b + 12);
         uint32_t movie = be32(mvhd + (mvhd[0] ? 20 : 12));
         uint64_t start = (uint64_t)((double)from * RATE / scale), stop = movie ? start + (uint64_t)((double)length * RATE / movie) : 0;
-        if (start < end && start < RATE) { p->start = start; if (stop > start && stop < end) end = stop; }
+        if (start < end && start < RATE) {
+            p->start = start;
+            p->from = from;
+            if (stop > start && stop < end) end = stop;
+            // The movie's clock is coarse. Less than a step of it short is not short.
+            uint64_t whole = movie ? from + (uint64_t)((double)(length + 1) * scale / movie) : 0;
+            if (whole > from && whole < time) p->till = whole;
+        }
     }
     if (!p->n || end <= p->start) return false;
     p->frames = end - p->start;

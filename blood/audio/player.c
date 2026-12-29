@@ -27,6 +27,7 @@ enum { RATE = 48000, CHUNK = 256, SLOTS = 10, CURVE = 65 };
 #include "mixer.h"
 #include "study.h"
 #include "voice.h"
+#include "plain.h"
 
 // A file, one of the kinds in `packed.h`, a stream or a broadcast.
 typedef struct {
@@ -35,6 +36,9 @@ typedef struct {
     Stream *stream;
     Live *live;
     uint64_t at, frames;
+    char *path;    // of a file, and its own samples, once `exact.h` wants them
+    Plain *plain;
+    bool no_plain;
 } Deck;
 
 typedef struct { float b0, b1, b2, a1, a2, x1[2], x2[2], y1[2], y2[2]; } Biquad;
@@ -66,6 +70,16 @@ static struct {
 // How fast everything goes: one more stretch, behind the mix of the two decks.
 static Stretch pace;
 static uint64_t pace_end;  // where the last song ended in it
+
+// Bit-perfect sound: see `exact.h`. All of this is as it is here while the setting is off. HOLD is silence until the
+// window's thread has found the way for the song.
+static struct {
+    enum { USUAL, HOLD, EXACT } mode;
+    bool wanted, ready;    // the setting, and whether there is a DAC for it
+    bool open, deepest;    // the DAC is; and with all the bits it has
+    bool ending, turn;     // the last of a song is on its way out; the next one waits for the DAC to be opened anew
+    uint32_t rate, bits, late, tail;
+} exact;
 
 static bool on_deck(const Deck *d) { return d->decoder || d->packed || d->stream || d->live; }
 // It has to wait for more to arrive.
@@ -174,7 +188,10 @@ static void render_chunk(float *out, uint32_t n) {
                 if (g.mix.echo && y >= 0) echo_step();
             }
         }
-        if (over || from + n >= end) hand_over();
+        if (over || from + n >= end) {
+            hand_over();
+            if (exact.ready) { exact.mode = HOLD; exact.tail = RATE / 10; }
+        }
         return;
     }
     if (over) {
@@ -277,7 +294,10 @@ static void render(float *out, uint32_t frames) {
     while (frames) {
         uint32_t n = frames < CHUNK ? frames : CHUNK;
         // The last of a song is still in `pace` when the song is over.
-        if (g.playing || (g.ended && stretching(&pace) && pace.at < (double)pace_end)) {
+        if (exact.mode != USUAL) {
+            memset(out, 0, n * 2 * sizeof(float));
+            exact.tail -= exact.mode == HOLD && n < exact.tail ? n : exact.mode == HOLD ? exact.tail : 0;
+        } else if (g.playing || (g.ended && stretching(&pace) && pace.at < (double)pace_end)) {
             paced(out, n);
             voice_run(out, n);
             room_run(out, n);
@@ -368,10 +388,12 @@ uint32_t bc_audio_output(uint32_t i, uint8_t *name, size_t cap) {
     return (uint32_t)len | (on ? 1u << 30 : 0) | (outputs[i].main ? 1u << 31 : 0);
 }
 
+static void exact_park(void);
 // Moves the sound to an output from the last look. The song stays where it is; when the output can't
 // be opened, the sound goes back to the one it came from.
 bool bc_audio_use(uint32_t i) {
     if (i >= n_outputs || !g.has_context) return false;
+    exact_park();
     if (g.has_device) { ma_device_uninit(&g.device); g.has_device = false; }
     // The system's own is followed, not pinned: it moves when the user moves it.
     if (start_device(&g.context, outputs[i].main ? NULL : &outputs[i].id)) {
@@ -404,6 +426,8 @@ static ma_decoder *open_file(const uint8_t *path, size_t len) {
 }
 
 static void close_deck(Deck old) {
+    plain_free(old.plain);
+    free(old.path);
     if (old.decoder) { ma_decoder_uninit(old.decoder); free(old.decoder); }
     packed_free(old.packed);
     stream_free(old.stream);
@@ -419,7 +443,14 @@ static double put_on(bool waiting, Deck fresh) {
     stretch_start(&g.stretch[which], 1, fresh.at);
     g.mix.armed = false;
     g.level[which] = g.leveled[which] = 1;
-    if (!waiting) { g.ended = false; echo.left = 0; pace_flush(); }
+    if (!waiting) {
+        g.ended = false;
+        echo.left = 0;
+        pace_flush();
+        exact.ending = exact.turn = false;
+        exact.tail = 0;
+        if (exact.ready || exact.mode == EXACT) exact.mode = HOLD;
+    }
     ma_mutex_unlock(&g.lock);
     close_deck(old);
     return (double)fresh.frames / RATE;
@@ -489,7 +520,9 @@ double bc_audio_load(bool waiting, const uint8_t *path, size_t len, double at) {
     if (!fresh) return -1;
     ma_decoder_get_length_in_pcm_frames(fresh, &frames);
     if (start && ma_decoder_seek_to_pcm_frame(fresh, start) != MA_SUCCESS) start = 0;
-    return put_on(waiting, (Deck){ .decoder = fresh, .at = start, .frames = frames });
+    char *name = malloc(len + 1);
+    if (name) { memcpy(name, path, len); name[len] = 0; }
+    return put_on(waiting, (Deck){ .decoder = fresh, .at = start, .frames = frames, .path = name });
 }
 
 // Streams that are not on a deck yet. Only the window's thread adds, fills and removes streams, and
@@ -552,6 +585,7 @@ double bc_audio_stream_load(uint32_t id, bool waiting) {
         Deck *d = &g.deck[!g.live];
         if (id && d->stream && d->stream->id == id) {
             s = d->stream;
+            plain_free(d->plain);
             *d = (Deck){0};
             stretch_start(&g.stretch[!g.live], 1, 0);
             g.mix.armed = false;
@@ -624,11 +658,17 @@ double bc_audio_live_load(uint32_t id, bool waiting) {
     return put_on(waiting, (Deck){ .live = l });
 }
 
+// What has been read of the live song and is not heard yet.
+static double unheard(void) {
+    return (stretching(&pace) ? (double)(pace.base + pace.have) - pace.at : 0) + voice_behind() * pace.rate;
+}
+
 static void deck_seek(int which, uint64_t to) {
     Deck *d = &g.deck[which];
     if (d->live) return;
     if (d->frames && to > d->frames) to = d->frames;
-    if (d->stream) { stream_seek(d->stream, to); d->at = to; }
+    if (exact.mode == EXACT && d->plain) { plain_seek(d->plain, scaled(to, d->plain->rate, RATE)); d->at = to; }
+    else if (d->stream) { stream_seek(d->stream, to); d->at = to; }
     else if (d->packed) { packed_seek(d->packed, to); d->at = to; }
     else if (d->decoder && ma_decoder_seek_to_pcm_frame(d->decoder, to) == MA_SUCCESS) d->at = to;
     stretch_start(&g.stretch[which], 1, d->at);
@@ -647,6 +687,8 @@ bool bc_audio_mix(double start, double length, double delay, double at, double r
     int waiting = !g.live;
     ma_mutex_unlock(&g.lock);
     if (!ok) return false;
+    // What goes to a DAC as it is goes whole.
+    if (exact.ready) { at = repeat = 0; rate = 1; }
     // Finding the place can take a moment, and until the mix is armed nobody else reads that deck.
     uint64_t to = (uint64_t)(at * RATE);
     if (g.deck[waiting].at != to || stretching(&g.stretch[waiting])) deck_seek(waiting, to);
@@ -674,11 +716,14 @@ void bc_audio_unmix(void) {
     ma_mutex_unlock(&g.lock);
 }
 
+#include "exact.h"
+
 void bc_audio_play(bool on) {
     if (!g.ready) return;
     ma_mutex_lock(&g.lock);
     g.playing = on && on_deck(&g.deck[g.live]) && !g.ended;
     ma_mutex_unlock(&g.lock);
+    exact_settle();
 }
 
 // Moves the live song. A handover armed for the old position is dropped.
@@ -692,6 +737,8 @@ void bc_audio_seek(double at) {
         g.ended = false;
         echo.left = 0;
         pace_flush();
+        exact.ending = exact.turn = false;
+        exact.tail = 0;
     }
     ma_mutex_unlock(&g.lock);
 }
@@ -747,20 +794,18 @@ void bc_audio_shape(float cut, bool wide) {
 
 // Where the live song is, how long it is, and how many handovers there have been. Bit 0 is
 // playing, bit 1 is ended, bit 2 is a handover armed, bit 3 is waiting for more to arrive, bit 4
-// is a live broadcast.
+// is a live broadcast, bit 5 is a DAC there for songs to go to as they are.
 uint32_t bc_audio_state(double *position, double *duration, uint32_t *handovers) {
     *position = *duration = 0;
     *handovers = 0;
     if (!g.ready) return 0;
     ma_mutex_lock(&g.lock);
     Deck *d = &g.deck[g.live];
-    // What has been read and is not heard yet.
-    double held = stretching(&pace) ? (double)(pace.base + pace.have) - pace.at : 0;
-    held += voice_behind() * pace.rate;
+    double held = exact.mode == USUAL ? unheard() : 0;
     *position = (double)d->at > held ? ((double)d->at - held) / RATE : 0;
     *duration = (double)d->frames / RATE;
     *handovers = g.handovers;
-    uint32_t bits = (g.playing ? 1u : 0) | (g.ended ? 2u : 0) | (g.mix.armed ? 4u : 0) | (g.playing && stalls(d) ? 8u : 0) | (d->live ? 16u : 0);
+    uint32_t bits = (g.playing ? 1u : 0) | (g.ended ? 2u : 0) | (g.mix.armed ? 4u : 0) | (g.playing && stalls(d) ? 8u : 0) | (d->live ? 16u : 0) | (exact.ready ? 32u : 0);
     ma_mutex_unlock(&g.lock);
     return bits;
 }

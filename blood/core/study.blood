@@ -1,0 +1,41 @@
+/// Reads what the player's `study.h` measures of a song.
+namespace bitchord.mix
+
+pub struct Study {
+    pub track: TrackAnalysis = TrackAnalysis {}
+    /// All of the song was there. A song that is still arriving is studied as far as it goes, which is
+    /// enough to mix into it but not out of it.
+    pub whole: bool = false
+}
+
+priv const HEAD: u64 = 20
+priv const NOTES: [str; 12] = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
+
+pub fn study(n: [f64]) -> Study {
+    let out = Study {}
+    // A song nothing could be made of is known to have nothing.
+    out.track.ready = true
+    out.whole = true
+    if n.len() < HEAD { return out }
+    out.whole = n[1] > 0.5
+    let a = TrackAnalysis { ready: true, duration: n[0], bpm: n[2], beat_interval: n[3], first_beat: n[4], beat_confidence: n[5] }
+    if n[6] >= 0.0 {
+        let key = n[6].to_u64()
+        a.key = "${NOTES[key / 2 % 12]} ${if key % 2 == 1 { "minor" } else { "major" }}"
+    }
+    a.key_confidence = n[7]
+    a.audible_start = .Some(n[8])
+    a.intro_end = n[9]
+    if out.whole { a.outro_start = n[10]; a.content_end = n[11] }
+    if n[12] > 0.0 { a.head_beats = .Some(BeatSide { downbeats: [n[13]], bpm: n[12], confidence: n[14] }) }
+    if n[15] > 0.0 && out.whole { a.tail_beats = .Some(BeatSide { downbeats: [n[16]], bpm: n[15], confidence: n[17] }) }
+    let at = HEAD
+    let points = n[19].to_u64()
+    if n.len() < HEAD + points * 2 { return out }
+    for _ in 0..points { a.energy.push(EnergySample { time: n[at], energy: n[at + 1] }); at += 2 }
+    let levels: Vec<f32> = []
+    for i in at..n.len() { levels.push(n[i].to_f32()) }
+    a.levels = [CurveWindow { start: 0.0, frame_rate: n[18], values: levels }]
+    out.track = move a
+    out
+}

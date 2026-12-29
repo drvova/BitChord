@@ -211,3 +211,17 @@ test "lanes: gains cross at equal power" {
     let b = s.value(false, .Gain, 0.5)
     assert close(a * a + b * b, 1.0)
 }
+
+test "study: numbers become a song, and a part of one says nothing of its end" {
+    let n = [200.0f64, 1.0, 124.0, 0.48, 0.3, 0.7, 3.0, 0.4, 0.1, 16.0, 180.0, 199.0, 124.1, 0.3, 0.7, 123.9, 170.0, 0.7, 20.0, 2.0, 0.0, 0.5, 0.25, 1.0, 0.8, 0.9]
+    let whole = bitchord.mix.study(n)
+    assert whole.whole && whole.track.is_usable() && whole.track.key == "C♯ minor"
+    assert whole.track.energy.len() == 2 && whole.track.levels[0].values.len() == 2
+    assert whole.track.tail_beats is .Some(_) && whole.track.outro_start == 180.0
+    n[1] = 0.0
+    let part = bitchord.mix.study(n)
+    assert !part.whole && !(part.track.tail_beats is .Some(_)) && part.track.outro_start == 0.0 && part.track.head_beats is .Some(_)
+    // Too few numbers are no song.
+    assert !bitchord.mix.study([]).track.is_usable()
+    for i in 0..n.len() { let _ = bitchord.mix.study(n[0..i]) }
+}

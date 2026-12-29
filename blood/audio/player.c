@@ -23,6 +23,8 @@ enum { RATE = 48000, CHUNK = 256, SLOTS = 10, CURVE = 65 };
 
 #include "stream.h"
 #include "live.h"
+#include "mixer.h"
+#include "study.h"
 
 // A file, a stream or a broadcast.
 typedef struct {
@@ -46,65 +48,123 @@ static struct {
     struct {
         bool armed;
         uint64_t start, length, delay;
-        float out[CURVE], in[CURVE];
+        double beat;  // the waiting song's, in seconds
+        uint32_t echo;  // frames between two repeats, 0 for none
+        Side out, in;
     } mix;
+    Stretch stretch[2];  // one for each deck
     Biquad eq[SLOTS];
     float preamp, reduction, volume, heard;
 } g;
-
-// Reads up to `n` stereo frames and pads the rest with silence.
-static uint32_t deck_read(Deck *d, float *out, uint32_t n) {
-    ma_uint64 got = 0;
-    if (d->stream && n) got = stream_read(d->stream, out, n);
-    else if (d->live && n) got = live_read(d->live, out, n);
-    else if (d->decoder && n) ma_decoder_read_pcm_frames(d->decoder, out, n, &got);
-    memset(out + got * 2, 0, (n - (uint32_t)got) * 2 * sizeof(float));
-    d->at += got;
-    return (uint32_t)got;
-}
-
-static float curve_at(const float *c, double x) {
-    if (x <= 0) return c[0];
-    if (x >= 1) return c[CURVE - 1];
-    double p = x * (CURVE - 1);
-    int i = (int)p;
-    return c[i] + (c[i + 1] - c[i]) * (float)(p - i);
-}
 
 static bool on_deck(const Deck *d) { return d->decoder || d->stream || d->live; }
 // It has to wait for more to arrive.
 static bool stalls(const Deck *d) { return d->stream ? d->stream->stalled : d->live && d->live->stalled; }
 
+// Reads up to `n` stereo frames of the song as it is.
+static uint32_t deck_raw(Deck *d, float *out, uint32_t n) {
+    ma_uint64 got = 0;
+    if (d->stream && n) got = stream_read(d->stream, out, n);
+    else if (d->live && n) got = live_read(d->live, out, n);
+    else if (d->decoder && n) ma_decoder_read_pcm_frames(d->decoder, out, n, &got);
+    return (uint32_t)got;
+}
+
+static uint32_t deck_stretched(Deck *d, Stretch *s, float *out, uint32_t n) {
+    uint32_t done = 0;
+    while (done < n && stretching(s)) {
+        if (s->leaving) {
+            uint32_t some = s->have < n - done ? s->have : n - done;
+            memcpy(out + done * 2, s->in, some * 2 * sizeof(float));
+            stretch_forget(s, s->base + some);
+            s->at = (double)s->base;
+            done += some;
+            if (!s->have) s->leaving = false;
+        } else if (s->out_at < s->out_len) {
+            uint32_t some = s->out_len - s->out_at < n - done ? s->out_len - s->out_at : n - done;
+            memcpy(out + done * 2, s->out + s->out_at * 2, some * 2 * sizeof(float));
+            s->out_at += some;
+            s->at += some * s->rate;
+            done += some;
+        } else {
+            uint32_t want = stretch_needs(s), got = deck_raw(d, s->in + s->have * 2, want);
+            s->have += got;
+            if (got == want) { stretch_piece(s); continue; }
+            if (stalls(d)) break;
+            // The song is over: what is left of it goes as it is.
+            stretch_forget(s, s->went);
+            s->running = false;
+            s->leaving = true;
+            s->rate = 1;
+        }
+    }
+    d->at = (uint64_t)s->at;
+    return done;
+}
+
+// Reads up to `n` stereo frames and pads the rest with silence.
+static uint32_t deck_read(int which, float *out, uint32_t n) {
+    Deck *d = &g.deck[which];
+    uint32_t got = stretching(&g.stretch[which]) ? deck_stretched(d, &g.stretch[which], out, n) : 0;
+    if (got < n && !stretching(&g.stretch[which])) {
+        uint32_t more = deck_raw(d, out + got * 2, n - got);
+        d->at += more;
+        got += more;
+    }
+    memset(out + got * 2, 0, (n - got) * 2 * sizeof(float));
+    return got;
+}
+
+
 static void hand_over(void) {
+    g.stretch[g.live].rate = 1;
+    g.stretch[g.live].running = g.stretch[g.live].leaving = false;
     g.live = !g.live;
+    stretch_ease(&g.stretch[g.live], g.mix.beat);
+    if (g.mix.echo) echo.left = (uint64_t)echo.delay * ECHO_REPEATS;
     g.mix.armed = false;
     g.handovers++;
 }
 
 static void render_chunk(float *out, uint32_t n) {
-    Deck *a = &g.deck[g.live], *b = &g.deck[!g.live];
-    uint64_t from = a->at;
-    uint32_t got = deck_read(a, out, n);
+    uint64_t from = g.deck[g.live].at;
+    uint32_t got = deck_read(g.live, out, n);
     // A song that has to wait stands still, and so does a handover.
-    bool stalled = got < n && stalls(a), over = got < n && !stalled;
+    bool stalled = got < n && stalls(&g.deck[g.live]), over = got < n && !stalled;
     if (g.mix.armed && !stalled) {
         uint64_t in_start = g.mix.start + g.mix.delay, end = g.mix.start + g.mix.length;
         uint32_t lead = from >= in_start ? 0 : in_start - from < n ? (uint32_t)(in_start - from) : n;
         // The file can be shorter than its header says; never wait past its real end.
         if (over && lead > got) lead = got;
         float in[CHUNK * 2] = {0};
-        if (lead < n) deck_read(b, in + lead * 2, n - lead);
-        for (uint32_t i = 0; i < n; i++) {
-            double x = g.mix.length ? ((double)(from + i) - (double)g.mix.start) / (double)g.mix.length
-                                    : (from + i >= g.mix.start ? 1.0 : 0.0);
-            float ga = curve_at(g.mix.out, x), gb = over ? 1.0f : curve_at(g.mix.in, x);
-            out[i * 2] = out[i * 2] * ga + in[i * 2] * gb;
-            out[i * 2 + 1] = out[i * 2 + 1] * ga + in[i * 2 + 1] * gb;
+        if (lead < n) deck_read(!g.live, in + lead * 2, n - lead);
+        for (uint32_t at = 0; at < n; at += STEP) {
+            uint32_t some = n - at < STEP ? n - at : STEP;
+            double each = g.mix.length ? 1.0 / (double)g.mix.length : 1, x = ((double)(from + at) - (double)g.mix.start) * each;
+            if (x >= 0) side_run(&g.mix.out, out + at * 2, some, x);
+            if (lead < at + some) side_run(&g.mix.in, in + at * 2, some, x);
+            for (uint32_t i = at; i < at + some; i++) {
+                double y = g.mix.length ? ((double)(from + i) - (double)g.mix.start) * each : from + i >= g.mix.start ? 1 : 0;
+                float ga = curve_at(g.mix.out.lanes[GAIN], y), gb = over ? 1.0f : curve_at(g.mix.in.lanes[GAIN], y);
+                float send = g.mix.echo && y >= 0 ? curve_at(g.mix.out.lanes[ECHO], y) : 0;
+                for (uint32_t c = 0; c < 2; c++) {
+                    float dry = out[i * 2 + c], wet = g.mix.echo && y >= 0 ? echo_run((int)c, dry * send) : 0;
+                    out[i * 2 + c] = dry * ga + wet + in[i * 2 + c] * gb;
+                }
+                if (g.mix.echo && y >= 0) echo_step();
+            }
         }
         if (over || from + n >= end) hand_over();
-    } else if (over) {
+        return;
+    }
+    if (over) {
         g.playing = false;
         g.ended = true;
+    }
+    // What still rings from the song before.
+    for (uint32_t i = 0; i < n && echo.left && !stalled; i++, echo.left--) {
+        for (uint32_t c = 0; c < 2; c++) out[i * 2 + c] += echo_run((int)c, 0);
+        echo_step();
     }
 }
 
@@ -181,6 +241,7 @@ int32_t bc_audio_open(bool with_device) {
         if (ma_mutex_init(&g.lock) != MA_SUCCESS) return -1;
         g.ready = true;
         g.preamp = g.reduction = g.volume = g.heard = 1;
+        g.stretch[0].rate = g.stretch[1].rate = 1;
         for (int i = 0; i < SLOTS; i++) g.eq[i].b0 = 1;
     }
     if (g.has_device) return 0;
@@ -273,10 +334,12 @@ static void close_deck(Deck old) {
 // Puts a song on the live deck, or on the waiting one, and disarms any handover.
 static double put_on(bool waiting, Deck fresh) {
     ma_mutex_lock(&g.lock);
-    Deck *d = &g.deck[waiting ? !g.live : g.live], old = *d;
+    int which = waiting ? !g.live : g.live;
+    Deck *d = &g.deck[which], old = *d;
     *d = fresh;
+    stretch_start(&g.stretch[which], 1, fresh.at);
     g.mix.armed = false;
-    if (!waiting) g.ended = false;
+    if (!waiting) { g.ended = false; echo.left = 0; }
     ma_mutex_unlock(&g.lock);
     close_deck(old);
     return (double)fresh.frames / RATE;
@@ -385,6 +448,7 @@ double bc_audio_stream_load(uint32_t id, bool waiting) {
         if (id && d->stream && d->stream->id == id) {
             s = d->stream;
             *d = (Deck){0};
+            stretch_start(&g.stretch[!g.live], 1, 0);
             g.mix.armed = false;
             stream_seek(s, 0);
         }
@@ -455,22 +519,45 @@ double bc_audio_live_load(uint32_t id, bool waiting) {
     return put_on(waiting, (Deck){ .live = l });
 }
 
+static void deck_seek(int which, uint64_t to) {
+    Deck *d = &g.deck[which];
+    if (d->live) return;
+    if (d->frames && to > d->frames) to = d->frames;
+    if (d->stream) { stream_seek(d->stream, to); d->at = to; }
+    else if (d->decoder && ma_decoder_seek_to_pcm_frame(d->decoder, to) == MA_SUCCESS) d->at = to;
+    stretch_start(&g.stretch[which], 1, d->at);
+}
+
 // Hands over to the waiting deck `start` seconds into the live song, across `length` seconds. The
-// waiting song comes in `delay` seconds after that. Both curves are CURVE gains, evenly spaced.
-bool bc_audio_mix(double start, double length, double delay, const float *out, size_t n_out, const float *in, size_t n_in) {
-    if (!g.ready || n_out != CURVE || n_in != CURVE || !(start >= 0) || !(length >= 0) || !(delay >= 0)) return false;
+// waiting song comes in `delay` seconds after that, `at` seconds into itself, at `rate` of its own
+// tempo, which it goes back to afterwards, a little each `beat`. The last beats repeat every `echo`
+// seconds, 0 for not. `lanes` are the outgoing song's LANES curves and then the incoming one's, each
+// of CURVE values, evenly spaced.
+bool bc_audio_mix(double start, double length, double delay, double at, double rate, double beat, double repeat, const float *lanes, size_t n) {
+    if (!g.ready || n != LANES * CURVE * 2 || !(start >= 0) || !(length >= 0) || !(delay >= 0) || !(at >= 0) || !(rate > 0.5) || !(rate < 2) || !(repeat >= 0)) return false;
     ma_mutex_lock(&g.lock);
+    g.mix.armed = false;
     bool ok = on_deck(&g.deck[!g.live]);
-    if (ok) {
-        g.mix.start = (uint64_t)(start * RATE);
-        g.mix.length = (uint64_t)(length * RATE);
-        g.mix.delay = (uint64_t)(delay * RATE);
-        memcpy(g.mix.out, out, sizeof g.mix.out);
-        memcpy(g.mix.in, in, sizeof g.mix.in);
-        g.mix.armed = true;
-    }
+    int waiting = !g.live;
     ma_mutex_unlock(&g.lock);
-    return ok;
+    if (!ok) return false;
+    // Finding the place can take a moment, and until the mix is armed nobody else reads that deck.
+    uint64_t to = (uint64_t)(at * RATE);
+    if (g.deck[waiting].at != to || stretching(&g.stretch[waiting])) deck_seek(waiting, to);
+    ma_mutex_lock(&g.lock);
+    if (rate != 1 && !g.deck[waiting].live) stretch_start(&g.stretch[waiting], rate, g.deck[waiting].at);
+    g.mix.start = (uint64_t)(start * RATE);
+    g.mix.length = (uint64_t)(length * RATE);
+    g.mix.delay = (uint64_t)(delay * RATE);
+    g.mix.beat = beat;
+    g.mix.echo = (uint32_t)(held(repeat, 0, 1) * RATE);
+    g.mix.out = g.mix.in = (Side){0};
+    memcpy(g.mix.out.lanes, lanes, sizeof g.mix.out.lanes);
+    memcpy(g.mix.in.lanes, lanes + LANES * CURVE, sizeof g.mix.in.lanes);
+    if (g.mix.echo) echo_start(g.mix.echo);
+    g.mix.armed = true;
+    ma_mutex_unlock(&g.lock);
+    return true;
 }
 
 // Takes back an armed handover.
@@ -492,15 +579,13 @@ void bc_audio_play(bool on) {
 void bc_audio_seek(double at) {
     if (!g.ready) return;
     ma_mutex_lock(&g.lock);
-    Deck *d = &g.deck[g.live];
     // A broadcast has no other place to go.
-    if (d->live) { ma_mutex_unlock(&g.lock); return; }
-    ma_uint64 to = at > 0 ? (ma_uint64)(at * RATE) : 0;
-    if (d->frames && to > d->frames) to = d->frames;
-    if (d->stream) { stream_seek(d->stream, to); d->at = to; }
-    else if (d->decoder && ma_decoder_seek_to_pcm_frame(d->decoder, to) == MA_SUCCESS) d->at = to;
-    g.mix.armed = false;
-    g.ended = false;
+    if (!g.deck[g.live].live) {
+        deck_seek(g.live, at > 0 ? (uint64_t)(at * RATE) : 0);
+        g.mix.armed = false;
+        g.ended = false;
+        echo.left = 0;
+    }
     ma_mutex_unlock(&g.lock);
 }
 
@@ -540,6 +625,104 @@ uint32_t bc_audio_state(double *position, double *duration, uint32_t *handovers)
     uint32_t bits = (g.playing ? 1u : 0) | (g.ended ? 2u : 0) | (g.mix.armed ? 4u : 0) | (g.playing && stalls(d) ? 8u : 0) | (d->live ? 16u : 0);
     ma_mutex_unlock(&g.lock);
     return bits;
+}
+
+// Studying a song takes a second or a few, so it has a thread of its own, for one song at a time.
+static struct {
+    atomic_int state;  // 0 is free, 1 at work, 2 done
+    ma_decoder *decoder;
+    Stream *stream;
+    double *found;
+    size_t len;
+} study;
+
+static void study_work(void) {
+    // Four samples become one, after what the slower rate has no room for is taken out.
+    enum { TAPS = 48, BLOCK = 4096 };
+    float taps[TAPS], *in = malloc((BLOCK + TAPS) * 2 * sizeof *in), *mono = NULL;
+    double all = 0;
+    for (int i = 0; i < TAPS; i++) {
+        double t = i - (TAPS - 1) / 2.0, x = 2 * STUDY_PI * 5000 / RATE * t;
+        taps[i] = (float)(sin(x) / x * (0.5 - 0.5 * cos(2 * STUDY_PI * (i + 0.5) / TAPS)));
+        all += taps[i];
+    }
+    size_t n = 0, cap = 0;
+    const size_t most = (size_t)STUDY_MOST * STUDY_RATE;
+    if (in) memset(in, 0, TAPS * 2 * sizeof *in);
+    bool whole = false;
+    while (in && n < most) {
+        ma_uint64 got = 0;
+        if (study.stream) got = stream_read(study.stream, in + TAPS * 2, BLOCK);
+        else ma_decoder_read_pcm_frames(study.decoder, in + TAPS * 2, BLOCK, &got);
+        if (n + BLOCK / 4 > cap) {
+            cap = cap ? cap * 2 : (size_t)240 * STUDY_RATE;
+            float *more = realloc(mono, cap * sizeof *mono);
+            if (!more) { n = 0; break; }
+            mono = more;
+        }
+        for (ma_uint64 at = 0; at + 4 <= got; at += 4) {
+            float sum = 0;
+            const float *p = in + (at + 4) * 2;
+            for (int i = 0; i < TAPS; i++) sum += (p[i * 2] + p[i * 2 + 1]) * taps[i];
+            mono[n++] = sum / (float)all * 0.5f;
+        }
+        if (got < BLOCK) { whole = !study.stream || !study.stream->stalled; break; }
+        memmove(in, in + BLOCK * 2, TAPS * 2 * sizeof *in);
+    }
+    study.found = n >= STUDY_RATE ? study_run(mono, n, whole, &study.len) : NULL;
+    free(in);
+    free(mono);
+    if (study.decoder) { ma_decoder_uninit(study.decoder); free(study.decoder); }
+    stream_free(study.stream);
+    study.decoder = NULL;
+    study.stream = NULL;
+    atomic_store(&study.state, 2);
+}
+static ma_thread_result MA_THREADCALL study_thread(void *data) { (void)data; study_work(); return (ma_thread_result)0; }
+
+// Starts studying a file, or, with no path, what is here of a stream. False when it can't, or when
+// another is under way.
+bool bc_audio_study(const uint8_t *path, size_t len, uint32_t stream) {
+    if (!g.ready || atomic_load(&study.state)) return false;
+    if (len) {
+        study.stream = open_webm(path, len);
+        if (!study.stream) study.decoder = open_file(path, len);
+    } else {
+        Stream *s = find_stream(stream);
+        if (s && s->open) study.stream = stream_share(s);
+    }
+    if (!study.stream && !study.decoder) return false;
+    atomic_store(&study.state, 1);
+    ma_thread t;
+    if (ma_thread_create(&t, ma_thread_priority_low, 0, study_thread, NULL, NULL) != MA_SUCCESS) {
+        if (study.decoder) { ma_decoder_uninit(study.decoder); free(study.decoder); }
+        stream_free(study.stream);
+        study.decoder = NULL;
+        study.stream = NULL;
+        atomic_store(&study.state, 0);
+        return false;
+    }
+#ifndef MA_WIN32
+    pthread_detach(t);
+#else
+    CloseHandle(t);
+#endif
+    return true;
+}
+
+// How many numbers came of it: 0 when nothing did, -1 while it is under way.
+int64_t bc_audio_studied(void) {
+    if (atomic_load(&study.state) != 2) return -1;
+    return study.found ? (int64_t)study.len : 0;
+}
+
+// Copies them out, and is ready for another.
+void bc_audio_study_take(double *out, size_t len) {
+    if (atomic_load(&study.state) != 2) return;
+    if (study.found && len == study.len) memcpy(out, study.found, len * sizeof *out);
+    free(study.found);
+    study.found = NULL;
+    atomic_store(&study.state, 0);
 }
 
 // Renders without a device, for tests: `n` is samples, two to a frame.

@@ -16,7 +16,10 @@ still the full one, and nothing here changes it.
 
 - Plays MP3, FLAC and WAV files from a folder and the folders inside it. Titles and artists come from file
   names (`Artist - Title.mp3`).
-- Queue, shuffle, repeat, search and seeking, with a crossfade between songs.
+- Queue, shuffle, repeat, search and seeking.
+- Automix: the playing song and the next are studied on the device for their beat, key, energy and ends, and mixed the
+  way the planner picks, with bass swaps, filters, echoes and the next song at this one's tempo, which it then
+  leaves again in small steps. The queue names the mix. Songs that can't be studied in time get a crossfade.
 - Lyrics from an `.lrc` file next to the song, word by word when it has word times.
 - Seven equalizer sliders, with BitChord's presets.
 - Home, Explore and search from YouTube Music. A song there plays in the app, while it is still
@@ -27,7 +30,9 @@ still the full one, and nothing here changes it.
 - Radio: the queue goes on with songs like the last one.
 - Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
 - Lyrics for online songs, from [LRCLIB](https://lrclib.net), which gets the song's title, artist and length.
-- Live broadcasts.
+- Live broadcasts, also in MP4 pieces and encrypted with AES-128.
+- Playlists of up to 5000 songs, which load as you scroll and as they play.
+- A song YouTube Music refuses is asked for once more as you, when you are signed in.
 - Playing on when the app is out of sight, with the controls on the lock screen and, on Android, a notification.
 - Choosing the audio output, from the player.
 - Looks like the Kotlin app: its typefaces, icons, colours and sizes, the floating tab bar and mini player, and
@@ -37,14 +42,13 @@ still the full one, and nothing here changes it.
 
 ## What it does not do yet
 
-- Songs that only play for an account, or that need YouTube's proof that a browser asked: playing and searching are
-  always signed out. YouTube also turns some networks away as bots, and then nothing online plays.
-- Live broadcasts that are encrypted or come in MP4 pieces.
-- More than the first few hundred songs of a long playlist.
+- Songs that need YouTube's proof that a browser asked. YouTube also turns some networks away as bots, and then
+  nothing online plays.
+- Live broadcasts with DRM: Widevine and FairPlay open only for licensed players.
 - Going on with a download while the app is out of sight and silent.
 - Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
 - Spotify import, Discord and Listen Together.
-- Automix. The planner is ported, but not the song analysis that feeds it, so songs get a plain crossfade.
+- Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
 - Titles and artists from tags, and M4A, OGG or Opus files.
 - TV and Wear OS.
 
@@ -97,3 +101,4 @@ in the Files app.
 `pkg/ui` (MIT), because its build only reads C files inside the package. Copy them again when Blood is
 updated. `ios/host.m` adds what Blood's iOS host leaves out; look at it again then too. `audio/vendor/miniaudio.h` is miniaudio 0.11.22 (public domain or MIT-0). `audio/vendor/faad`
 is FAAD2 2.11.1 without its DRM and SSR parts (GPL 2 or later). Code from FAAD2 is copyright (c) Nero AG, www.nero.com.
+`audio/study.h` is Orchard's song analysis in C, and stays under the AGPL 3 or later.

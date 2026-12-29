@@ -1,0 +1,96 @@
+/// Automix: the playing song and the next are studied while there is time, and the planner turns what
+/// is known of them into the handover. Until both are, it is a plain crossfade.
+namespace bitchord.app
+
+priv struct Studied {
+    path: str
+    study: bitchord.mix.Study
+    /// Where the song was when a part of it was studied.
+    at: f64 = 0.0
+}
+
+/// Songs whose studies are kept.
+priv const MAX_STUDIED: u64 = 64
+/// Longer ones, podcasts mostly, are faded.
+priv const LONGEST: f64 = 1200.0
+/// Seconds of a song to play before one that had only partly arrived is studied again.
+priv const STUDY_AGAIN: f64 = 45.0
+/// A plan can still change until this long before it starts.
+priv const LATEST: f64 = 1.5
+
+fn State.study_of(s: State, song: u64) -> Option<u64> {
+    for i in 0..s.studied.len() { if s.studied[i].path == s.songs[song].path { return .Some(i) } }
+    .None
+}
+
+/// Studies the playing song, or else the next. One at a time.
+fn tend_studies(mut s: State) needs { bitchord.audio.Player } {
+    if !s.studying.is_empty() {
+        let .Some(found) = bitchord.audio.studied() else { return }
+        let path = std.mem.replace(mut s.studying, "")
+        let left: Vec<Studied> = []
+        for i in 0..s.studied.len() { if s.studied[i].path != path && (i > 0 || s.studied.len() < MAX_STUDIED) { left.push(s.studied[i].clone()) } }
+        left.push(Studied { path, study: found, at: s.now.position })
+        s.studied = left
+        return
+    }
+    if !s.blend || !s.now.playing || s.loading || s.now.live || s.now.duration > LONGEST { return }
+    let .Some(song) = s.song() else { return }
+    if study(mut s, song, s.live.stream, s.live.loaded) { return }
+    let .Some(at) = s.queue.next_at(false) else { return }
+    let next = s.queue.order[at]
+    let _ = study(mut s, next, s.coming.stream, s.coming.loaded && s.coming.song == next)
+}
+
+/// True when it began.
+priv fn study(mut s: State, song: u64, stream: u32, loaded: bool) -> bool needs { bitchord.audio.Player } {
+    if s.study_of(song) is .Some(i) {
+        let one = s.studied[i]
+        if one.study.whole || s.song() != .Some(song) || (s.now.position < one.at + STUDY_AGAIN && s.now.position >= one.at) { return false }
+    }
+    let online = !s.songs[song].video.is_empty()
+    // Of a stream, everything that has been asked for has to be here.
+    if online && (!loaded || bitchord.audio.Player.want(stream) >= 0) { return false }
+    let began = if online { bitchord.audio.Player.study([], stream) } else { bitchord.audio.Player.study(std.bytes.of_str(s.songs[song].path), 0) }
+    if began { s.studying = s.songs[song].path.clone(); return true }
+    // Nothing to be made of it, and no use in trying again.
+    if !online { s.studied.push(Studied { path: s.songs[song].path.clone(), study: bitchord.mix.study([]) }) }
+    false
+}
+
+/// How much is known of a handover between two songs: a bit for each that has been studied.
+priv fn State.evidence(s: State, leaving: u64, entering: u64) -> u64 {
+    let bits: u64 = 0
+    if s.study_of(leaving) is .Some(i) { bits += if s.studied[i].study.whole { 2 } else { 1 } }
+    if s.study_of(entering) is .Some(_) { bits += 4 }
+    bits
+}
+
+/// Arms the handover to the song on the waiting deck, `length` seconds long.
+fn arm_next(mut s: State, entering: u64, length: f64) needs { bitchord.audio.Player } {
+    let .Some(leaving) = s.song() else { return }
+    let nothing = bitchord.mix.TrackAnalysis {}
+    let out = if s.study_of(leaving) is .Some(i) { s.studied[i].study.track.clone() } else { nothing.clone() }
+    let into = if s.study_of(entering) is .Some(i) { s.studied[i].study.track.clone() } else { move nothing }
+    let plan = bitchord.mix.plan(out, into, bitchord.mix.PairInput {
+        out_id: s.songs[leaving].path.clone(), in_id: s.songs[entering].path.clone()
+        out_duration: s.now.duration, in_duration: length
+        earliest_out: s.now.position + 0.5
+        seam_reason: if s.blend { .None } else { .Some("blending is off") }
+    })
+    let beat = if into.head_beats is .Some(b) && b.bpm > 0.0 { 60.0 / b.bpm } else { 0.0 }
+    let _ = bitchord.audio.arm(plan, beat)
+    s.known = s.evidence(leaving, entering)
+    s.length_next = length
+    s.leaves_at = plan.mix_out
+    s.mix = if out.is_usable() && into.is_usable() && s.blend { bitchord.mix.style(plan.decision.style).name.clone() } else { "" }
+}
+
+/// Makes a better plan when more is known than when the last one was made.
+fn tend_plan(mut s: State) needs { bitchord.audio.Player } {
+    let .Some(at) = s.next else { return }
+    let .Some(leaving) = s.song() else { return }
+    if !s.now.armed || at >= s.queue.order.len() || s.now.position > s.leaves_at - LATEST { return }
+    let entering = s.queue.order[at]
+    if s.evidence(leaving, entering) != s.known { let length = s.length_next; arm_next(mut s, entering, length) }
+}

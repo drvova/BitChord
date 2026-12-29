@@ -864,10 +864,13 @@ priv fn queue(s: State, mut v: ui.View<Msg>, width: f32) {
             .One => ("Repeating this song", Icon.RepeatOne)
         }
         mode(s, mut v, "repeat", label, glyph, s.queue.repeat != .Off, .Repeat)
-        mode(s, mut v, "mix", "Crossfade between songs", if s.blend { .MixOn } else { .Mix }, s.blend, .Blend)
+        mode(s, mut v, "mix", "Automix between songs", if s.blend { .MixOn } else { .Mix }, s.blend, .Blend)
         mode(s, mut v, "radio", "Similar songs at the end", if s.radio { .RadioOn } else { .Radio }, s.radio, .Radio)
     }
-    v.row("heading", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v => words(mut v, "text", "Continue Playing", 20.0, SEMIBOLD, white(1.0)) }
+    v.row("heading", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v => 
+        words(mut v, "text", "Continue Playing", 20.0, SEMIBOLD, white(1.0))
+        if s.now.armed && !s.mix.is_empty() { v.row("mix", ui.Box { justify: .End }) { mut v => words(mut v, "how", "Automix: ${s.mix}", 14.0, REGULAR, white(0.55)) } }
+    }
     v.scroll("queue", ui.Box { h: .Fill }) { mut v =>
         let from = s.queue.at + 1
         if from >= s.queue.order.len() { words(mut v, "none", "Nothing after this song", 14.0, REGULAR, white(0.55)) }
@@ -1038,7 +1041,7 @@ priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
             v.col("card", ui.Box { style: v.style(card) }) { mut v =>
                 switch_row(s, mut v, "on", "Equalizer", .RowTune, s.eq_on, .Bypass)
                 rule(s, mut v, 0, 56.0)
-                switch_row(s, mut v, "blend", "Crossfade between songs", .Mix, s.blend, .Blend)
+                switch_row(s, mut v, "blend", "Automix between songs", .Mix, s.blend, .Blend)
             }
         }
         let strength: f32 = if s.eq_on { 1.0 } else { 0.38 }

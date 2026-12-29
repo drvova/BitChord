@@ -100,6 +100,15 @@ pub struct State {
     pub blend: bool = true
     /// The queue position the waiting deck holds, once a handover to it is armed.
     priv next: Option<u64> = .None
+    /// How the next song will be mixed in, once both have been studied.
+    pub mix: str = ""
+    priv studied: Vec<Studied> = []
+    /// The path of the song being studied.
+    priv studying: str = ""
+    /// What the armed handover was planned from, where it starts, and the next song's length.
+    priv known: u64 = 0
+    priv leaves_at: f64 = 0.0
+    priv length_next: f64 = 0.0
     pub problem: Option<str> = .None
     /// The online song on the live deck, or on its way there, and the one after it.
     priv live: Feed = Feed {}
@@ -171,7 +180,7 @@ pub fn State.song(s: State) -> Option<u64> { s.queue.current() }
 
 pub const TICK_MS: i64 = 50
 /// How far before a song's end the next file is opened.
-priv const PREPARE_SEC: f64 = 40.0
+priv const PREPARE_SEC: f64 = 70.0
 /// Back restarts the song after this long, and goes to the one before it sooner.
 priv const RESTART_SEC: f64 = 3.0
 /// Online songs that are passed over before giving up: a long queue is not raced through.
@@ -189,6 +198,8 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             s.live.turn(me)
             s.coming.turn(me)
             tick(mut s)
+            tend_studies(mut s)
+            tend_plan(mut s)
             tend_words(mut s)
             tend_ahead(mut s)
             tend_saving(mut s)
@@ -408,7 +419,6 @@ priv fn tick(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
 /// Opens the next song on the waiting deck and arms the handover the planner asks for.
 priv fn prepare_next(mut s: State) needs { bitchord.audio.Player } {
     let .Some(at) = s.queue.next_at(false) else { return }
-    let .Some(leaving) = s.song() else { return }
     let entering = s.queue.order[at]
     let online = !s.songs[entering].video.is_empty()
     if s.coming.on() && (!online || s.coming.song != entering) { s.coming.drop(mut s.online.dropped) }
@@ -420,12 +430,7 @@ priv fn prepare_next(mut s: State) needs { bitchord.audio.Player } {
     let opened = if online { s.coming.load(true) } else { bitchord.audio.load(true, s.songs[entering].path, 0.0) }
     if !online || opened is .Some(_) || !s.coming.trouble.is_empty() { s.next = .Some(at) }
     let .Some(length) = opened else { return }
-    let _ = bitchord.audio.arm(bitchord.mix.plan(bitchord.mix.TrackAnalysis {}, bitchord.mix.TrackAnalysis {}, bitchord.mix.PairInput {
-        out_id: s.songs[leaving].path.clone(), in_id: s.songs[entering].path.clone()
-        out_duration: s.now.duration, in_duration: length
-        earliest_out: s.now.position
-        seam_reason: if s.blend { .None } else { .Some("blending is off") }
-    }))
+    arm_next(mut s, entering, length)
 }
 
 /// Starts bringing in an online song, or goes on with it when it was coming up next.

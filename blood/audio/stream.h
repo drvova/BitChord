@@ -4,7 +4,7 @@
 #include <opus.h>
 #include <stdatomic.h>
 
-enum { PART = 512 * 1024, AHEAD = 6, MAX_CUES = 20000, OPUS_MOST = 5760, PREROLL = 3840 };
+enum { PART = 512 * 1024, AHEAD = 16, MAX_CUES = 20000, OPUS_MOST = 5760, PREROLL = 3840 };
 // Some three hours at the best quality. The memory is only taken up as parts arrive.
 #define MAX_STREAM ((size_t)256 << 20)
 
@@ -12,6 +12,7 @@ typedef struct { uint64_t time; size_t at; } Cue;
 
 typedef struct {
     uint32_t id;
+    atomic_int *users;  // the player, and whoever is studying the song
     uint8_t *data;
     size_t size;
     atomic_bool *have;  // a flag for each part
@@ -222,9 +223,12 @@ static uint32_t stream_read(Stream *s, float *out, uint32_t n) {
 static void stream_free(Stream *s) {
     if (!s) return;
     if (s->opus) opus_decoder_destroy(s->opus);
-    free(s->cues);
-    free(s->have);
-    free(s->data);
+    if (!s->users || atomic_fetch_sub(s->users, 1) == 1) {
+        free(s->cues);
+        free(s->have);
+        free(s->data);
+        free(s->users);
+    }
     free(s);
 }
 
@@ -236,7 +240,22 @@ static Stream *stream_new(size_t size) {
     s->data = calloc(size, 1);
     s->have = calloc((size - 1) / PART + 1, sizeof *s->have);
     s->cues = calloc(MAX_CUES, sizeof *s->cues);
-    if (s->data && s->have && s->cues) return s;
+    s->users = malloc(sizeof *s->users);
+    if (s->users) atomic_init(s->users, 1);
+    if (s->data && s->have && s->cues && s->users) return s;
     stream_free(s);
     return NULL;
+}
+
+// A second reader of an open stream, at its start, with a decoder of its own.
+static Stream *stream_share(const Stream *of) {
+    Stream *s = malloc(sizeof *s);
+    if (!s) return NULL;
+    *s = *of;
+    int error;
+    s->opus = opus_decoder_create(RATE, 2, &error);
+    if (!s->opus) { free(s); return NULL; }
+    atomic_fetch_add(s->users, 1);
+    stream_seek(s, 0);
+    return s;
 }

@@ -25,7 +25,13 @@ pub extern service Player {
     fn live_over(live: u32) = "bc_audio_live_over"
     /// Puts it on the live deck or the waiting one: 0, -1 when it is gone, or -2 when too little is here.
     fn load_live(live: u32, waiting: bool) -> f64 = "bc_audio_live_load"
-    fn mix(start: f64, length: f64, delay: f64, out: [f32], into: [f32]) -> bool = "bc_audio_mix"
+    /// Hands over to the waiting song: see `arm`.
+    fn mix(start: f64, length: f64, delay: f64, at: f64, rate: f64, beat: f64, echo: f64, lanes: [f32]) -> bool = "bc_audio_mix"
+    /// Starts studying a file, or with no path what is here of a stream. False when it can't now.
+    fn study(path: [u8], stream: u32) -> bool = "bc_audio_study"
+    /// How many numbers came of it, or -1 while it is under way.
+    fn studied() -> i64 = "bc_audio_studied"
+    fn study_take(mut out: [f64]) = "bc_audio_study_take"
     fn unmix() = "bc_audio_unmix"
     fn play(on: bool) = "bc_audio_play"
     fn seek(at: f64) = "bc_audio_seek"
@@ -90,18 +96,26 @@ pub fn apply(curve: bitchord.eq.Curve) needs { Player } {
     let _ = Player.eq(all, std.f64.pow(10.0, curve.preamp_db.to_f64() / 20.0).to_f32())
 }
 
-/// Arms the handover `plan` describes. Only its gains are played: the filter, echo and tempo lanes
-/// need the song analysis that is not ported, and no plan uses them without it.
-pub fn arm(plan: bitchord.mix.Plan) -> bool needs { Player } {
+/// Arms the handover `plan` describes: every lane of its style, the place and the tempo the next song
+/// comes in at, and the echo. `beat` is the next song's own, in seconds, or 0.
+pub fn arm(plan: bitchord.mix.Plan, beat: f64) -> bool needs { Player } {
     let style = bitchord.mix.style(plan.decision.style)
-    let out: Vec<f32> = []
-    let into: Vec<f32> = []
-    for i in 0..CURVE {
-        let x = i.to_f64() / (CURVE - 1).to_f64()
-        out.push(style.value(true, .Gain, x).to_f32())
-        into.push(style.value(false, .Gain, x).to_f32())
+    let lanes: Vec<f32> = []
+    for outgoing in [true, false] {
+        for lane in [bitchord.mix.Lane.Gain, .Low, .Mid, .High, .Hp, .Lp, .Echo] {
+            for i in 0..CURVE { lanes.push(style.value(outgoing, lane, i.to_f64() / (CURVE - 1).to_f64()).to_f32()) }
+        }
     }
-    Player.mix(plan.mix_out, plan.duration, plan.in_delay, out, into)
+    Player.mix(plan.mix_out, plan.duration, plan.in_delay, plan.mix_in, plan.rate, beat, plan.echo_seconds(), lanes)
+}
+
+/// What came of `Player.study`: none while it is under way.
+pub fn studied() -> Option<bitchord.mix.Study> needs { Player } {
+    let n = Player.studied()
+    if n < 0 { return .None }
+    let all = std.Vec.filled<f64>(n.to_u64(), 0.0)
+    Player.study_take(mut all)
+    .Some(bitchord.mix.study(all))
 }
 
 /// Somewhere the sound can come out.

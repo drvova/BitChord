@@ -49,6 +49,9 @@ pub enum Msg {
     Leave
     /// Moves a shelf to its card `to`.
     Along { shelf: u64, to: u64 }
+    /// A finger on a shelf's entry `at`, or on the button at its end, and a wheel or trackpad over the shelf.
+    Swipe { shelf: u64, rail: Rail, at: u64, more: bool, touch: Touch }
+    Roll { shelf: u64, rail: Rail, by: f32, fine: bool }
     Retry
     /// Every match in the library, not only the first few.
     AllMatches
@@ -255,6 +258,7 @@ pub struct State {
     /// On a television, with a remote and no pointer.
     pub tv: bool = false
     priv steer: Steer = Steer {}
+    glide: Glide = Glide {}
     priv panes: [Pane; 2] = [Pane {}, Pane {}]
     pub open: bool = false
     pub panel: Panel = .Cover
@@ -490,11 +494,17 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             forget_next(mut s)
             keep(s)
         }
-        .Along { shelf, to } => along(mut s, shelf, to)
+        .Along { shelf, to } => { still(mut s); along(mut s, shelf, to) }
+        .Swipe { shelf, rail, at, more, touch } => if swipe(mut s, shelf, rail, touch, bitchord.net.Line.now()) && shelf < s.page().shelves.len() && at < s.page().shelves[shelf].items.len() {
+            let item = s.page().shelves[shelf].items[at].clone()
+            return update(mut s, if more { .RowMenu { item, shelf, at } } else { .Follow { item } })
+        }
+        .Roll { shelf, rail, by, fine } => roll(mut s, shelf, rail, by, fine, bitchord.net.Line.now())
         .Turned { shelf, to, item, cards } => {
+            still(mut s)
             along(mut s, shelf, to)
-            let on = page_list(s).index(shelf)
-            s.steer.want = if cards { on.child("cards").index(item) } else { on.index(item) }
+            let on = page_list(s).index(shelf).child("cards").child("run")
+            s.steer.want = if cards { on.index(item) } else { on.index(item / TRACKS).index(item) }
         }
         .Step { way } => s.steer.steps.push(way)
         .Hold { band } => s.steer.band = if s.steer.band == .Some(band) { .None } else { .Some(band) }
@@ -543,7 +553,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .SleepAfter => { close_menu(mut s); set_sleep(mut s, .End); s.say("Music stops after this song") }
         .SleepOff => { close_menu(mut s); set_sleep(mut s, .Off); s.say("Sleep timer is off") }
         .Pick { part } => { let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from, text: if part == .Proxy { s.proxy.clone() } else { "" } } }
-        .Paint => s.painting = false
+        .Paint => { s.painting = false; tend_glide(mut s, bitchord.net.Line.now()) }
         .Search { text } => {
             if text == s.query { return false }
             s.query = move text
@@ -617,8 +627,9 @@ pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sy
     let covers = s.gallery.tend(s.songs, s.song(), s.poster.bytes, s.bright(), host) || poster
     let art = tend_art(mut s, host)
     let film = roll_film(mut s, host)
-    if covers || art { s.film.nap = 1 }
-    let more = (covers || art || film) && !s.painting
+    let glide = s.gliding()
+    if covers || art || glide { s.film.nap = 1 }
+    let more = (covers || art || film || glide) && !s.painting
     if more { s.painting = true }
     more
 }

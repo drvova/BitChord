@@ -162,5 +162,6 @@ priv fn frost(mut s: State, scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, ho
 pub fn State.look(mut s: State, mut scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) -> bool needs { ui.WindowHost } {
     let moved = look(mut s, scene)
     let stepped = s.follow(mut scene)
-    frost(mut s, scene, fb, host) || moved || stepped
+    let pushed = follow_finger(mut s, mut scene)
+    frost(mut s, scene, fb, host) || moved || stepped || pushed
 }

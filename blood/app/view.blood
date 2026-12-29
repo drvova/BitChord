@@ -503,9 +503,7 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
         v.col_ix(i, ui.Box {}) { mut v =>
             if shelf.items[0].tone != 0 { moods(s, mut v, shelf, width); return }
             if shelf.paged {
-                let to = std.num.min(p.along[i] + TRACKS, shelf.items.len())
-                shelf_heading(s, mut v, i, shelf, p.along[i], TRACKS, width)
-                for at in p.along[i]..to { online_row(s, mut v, i, at, shelf.items[at], at + 1 < to, width, turning(i, shelf, p.along[i], TRACKS, at, false)) }
+                columns(s, mut v, i, shelf, p.along[i], width)
             } else if shelf.list {
                 if headed && !shelf.title.is_empty() { section(s, mut v, "head", shelf.title) }
                 // Of a long list only what is near the screen is drawn; the rest is room.
@@ -515,7 +513,7 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
                 let to = if n <= LONG { n } else { std.num.min(from + LONG, n) }
                 let each = 60.0 + s.gallery.hairline()
                 if from > 0 { gap(mut v, "above", from.to_f32() * each) }
-                for at in from..to { online_row(s, mut v, i, at, shelf.items[at], at + 1 < n, width, (.None, .None)) }
+                for at in from..to { online_row(s, mut v, i, at, shelf.items[at], at + 1 < n, width, (.None, .None), .None) }
                 if to < n { gap(mut v, "below", (n - to).to_f32() * each) }
             } else if shelf.grid {
                 if headed && !shelf.title.is_empty() { section(s, mut v, "head", shelf.title) }
@@ -535,14 +533,30 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
     }
 }
 
-/// `ShelfRow`: cards side by side, the last one running off the page. Blood scrolls only up and down,
-/// so two buttons in the heading move it along instead of a finger.
+/// `ShelfRow`: cards side by side, the last one running off the page. `glide.blood` moves it, and so do two buttons in the heading.
 priv fn row_of_cards(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.Shelf, along: u64, width: f32) {
     let step = std.num.max(((width - GUTTER) / (CARD + CARD_GAP)).to_u64(), 1)
-    shelf_heading(s, mut v, i, shelf, along, step, width)
-    let clip = v.style(ui.Style { clip_children: true })
-    v.row("cards", ui.Box { gap: CARD_GAP, style: clip, pad: ui.Insets { left: GUTTER, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
-        for at in along..std.num.min(along + step + 1, shelf.items.len()) { card(s, mut v, at, shelf.items[at], CARD, turning(i, shelf, along, step, at, true)) }
+    let r = cards_rail(shelf.items.len(), width)
+    let on = r.along(along)
+    shelf_heading(s, mut v, i, shelf, on, step, r.most > 0.0, width)
+    rolling(s, mut v, i, r, on, width) { mut v, at =>
+        card(s, mut v, at, shelf.items[at], CARD, turning(i, shelf, on, step, at, true))
+        swiped(s, mut v, i, r, at, false)
+    }
+}
+/// The same with a few songs under each other in each column.
+priv fn columns(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.Shelf, along: u64, width: f32) {
+    let n = shelf.items.len()
+    let r = tracks_rail(n, width)
+    let on = r.along(along)
+    shelf_heading(s, mut v, i, shelf, on, TRACKS, r.most > 0.0, width)
+    rolling(s, mut v, i, r, on, width) { mut v, c =>
+        v.col_ix(c, ui.Box { w: .Fixed { pt: r.item } }) { mut v =>
+            let to = std.num.min((c + 1) * TRACKS, n)
+            for at in c * TRACKS..to {
+                online_row(s, mut v, i, at, shelf.items[at], at + 1 < to, r.item, turning(i, shelf, c * TRACKS, TRACKS, at, false), .Some(r))
+            }
+        }
     }
 }
 
@@ -565,15 +579,15 @@ priv fn turns(mut v: ui.View<Msg>, turn: (Option<Msg>, Option<Msg>)) {
 priv const TRACKS: u64 = 4
 
 /// A shelf's name, and the buttons that move it along `step` at a time when not all of it is on show.
-priv fn shelf_heading(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.Shelf, along: u64, step: u64, width: f32) {
-    let more = along + step < shelf.items.len()
+priv fn shelf_heading(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.Shelf, along: u64, step: u64, longer: bool, width: f32) {
+    let more = longer && along + step < shelf.items.len()
     v.row("head", ui.Box { h: .Fixed { pt: 46.0 }, align: .Center, pad: ui.Insets { left: GUTTER, top: 0.0, right: 6.0, bottom: 0.0, specified: true } }) { mut v =>
         v.row("title", ui.Box { align: .Center }) { mut v =>
             one_line(mut v, "text", shelf.title, 20.0, SEMIBOLD, white(s, 1.0), width - GUTTER - 100.0)
             v.describe_heading()
         }
         // A remote goes along the entries themselves: `turning`.
-        if !s.tv && (along > 0 || more) {
+        if !s.tv && longer {
             control(s, mut v, "before", "Earlier in ${shelf.title}", .Before, 44.0, if along > 0 { 0.92 } else { 0.25 }, .Along { shelf: i, to: if along > step { along - step } else { 0 } })
             control(s, mut v, "after", "More of ${shelf.title}", .Chevron, 44.0, if more { 0.92 } else { 0.25 }, .Along { shelf: i, to: if more { along + step } else { along } })
         }
@@ -598,12 +612,12 @@ priv fn card(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item
     }
 }
 
-priv fn online_row(s: State, mut v: ui.View<Msg>, shelf: u64, at: u64, item: bitchord.catalog.Item, divided: bool, width: f32, turn: (Option<Msg>, Option<Msg>)) {
+priv fn online_row(s: State, mut v: ui.View<Msg>, shelf: u64, at: u64, item: bitchord.catalog.Item, divided: bool, width: f32, turn: (Option<Msg>, Option<Msg>), slides: Option<Rail>) {
     let song = is_song(item)
     let own = s.file_of(item)
     let pictured = !item.art.is_empty() || own is .Some(_)
     let on = if s.song() is .Some(i) { own == .Some(i) || (!item.video.is_empty() && number(s.songs[i]) == item.video) } else { false }
-    let style = v.style(ui.Style { bg: .Some(if on { grey(s, 0.14) } else { black(s) }), hover_bg: .Some(grey(s, if on { 0.14 } else { 0.06 })), pressed_bg: .Some(grey(s, if s.tv { 0.26 } else { 0.14 })), pad: sides(GUTTER, 4.0) })
+    let style = v.style(ui.Style { bg: .Some(if on { grey(s, 0.14) } else { black(s) }), hover_bg: .Some(grey(s, if on { 0.14 } else { 0.06 })), pressed_bg: if slides is .Some(_) && s.swiping(shelf) { .None } else { .Some(grey(s, if s.tv { 0.26 } else { 0.14 })) }, pad: sides(GUTTER, 4.0) })
     v.row_ix(at, ui.Box { h: .Fixed { pt: 60.0 }, gap: 14.0, align: .Center, style }) { mut v =>
         // Past the button at the end, to the right.
         turns(mut v, if song { (turn.0.clone(), .None) } else { turn.clone() })
@@ -617,8 +631,9 @@ priv fn online_row(s: State, mut v: ui.View<Msg>, shelf: u64, at: u64, item: bit
             one_line(mut v, "artist", item.subtitle, 14.0, REGULAR, muted(s), room)
         }
         if on { icon(s, mut v, if s.now.playing { .Bars } else { .Paused }, 1.0) }
-        if song { more_button(s, mut v, item.title, turn.1.clone(), .RowMenu { item: item.clone(), shelf, at }) }
+        if song { more_button(s, mut v, item.title, turn.1.clone(), .RowMenu { item: item.clone(), shelf, at }, if slides is .Some(r) { .Some((shelf, r, at)) } else { .None }) }
     }
+    if slides is .Some(r) { swiped(s, mut v, shelf, r, at, false) }
     if divided { rule(s, mut v, at, GUTTER + if pictured { 68.0 } else { 0.0 }) }
 }
 
@@ -711,7 +726,7 @@ priv fn song_row(s: State, mut v: ui.View<Msg>, song: u64, on: bool, divided: bo
             one_line(mut v, "artist", if artist.is_empty() { "Unknown artist" } else { artist }, 14.0, REGULAR, muted(s), room)
         }
         if on { icon(s, mut v, if s.now.playing { .Bars } else { .Paused }, 1.0) }
-        more_button(s, mut v, name, .None, .Menu { song, from: .Library })
+        more_button(s, mut v, name, .None, .Menu { song, from: .Library }, .None)
     }
     if divided { rule(s, mut v, song, GUTTER + 68.0) }
 }
@@ -1091,7 +1106,7 @@ priv fn queue(s: State, mut v: ui.View<Msg>, width: f32) {
                     one_line(mut v, "title", s.songs[song].title, 16.0, MEDIUM, white(s, 0.92), width - 60.0 - MORE)
                     one_line(mut v, "artist", s.songs[song].artist, 14.0, REGULAR, white(s, 0.55), width - 60.0 - MORE)
                 }
-                more_button(s, mut v, s.songs[song].title, .None, .Menu { song, from: .Queue { at } })
+                more_button(s, mut v, s.songs[song].title, .None, .Menu { song, from: .Queue { at } }, .None)
             }
         }
     }

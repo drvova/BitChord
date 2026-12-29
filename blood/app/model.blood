@@ -229,6 +229,7 @@ pub struct State {
     pub film: Film = Film {}
     drive: Drive = Drive {}
     addons: Addons = Addons {}
+    totals: Totals = Totals {}
     /// The way out, "" for a straight one.
     pub proxy: str = ""
     fresh: Fresh = Fresh {}

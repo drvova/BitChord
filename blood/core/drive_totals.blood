@@ -1,0 +1,79 @@
+/// The files that `totals.blood` is about, as they lie in Google Drive: `DriveApi.kt` and `ReplaySync.kt`'s `Listing`.
+/// Names, properties and packing are the Kotlin app's. Each app leaves the other's backups alone: it finds its own by
+/// their properties.
+namespace bitchord.drive
+
+@derive(Eq, Show)
+pub struct Packed {
+    pub id: str
+    /// The device it is of, and the month in it, or "" for the device's own list of its months.
+    pub device: str
+    pub month: str = ""
+    pub md5: str = ""
+    pub size: u64 = 0
+    pub at: i64 = 0
+}
+/// In the kind of an order: what is sent or fetched is packed with gzip on its way.
+pub const PACKED: str = "gzip "
+
+/// All that is there, a page at a time. `after` is what the page before said, or "".
+pub fn ask_page(after: str) -> Order {
+    let next = if after.is_empty() { "" } else { "&pageToken=${bitchord.lrclib.escaped(after)}" }
+    Order { url: "$API?spaces=appDataFolder&pageSize=1000&q=${bitchord.lrclib.escaped("trashed = false")}&fields=${bitchord.lrclib.escaped("nextPageToken,files($FIELDS)")}$next" }
+}
+/// What the next page is asked with, or "".
+pub fn read_next(text: str) -> str {
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => return "" }
+    at(doc.root(), "nextPageToken")
+}
+/// The months and lists of months on a page. None when that is no page.
+pub fn read_page(text: str) -> Option<Vec<Packed>> {
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => return .None }
+    let .Some(all) = doc.root().get("files") else { return .None }
+    if !all.is_array() { return .None }
+    let out: Vec<Packed> = []
+    let it = all.elems()
+    while it.next(all) is .Some(x) {
+        let .Some(p) = x.get("appProperties") else { continue }
+        let .Some(one) = kept(x) else { continue }
+        let device = at(p, "deviceId")
+        let month = at(p, "month")
+        let kind = at(p, "kind")
+        if !bitchord.totals.is_device(device) || (kind != "device" && (kind != "replay" || !bitchord.totals.is_month(month))) { continue }
+        out.push(Packed { id: one.id.clone(), device, month: if kind == "replay" { month } else { "" }, md5: one.md5.clone(), size: one.size, at: one.at })
+    }
+    .Some(out)
+}
+
+/// Puts a device's month there, or its list of months with "", over the file with the number `over` unless that is "".
+/// `bitchord.net` packs what is between the two zeros, which are nowhere else in it.
+pub fn put_packed(over: str, device: str, month: str, content: str, edge: str) -> Order {
+    let parents = if over.is_empty() { ",\"parents\":[\"appDataFolder\"]" } else { "" }
+    let (name, what) = if month.is_empty() { ("device-$device.json.gz", "\"kind\":\"device\"") } else { ("replay-$device-$month.json.gz", "\"kind\":\"replay\",\"month\":${quoted(month)}") }
+    let about = "{\"name\":${quoted(name)},\"mimeType\":\"application/gzip\",\"appProperties\":{$what,\"deviceId\":${quoted(device)}}$parents}"
+    Order {
+        how: if over.is_empty() { "POST" } else { "PATCH" }
+        url: "$UPLOAD${if over.is_empty() { "" } else { "/$over" }}?uploadType=multipart&fields=${bitchord.lrclib.escaped(FIELDS)}"
+        kind: "${PACKED}multipart/related; boundary=$edge"
+        body: "--$edge\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$about\r\n--$edge\r\nContent-Type: application/gzip\r\n\r\n\0$content\0\r\n--$edge--\r\n"
+    }
+}
+/// It arrives unpacked, and as nothing at all when it is damaged or too big.
+pub fn fetch_packed(id: str) -> Order { Order { url: "$API/$id?alt=media", kind: PACKED } }
+
+test "drive: the files with what each device listened to" {
+    let one = "{\"id\":\"f1\",\"name\":\"n\",\"md5Checksum\":\"m\",\"modifiedTime\":\"2026-12-29T18:00:00.000Z\",\"size\":\"120\",\"appProperties\":{\"kind\":\"replay\",\"deviceId\":\"d-1\",\"month\":\"2026-12\"}}"
+    let list = one.replace("replay", "device").replace("f1", "f2").replace(",\"month\":\"2026-12\"", "")
+    let backup = one.replace("\"kind\":\"replay\",\"deviceId\":\"d-1\",\"month\":\"2026-12\"", "\"device\":\"d1\",\"stamp\":\"s\"")
+    let page = "{\"nextPageToken\":\"a/b\",\"files\":[$one,$backup,$list,{\"id\":\"x\"},${one.replace("d-1", "../d")},${one.replace("2026-12\"}", "2026-13\"}")},${one.replace("replay", "other")}]}"
+    let all = read_page(page) ?? []
+    assert all.len() == 2 && all[0] == Packed { id: "f1", device: "d-1", month: "2026-12", md5: "m", size: 120, at: 1798567200 } && all[1].month == "" && all[1].id == "f2"
+    assert read_next(page) == "a/b" && read_next("{}") == "" && ask_page("a/b").url.ends_with("&pageToken=a%2Fb") && !ask_page("").url.contains("pageToken")
+    assert read_page("{}") is .None && read_page("no") is .None
+    // Neither takes the other's for its own.
+    assert (read_files(page) ?? []).len() == 1
+    let o = put_packed("", "d-1", "2026-12", "{}", "edge")
+    assert o.how == "POST" && o.body.contains("{\"name\":\"replay-d-1-2026-12.json.gz\",\"mimeType\":\"application/gzip\",\"appProperties\":{\"kind\":\"replay\",\"month\":\"2026-12\",\"deviceId\":\"d-1\"},\"parents\":[\"appDataFolder\"]}") && o.body.split("\0")[1] == "{}"
+    let over = put_packed("f2", "d-1", "", "{}", "edge")
+    assert over.how == "PATCH" && over.url.contains("/files/f2?") && over.body.contains("\"name\":\"device-d-1.json.gz\"") && !over.body.contains("parents") && !over.body.contains("\"month\"")
+}

@@ -21,13 +21,13 @@ fn write_backup(mut s: State) needs { std.sys.Fs } {
     s.say(if done { "Saved as $BACKUP" } else { "Can't write to the music folder" })
 }
 
-fn read_backup(mut s: State) -> bool needs { std.sys.Fs } {
+fn read_backup(mut s: State) -> bool needs { bitchord.net.Line, std.sys.Fs } {
     let text = read(std.path.join(s.music_dir, BACKUP))
     if text.is_empty() { s.say("There is no $BACKUP in the music folder"); return false }
     take_backup(mut s, text)
 }
 /// Playlists come back beside the ones that are here, and one that is here too gets the songs it lacks.
-fn take_backup(mut s: State, text: str) -> bool needs { std.sys.Fs } {
+fn take_backup(mut s: State, text: str) -> bool needs { bitchord.net.Line, std.sys.Fs } {
     let all = try { std.json.decode<Backup>(text)? } catch { std.json.Bad { .. } => { s.say("That backup can't be read"); return false } }
     // Which way the sound goes, and how loud, is this device's own business.
     let dac = s.exact.on
@@ -48,6 +48,8 @@ fn take_backup(mut s: State, text: str) -> bool needs { std.sys.Fs } {
         if !keep_list(mut s, one.key) { return true }
     }
     sort_lists(mut s)
+    // What was played here is counted as this device's before other plays come in between.
+    fold_totals(mut s, true)
     let plays = bitchord.history.read(all.history)
     let mine = s.history.plays.clone()
     for p in mine {

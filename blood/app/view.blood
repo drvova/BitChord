@@ -464,7 +464,7 @@ priv fn opened(s: State, mut v: ui.View<Msg>, width: f32) {
         if s.editable() { control(s, mut v, "more", "Change this playlist", .More, 44.0, 0.92, .ListMenu) }
     }
     v.scroll("page${s.online.opened.len()}", ui.Box { h: .Fill }) { mut v =>
-        if s.history_days() is .Some(days) { spans(s, mut v, days, p.note) }
+        if s.history_days() is .Some(days) { if s.adds() { total_spans(s, mut v) }; spans(s, mut v, days, p.note) }
         let high = v.height()
         if p.is_album() { sleeve(s, mut v, p, width, high) }
         contents(s, mut v, p, width, true)

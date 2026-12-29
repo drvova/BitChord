@@ -1,0 +1,682 @@
+/// Adds up what all of one's devices listened to, over one's own Google Drive: `ReplaySync.kt`. Each device writes files
+/// of its own there, one for each month, and reads the others'. It goes along with the backups of `drive.blood`, with the
+/// same key; what the files are is in `core/totals.blood`.
+///
+/// In the folder "totals", beside the settings: "own-2026-12.json" is what was played here in a month, "sent-" what
+/// Google Drive has of it, "went-" what is on its way there, and "peer-NUMBER-2026-12.json" what another device wrote.
+/// "to-" and "new-" are put in the places of "own-" and "sent-" together, once all of them are there.
+namespace bitchord.app
+
+/// What is written down of it.
+@derive(std.Json)
+priv struct TotalsBook {
+    /// This copy of the app, and the device that it is in Google Drive. The second may be taken over by another copy.
+    install: str = ""
+    device: str = ""
+    /// What it is called when that isn't the name of its backups.
+    name: str = ""
+    /// What it called the list of its months that it wrote last, and the one that it was writing; that one's MD5, and
+    /// a hash of what was in it.
+    mark: str = ""
+    sending: str = ""
+    md5: str = ""
+    told: str = ""
+    /// For each month there, the hash of what was sent and its file's MD5.
+    put: Map<str, str> = Map.new()
+    /// The newest plays that aren't in a month yet.
+    owing: u64 = 0
+    /// It doesn't write, because somebody removed it.
+    out: bool = false
+    /// When the others were last looked at, by `Line.date`.
+    pulled: i64 = 0
+    /// The new files take the places of the old ones.
+    swapping: bool = false
+    /// Said on the page until it is opened.
+    parted: str = ""
+}
+/// What is known of another device: when it last wrote, whether one can go on as it, and the MD5s of what is here.
+@derive(std.Json, Eq, Show)
+priv struct Peer { id: str, name: str, at: i64 = 0, list: str = "", listed: Vec<str> = [], held: Map<str, str> = Map.new() }
+@derive(std.Json)
+priv struct Peers { all: Vec<Peer> = [] }
+
+struct Totals {
+    book: TotalsBook = TotalsBook {}
+    /// There is a book. Without one every play here is still to be counted.
+    known: bool = false
+    peers: Vec<Peer> = []
+    /// The page is about all devices.
+    all: bool = false
+    /// The device that was chosen in the menu.
+    chosen: str = ""
+
+    /// What is to be done, the first of it now.
+    todo: Vec<Chore> = []
+    going: bool = false
+    pages: u64 = 0
+    listing: Vec<bitchord.drive.Packed> = []
+    /// The hash of each of this device's months.
+    hashes: Map<str, str> = Map.new()
+    /// The month that is being sent, or the list, and its hash.
+    text: str = ""
+    sum: str = ""
+    /// The device that this one is to go on as, and the MD5s of its months.
+    taking: Option<bitchord.totals.Device> = .None
+    taken: Map<str, str> = Map.new()
+    /// It goes along with the backup that was just made.
+    want: bool = false
+    trouble: str = ""
+    rest: i64 = 0
+    longer: i64 = 0
+}
+@derive(Eq, Show)
+priv enum Chore {
+    Page { after: str }
+    /// Is this device's list of months still its own?
+    Mine { id: str }
+    Settle
+    Look { month: str }
+    Up { month: str }
+    Clear { id: str }
+    List
+    Peers
+    Peer { id: str }
+    Month { id: str, month: str }
+    Take
+    Over { month: str }
+    Become
+}
+/// Pages of a thousand files each.
+priv const PAGES_MOST: u64 = 20
+priv const PEER_MONTHS: u64 = 60
+
+priv fn total_path(s: State, name: str) -> str { let at = beside(s, "totals"); if at.is_empty() { "" } else { std.path.join(at, name) } }
+priv fn own_path(s: State, kind: str, month: str) -> str { total_path(s, "$kind-$month.json") }
+/// The months that there are files of, the newest last. `kind` is what their names begin with.
+priv fn total_months(s: State, kind: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    if s.settings.is_empty() { return out }
+    let before = "$kind-"
+    for e in try { std.sys.Fs.list(beside(s, "totals"))? } catch { std.sys.IoError { .. } => [] } {
+        if !e.name.starts_with(before) || !e.name.ends_with(".json") || e.name.len() != before.len() + 12 { continue }
+        let month = e.name[before.len()..before.len() + 7].clone()
+        if bitchord.totals.is_month(month) { out.push(month) }
+    }
+    out.sort()
+    out
+}
+priv fn read_month(path: str, month: str) -> Option<bitchord.totals.Month> needs { std.sys.Fs } {
+    let text = read(path)
+    if text.is_empty() { .None } else { bitchord.totals.read(text, month) }
+}
+/// What was played here in a month. When that file is spoiled, what Google Drive has of it.
+priv fn own_month(s: State, month: str) -> Option<bitchord.totals.Month> needs { std.sys.Fs } {
+    if read_month(own_path(s, "own", month), month) is .Some(m) { return .Some(m.clone()) }
+    sent_month(s, month)
+}
+/// What went, or may have.
+priv fn sent_month(s: State, month: str) -> Option<bitchord.totals.Month> needs { std.sys.Fs } {
+    if read_month(own_path(s, "went", month), month) is .Some(m) { return .Some(m.clone()) }
+    read_month(own_path(s, "sent", month), month)
+}
+priv fn moved(from: str, to: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.rename(from, to)?; true } catch { std.sys.IoError { .. } => false } }
+
+fn read_totals(mut s: State) needs { std.sys.Fs } {
+    let text = read(beside(s, "totals.json"))
+    if text.is_empty() { return }
+    // Without the book nobody knows which plays are counted, and none is better than twice.
+    s.totals.book = try { std.json.decode<TotalsBook>(text)? } catch { std.json.Bad { .. } => TotalsBook {} }
+    s.totals.known = true
+    if s.totals.book.swapping { swap_totals(mut s) }
+    s.totals.peers = try { std.json.decode<Peers>(read(total_path(s, "peers.json")))?.all.clone() } catch { std.json.Bad { .. } => [] }
+}
+priv fn keep_totals(s: State) -> bool needs { std.sys.Fs } { write_private(beside(s, "totals.json"), std.json.encode<TotalsBook>(s.totals.book)) }
+priv fn keep_peers(s: State) needs { std.sys.Fs } { let _ = write_private(total_path(s, "peers.json"), std.json.encode<Peers>(Peers { all: s.totals.peers.clone() })) }
+
+/// A play is counted. Which ones aren't in a month yet is known by their number.
+fn owe_totals(mut s: State) needs { std.sys.Fs } { if s.totals.known { s.totals.book.owing += 1; let _ = keep_totals(s) } }
+/// Puts the plays since the last time into their months: all of them the first time. The one under way stays out until
+/// it is over, unless `all`.
+fn fold_totals(mut s: State, all: bool) needs { bitchord.net.Line, std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let n = s.history.plays.len()
+    let first = !s.totals.known
+    let owing = if first { n } else { std.num.min(s.totals.book.owing, n) }
+    // They would be written over.
+    if s.totals.going && !all { if s.drive.job is .Become { .. } { return } }
+    let left: u64 = if s.history.counted && !all && owing > 0 { 1 } else { 0 }
+    if owing == left && !first { return }
+    // Written down before the months are: when the app is stopped in between, a play is missing and none is there twice.
+    s.totals.known = true
+    s.totals.book.owing = left
+    if !keep_totals(s) { s.totals.known = !first; s.totals.book.owing = owing; return }
+    let plays = s.history.plays.slice(n - owing, n - left).clone()
+    let east = [bitchord.net.Line.shift(p.at) for p in plays]
+    for month in bitchord.totals.months_of(plays, east) {
+        if !bitchord.totals.is_month(month) { continue }
+        let m = own_month(s, month) ?? bitchord.totals.Month { month: month.clone() }
+        m.count(plays, east)
+        m.trim()
+        let _ = write_private(own_path(s, "own", month), bitchord.totals.write(m))
+    }
+    let have = total_months(s, "own")
+    if have.len() > bitchord.totals.MONTHS { for i in 0..have.len() - bitchord.totals.MONTHS { remove(own_path(s, "own", have[i])) } }
+}
+/// What was played here is forgotten. The next time that is told in Google Drive.
+fn forget_totals(mut s: State) needs { std.sys.Fs } {
+    if !s.totals.known { return }
+    for month in total_months(s, "own") { remove(own_path(s, "own", month)) }
+    s.totals.book.owing = 0
+    let _ = keep_totals(s)
+}
+/// Without an account there are no other devices. What this one is, and has sent, stays known.
+fn leave_totals(mut s: State) needs { std.sys.Fs } {
+    for p in s.totals.peers { drop_peer(s, p) }
+    s.totals.peers = []
+    s.totals.all = false
+    s.totals.going = false
+    s.totals.trouble = ""
+    s.totals.book.pulled = 0
+    if s.totals.known { remove(total_path(s, "peers.json")); let _ = keep_totals(s) }
+}
+priv fn drop_peer(s: State, p: Peer) needs { std.sys.Fs } { for month in total_months(s, "peer-${p.id}") { remove(own_path(s, "peer-${p.id}", month)) } }
+
+priv fn total_name(s: State) -> str { if !s.totals.book.name.is_empty() { s.totals.book.name.clone() } else if s.drive.name.is_empty() { "A device" } else { s.drive.name.clone() } }
+/// The file of a device's month, or of its list of months with "": the newest, should there be two.
+priv fn packed(s: State, device: str, month: str) -> Option<bitchord.drive.Packed> {
+    let best: Option<bitchord.drive.Packed> = .None
+    for x in s.totals.listing { if x.device == device && x.month == month { if best is .Some(b) { if b.at >= x.at { continue } }; best = .Some(x.clone()) } }
+    best
+}
+
+/// Whether to go by itself: after a backup, and once a day unless they are off.
+priv fn totals_due(s: State, now: i64, wall: i64) -> bool {
+    if s.settings.is_empty() { return false }
+    if s.totals.want { return now >= s.drive.rest }
+    let last = s.totals.book.pulled
+    s.drive.days != 0 && now >= s.totals.rest && now >= s.drive.rest && !(s.metered && !s.drive.cell) && (wall < last || wall - last >= DAY)
+}
+
+/// Does the next thing, which is one request at most.
+priv fn go_totals(mut s: State, now: i64, wall: i64) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    if !s.totals.going {
+        s.totals.pages = 0
+        s.totals.listing = []
+        s.totals.hashes = Map.new()
+        s.totals.taking = .None
+        s.totals.taken = Map.new()
+        fold_totals(mut s, false)
+        s.totals.going = true
+        s.totals.todo = [.Page { after: "" }]
+        if !s.totals.known { failed_totals(mut s, "Can't write to the settings folder", now) }
+        return
+    }
+    if s.totals.todo.len() == 0 { done_totals(mut s, wall); return }
+    let chore = s.totals.todo[0].clone()
+    match chore {
+        .Page { after } => send_drive(mut s, .Sum, bitchord.drive.ask_page(after))
+        .Mine { id } => send_drive(mut s, .Sum, bitchord.drive.fetch_packed(id))
+        .Clear { id } => send_drive(mut s, .Sum, bitchord.drive.delete(id))
+        .Settle => { next_chore(mut s); settle(mut s, now) }
+        .Look { month } => look_month(mut s, month)
+        .Up { month } => {
+            if !write_private(own_path(s, "went", month), s.totals.text) { failed_totals(mut s, "Can't write to the settings folder", now); return }
+            let over = if packed(s, s.totals.book.device, month) is .Some(x) { x.id.clone() } else { "" }
+            send_drive(mut s, .Sum, bitchord.drive.put_packed(over, s.totals.book.device, month, s.totals.text, edge_of()))
+        }
+        .List => write_list(mut s, now, wall)
+        .Peers => { next_chore(mut s); see_peers(mut s) }
+        .Peer { id } => if packed(s, id, "") is .Some(x) { send_drive(mut s, .Sum, bitchord.drive.fetch_packed(x.id)) } else { next_chore(mut s) }
+        .Month { id, month } => if packed(s, id, month) is .Some(x) { send_drive(mut s, .Sum, bitchord.drive.fetch_packed(x.id)) } else { next_chore(mut s) }
+        .Take => if s.drive.job is .Become { id } { if packed(s, id, "") is .Some(x) { send_drive(mut s, .Sum, bitchord.drive.fetch_packed(x.id)) } else { failed_totals(mut s, GONE, now) } }
+        .Over { month } => if s.drive.job is .Become { id } { if packed(s, id, month) is .Some(x) { send_drive(mut s, .Sum, bitchord.drive.fetch_packed(x.id)) } else { next_chore(mut s) } }
+        .Become => become_device(mut s, now)
+    }
+}
+priv const GONE: str = "That device isn't in Google Drive any more"
+priv const TORN: str = "That device's listening can't be read whole"
+priv fn edge_of() -> str needs { bitchord.net.Line } { "bitchord-${bitchord.net.Line.fresh()}" }
+priv fn next_chore(mut s: State) { if s.totals.todo.len() > 0 { s.totals.todo = s.totals.todo.slice(1, s.totals.todo.len()).clone() } }
+/// These come right after the one that is being done.
+priv fn before_the_rest(mut s: State, move first: Vec<Chore>) { for x in s.totals.todo { first.push(x.clone()) }; s.totals.todo = first }
+
+/// What Google said to that.
+priv fn heard_totals(mut s: State, status: u64, text: str, now: i64) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    if s.totals.todo.len() == 0 { return }
+    let chore = s.totals.todo[0].clone()
+    if status == 404 {
+        match chore {
+            // Somebody else did it, or takes that device away right now.
+            .Clear { .. } | .Peer { .. } | .Month { .. } => { next_chore(mut s); return }
+            .Take | .Over { .. } => { failed_totals(mut s, GONE, now); return }
+            _ => ()
+        }
+    }
+    if status < 200 || status >= 300 { failed_totals(mut s, bitchord.drive.trouble(status, text), now); return }
+    match chore {
+        .Page { .. } => {
+            let .Some(some) = bitchord.drive.read_page(text) else { failed_totals(mut s, bitchord.drive.trouble(0, ""), now); return }
+            for x in some { s.totals.listing.push(x.clone()) }
+            let after = bitchord.drive.read_next(text)
+            s.totals.pages += 1
+            next_chore(mut s)
+            if after.is_empty() { plan_totals(mut s) }
+            // What isn't on the list counts as gone, so half a list is none.
+            else if s.totals.pages >= PAGES_MOST { failed_totals(mut s, "There are too many files in Google Drive", now) }
+            else { s.totals.todo = [.Page { after }] }
+        }
+        .Mine { .. } => {
+            next_chore(mut s)
+            let book = s.totals.book
+            let own = if bitchord.totals.read_device(text, book.device) is .Some(d) {
+                // The answer to the last one may have been lost on its way.
+                d.ownerInstall == book.install && !d.stamp.is_empty() && (d.stamp == book.mark || d.stamp == book.sending)
+            } else { !later_list(text) }
+            // Whatever it is that lies there, it isn't what was sent last.
+            if own { s.totals.book.told = "?"; if packed(s, s.totals.book.device, "") is .Some(x) { s.totals.book.md5 = x.md5.clone() } } else if !fork_totals(mut s) { failed_totals(mut s, "Can't write to the settings folder", now) }
+        }
+        .Up { month } => {
+            let _ = moved(own_path(s, "went", month), own_path(s, "sent", month))
+            s.totals.book.put.insert(month.clone(), "${s.totals.sum} ${sum_of(text)}")
+            let _ = keep_totals(s)
+            next_chore(mut s)
+        }
+        .List => {
+            s.totals.book.mark = s.totals.book.sending.clone()
+            s.totals.book.md5 = sum_of(text)
+            s.totals.book.told = s.totals.sum.clone()
+            let _ = keep_totals(s)
+            next_chore(mut s)
+        }
+        .Peer { id } => {
+            next_chore(mut s)
+            let at = peer_at(mut s, id)
+            // One that can't be read leaves what is here of it as it is.
+            if bitchord.totals.read_device(text, id) is .Some(d) {
+                s.totals.peers[at].name = d.name.clone()
+                s.totals.peers[at].at = d.updatedAt / 1000
+                s.totals.peers[at].listed = [m.clone() for (m, _) in d.months.entries()]
+            }
+            // An empty one may have been spoiled on its way, so it is asked for again the next time.
+            if !text.is_empty() { if packed(s, id, "") is .Some(x) { s.totals.peers[at].list = x.md5.clone() } }
+            keep_peers(s)
+            see_months(mut s, at)
+        }
+        .Month { id, month } => {
+            next_chore(mut s)
+            let at = peer_at(mut s, id)
+            let good = bitchord.totals.read(text, month) is .Some(_)
+            if good && !write_private(own_path(s, "peer-$id", month), text) { return }
+            if !text.is_empty() { if packed(s, id, month) is .Some(x) { s.totals.peers[at].held.insert(month.clone(), x.md5.clone()) } }
+            keep_peers(s)
+        }
+        .Clear { .. } => next_chore(mut s)
+        .Take => {
+            next_chore(mut s)
+            let id = if s.drive.job is .Become { id } { id.clone() } else { "" }
+            let .Some(d) = bitchord.totals.read_device(text, id) else { failed_totals(mut s, TORN, now); return }
+            clear_new(s)
+            let next: Vec<Chore> = []
+            for (month, _) in d.months.entries() { if packed(s, id, month) is .Some(_) { next.push(.Over { month: month.clone() }) } }
+            if next.len() > 2 * PEER_MONTHS { failed_totals(mut s, TORN, now); return }
+            next.push(.Become)
+            s.totals.taking = .Some(d.clone())
+            before_the_rest(mut s, next)
+        }
+        .Over { month } => {
+            next_chore(mut s)
+            let .Some(m) = bitchord.totals.read(text, month) else { failed_totals(mut s, TORN, now); return }
+            let sent = bitchord.totals.write(m)
+            // Theirs, and what this device has that no device has sent.
+            let whole = if own_month(s, month) is .Some(own) { bitchord.totals.plus(m, unsent(s, own, .Some(m.clone()))) } else { m.clone() }
+            whole.trim()
+            if !write_private(own_path(s, "new", month), sent) || !write_private(own_path(s, "to", month), bitchord.totals.write(whole)) { failed_totals(mut s, "Can't write to the settings folder", now); return }
+            let id = if s.drive.job is .Become { id } { id.clone() } else { "" }
+            if packed(s, id, month) is .Some(x) { s.totals.taken.insert(month.clone(), "${bitchord.totals.hash(sent)} ${x.md5}") }
+        }
+        _ => ()
+    }
+}
+priv fn sum_of(text: str) -> str { (bitchord.drive.read_file(text) ?? bitchord.drive.Kept { id: "", name: "" }).md5.clone() }
+/// A list that a later app made, which this one can't read, and mustn't write over.
+priv fn later_list(text: str) -> bool {
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => return false }
+    if doc.root().get("schema") is .Some(x) { (x.as_i64() ?? 1) > 1 } else { false }
+}
+
+priv fn plan_totals(mut s: State) needs { std.sys.Fs } {
+    let me = s.totals.book.device.clone()
+    let list = if me.is_empty() { Option<bitchord.drive.Packed>.None } else { packed(s, me, "") }
+    if s.drive.job is .Become { .. } { s.totals.todo = [.Take]; return }
+    if s.drive.job is .Remove { id } {
+        if id == me {
+            s.totals.book.out = true
+            // So that it is all there again should it come back.
+            s.totals.book.told = ""
+            s.totals.book.put = Map.new()
+            for kind in ["sent", "went"] { for month in total_months(s, kind) { remove(own_path(s, kind, month)) } }
+            let _ = keep_totals(s)
+        }
+        s.totals.todo = clears(s, id)
+        return
+    }
+    if s.totals.book.out {
+        // What the last time left there, unless it is somebody else's by now.
+        s.totals.todo = if !me.is_empty() && (list is .None || (list ?? bitchord.drive.Packed { id: "", device: "" }).md5 == s.totals.book.md5) { clears(s, me) } else { [] }
+        s.totals.todo.push(.Peers)
+        return
+    }
+    s.totals.todo = [.Settle, .Peers]
+    if list is .Some(x) { if x.md5 != s.totals.book.md5 || x.md5.is_empty() { s.totals.todo = [.Mine { id: x.id.clone() }, .Settle, .Peers] } }
+}
+/// All of a device's files, and its list the last, or nobody would see what is left when that breaks off.
+priv fn clears(s: State, device: str) -> Vec<Chore> {
+    let out: Vec<Chore> = []
+    for x in s.totals.listing { if x.device == device && !x.month.is_empty() { out.push(.Clear { id: x.id.clone() }) } }
+    for x in s.totals.listing { if x.device == device && x.month.is_empty() { out.push(.Clear { id: x.id.clone() }) } }
+    out
+}
+
+/// What has to go to Google Drive: only this device's months, and only the ones that aren't there as they are here.
+priv fn settle(mut s: State, now: i64) needs { bitchord.net.Line, std.sys.Fs } {
+    let months = total_months(s, "own")
+    if s.totals.book.device.is_empty() {
+        // A device that never played anything only looks at the others.
+        if months.len() == 0 { return }
+        s.totals.book.install = bitchord.net.Line.fresh()
+        s.totals.book.device = bitchord.net.Line.fresh()
+        if s.totals.book.device.is_empty() || !keep_totals(s) { s.totals.book.device = ""; failed_totals(mut s, "Can't write to the settings folder", now); return }
+    }
+    let me = s.totals.book.device.clone()
+    let next: Vec<Chore> = [.Look { month: m.clone() } for m in months]
+    for x in s.totals.listing {
+        if x.device != me { continue }
+        // Of two of the same the newer one stays.
+        let best = if packed(s, me, x.month) is .Some(b) { b.id == x.id } else { false }
+        if !best || (!x.month.is_empty() && !months.contains(x.month)) { next.push(.Clear { id: x.id.clone() }) }
+    }
+    for month in total_months(s, "sent") { if !months.contains(month) { remove(own_path(s, "sent", month)); s.totals.book.put.remove(month) } }
+    next.push(.List)
+    before_the_rest(mut s, next)
+}
+priv fn look_month(mut s: State, month: str) needs { std.sys.Fs } {
+    next_chore(mut s)
+    let .Some(m) = own_month(s, month) else { return }
+    let there = packed(s, s.totals.book.device, month)
+    if m.empty() {
+        remove(own_path(s, "own", month))
+        if there is .Some(x) { before_the_rest(mut s, [.Clear { id: x.id.clone() }]) }
+        return
+    }
+    let text = bitchord.totals.write(m)
+    let sum = bitchord.totals.hash(text)
+    s.totals.hashes.insert(month.clone(), sum.clone())
+    if there is .Some(x) { if s.totals.book.put.lookup(month) == .Some("$sum ${x.md5}") { return } }
+    s.totals.text = text
+    s.totals.sum = sum
+    before_the_rest(mut s, [.Up { month: month.clone() }])
+}
+/// The list goes last, so that the others never look for a month that isn't there. When nothing changed it stays.
+priv fn write_list(mut s: State, now: i64, wall: i64) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let there = packed(s, s.totals.book.device, "")
+    let all = "${total_name(s)}\n"
+    for (month, sum) in s.totals.hashes.entries() { all.push("$month $sum\n") }
+    s.totals.sum = bitchord.totals.hash(all)
+    if (there is .Some(_) && s.totals.sum == s.totals.book.told) || (there is .None && s.totals.hashes.len() == 0) { next_chore(mut s); return }
+    s.totals.book.sending = bitchord.net.Line.fresh()
+    if s.totals.book.sending.is_empty() || !keep_totals(s) { failed_totals(mut s, "Can't write to the settings folder", now); return }
+    let list = bitchord.totals.Device { deviceId: s.totals.book.device.clone(), name: total_name(s), ownerInstall: s.totals.book.install.clone(), updatedAt: wall * 1000, versionName: VERSION.clone(), months: s.totals.hashes.clone(), stamp: s.totals.book.sending.clone() }
+    let over = if there is .Some(x) { x.id.clone() } else { "" }
+    send_drive(mut s, .Sum, bitchord.drive.put_packed(over, s.totals.book.device, "", std.json.encode<bitchord.totals.Device>(list), edge_of()))
+}
+
+priv fn peer_at(mut s: State, id: str) -> u64 {
+    for i in 0..s.totals.peers.len() { if s.totals.peers[i].id == id { return i } }
+    s.totals.peers.push(Peer { id: id.clone(), name: "A device" })
+    s.totals.peers.len() - 1
+}
+/// Which other devices there are, and what is new of them. One counts once it has a list of its months.
+priv fn see_peers(mut s: State) needs { std.sys.Fs } {
+    let there: Vec<bitchord.drive.Packed> = []
+    let lists = [x.clone() for x in s.totals.listing if x.month.is_empty() && x.device != s.totals.book.device]
+    lists.sort_by_key(|x| 0 - x.at)
+    for x in lists { let twice = false; for y in there { if y.device == x.device { twice = true } }; if !twice && there.len() < bitchord.totals.DEVICES { there.push(x.clone()) } }
+    let left: Vec<Peer> = []
+    for p in s.totals.peers { let here = false; for x in there { if x.device == p.id { here = true } }; if here { left.push(p.clone()) } else { drop_peer(s, p) } }
+    s.totals.peers = left
+    keep_peers(s)
+    let next: Vec<Chore> = []
+    for x in there {
+        let at: Option<u64> = .None
+        for i in 0..s.totals.peers.len() { if s.totals.peers[i].id == x.device && s.totals.peers[i].list == x.md5 && !x.md5.is_empty() { at = .Some(i) } }
+        if at is .Some(i) { for c in months_to_get(mut s, i) { next.push(c.clone()) } } else if x.size <= bitchord.totals.FILE { next.push(.Peer { id: x.device.clone() }) }
+    }
+    before_the_rest(mut s, next)
+}
+priv fn see_months(mut s: State, at: u64) needs { std.sys.Fs } { let next = months_to_get(mut s, at); before_the_rest(mut s, next) }
+/// The months that it lists and that are there, the newest ones, unless they are here already.
+priv fn months_to_get(mut s: State, at: u64) -> Vec<Chore> needs { std.sys.Fs } {
+    let p = s.totals.peers[at].clone()
+    let out: Vec<Chore> = []
+    let good: Vec<str> = []
+    for m in p.listed { if packed(s, p.id, m) is .Some(x) { if x.size <= bitchord.totals.FILE { good.push(m.clone()) } } }
+    good.sort()
+    if good.len() > PEER_MONTHS { good = good.slice(good.len() - PEER_MONTHS, good.len()).clone() }
+    for m in good { if packed(s, p.id, m) is .Some(x) { if p.held.lookup(m) != .Some(x.md5.clone()) || x.md5.is_empty() { out.push(.Month { id: p.id.clone(), month: m.clone() }) } } }
+    let lost = false
+    for (m, _) in p.held.entries() { if !good.contains(m) { remove(own_path(s, "peer-${p.id}", m)); s.totals.peers[at].held.remove(m); lost = true } }
+    if lost { keep_peers(s) }
+    out
+}
+
+/// What was played here that isn't in Google Drive as this device's. `theirs` is what the other one has: when this
+/// device never sent anything, what both have is taken for the same.
+priv fn unsent(s: State, own: bitchord.totals.Month, theirs: Option<bitchord.totals.Month>) -> bitchord.totals.Month needs { std.sys.Fs } {
+    if sent_month(s, own.month) is .Some(old) { return bitchord.totals.minus(own, old) }
+    if s.totals.book.told.is_empty() { if theirs is .Some(m) { return bitchord.totals.minus(own, m) } }
+    own.clone()
+}
+/// Somebody goes on as this device, so what it sent is theirs now. This one becomes a device of its own, with what it
+/// played since.
+priv fn fork_totals(mut s: State) -> bool needs { bitchord.net.Line, std.sys.Fs } {
+    clear_new(s)
+    for month in total_months(s, "own") { if own_month(s, month) is .Some(own) { if !write_private(own_path(s, "to", month), bitchord.totals.write(unsent(s, own, .None))) { return false } } }
+    let was = s.totals.book.clone()
+    let id = bitchord.net.Line.fresh()
+    if id.is_empty() { return false }
+    let name = "${total_name(s)} (2)"
+    s.totals.book.device = id
+    s.totals.book.name = name.clone()
+    s.totals.book.parted = "Another device took this one's place"
+    s.totals.book.put = Map.new()
+    s.totals.book.mark = ""
+    s.totals.book.sending = ""
+    s.totals.book.md5 = ""
+    s.totals.book.told = ""
+    s.totals.book.swapping = true
+    if !keep_totals(s) { s.totals.book = was; return false }
+    swap_totals(mut s)
+    s.say("Another device took this one's place. This is $name now")
+    true
+}
+/// All of the chosen device's months are here: from now on this one is it.
+priv fn become_device(mut s: State, now: i64) needs { bitchord.net.Line, std.sys.Fs } {
+    let .Some(d) = s.totals.taking.clone() else { failed_totals(mut s, TORN, now); return }
+    for month in total_months(s, "own") {
+        if s.totals.taken.lookup(month) is .Some(_) { continue }
+        if own_month(s, month) is .Some(own) { if !write_private(own_path(s, "to", month), bitchord.totals.write(unsent(s, own, .None))) { failed_totals(mut s, "Can't write to the settings folder", now); return } }
+    }
+    let was = s.totals.book.clone()
+    if s.totals.book.install.is_empty() { s.totals.book.install = bitchord.net.Line.fresh() }
+    s.totals.book.device = d.deviceId.clone()
+    s.totals.book.name = d.name.clone()
+    s.totals.book.parted = ""
+    s.totals.book.put = s.totals.taken.clone()
+    s.totals.book.mark = ""
+    s.totals.book.sending = ""
+    s.totals.book.md5 = if packed(s, d.deviceId, "") is .Some(x) { x.md5.clone() } else { "" }
+    s.totals.book.told = ""
+    s.totals.book.out = false
+    s.totals.book.swapping = true
+    if !keep_totals(s) { s.totals.book = was; failed_totals(mut s, "Can't write to the settings folder", now); return }
+    swap_totals(mut s)
+    let left: Vec<Peer> = []
+    for p in s.totals.peers { if p.id == d.deviceId { drop_peer(s, p) } else { left.push(p.clone()) } }
+    s.totals.peers = left
+    keep_peers(s)
+    s.say("This device goes on as ${d.name}")
+    // It is told right away whose that is now.
+    s.drive.job = .Totals
+    s.drive.wanted = false
+    s.totals.going = false
+}
+priv fn clear_new(s: State) needs { std.sys.Fs } { for kind in ["to", "new"] { for month in total_months(s, kind) { remove(own_path(s, kind, month)) } } }
+/// Can be done again when it was broken off.
+priv fn swap_totals(mut s: State) needs { std.sys.Fs } {
+    for month in total_months(s, "went") { remove(own_path(s, "went", month)) }
+    for month in total_months(s, "sent") { if s.totals.book.put.lookup(month) is .None { remove(own_path(s, "sent", month)) } }
+    for month in total_months(s, "new") { let _ = moved(own_path(s, "new", month), own_path(s, "sent", month)) }
+    for month in total_months(s, "to") { let _ = moved(own_path(s, "to", month), own_path(s, "own", month)) }
+    s.totals.book.swapping = false
+    let _ = keep_totals(s)
+}
+
+priv fn failed_totals(mut s: State, why: str, now: i64) {
+    s.totals.trouble = why.clone()
+    if s.drive.wanted { s.say(why) }
+    s.totals.longer = std.num.min(std.num.max(s.totals.longer * 2, DRIVE_REST_MS), 24 * DRIVE_REST_MS)
+    s.totals.rest = now + s.totals.longer
+    end_totals(mut s)
+}
+priv fn end_totals(mut s: State) {
+    s.totals.going = false
+    s.totals.todo = []
+    s.totals.listing = []
+    s.totals.text = ""
+    s.drive.job = .Nothing
+    s.drive.look = true
+    if s.menu.on && s.menu.part == (.Drive { what: .Files }) && s.drive.files is .None { ask_drive(mut s, .Look) }
+}
+priv fn done_totals(mut s: State, wall: i64) needs { std.sys.Fs } {
+    s.totals.trouble = ""
+    s.totals.longer = 0
+    s.totals.rest = 0
+    if s.drive.job is .Remove { id } {
+        if id != s.totals.book.device {
+            let left: Vec<Peer> = []
+            for p in s.totals.peers { if p.id == id { drop_peer(s, p) } else { left.push(p.clone()) } }
+            s.totals.peers = left
+            keep_peers(s)
+        }
+        s.say(if id == s.totals.book.device { "This device isn't counted any more" } else { "Removed" })
+    } else {
+        s.totals.book.pulled = wall
+        let _ = keep_totals(s)
+        if s.drive.wanted { s.say("Added up") }
+    }
+    end_totals(mut s)
+}
+
+// What is shown.
+
+/// Whether there is anything to add.
+fn State.adds(s: State) -> bool { s.drive.on() && s.totals.peers.len() > 0 }
+/// Whether what is played here goes to Google Drive.
+fn State.sends_totals(s: State) -> bool { s.drive.on() && !s.totals.book.out && (s.drive.days != 0 || !s.totals.book.told.is_empty()) }
+fn State.totals_told(s: State) -> str { if s.sends_totals() { "Your Google Drive gets it by the month. " } else { "" } }
+/// The same page as `history_page`, for all devices.
+priv fn totals_page(mut s: State, days: i64, wall: i64) -> Page needs { bitchord.net.Line, std.sys.Fs } {
+    fold_totals(mut s, false)
+    // As many days as that, today with them. A clock elsewhere may be a day ahead, and not more.
+    let east = bitchord.net.Line.shift(wall)
+    let today = std.i64.div_floor(wall + east, DAY)
+    let (from, to) = if days == 0 { ("", "") } else { (bitchord.totals.day_name(today - days + 1), bitchord.totals.day_name(today + 1)) }
+    let sum = bitchord.totals.Sum {}
+    for month in total_months(s, "own") { if own_month(s, month) is .Some(m) { sum.month(m, from, to) } }
+    for p in s.totals.peers { for month in total_months(s, "peer-${p.id}") { if read_month(own_path(s, "peer-${p.id}", month), month) is .Some(m) { sum.month(m, from, to) } } }
+    let log = bitchord.totals.Sum {}
+    log.plays(s.history.plays, if days == 0 { 0 } else { wall - days * DAY })
+    log.or(sum)
+    let songs: Vec<bitchord.catalog.Item> = []
+    for x in bitchord.totals.chart(log.songs, 20) {
+        let under = "${x.artist} • ${times(std.num.max(x.plays, 0).to_u64())}"
+        songs.push(if x.here is .Some(i) { listed(s.history.plays[i], under) }
+            else if !x.video.is_empty() { listed(bitchord.history.Play { at: 0, heard: 0, title: x.title.clone(), artist: x.artist.clone(), video: x.video.clone(), file: "" }, under) }
+            // A file on another device. One can look for the song.
+            else { bitchord.catalog.Item { title: x.title.clone(), subtitle: under, browse: "$ARTIST${x.title}" } })
+    }
+    let artists: Vec<bitchord.catalog.Item> = []
+    for x in bitchord.totals.chart(log.artists, 10) { artists.push(bitchord.catalog.Item { title: x.title.clone(), subtitle: "${times(std.num.max(x.plays, 0).to_u64())} • ${bitchord.history.length((x.ms / 1000).to_u64())}", browse: "$ARTIST${x.title}" }) }
+    let page = history_page(s, days, wall)
+    let shelves: Vec<bitchord.catalog.Shelf> = []
+    if songs.len() > 0 { shelves.push(bitchord.catalog.Shelf { title: "Most played", list: true, items: songs }) }
+    if artists.len() > 0 { shelves.push(bitchord.catalog.Shelf { title: "Artists", list: true, items: artists }) }
+    for x in page.shelves { if x.title == "Lately" { let one = x.clone(); one.title = "Lately on this device"; shelves.push(one) } }
+    page.along = Vec.filled(shelves.len(), 0u64)
+    page.shelves = shelves
+    page.note = log.line()
+    page
+}
+/// Which of the two the page is about.
+priv fn total_spans(s: State, mut v: ui.View<Msg>) {
+    v.row("devices", ui.Box { gap: 8.0, pad: sides(GUTTER, 4.0) }) { mut v =>
+        for x in [(false, "This device"), (true, "All devices")] {
+            let on = x.0 == s.totals.all
+            let look = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(white(s, if on { 0.24 } else { 0.08 })), hover_bg: .Some(white(s, 0.20)), pressed_bg: .Some(white(s, 0.30)) }))
+            v.row(x.1, ui.Box { w: .Fixed { pt: 116.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style: look }) { mut v =>
+                v.on_click(.Drive { to: .All { on: x.0 } })
+                v.describe_label(x.1)
+                words(mut v, "text", x.1, 14.0, MEDIUM, white(s, 1.0))
+            }
+        }
+    }
+}
+
+priv fn device_count(s: State) -> str {
+    if s.drive.job is .Remove { .. } { return "Removing" }
+    if s.drive.job == .Totals || s.drive.job is .Become { .. } { return "Working" }
+    let n = s.totals.peers.len() + if s.totals.book.device.is_empty() || s.totals.book.out { 0 } else { 1 }
+    if !s.totals.trouble.is_empty() { "Not up to date" } else if s.totals.book.pulled == 0 { "" } else { "$n" }
+}
+priv fn chosen_name(s: State) -> str {
+    for p in s.totals.peers { if p.id == s.totals.chosen { return p.name.clone() } }
+    total_name(s)
+}
+priv fn month_count(n: u64) -> str { if n == 1 { "1 month" } else { "$n months" } }
+priv fn totals_head(s: State, what: DrivePage) -> (str, str) {
+    match what {
+        .Devices => ("Your devices", if !s.totals.trouble.is_empty() { s.totals.trouble.clone() } else if !s.totals.book.parted.is_empty() { s.totals.book.parted.clone() } else { "What they played adds up in Your listening" })
+        .Become => ("Go on as ${chosen_name(s)}?", "For when this device takes its place")
+        .Remove => ("Remove ${chosen_name(s)}?", if s.totals.chosen == s.totals.book.device { "Its months leave Google Drive" } else { "What it played goes, and can't be brought back" })
+        _ => (chosen_name(s), if s.totals.chosen == s.totals.book.device { "This device" } else { "" })
+    }
+}
+priv fn totals_rows(s: State, what: DrivePage) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    let own = s.totals.chosen == s.totals.book.device
+    match what {
+        .Devices => {
+            if !s.totals.book.device.is_empty() { out.push(Choice { glyph: .Headphones, label: "${total_name(s)}, this device", detail: if s.totals.book.out { "Not counted" } else if s.totals.book.told.is_empty() { if s.totals.book.pulled == 0 { "Not in Google Drive yet" } else { "Sent nothing yet" } } else { month_count(s.totals.book.put.len()) }, msg: .Drive { to: .Member { id: s.totals.book.device.clone() } } }) }
+            for p in s.totals.peers { out.push(Choice { glyph: .Speaker, label: p.name.clone(), detail: "${month_count(p.held.len())}, ${bitchord.history.ago(p.at, s.drive.wall).lower()}", msg: .Drive { to: .Member { id: p.id.clone() } } }) }
+            out.push(Choice { glyph: .Again, label: "Add up now", detail: if s.totals.book.pulled == 0 { "" } else { "Last: ${bitchord.history.ago(s.totals.book.pulled, s.drive.wall).lower()}" }, msg: .Drive { to: .AddUp } })
+        }
+        .Device => {
+            if own && s.totals.book.out { out.push(Choice { glyph: .Add, label: "Count this device again", msg: .Drive { to: .Count } }) }
+            else {
+                if !own { out.push(Choice { glyph: .Again, label: "Go on as this device", detail: "When it was reset, or this one replaces it", msg: .Drive { to: .Open { what: .Become } } }) }
+                out.push(Choice { glyph: .Bin, label: "Remove", detail: "From Google Drive and from the sum", msg: .Drive { to: .Open { what: .Remove } } })
+            }
+            out.push(Choice { glyph: .Leave, label: "Do nothing", msg: .CloseMenu })
+        }
+        .Become => {
+            out.push(Choice { glyph: .Again, label: "Go on as it", detail: "If it is still in use, that one gets a new name", msg: .Drive { to: .Become } })
+            out.push(Choice { glyph: .Leave, label: "Do nothing", msg: .CloseMenu })
+        }
+        .Remove => {
+            out.push(Choice { glyph: .Bin, label: "Remove it", detail: if own { "Your listening stays on this device" } else { "If it is still in use, it comes back" }, msg: .Drive { to: .Remove } })
+            out.push(Choice { glyph: .Leave, label: "Keep it", msg: .CloseMenu })
+        }
+        _ => ()
+    }
+    out
+}

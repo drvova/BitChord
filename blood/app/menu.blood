@@ -68,7 +68,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Sleep => ("Sleep timer", s.sleep_line())
                 .Speed => ("Playback speed", "Songs keep their pitch")
                 .Tongue => ("Translate lyrics", "Lyrics you look at go to Google Translate for it")
-                .Forget => ("Forget what you listened to?", "ListenBrainz keeps what it was told.")
+                .Forget => ("Forget what you listened to?", if s.sends_totals() { "Google Drive forgets it later, ListenBrainz doesn't" } else { "ListenBrainz keeps what it was told." })
                 .Exact => ("Turn on bit-perfect USB?", "It plays at full volume: turn the DAC down first")
                 .Fade => ("Crossfade", "While Automix is off")
                 .Drive { what } => drive_head(s, what)

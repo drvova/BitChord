@@ -1,0 +1,541 @@
+/// What several devices of one person listened to, added up: `BucketMath.kt`, `ReplaySync.kt` and what
+/// `ListeningStats.kt` keeps. Each device writes months of its own into Google Drive and nobody else's, so whatever is
+/// read there can be added without counting a play twice. The files are named and written as the Kotlin app's are.
+namespace bitchord.totals
+
+/// Milliseconds and plays of one day.
+@derive(std.Json, Eq, Show)
+pub struct Day { pub ms: i64 = 0, pub plays: i64 = 0 }
+
+/// `TrackEntry`. The names and the order of the fields are the file's.
+@derive(std.Json, Eq, Show)
+pub struct Track {
+    pub id: str
+    pub title: str = ""
+    pub artist: str = ""
+    pub album: Option<str> = .None
+    pub albumId: Option<str> = .None
+    pub artistId: Option<str> = .None
+    pub art: Option<str> = .None
+    pub ms: i64 = 0
+    pub plays: i64 = 0
+    pub last: i64 = 0
+    pub days: Map<str, Day> = Map.new()
+    pub podcast: bool = false
+}
+/// `NameEntry`: an artist or an album.
+@derive(std.Json, Eq, Show)
+pub struct Name {
+    pub name: str = ""
+    pub sub: Option<str> = .None
+    pub art: Option<str> = .None
+    pub id: Option<str> = .None
+    pub ms: i64 = 0
+    pub plays: i64 = 0
+    pub key: Option<str> = .None
+    pub days: Map<str, Day> = Map.new()
+}
+/// `StoredBucket`: one month of one device.
+@derive(std.Json, Eq, Show)
+pub struct Month {
+    pub version: i64 = 1
+    pub month: str
+    pub tracks: Vec<Track> = []
+    pub artists: Vec<Name> = []
+    pub albums: Vec<Name> = []
+    pub hours: Vec<i64> = []
+    pub days: Map<str, i64> = Map.new()
+    pub trackDays: Option<Map<str, Day>> = .None
+    pub artistDays: Option<Map<str, Day>> = .None
+    pub albumDays: Option<Map<str, Day>> = .None
+}
+/// `DeviceManifest`, written after the months it lists. `stamp` is only this app's: the Kotlin app leaves it out.
+@derive(std.Json)
+pub struct Device {
+    pub schema: i64 = 1
+    pub deviceId: str
+    pub name: str = ""
+    pub ownerInstall: str = ""
+    pub updatedAt: i64 = 0
+    pub versionName: str = ""
+    pub months: Map<str, str> = Map.new()
+    /// The Kotlin app's settings are in here, which mean nothing to this one.
+    pub settings: Map<str, str> = Map.new()
+    pub stamp: str = ""
+}
+/// `KEEP_MONTHS`, `MAX_TRACKS` and `MAX_NAMES`.
+pub const MONTHS: u64 = 36
+priv const TRACKS: u64 = 600
+priv const NAMES: u64 = 400
+/// What is taken from others at most: devices, and the bytes of a file as it lies there. `bitchord.net` has the limit
+/// for what comes out of it.
+pub const DEVICES: u64 = 32
+pub const FILE: u64 = 1_000_000
+priv const ENTRIES: u64 = 20_000
+/// Nobody listens for longer in a month, so anything above is damage.
+priv const LONGEST: i64 = 40 * 86_400_000
+priv const OFTENEST: i64 = 1_000_000
+
+/// Whether this can be a month's name, "2026-12".
+pub fn is_month(s: str) -> bool {
+    if s.len() != 7 || s.byte(4) != '-' { return false }
+    for i in 0..7 { if i != 4 && (s.byte(i) < '0' || s.byte(i) > '9') { return false } }
+    let m = std.num.parse_u64(s[5..7].clone()) ?? 0
+    m >= 1 && m <= 12
+}
+/// Whether this can be a device's number: it becomes a part of a file's name.
+pub fn is_device(s: str) -> bool {
+    if s.is_empty() || s.len() > 64 { return false }
+    for i in 0..s.len() { let b = s.byte(i); if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '-' || b == '_') { return false } }
+    true
+}
+
+pub fn write(m: Month) -> str { std.json.encode<Month>(m) }
+/// SHA-256, by which a month is known to be the one that was sent.
+pub fn hash(text: str) -> str { std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(text))) }
+
+priv fn sane(ms: i64, plays: i64) -> bool { ms >= 0 && ms <= LONGEST && plays >= 0 && plays <= OFTENEST }
+priv fn sane_days(all: Map<str, Day>) -> bool {
+    if all.len() > 40 { return false }
+    for (_, d) in all.entries() { if !sane(d.ms, d.plays) { return false } }
+    true
+}
+priv fn sane_names(all: [Name]) -> bool { for x in all { if !sane(x.ms, x.plays) || !sane_days(x.days) { return false } }; true }
+/// A month as somebody wrote it, or None when it isn't the month `name` or can't be right.
+pub fn read(text: str, name: str) -> Option<Month> {
+    let m = try { std.json.decode<Month>(text)? } catch { std.json.Bad { .. } => return .None }
+    if m.month != name || !is_month(name) || m.tracks.len() > ENTRIES || m.artists.len() > ENTRIES || m.albums.len() > ENTRIES || m.hours.len() > 24 || m.days.len() > 31 { return .None }
+    let seen: Set<str> = Set.new()
+    for t in m.tracks { if t.id.is_empty() || !sane(t.ms, t.plays) || t.last < 0 || !sane_days(t.days) || !seen.insert(t.id.clone()) { return .None } }
+    if !sane_names(m.artists) || !sane_names(m.albums) { return .None }
+    for h in m.hours { if !sane(h, 0) { return .None } }
+    for (d, ms) in m.days.entries() { let n = std.num.parse_u64(d) ?? 0; if n < 1 || n > 31 || !sane(ms, 0) { return .None } }
+    while m.hours.len() < 24 { m.hours.push(0) }
+    .Some(m)
+}
+/// None when that is no manifest, or one that a newer app made.
+pub fn read_device(text: str, id: str) -> Option<Device> {
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => return .None }
+    let x = doc.root()
+    let own = if x.get("deviceId") is .Some(y) { (y.as_str() ?? "").clone() } else { "" }
+    let schema = if x.get("schema") is .Some(y) { y.as_i64() ?? 0 } else { 1 }
+    if own != id || schema < 1 || schema > 1 { return .None }
+    let out = Device { deviceId: own }
+    if x.get("name") is .Some(y) { out.name = plain_name(y.as_str() ?? "") }
+    if x.get("ownerInstall") is .Some(y) { out.ownerInstall = (y.as_str() ?? "").clone() }
+    if x.get("stamp") is .Some(y) { out.stamp = (y.as_str() ?? "").clone() }
+    if x.get("updatedAt") is .Some(y) { out.updatedAt = std.num.max(y.as_i64() ?? 0, 0) }
+    if x.get("months") is .Some(all) {
+        let it = all.fields()
+        while it.next(all) is .Some(f) { let m = f.key_str(); if is_month(m) && out.months.len() < 1200 { out.months.insert(m, "") } }
+    }
+    .Some(out)
+}
+/// One line, and 60 letters at most.
+pub fn plain_name(s: str) -> str {
+    let one = s.replace("\n", " ").replace("\r", " ").replace("\t", " ").trim().clone()
+    let n: u64 = 0
+    for i in 0..one.len() { if one.byte(i) & 192 != 128 { if n == 60 { return one[0..i].clone() }; n += 1 } }
+    if one.is_empty() { "A device" } else { one }
+}
+
+// Names of artists.
+
+priv fn blank(b: u8) -> bool { b == ' ' || (b >= 9 && b <= 13) }
+priv const JOINTS: [str; 7] = ["&", "x", "feat", "feat.", "ft", "ft.", "featuring"]
+/// The first one named, `primaryArtist`: a guest's song is on the chart of whose song it is.
+pub fn lead(credit: str) -> str {
+    let from: u64 = 0
+    let i: u64 = 0
+    let n = credit.len()
+    while i <= n {
+        let end = i == n || credit.byte(i) == ','
+        let next = i + 1
+        if !end && blank(credit.byte(i)) {
+            let a = i
+            while a < n && blank(credit.byte(a)) { a += 1 }
+            let b = a
+            while b < n && !blank(credit.byte(b)) && credit.byte(b) != ',' { b += 1 }
+            if b < n && blank(credit.byte(b)) { let word = credit[a..b].lower(); for j in JOINTS { if word == j { end = true; next = b } } }
+            if !end { i = a; continue }
+        }
+        if end {
+            let name = credit[from..i].trim()
+            if !name.is_empty() { return name.clone() }
+            from = next
+            i = next
+            continue
+        }
+        i += 1
+    }
+    credit.trim().clone()
+}
+priv const BETWEEN: str = "\u{1f}"
+/// What an album is filed under: its number, or its name and whose it is.
+priv fn album_key(x: Name) -> str { if x.id is .Some(id) { return id.clone() }; "${x.name.lower()}$BETWEEN${(x.sub ?? "").lower()}" }
+priv fn local(id: str) -> bool { id.starts_with("file://") || id.starts_with("content://") }
+/// A file's number means nothing elsewhere, so files are told apart by title and artist: `mergeKey`.
+priv fn song_key(id: str, title: str, artist: str) -> str { if local(id) { "local$BETWEEN${title.lower()}$BETWEEN${artist.lower()}" } else { id.clone() } }
+/// What a play is filed under. A file's path stays here: only what it comes out as is told.
+fn number(p: bitchord.history.Play) -> str { if p.video.is_empty() { "file://${hash("${p.file}\n${p.title}")[0..32]}" } else { p.video.clone() } }
+
+// Counting one's own plays.
+
+/// A piece of a play that lies in one hour, by the clock on the wall `east` seconds east of London.
+priv struct Piece { month: str, day: str, date: i64, hour: u64, ms: i64 }
+priv fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+/// "2026-12-29" for days since 1970.
+pub fn day_name(days: i64) -> str { let d = std.time.civil_from_days(std.num.clamp(days, -700_000, 2_900_000)); "${d.year}-${two(d.month.to_i64())}-${two(d.day.to_i64())}" }
+priv fn pieces(p: bitchord.history.Play, east: i64) -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    let at = p.at + east
+    let left = std.num.min(p.heard, 86400).to_i64()
+    loop {
+        let days = std.i64.div_floor(at, 86400)
+        let second = at - days * 86400
+        let n = std.num.min(left, 3600 - second % 3600)
+        let day = day_name(days)
+        out.push(Piece { month: day[0..7].clone(), day: day.clone(), date: std.num.parse_i64(day[8..10].clone()) ?? 1, hour: (second / 3600).to_u64(), ms: n * 1000 })
+        at += n
+        left -= n
+        if left <= 0 { break }
+    }
+    out
+}
+priv fn note(mut all: Map<str, Day>, day: str, ms: i64, plays: i64) {
+    let was = all.lookup(day) ?? Day {}
+    all.insert(day.clone(), Day { ms: was.ms + ms, plays: was.plays + plays })
+}
+/// The months these plays are in, the oldest first. `east` has the time zone of each.
+pub fn months_of(all: [bitchord.history.Play], east: [i64]) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..all.len { for x in pieces(all[i], east[i]) { if !out.contains(x.month) { out.push(x.month.clone()) } } }
+    out.sort()
+    out
+}
+/// Counts those of the plays that are in this month, as `ListeningStats.record` does while they are heard.
+pub fn Month.count(mut m: Month, all: [bitchord.history.Play], east: [i64]) {
+    while m.hours.len() < 24 { m.hours.push(0) }
+    let songs: Map<str, u64> = Map.new()
+    for i in 0..m.tracks.len() { songs.insert(m.tracks[i].id.clone(), i) }
+    let artists: Map<str, u64> = Map.new()
+    for i in 0..m.artists.len() { artists.insert(lead(m.artists[i].name).lower(), i) }
+    let song_days = owned(m.trackDays)
+    let artist_days = owned(m.artistDays)
+    for i in 0..all.len {
+        let p = all[i]
+        let one = pieces(p, east[i])
+        for at in 0..one.len() {
+            let x = one[at]
+            if x.month != m.month { continue }
+            // It is a play on the day it began.
+            let n: i64 = if at == 0 { 1 } else { 0 }
+            let id = number(p)
+            let art: Option<str> = if p.video.is_empty() { .None } else { .Some("https://i.ytimg.com/vi/${p.video}/hqdefault.jpg") }
+            let t = songs.lookup(id) ?? m.tracks.len()
+            if t == m.tracks.len() { m.tracks.push(Track { id: id.clone(), title: p.title.clone(), artist: p.artist.clone(), art: art.clone() }); songs.insert(id, t) }
+            m.tracks[t].ms += x.ms
+            m.tracks[t].plays += n
+            m.tracks[t].last = std.num.max(m.tracks[t].last, (p.at + p.heard.to_i64()) * 1000)
+            note(mut m.tracks[t].days, x.day, x.ms, n)
+            note(mut song_days, x.day, x.ms, n)
+            let who = lead(p.artist)
+            if !who.is_empty() {
+                let key = who.lower()
+                let a = artists.lookup(key) ?? m.artists.len()
+                if a == m.artists.len() { m.artists.push(Name { name: who, art, key: .Some(key.clone()) }); artists.insert(key, a) }
+                m.artists[a].ms += x.ms
+                m.artists[a].plays += n
+                note(mut m.artists[a].days, x.day, x.ms, n)
+                note(mut artist_days, x.day, x.ms, n)
+            }
+            m.hours[x.hour] += x.ms
+            m.days.insert("${x.date}", (m.days.lookup("${x.date}") ?? 0) + x.ms)
+        }
+    }
+    m.trackDays = .Some(song_days)
+    m.artistDays = .Some(artist_days)
+    m.albumDays = .Some(owned(m.albumDays))
+}
+/// Leaves out the ones that were heard least when there are too many: `prune`.
+pub fn Month.trim(mut m: Month) {
+    if m.tracks.len() > TRACKS { let least = nth([x.ms for x in m.tracks], TRACKS); let left: Vec<Track> = []; for x in m.tracks { if x.ms >= least && left.len() < TRACKS { left.push(x.clone()) } }; m.tracks = left }
+    trim_names(mut m.artists)
+    trim_names(mut m.albums)
+}
+priv fn trim_names(mut all: Vec<Name>) {
+    if all.len() <= NAMES { return }
+    let least = nth([x.ms for x in all], NAMES)
+    let left: Vec<Name> = []
+    for x in all { if x.ms >= least && left.len() < NAMES { left.push(x.clone()) } }
+    all = left
+}
+/// The `n`th largest.
+priv fn nth(move all: Vec<i64>, n: u64) -> i64 { all.sort(); all[all.len() - n] }
+
+// Adding and taking away.
+
+priv fn days_plus(mut a: Map<str, Day>, b: Map<str, Day>) { for (d, x) in b.entries() { note(mut a, d, x.ms, x.plays) } }
+priv fn days_minus(a: Map<str, Day>, b: Map<str, Day>) -> Map<str, Day> {
+    let out: Map<str, Day> = Map.new()
+    for (d, x) in a.entries() {
+        let old = b.lookup(d) ?? Day {}
+        let left = Day { ms: std.num.max(x.ms - old.ms, 0), plays: std.num.max(x.plays - old.plays, 0) }
+        if left.ms > 0 || left.plays > 0 { out.insert(d.clone(), left) }
+    }
+    out
+}
+priv fn owned(x: Option<Map<str, Day>>) -> Map<str, Day> { if x is .Some(all) { all.clone() } else { Map.new() } }
+priv fn both(a: Option<Map<str, Day>>, b: Option<Map<str, Day>>) -> Option<Map<str, Day>> {
+    if a is .None && b is .None { return .None }
+    let out = owned(a)
+    days_plus(mut out, b ?? Map.new())
+    .Some(out)
+}
+priv fn less(a: Option<Map<str, Day>>, b: Option<Map<str, Day>>) -> Option<Map<str, Day>> { if a is .Some(x) { .Some(days_minus(x, b ?? Map.new())) } else { .None } }
+/// `absorb`.
+priv fn Track.add(mut a: Track, b: Track) {
+    a.ms += b.ms
+    a.plays += b.plays
+    a.last = std.num.max(a.last, b.last)
+    a.podcast = a.podcast || b.podcast
+    if a.album is .None { a.album = b.album.clone() }
+    if a.albumId is .None { a.albumId = b.albumId.clone() }
+    if a.artistId is .None { a.artistId = b.artistId.clone() }
+    if a.art is .None { a.art = b.art.clone() }
+    days_plus(mut a.days, b.days)
+}
+priv fn Name.add(mut a: Name, b: Name) {
+    a.ms += b.ms
+    a.plays += b.plays
+    if a.art is .None { a.art = b.art.clone() }
+    if a.id is .None { a.id = b.id.clone() }
+    days_plus(mut a.days, b.days)
+}
+priv fn name_key(x: Name, album: bool) -> str { if album { album_key(x) } else { lead(x.name).lower() } }
+priv fn names_plus(a: [Name], b: [Name], album: bool) -> Vec<Name> {
+    let out: Vec<Name> = []
+    let at: Map<str, u64> = Map.new()
+    for all in [a, b] { for x in all {
+        let key = name_key(x, album)
+        if at.lookup(key) is .Some(i) { out[i].add(x) } else { at.insert(key, out.len()); out.push(x.clone()) }
+    } }
+    out
+}
+priv fn names_minus(a: [Name], b: [Name], album: bool) -> Vec<Name> {
+    let at: Map<str, u64> = Map.new()
+    for i in 0..b.len { at.insert(name_key(b[i], album), i) }
+    let out: Vec<Name> = []
+    for x in a {
+        let one = x.clone()
+        if at.lookup(name_key(x, album)) is .Some(i) {
+            one.ms = std.num.max(x.ms - b[i].ms, 0)
+            one.plays = std.num.max(x.plays - b[i].plays, 0)
+            one.days = days_minus(x.days, b[i].days)
+            if one.ms == 0 && one.plays == 0 { continue }
+        }
+        out.push(one)
+    }
+    out
+}
+/// The two added up. They are of the same month.
+pub fn plus(a: Month, b: Month) -> Month {
+    let out = Month { version: std.num.max(a.version, b.version), month: a.month.clone(), artists: names_plus(a.artists, b.artists, false), albums: names_plus(a.albums, b.albums, true), days: a.days.clone(), trackDays: both(a.trackDays, b.trackDays), artistDays: both(a.artistDays, b.artistDays), albumDays: both(a.albumDays, b.albumDays) }
+    let at: Map<str, u64> = Map.new()
+    for all in [a.tracks.view_of(), b.tracks.view_of()] { for x in all {
+        if at.lookup(x.id) is .Some(i) { out.tracks[i].add(x) } else { at.insert(x.id.clone(), out.tracks.len()); out.tracks.push(x.clone()) }
+    } }
+    for i in 0..24 { out.hours.push((a.hours.get_cloned(i) ?? 0) + (b.hours.get_cloned(i) ?? 0)) }
+    for (d, ms) in b.days.entries() { out.days.insert(d.clone(), (out.days.lookup(d) ?? 0) + ms) }
+    out
+}
+/// What `a` has that `b`, an earlier copy of it, didn't. Never less than nothing.
+pub fn minus(a: Month, b: Month) -> Month {
+    let out = Month { version: a.version, month: a.month.clone(), artists: names_minus(a.artists, b.artists, false), albums: names_minus(a.albums, b.albums, true), trackDays: less(a.trackDays, b.trackDays), artistDays: less(a.artistDays, b.artistDays), albumDays: less(a.albumDays, b.albumDays) }
+    let at: Map<str, u64> = Map.new()
+    for i in 0..b.tracks.len() { at.insert(b.tracks[i].id.clone(), i) }
+    for x in a.tracks {
+        let one = x.clone()
+        if at.lookup(x.id) is .Some(i) {
+            one.ms = std.num.max(x.ms - b.tracks[i].ms, 0)
+            one.plays = std.num.max(x.plays - b.tracks[i].plays, 0)
+            one.days = days_minus(x.days, b.tracks[i].days)
+            if one.ms == 0 && one.plays == 0 { continue }
+        }
+        out.tracks.push(one)
+    }
+    for i in 0..24 { out.hours.push(std.num.max((a.hours.get_cloned(i) ?? 0) - (b.hours.get_cloned(i) ?? 0), 0)) }
+    for (d, ms) in a.days.entries() { let left = ms - (b.days.lookup(d) ?? 0); if left > 0 { out.days.insert(d.clone(), left) } }
+    out
+}
+pub fn Month.empty(m: Month) -> bool {
+    for h in m.hours { if h != 0 { return false } }
+    for (_, ms) in m.days.entries() { if ms != 0 { return false } }
+    m.tracks.len() == 0
+}
+
+// What the page shows.
+
+/// One song or artist of a chart. `here` is the place in this device's own list of plays, when it is there.
+@derive(Eq, Show)
+pub struct Row { pub title: str, pub artist: str = "", pub video: str = "", pub plays: i64 = 0, pub ms: i64 = 0, pub here: Option<u64> = .None, pub podcast: bool = false }
+pub struct Sum { pub songs: Map<str, Row> = Map.new(), pub artists: Map<str, Row> = Map.new() }
+priv const LONG_MS: i64 = 1_200_000
+
+priv fn heap(mut all: Map<str, Row>, key: str, move x: Row) {
+    if all.lookup(key) is .Some(was) {
+        x.plays += was.plays
+        x.ms += was.ms
+        x.podcast = x.podcast || was.podcast
+        // The first one named it, and the last play of it is the newest.
+        x.title = was.title.clone()
+        x.artist = was.artist.clone()
+        if x.here is .None { x.here = was.here }
+    }
+    all.insert(key.clone(), x)
+}
+/// Milliseconds and plays from `from` to `to`, days or "" for all there is. What was counted before days were counts whole.
+priv fn within(days: Map<str, Day>, ms: i64, plays: i64, from: str, to: str) -> (i64, i64) {
+    if from.is_empty() || days.len() == 0 { return (ms, plays) }
+    let out: (i64, i64) = (0, 0)
+    for (d, x) in days.entries() { if !before(d, from) && !before(to, d) { out = (out.0 + x.ms, out.1 + x.plays) } }
+    out
+}
+/// Whether one day comes before another, by their names.
+priv fn before(a: str, b: str) -> bool {
+    for i in 0..std.num.min(a.len(), b.len()) { if a.byte(i) != b.byte(i) { return a.byte(i) < b.byte(i) } }
+    a.len() < b.len()
+}
+/// Adds a device's month.
+pub fn Sum.month(mut s: Sum, m: Month, from: str, to: str) {
+    if !from.is_empty() && (before("${m.month}-31", from) || before(to, "${m.month}-01")) { return }
+    let whole = if !before("${m.month}-01", from) && !before(to, "${m.month}-31") { "" } else { from.clone() }
+    for t in m.tracks {
+        let (ms, plays) = within(t.days, t.ms, t.plays, whole, to)
+        if ms <= 0 && plays <= 0 { continue }
+        // `countsAsPodcast`: its minutes count, and it is on no chart.
+        let podcast = t.podcast || (t.album is .None && t.albumId is .None && t.ms >= LONG_MS * std.num.max(t.plays, 1))
+        heap(mut s.songs, song_key(t.id, t.title, t.artist), Row { title: t.title.clone(), artist: t.artist.clone(), video: if is_video(t.id) { t.id.clone() } else { "" }, plays, ms, podcast })
+    }
+    for a in m.artists {
+        let (ms, plays) = within(a.days, a.ms, a.plays, whole, to)
+        let name = lead(a.name)
+        if ms > 0 || plays > 0 { heap(mut s.artists, name.lower(), Row { title: name, plays, ms }) }
+    }
+}
+/// Whether that is a song's number on YouTube, as they all are.
+priv fn is_video(id: str) -> bool { id.len() == 11 && is_device(id) }
+/// Adds this device's own plays since `from`, in seconds since 1970.
+pub fn Sum.plays(mut s: Sum, all: [bitchord.history.Play], from: i64) {
+    for i in 0..all.len {
+        let p = all[i]
+        if p.at < from { continue }
+        let ms = p.heard.to_i64() * 1000
+        let key = if p.video.is_empty() { song_key("file://", p.title, p.artist) } else { p.video.clone() }
+        heap(mut s.songs, key, Row { title: p.title.clone(), artist: p.artist.clone(), video: p.video.clone(), plays: 1, ms, here: .Some(i) })
+        let who = lead(p.artist)
+        if !who.is_empty() { heap(mut s.artists, who.lower(), Row { title: who, plays: 1, ms, here: .Some(i) }) }
+    }
+}
+priv fn larger(mut a: Map<str, Row>, b: Map<str, Row>) {
+    for (key, x) in b.entries() {
+        let one = x.clone()
+        if a.lookup(key) is .Some(was) { one.plays = std.num.max(was.plays, x.plays); one.ms = std.num.max(was.ms, x.ms) }
+        a.insert(key.clone(), one)
+    }
+}
+/// The larger of the two for each song, not their sum: this device's list has plays in it that its months, or another
+/// device's, have as well, and after a restored backup nobody can tell which.
+pub fn Sum.or(mut s: Sum, own: Sum) { larger(mut s.songs, own.songs); larger(mut s.artists, own.artists) }
+
+/// The most played first, and of two as many the one heard longer.
+pub fn chart(all: Map<str, Row>, most: u64) -> Vec<Row> {
+    let out: Vec<Row> = []
+    for (_, x) in all.entries() { if !x.podcast { out.push(x.clone()) } }
+    out.sort_by_key(|x| (0 - x.plays, 0 - x.ms, x.title.clone()))
+    if out.len() > most { out.slice(0, most).clone() } else { out }
+}
+/// "214 songs, 11 hours 2 minutes".
+pub fn Sum.line(s: Sum) -> str {
+    let n: i64 = 0
+    let ms: i64 = 0
+    for (_, x) in s.songs.entries() { ms += x.ms; if !x.podcast { n += x.plays } }
+    if n == 0 && ms == 0 { "Nothing yet" } else { "$n ${if n == 1 { "song" } else { "songs" }}, ${bitchord.history.length((ms / 1000).to_u64())}" }
+}
+
+test "totals: a month is written as the Kotlin app writes it, and read back" {
+    // These bytes went through its `BucketMath.decode` and `canonicalBytes`, and came out the same.
+    let plays = [
+        bitchord.history.Play { at: 1764547190, heard: 100, title: "One \"1\"", artist: "Ann & Bob", video: "abcdefghijk", file: "" }
+        bitchord.history.Play { at: 1764550800, heard: 40, title: "Two", artist: "", video: "", file: "x/2.mp3" }
+    ]
+    // In London the first one began in November.
+    let east: Vec<i64> = [19800, 19800]
+    assert months_of(plays, east) == ["2025-12"] && day_name(20454) == "2026-01-01"
+    let m = Month { month: "2025-12" }
+    m.count(plays, east)
+    let text = write(m)
+    assert text == "{\"version\":1,\"month\":\"2025-12\",\"tracks\":[{\"id\":\"abcdefghijk\",\"title\":\"One \\\"1\\\"\",\"artist\":\"Ann & Bob\",\"album\":null,\"albumId\":null,\"artistId\":null,\"art\":\"https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg\",\"ms\":100000,\"plays\":1,\"last\":1764547290000,\"days\":{\"2025-12-01\":{\"ms\":100000,\"plays\":1}},\"podcast\":false},{\"id\":\"${number(plays[1])}\",\"title\":\"Two\",\"artist\":\"\",\"album\":null,\"albumId\":null,\"artistId\":null,\"art\":null,\"ms\":40000,\"plays\":1,\"last\":1764550840000,\"days\":{\"2025-12-01\":{\"ms\":40000,\"plays\":1}},\"podcast\":false}],\"artists\":[{\"name\":\"Ann\",\"sub\":null,\"art\":\"https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg\",\"id\":null,\"ms\":100000,\"plays\":1,\"key\":\"ann\",\"days\":{\"2025-12-01\":{\"ms\":100000,\"plays\":1}}}],\"albums\":[],\"hours\":[0,0,0,0,0,100000,40000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"days\":{\"1\":140000},\"trackDays\":{\"2025-12-01\":{\"ms\":140000,\"plays\":2}},\"artistDays\":{\"2025-12-01\":{\"ms\":100000,\"plays\":1}},\"albumDays\":{}}"
+    assert read(text, "2025-12") == .Some(m.clone()) && read(text, "2025-11") is .None
+    // Where a file lies stays here.
+    assert !text.contains("2.mp3") && number(plays[1]).starts_with("file://") && number(plays[1]).len() == 39
+    // The app from before the days wrote less, and a later one may write more.
+    let old = read("{\"month\":\"2024-02\",\"tracks\":[{\"id\":\"a\",\"title\":\"A\",\"artist\":\"B\",\"ms\":9000,\"plays\":3}],\"mood\":[1]}", "2024-02")
+    assert (old ?? m).tracks[0].plays == 3 && (old ?? m).hours.len() == 24 && (old ?? m).trackDays is .None
+}
+
+test "totals: a play over midnight is in both days, and counts on the first" {
+    let p = [bitchord.history.Play { at: 1764547170, heard: 60, title: "T", artist: "A", video: "abcdefghijk", file: "" }]
+    let east: Vec<i64> = [0]
+    assert months_of(p, east) == ["2025-11", "2025-12"]
+    let (a, b) = (Month { month: "2025-11" }, Month { month: "2025-12" })
+    a.count(p, east)
+    b.count(p, east)
+    assert a.tracks[0].plays == 1 && a.tracks[0].ms == 30000 && a.hours[23] == 30000 && b.tracks[0].plays == 0 && b.days.lookup("1") == .Some(30000)
+}
+
+test "totals: adding a month and taking it away again leaves the other" {
+    let plays = [bitchord.history.Play { at: 1764547300 + i * 5000, heard: 60 + (i % 7).to_u64(), title: "S${i % 9}", artist: "A${i % 4} feat. B", video: "video-----${i % 9}", file: "" } for i in 0i64..60]
+    let east: Vec<i64> = Vec.filled(60, 0i64)
+    let (all, first, rest) = (Month { month: "2025-12" }, Month { month: "2025-12" }, Month { month: "2025-12" })
+    all.count(plays, east)
+    first.count(plays.slice(0, 25), east.slice(0, 25))
+    rest.count(plays.slice(25, 60), east.slice(25, 60))
+    let left = minus(all, first)
+    assert left.hours == rest.hours && left.days == rest.days && left.trackDays == rest.trackDays && left.artistDays == rest.artistDays && left.tracks.len() == rest.tracks.len()
+    let sum = Sum {}
+    sum.month(plus(first, left), "", "")
+    let whole = Sum {}
+    whole.month(all, "", "")
+    assert chart(sum.songs, 50) == chart(whole.songs, 50) && chart(sum.artists, 50) == chart(whole.artists, 50) && sum.line() == whole.line()
+    // Never less than nothing, and nothing is empty.
+    assert minus(first, all).empty() && !first.empty() && minus(all, all).tracks.len() == 0
+    // What this device's own list has as well is there once.
+    whole.plays(plays, 0)
+    let once = Sum {}
+    once.plays(plays, 0)
+    once.or(sum)
+    assert once.line() == sum.line() && whole.line() != sum.line()
+}
+
+test "totals: who a song is filed under, and what may be a name" {
+    for (credit, name) in [("Ann & Bob", "Ann"), ("A&B", "A&B"), ("A , B", "A"), ("Xx x Y", "Xx"), ("x", "x"), ("ft. A", "ft. A"), ("A Featuring  B", "A"), (" , C", "C"), ("The xx", "The xx"), ("", "")] { assert lead(credit) == name }
+    assert is_month("2026-12") && !is_month("2026-13") && !is_month("2026-1") && !is_month("2026/12") && !is_month("20x6-12")
+    assert is_device("a-1") && !is_device("") && !is_device("../x") && !is_device("a b")
+    let one = "{\"schema\":1,\"deviceId\":\"d\",\"name\":\" My\\nphone \",\"ownerInstall\":\"i\",\"updatedAt\":5,\"months\":{\"2026-12\":\"ab\",\"x\":\"\"},\"settings\":{\"speed\":{\"t\":\"f\",\"v\":\"1.5\"}},\"new\":[]}"
+    let d = read_device(one, "d") ?? Device { deviceId: "" }
+    assert d.name == "My phone" && d.months.len() == 1 && d.stamp == "" && d.updatedAt == 5
+    assert read_device(one, "e") is .None && read_device(one.replace("\"schema\":1", "\"schema\":2"), "d") is .None && read_device("no", "d") is .None
+}
+
+test "totals: a chart within some days" {
+    let m = read("{\"month\":\"2026-12\",\"tracks\":[{\"id\":\"file://1\",\"title\":\"A\",\"artist\":\"B\",\"ms\":9000,\"plays\":3,\"days\":{\"2026-12-01\":{\"ms\":3000,\"plays\":1},\"2026-12-20\":{\"ms\":6000,\"plays\":2}}},{\"id\":\"talk\",\"title\":\"P\",\"ms\":3600000,\"plays\":1},{\"id\":\"content://9\",\"title\":\"a\",\"artist\":\"b\",\"album\":\"C\",\"ms\":1000,\"plays\":1}]}", "2026-12") ?? Month { month: "" }
+    let sum = Sum {}
+    sum.month(m, "2026-12-14", "2026-12-21")
+    // Two files with the same name are one song; what was there before the days counts whole; a talk is on no chart.
+    let top = chart(sum.songs, 9)
+    assert top.len() == 1 && top[0].plays == 3 && top[0].ms == 7000 && top[0].video == "" && sum.line() == "3 songs, 1 hour 0 minutes"
+    let none = Sum {}
+    none.month(m, "2027-01-01", "2027-01-08")
+    assert none.line() == "Nothing yet"
+}

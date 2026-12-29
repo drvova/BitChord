@@ -41,6 +41,9 @@ struct Drive {
     sum: str = ""
     /// The other devices' as well, the newest first. None until they were looked up.
     files: Option<Vec<bitchord.drive.Kept>> = .None
+    /// The ones on the pages before, and what the next is asked with.
+    before: Vec<bitchord.drive.Kept> = []
+    next: str = ""
     /// The one that was chosen.
     chosen: str = ""
     /// Why the last backup wasn't made.
@@ -56,13 +59,13 @@ struct Drive {
     wall: i64 = 0
 }
 @derive(Eq, Show)
-priv enum DriveJob { Nothing, BackUp, Look, Restore { id: str }, Delete { id: str } }
+priv enum DriveJob { Nothing, BackUp, Look, Restore { id: str }, Delete { id: str }, Totals, Become { id: str }, Remove { id: str } }
 @derive(Copy, Eq, Show)
-priv enum Leg { Code, Grant, Key, List, Send, Fetch, Delete }
+priv enum Leg { Code, Grant, Key, List, Send, Fetch, Delete, Sum }
 
 /// What the menu shows of it.
 @derive(Copy, Eq, Show)
-pub enum DrivePage { Steps, Keys, Code, Days, Files, One, Leave }
+pub enum DrivePage { Steps, Keys, Code, Days, Files, One, Leave, Devices, Device, Become, Remove }
 /// What can be asked of it.
 @derive(Eq, Show)
 pub enum Ride {
@@ -83,6 +86,13 @@ pub enum Ride {
     Restore
     Delete
     Leave
+    /// Adding up what all devices played: `totals.blood`.
+    AddUp
+    Member { id: str }
+    Become
+    Remove
+    Count
+    All { on: bool }
 }
 
 priv const PAGES: [(str, str, str); 3] = [
@@ -99,6 +109,7 @@ fn Drive.busy(d: Drive) -> bool { d.request != 0 || d.job != .Nothing || d.askin
 
 fn read_drive(mut s: State) needs { std.sys.Fs } {
     if s.settings.is_empty() { return }
+    read_totals(mut s)
     let x = read(beside(s, "drive")).split("\n")
     if x.len() < 10 { return }
     s.drive = Drive { id: x[0].clone(), secret: x[1].clone(), refresh: x[2].clone(), mine: x[3].clone(), stamp: x[4].clone(), sending: x[5].clone(), days: std.num.parse_i64(x[6]) ?? 1, cell: x[7] == "1", last: std.num.parse_i64(x[8]) ?? 0, name: x[9].clone() }
@@ -110,7 +121,7 @@ priv fn keep_drive(s: State) -> bool needs { std.sys.Fs } {
     write_private(beside(s, "drive"), "${d.id}\n${d.secret}\n${d.refresh}\n${d.mine}\n${d.stamp}\n${d.sending}\n${d.days}\n${if d.cell { "1" } else { "0" }}\n${d.last}\n${d.name}\n")
 }
 
-fn ride(mut s: State, move to: Ride) needs { bitchord.net.Net, std.sys.Fs } {
+fn ride(mut s: State, move to: Ride) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     match move to {
         .Open { what } => {
             s.menu = Menu { on: true, part: .Drive { what } }
@@ -143,6 +154,12 @@ fn ride(mut s: State, move to: Ride) needs { bitchord.net.Net, std.sys.Fs } {
         .Restore => { close_menu(mut s); let id = s.drive.chosen.clone(); ask_drive(mut s, .Restore { id }) }
         .Delete => { close_menu(mut s); let id = s.drive.chosen.clone(); ask_drive(mut s, .Delete { id }) }
         .Leave => leave_drive(mut s)
+        .AddUp => { close_menu(mut s); s.totals.book.parted = ""; ask_drive(mut s, .Totals) }
+        .Member { id } => { s.totals.chosen = move id; s.menu.part = .Drive { what: .Device } }
+        .Become => { close_menu(mut s); let id = s.totals.chosen.clone(); ask_drive(mut s, .Become { id }) }
+        .Remove => { close_menu(mut s); let id = s.totals.chosen.clone(); ask_drive(mut s, .Remove { id }) }
+        .Count => { close_menu(mut s); s.totals.book.out = false; ask_drive(mut s, .Totals) }
+        .All { on } => { s.totals.all = on; if s.history_days() is .Some(days) { open_history(mut s, days) } }
     }
 }
 /// 60 letters at most, like there.
@@ -153,12 +170,18 @@ priv fn short(name: str) -> str {
 }
 priv fn ask_drive(mut s: State, move job: DriveJob) {
     if !s.drive.on() { return }
+    // Adding up can be broken off anywhere, and is done again later.
+    if s.drive.job == .Totals && job != .Totals && !s.drive.wanted { drop_question(mut s); s.totals.want = true; s.drive.job = .Nothing }
     // One that was under way by itself is waited for from now on.
     if !s.drive.free() { if s.drive.job == job { s.drive.wanted = true } else if job != .Look { s.say("Google Drive is still busy with the last thing") }; return }
     s.drive.job = move job
     s.drive.wanted = true
     s.drive.renewed = false
     s.drive.step = .List
+    s.drive.before = []
+    s.drive.next = ""
+    s.totals.going = false
+    if s.drive.job == .Totals { s.totals.want = false }
 }
 priv fn drop_question(mut s: State) { if s.drive.request != 0 { s.online.dropped.push(s.drive.request) }; s.drive.request = 0 }
 
@@ -167,6 +190,7 @@ priv fn drop_question(mut s: State) { if s.drive.request != 0 { s.online.dropped
 priv fn leave_drive(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     close_menu(mut s)
     drop_question(mut s)
+    leave_totals(mut s)
     let refresh = s.drive.refresh.clone()
     let d = s.drive
     s.drive = Drive { mine: d.mine.clone(), stamp: d.stamp.clone(), sending: d.sending.clone(), days: d.days, cell: d.cell, last: d.last, name: d.name.clone() }
@@ -223,8 +247,7 @@ fn tend_drive(mut s: State, now: i64, wall: i64) needs { bitchord.audio.Player, 
     s.drive.look = false
     if !s.drive.on() { s.drive.job = .Nothing; return }
     if s.drive.job == .Nothing {
-        if !due(s, now, wall) { return }
-        ask_drive(mut s, .BackUp)
+        if due(s, now, wall) { ask_drive(mut s, .BackUp) } else if totals_due(s, now, wall) { ask_drive(mut s, .Totals) } else { return }
         s.drive.wanted = false
     }
     if s.drive.token.is_empty() || now >= s.drive.until { send_drive(mut s, .Key, bitchord.drive.ask_again(s.drive.id, s.drive.secret, s.drive.refresh)); return }
@@ -232,12 +255,13 @@ fn tend_drive(mut s: State, now: i64, wall: i64) needs { bitchord.audio.Player, 
     match s.drive.job {
         .Restore { id } => send_drive(mut s, .Fetch, bitchord.drive.fetch(id))
         .Delete { id } => send_drive(mut s, .Delete, bitchord.drive.delete(id))
-        _ => send_drive(mut s, .List, bitchord.drive.ask_files())
+        .Totals | .Become { .. } | .Remove { .. } => go_totals(mut s, now, wall)
+        _ => send_drive(mut s, .List, bitchord.drive.ask_files(s.drive.next))
     }
 }
 priv fn shut_code(mut s: State) { if s.menu.on && s.menu.part == (.Drive { what: .Code }) { close_menu(mut s) } }
 
-priv fn heard_code(mut s: State, status: u64, text: str, now: i64) needs { bitchord.net.Net, std.sys.Fs } {
+priv fn heard_code(mut s: State, status: u64, text: str, now: i64) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     s.drive.asking = false
     if status == 200 { if bitchord.drive.read_code(text) is .Some(c) {
         s.drive.until = now + c.lasts * 1000
@@ -309,11 +333,16 @@ priv fn finished(mut s: State) {
 priv fn heard_drive(mut s: State, status: u64, text: str, now: i64, wall: i64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     if status == 401 && !s.drive.renewed { s.drive.renewed = true; s.drive.token = ""; return }
     if status == 401 { signed_out(mut s, now); return }
+    if s.drive.step == .Sum { if status != 0 { s.drive.renewed = false }; heard_totals(mut s, status, text, now); return }
     let gone = s.drive.step == .Delete && status == 404
     if (status < 200 || status >= 300) && !gone { failed(mut s, bitchord.drive.trouble(status, text), now); return }
     match s.drive.step {
         .List => {
             let .Some(all) = bitchord.drive.read_files(text) else { failed(mut s, bitchord.drive.trouble(0, ""), now); return }
+            for k in s.drive.before { all.push(k.clone()) }
+            let next = bitchord.drive.read_next(text)
+            if !next.is_empty() && next != s.drive.next && all.len() < 1000 { s.drive.before = all; s.drive.next = next; return }
+            all.sort_by_key(|k| 0 - k.at)
             s.drive.files = .Some(all.clone())
             if s.drive.job == .BackUp { send_up(mut s, all, now) } else { s.drive.trouble = ""; finished(mut s) }
         }
@@ -327,6 +356,7 @@ priv fn heard_drive(mut s: State, status: u64, text: str, now: i64, wall: i64) n
             s.drive.parted = false
             let _ = keep_drive(s)
             if s.drive.wanted { s.say("Backed up to Google Drive") }
+            s.totals.want = true
             finished(mut s)
         }
         .Fetch => {
@@ -398,11 +428,13 @@ priv fn drive_card(s: State, mut v: ui.View<Msg>, inset: ui.Insets, card: ui.Sty
         rule(s, mut v, 2, 56.0)
         line_to(s, mut v, "read", "Restore", .Again, if d.job is .Restore { .. } { "Restoring" } else { "" }, .Drive { to: .Open { what: .Files } })
         rule(s, mut v, 3, 56.0)
+        line_to(s, mut v, "devices", "Your devices", .Headphones, device_count(s), .Drive { to: .Open { what: .Devices } })
+        rule(s, mut v, 4, 56.0)
         line_to(s, mut v, "leave", "Disconnect", .RowOut, "", .Drive { to: .Open { what: .Leave } })
     } }
     let about = if d.code is .Some(c) { "Open ${c.page.replace("https://", "")} in any browser and type ${c.code} there." }
         else if !d.trouble.is_empty() { if d.trouble.ends_with(".") { d.trouble.clone() } else { "${d.trouble}." } }
-        else if d.on() { "One backup for each device, in a folder of your Drive that only this app sees. It backs up by itself while the app is open." }
+        else if d.on() { "One backup for each device, in a folder of your Drive that only this app sees. It backs up by itself while the app is open. What each device played goes there too, for Your listening on all of them." }
         else { "The same as above, in a folder of your Drive that only this app sees. Google wants a client ID for it, which you make for free. It takes a few minutes, once." }
     footer(s, mut v, "drive footer", about)
 }
@@ -415,6 +447,7 @@ priv fn drive_head(s: State, what: DrivePage) -> (str, str) {
         .Days => ("Back up by itself", "While the app is open")
         .Files => ("Backups in Google Drive", "Choose one to restore or delete it")
         .One => ("Restore $name?", "Its settings replace yours, the rest is added")
+        .Devices | .Device | .Become | .Remove => totals_head(s, what)
         .Leave => ("Disconnect Google Drive?", "The backups there are left alone")
         _ => ("Google Drive", "")
     }
@@ -440,6 +473,7 @@ priv fn drive_rows(s: State, what: DrivePage) -> Vec<Choice> {
             out.push(Choice { glyph: .RowOut, label: "Disconnect", detail: "Forgets the client ID and secret here", msg: .Drive { to: .Leave } })
             out.push(Choice { glyph: .Leave, label: "Stay connected", msg: .CloseMenu })
         }
+        .Devices | .Device | .Become | .Remove => return totals_rows(s, what)
         .Keys | .Code => ()
     }
     out

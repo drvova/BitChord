@@ -18,7 +18,7 @@ typedef struct {
     void (*close)(void);
 } Dac;
 
-// What there is to say of it: `Why` in app/exact.blood.
+// What there is to say of it: `Why` in audio.blood.
 enum { WHY_OFF, WHY_NO_DAC, WHY_PLAYS, WHY_WAITS, WHY_COMING, WHY_BUSY, WHY_UNFIT, WHY_SOURCE, WHY_SPEAKER, WHY_ELSEWHERE, WHY_FAILED };
 enum { REFUSALS = 16 };
 static struct {

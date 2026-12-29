@@ -55,6 +55,15 @@ pub extern service Player {
     fn cast_stop() = "bc_audio_cast_stop"
     /// How many fetch it now.
     fn cast_listeners() -> u32 = "bc_audio_cast_listeners"
+    /// Whether songs go to a USB DAC as they are, when there is one; seeing to that, as often as a song is; and what came of it.
+    fn exact(on: bool) = "bc_audio_exact_set"
+    fn exact_tend() = "bc_audio_exact_tend"
+    fn exact_state(mut facts: [u32], mut name: [u8]) -> u32 = "bc_audio_exact_state"
+    /// This device has a way to do that.
+    fn exact_can() -> bool = "bc_audio_exact_can"
+    /// For tests: plugs in a DAC that takes so much, or with 0 pulls it out, and has it play.
+    fn exact_pretend(rate: u32, bits: u32) = "bc_audio_exact_pretend"
+    fn exact_take(mut out: [u8]) -> u32 = "bc_audio_exact_take"
     fn render(mut out: [f32]) = "bc_audio_render"
 }
 
@@ -78,6 +87,8 @@ pub struct Now {
     pub waiting: bool = false
     /// A live broadcast, which has no length and no other place to go.
     pub live: bool = false
+    /// There is a DAC that songs go to as they are.
+    pub exact: bool = false
 }
 
 pub fn now() -> Now needs { Player } {
@@ -88,6 +99,7 @@ pub fn now() -> Now needs { Player } {
     n.armed = bits & 4 != 0
     n.waiting = bits & 8 != 0
     n.live = bits & 16 != 0
+    n.exact = bits & 32 != 0
     n
 }
 
@@ -127,6 +139,39 @@ pub fn studied() -> Option<bitchord.mix.Study> needs { Player } {
     let all = std.Vec.filled<f64>(n.to_u64(), 0.0)
     Player.study_take(mut all)
     .Some(bitchord.mix.study(all))
+}
+
+/// Whether songs go to a DAC as they are, or why not. In the order of `exact.h`.
+@derive(Copy, Eq, Show)
+pub enum Why { Off, NoDac, Plays, Waits, Coming, Busy, Unfit, Source, Speaker, Elsewhere, Failed }
+
+@derive(Eq, Show)
+pub struct Straight {
+    pub why: Why = .Off
+    /// The DAC's name.
+    pub name: str = ""
+    /// What it was opened at, or would have to be.
+    pub rate: u64 = 0
+    pub bits: u64 = 0
+    /// The song's own bits, 0 for one that isn't lossless.
+    pub own: u64 = 0
+    pub there: bool = false
+    pub open: bool = false
+    /// It was just pulled out of a song. Said once.
+    pub gone: bool = false
+}
+
+pub fn straight() -> Straight needs { Player } {
+    let facts = std.Vec.filled<u32>(5, 0)
+    let name = std.Vec.filled<u8>(128, 0)
+    let len = Player.exact_state(mut facts, mut name).to_u64()
+    let all: [Why; 11] = [.Off, .NoDac, .Plays, .Waits, .Coming, .Busy, .Unfit, .Source, .Speaker, .Elsewhere, .Failed]
+    Straight {
+        why: all[std.num.min(facts[0].to_u64(), 10)]
+        name: (std.text.from_utf8_slice(name[0..len]) ?? "USB DAC").clone()
+        rate: facts[1].to_u64(), bits: facts[2].to_u64(), own: facts[3].to_u64()
+        there: facts[4] & 1 != 0, open: facts[4] & 2 != 0, gone: facts[4] & 4 != 0
+    }
 }
 
 /// Somewhere the sound can come out.

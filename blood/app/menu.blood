@@ -68,6 +68,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Speed => ("Playback speed", "Songs keep their pitch")
                 .Tongue => ("Translate lyrics", "Lyrics you look at go to Google Translate for it")
                 .Forget => ("Forget what you listened to?", "ListenBrainz keeps what it was told.")
+                .Exact => ("Turn on bit-perfect USB?", "It plays at full volume: turn the DAC down first")
                 .Fade => ("Crossfade", "While Automix is off")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
             }
@@ -86,6 +87,10 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
         .Tongue => {
             out.push(Choice { glyph: if s.tongue.is_empty() { .Check } else { .Leave }, label: "Off", msg: .Tongue { to: "" } })
             for t in bitchord.translate.TONGUES { out.push(Choice { glyph: if s.tongue == t.0 { .Check } else { .Lyrics }, label: t.1.clone(), msg: .Tongue { to: t.0.clone() } }) }
+        }
+        .Exact => {
+            out.push(Choice { glyph: .Headphones, label: "Turn it on", msg: .Exact { on: true } })
+            out.push(Choice { glyph: .Leave, label: "Leave it off", msg: .CloseMenu })
         }
         .Forget => {
             out.push(Choice { glyph: .Bin, label: "Forget it all", msg: .ForgetHistory })

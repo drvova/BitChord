@@ -106,7 +106,7 @@ pub fn Phone.card(p: Phone) -> str {
     let .Some(song) = s.song() else { return "" }
     let bits: u64 = (if s.now.playing { 1 } else { 0 }) + (if s.loading || s.now.waiting { 2 } else { 0 }) + (if s.now.live { 4 } else { 0 })
         + (if s.queue.shuffled { 8 } else { 0 }) + (match s.queue.repeat { .Off => 0, .All => 16, .One => 32 }) + (if s.queue.next_at(true) is .Some(_) { 64 } else { 0 }) + (if s.liked(song) { 128 } else { 0 })
-        + std.f64.round((if s.together || s.now.live { 1.0 } else { s.speed }) * 100.0).to_u64() * 256
+        + std.f64.round((if s.together || s.now.live || s.now.exact { 1.0 } else { s.speed }) * 100.0).to_u64() * 256
     "${s.songs[song].title.replace("\n", " ")}\n${s.songs[song].artist.replace("\n", " ")}\n${s.now.position.to_u64()}\n${s.now.duration.to_u64()}\n$bits"
 }
 

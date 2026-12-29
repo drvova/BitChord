@@ -23,6 +23,11 @@ cp "$kotlin"/drawable/ic_widget_*.xml "$kotlin"/drawable/widget_*.xml "$kotlin/d
 cp "$kotlin/font/sf_pro_display_semibold.otf" "$out/res/font/"
 cp ../tv/src/main/res/drawable-xhdpi/tv_banner.png "$out/res/drawable-xhdpi/"
 
+# Automix's models, and what runs them: the Kotlin app's own cut of ONNX Runtime (../native/onnxruntime).
+mkdir -p "$out/assets/models"
+cp ../app/src/main/assets/beat_this_final0_q8.onnx ../app/src/main/assets/vocals_umxhq_int8.onnx "$out/assets/models/"
+unzip -p ../app/libs/onnxruntime-android-1.28.0-automix.aar jni/arm64-v8a/libonnxruntime.so > "$out/lib/arm64-v8a/libonnxruntime.so"
+
 # Each library is checked against its sum, and opened up in a folder of its own.
 libraries=$out/libraries
 mkdir -p "$libraries"
@@ -54,7 +59,7 @@ cp android/watch.xml android/widget.xml "$out/res/values/"
 "$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
 rm -rf "$out/gen" "$out/classes"
 mkdir -p "$out/gen" "$out/classes"
-"$tools/aapt2" link -I "$platform/android.jar" --manifest android/AndroidManifest.xml -A "$out/assets" \
+"$tools/aapt2" link -I "$platform/android.jar" --manifest android/AndroidManifest.xml -A "$out/assets" -0 .onnx \
     --auto-add-overlay --java "$out/gen" --extra-packages com.google.android.gms.base:com.google.android.gms.common \
     -o "$out/unaligned.apk" $tables "$out/res.zip"
 
@@ -63,8 +68,8 @@ javac -nowarn -source 17 -target 17 -classpath "$platform/android.jar$(printf ':
     android/java/com/music/bitchord/blood/*.java $(find "$out/gen" -name '*.java')
 java -cp "$tools/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 28 --lib "$platform/android.jar" \
     --pg-conf android/rules.pro $rules --output "$out" $(find "$out/classes" -name '*.class') $jars
-# Stored, not compressed, and on a 16 KB boundary: Android maps the library straight from the APK.
-(cd "$out" && zip -q -0 unaligned.apk lib/arm64-v8a/libapp.so && zip -q unaligned.apk classes.dex)
+# Stored, not compressed, and on a 16 KB boundary: Android maps the libraries straight from the APK.
+(cd "$out" && zip -q -0 unaligned.apk lib/arm64-v8a/libapp.so lib/arm64-v8a/libonnxruntime.so && zip -q unaligned.apk classes.dex)
 "$tools/zipalign" -f -P 16 4 "$out/unaligned.apk" "$out/bitchord.apk"
 
 key=${BITCHORD_KEYSTORE:-$out/debug.keystore}

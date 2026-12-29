@@ -1,0 +1,57 @@
+/// The two models, when ONNX Runtime and they are named: BITCHORD_ONNXRUNTIME and BITCHORD_MODELS, as `../README.md` has it. And
+/// that nothing is lost without them.
+namespace bitchord.audio_tests
+
+priv fn hear_part(path: str, part: u32) -> Vec<f64> needs { bitchord.audio.Player, std.sys.Clock } {
+    assert bitchord.audio.Player.study(std.bytes.of_str(path), 0, part)
+    for _ in 0..12000 {
+        if bitchord.audio.answer() is .Some(n) { return n }
+        std.time.sleep(std.time.millis(5))
+    }
+    assert false
+    []
+}
+
+test "hear: the models find the beat, or without them a song is only measured" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-hear")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        assert bitchord.audio.Player.open(false) == 1
+        let long = std.path.join(dir.path(), "long.wav")
+        let short = std.path.join(dir.path(), "short.wav")
+        std.sys.Fs.write(long, clicks(120.0, 0.25, 120.0, 1000.0))?
+        std.sys.Fs.write(short, clicks(120.0, 0.25, 30.0, 1000.0))?
+        assert !bitchord.audio.Player.study(std.bytes.of_str(long), 0, 3)
+        let n = hear_part(long, 1)
+        if bitchord.audio.Player.hears() == 0 { assert n.is_empty() }
+        else {
+            let .Some(h) = bitchord.mix.heard(n) else { assert false; return }
+            assert h.full && h.opening && !h.ending && h.vocals.len() == 2
+            let .Some(b) = h.head else { assert false; return }
+            assert std.f64.abs(b.bpm - 120.0) < 0.1 && b.beats.len() > 70
+            // One that is let go of ends early, with nothing.
+            assert bitchord.audio.Player.study(std.bytes.of_str(long), 0, 2)
+            bitchord.audio.Player.study_drop()
+            while bitchord.audio.Player.studied() < 0 { std.time.sleep(std.time.millis(2)) }
+            assert (bitchord.audio.answer() ?? [1.0]).is_empty()
+        }
+        assert studied(long).whole
+
+        // The parts that are heard, by pretending: an opening, an ending, and a short song in one go.
+        bitchord.audio.Player.hear_pretend(125.0, 0.3, 0.5)
+        let head = bitchord.mix.heard(hear_part(long, 1)) ?? bitchord.mix.Heard {}
+        let tail = bitchord.mix.heard(hear_part(long, 2)) ?? bitchord.mix.Heard {}
+        let all = bitchord.mix.heard(hear_part(short, 2)) ?? bitchord.mix.Heard {}
+        bitchord.audio.Player.hear_pretend(0.0, 0.0, 0.0)
+        assert head.opening && !head.ending && head.vocals.len() == 2 && head.vocals[0].start == 0.0
+        assert !tail.opening && tail.ending && tail.vocals.len() == 3
+        let last = tail.vocals[2]
+        assert std.f64.abs(last.start + last.values.len().to_f64() / last.frame_rate - 120.0) < 0.1
+        assert all.opening && all.ending && all.vocals.len() == 2
+        let .Some(b) = tail.tail else { assert false; return }
+        assert std.f64.abs(b.bpm - 125.0) < 0.05
+        // On the song's own grid, though heard from the middle of it.
+        let k = (b.downbeats[0] - 0.3) / 1.92
+        assert std.f64.abs(k - std.f64.floor(k + 0.5)) < 0.01
+    } }
+}

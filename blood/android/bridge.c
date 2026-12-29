@@ -2,6 +2,7 @@
 // `ANativeActivity_onCreate` is compiled as `blood_host_on_create` (see package.blood), because Blood
 // lets the library export that name and no other of ours.
 #include <android/api-level.h>
+#include <android/asset_manager_jni.h>
 #include <android/native_activity.h>
 #include <jni.h>
 #include <stdbool.h>
@@ -122,6 +123,32 @@ static jboolean JNICALL film_picture(JNIEnv *env, jclass c, jint id, jobject y, 
 
 static jboolean JNICALL blind(JNIEnv *env, jclass c) { (void)env; (void)c; return !vulkan_fits(); }
 
+// Automix's models, straight from the APK, for audio/onnx.h. They may outlast a window, so the application is asked for them.
+static _Atomic(AAssetManager *) assets;
+static void keep_assets(JNIEnv *env) {
+    if (assets || (*env)->PushLocalFrame(env, 8) != 0) { (*env)->ExceptionClear(env); return; }
+    jclass here = (*env)->GetObjectClass(env, activity);
+    jmethodID all = (*env)->GetMethodID(env, here, "getApplicationContext", "()Landroid/content/Context;");
+    jobject whole = all ? (*env)->CallObjectMethod(env, activity, all) : NULL;
+    jmethodID get = whole && !(*env)->ExceptionCheck(env) ? (*env)->GetMethodID(env, (*env)->GetObjectClass(env, whole), "getAssets", "()Landroid/content/res/AssetManager;") : NULL;
+    jobject manager = get ? (*env)->CallObjectMethod(env, whole, get) : NULL;
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); manager = NULL; }
+    jobject kept = manager ? (*env)->NewGlobalRef(env, manager) : NULL;  // for as long as the process lives
+    if (kept) assets = AAssetManager_fromJava(env, kept);
+    (*env)->PopLocalFrame(env, NULL);
+}
+const void *bitchord_model(const char *name, size_t *len, void **keep) {
+    char path[128];
+    snprintf(path, sizeof path, "models/%s", name);
+    AAsset *file = assets ? AAssetManager_open(assets, path, AASSET_MODE_BUFFER) : NULL;
+    const void *at = file ? AAsset_getBuffer(file) : NULL;
+    if (!at) { if (file) AAsset_close(file); return NULL; }
+    *len = (size_t)AAsset_getLength64(file);
+    *keep = file;
+    return at;
+}
+void bitchord_model_done(void *keep) { AAsset_close(keep); }
+
 __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActivity *a, void *saved, size_t size) {
     vm = a->vm;
     JNIEnv *env = a->env;
@@ -129,6 +156,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     activity = (*env)->NewGlobalRef(env, a->clazz);
     window = a;
     tv = leanback(env);
+    keep_assets(env);
     // The library exports nothing else, so Java is told where these are.
     const JNINativeMethod ways[] = {
         {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"queue", "()[B", (void *)queue}, {"picture", "()[B", (void *)picture},

@@ -7,6 +7,10 @@ priv struct Studied {
     study: bitchord.mix.Study
     /// Where the song was when a part of it was studied.
     at: f64 = 0.0
+    /// What the models heard, once they were asked, and whether its opening had a second try.
+    opening: Option<bitchord.mix.Heard> = .None
+    ending: Option<bitchord.mix.Heard> = .None
+    tried: bool = false
 }
 
 /// Songs whose studies are kept.
@@ -18,28 +22,36 @@ priv const STUDY_AGAIN: f64 = 45.0
 /// A plan can still change until this long before it starts.
 priv const LATEST: f64 = 1.5
 
+priv fn Studied.heard(x: Studied) -> bitchord.mix.TrackAnalysis { x.study.track.with_heard(x.opening, x.ending) }
+
 fn State.study_of(s: State, song: u64) -> Option<u64> {
     for i in 0..s.studied.len() { if s.studied[i].path == s.songs[song].path { return .Some(i) } }
     .None
 }
 
-/// Studies the playing song, or else the next. One at a time.
+/// Studies the playing song, or else the next, and then has the models hear them. One at a time.
 fn tend_studies(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    let following: Option<u64> = if s.queue.next_at(false) is .Some(at) { .Some(s.queue.order[at]) } else { .None }
     if !s.studying.is_empty() {
-        let .Some(found) = bitchord.audio.studied() else { return }
+        let now = s.song()
+        drop_ears(mut s, now, following)
+        let .Some(numbers) = bitchord.audio.answer() else { return }
         let path = std.mem.replace(mut s.studying, "")
+        if take_ears(mut s, numbers, path) { return }
+        let one = Studied { path: path.clone(), study: bitchord.mix.study(numbers), at: s.now.position }
+        for x in s.studied { if x.path == path { one.opening = x.opening.clone(); one.ending = x.ending.clone() } }
+        if one.study.whole { let key = s.ears.key.clone(); keep_study(s, key, 0, numbers) }
         let left: Vec<Studied> = []
         for i in 0..s.studied.len() { if s.studied[i].path != path && (i > 0 || s.studied.len() < MAX_STUDIED) { left.push(s.studied[i].clone()) } }
-        left.push(Studied { path, study: found, at: s.now.position })
+        left.push(move one)
         s.studied = left
         return
     }
     if !s.blend || s.now.exact || s.room.on() || !s.now.playing || s.loading || s.now.live || s.now.duration > LONGEST { return }
     let .Some(song) = s.song() else { return }
     if study(mut s, song, s.live.stream, s.live.loaded) { return }
-    let .Some(at) = s.queue.next_at(false) else { return }
-    let next = s.queue.order[at]
-    let _ = study(mut s, next, s.coming.stream, s.coming.loaded && s.coming.song == next)
+    if following is .Some(next) { if study(mut s, next, s.coming.stream, s.coming.loaded && s.coming.song == next) { return } }
+    tend_ears(mut s, song, following)
 }
 
 /// True when it began.
@@ -48,22 +60,23 @@ priv fn study(mut s: State, song: u64, stream: u32, loaded: bool) -> bool needs 
         let one = s.studied[i]
         if one.study.whole || s.song() != .Some(song) || (s.now.position < one.at + STUDY_AGAIN && s.now.position >= one.at) { return false }
     }
+    else if recall_study(mut s, song) { return false }
     let online = !s.songs[song].video.is_empty()
     // Of a stream, everything that has been asked for has to be here.
     if online && (!loaded || bitchord.audio.Player.want(stream) >= 0) { return false }
     if !online && !here(s.songs[song].path) { return false }
-    let began = if online { bitchord.audio.Player.study([], stream) } else { bitchord.audio.Player.study(std.bytes.of_str(s.songs[song].path), 0) }
-    if began { s.studying = s.songs[song].path.clone(); return true }
+    let began = if online { bitchord.audio.Player.study([], stream, 0) } else { bitchord.audio.Player.study(std.bytes.of_str(s.songs[song].path), 0, 0) }
+    if began { s.studying = s.songs[song].path.clone(); s.ears = EarsState { key: study_key(s, song) }; return true }
     // Nothing to be made of it, and no use in trying again.
     if !online { s.studied.push(Studied { path: s.songs[song].path.clone(), study: bitchord.mix.study([]) }) }
     false
 }
 
-/// How much is known of a handover between two songs: a bit for each that has been studied.
+/// How much is known of a handover between two songs: a bit for each that has been studied, and for each part that was heard.
 priv fn State.evidence(s: State, leaving: u64, entering: u64) -> u64 {
     let bits: u64 = 0
-    if s.study_of(leaving) is .Some(i) { bits += if s.studied[i].study.whole { 2 } else { 1 } }
-    if s.study_of(entering) is .Some(_) { bits += 4 }
+    if s.study_of(leaving) is .Some(i) { bits += if s.studied[i].study.whole { 2 } else { 1 }; if s.studied[i].ending is .Some(_) { bits += 8 } }
+    if s.study_of(entering) is .Some(i) { bits += 4; if s.studied[i].opening is .Some(_) { bits += if s.studied[i].tried { 32 } else { 16 } } }
     bits
 }
 
@@ -71,8 +84,8 @@ priv fn State.evidence(s: State, leaving: u64, entering: u64) -> u64 {
 fn arm_next(mut s: State, entering: u64, length: f64) needs { bitchord.audio.Player, std.sys.Fs } {
     let .Some(leaving) = s.song() else { return }
     let nothing = bitchord.mix.TrackAnalysis {}
-    let out = if s.study_of(leaving) is .Some(i) { s.studied[i].study.track.clone() } else { nothing.clone() }
-    let into = if s.study_of(entering) is .Some(i) { s.studied[i].study.track.clone() } else { move nothing }
+    let out = if s.study_of(leaving) is .Some(i) { s.studied[i].heard() } else { nothing.clone() }
+    let into = if s.study_of(entering) is .Some(i) { s.studied[i].heard() } else { move nothing }
     let plan = bitchord.mix.plan(out, into, bitchord.mix.PairInput {
         out_id: s.songs[leaving].path.clone(), in_id: s.songs[entering].path.clone()
         out_duration: s.now.duration, in_duration: length

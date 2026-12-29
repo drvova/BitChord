@@ -27,8 +27,15 @@ pub extern service Player {
     fn load_live(live: u32, waiting: bool) -> f64 = "bc_audio_live_load"
     /// Hands over to the waiting song: see `arm`.
     fn mix(start: f64, length: f64, delay: f64, at: f64, rate: f64, beat: f64, echo: f64, lanes: [f32]) -> bool = "bc_audio_mix"
-    /// Starts studying a file, or with no path what is here of a stream. False when it can't now.
-    fn study(path: [u8], stream: u32) -> bool = "bc_audio_study"
+    /// Starts studying a file, or with no path what is here of a stream: all of it with 0, or its opening or ending
+    /// with the models, 1 and 2. False when it can't now.
+    fn study(path: [u8], stream: u32, part: u32) -> bool = "bc_audio_study"
+    /// Has the models stop with a song nobody waits for.
+    fn study_drop() = "bc_audio_study_drop"
+    /// Whether the models can hear songs here: 0 for no, 2 for not now, as it is too warm.
+    fn hears() -> u32 = "bc_audio_hears"
+    /// For tests: in place of the models, beats at a tempo from a second on, and so much voice, 0 to 1. 0 bpm is the models again.
+    fn hear_pretend(bpm: f64, first: f64, voice: f64) = "bc_audio_hear_pretend"
     /// How many numbers came of it, or -1 while it is under way.
     fn studied() -> i64 = "bc_audio_studied"
     fn study_take(mut out: [f64]) = "bc_audio_study_take"
@@ -145,14 +152,15 @@ pub fn arm(plan: bitchord.mix.Plan, beat: f64) -> bool needs { Player } {
     Player.mix(plan.mix_out, plan.duration, plan.in_delay, plan.mix_in, plan.rate, beat, plan.echo_seconds(), lanes)
 }
 
-/// What came of `Player.study`: none while it is under way.
-pub fn studied() -> Option<bitchord.mix.Study> needs { Player } {
+/// The numbers that came of `Player.study`, for `bitchord.mix.study` or `.heard`: none while it is under way.
+pub fn answer() -> Option<Vec<f64>> needs { Player } {
     let n = Player.studied()
     if n < 0 { return .None }
     let all = std.Vec.filled<f64>(n.to_u64(), 0.0)
     Player.study_take(mut all)
-    .Some(bitchord.mix.study(all))
+    .Some(all)
 }
+pub fn studied() -> Option<bitchord.mix.Study> needs { Player } { if answer() is .Some(n) { .Some(bitchord.mix.study(n)) } else { .None } }
 
 /// Whether songs go to a DAC as they are, or why not. In the order of `exact.h`.
 @derive(Copy, Eq, Show)

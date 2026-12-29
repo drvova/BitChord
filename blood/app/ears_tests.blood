@@ -1,0 +1,71 @@
+/// Automix with its two models, which are pretended here: `audio_tests.blood` has the real ones when they are there.
+namespace bitchord.app_tests
+
+/// Clicks at 120 to the minute.
+priv fn claps(seconds: u32) -> Vec<u8> {
+    let b = silence(seconds)
+    for i in 0..seconds.to_u64() * 8000 { if i % 4000 < 200 { let x = (std.f64.sin(i.to_f64() * 0.8) * 12000.0).to_i64(); let u = (x + 65536).to_u64(); b[44 + i * 2] = (u & 255).to_u8(); b[45 + i * 2] = (u >> 8 & 255).to_u8() } }
+    b
+}
+/// How many whole files are kept.
+priv fn ears_kept(at: str) -> u64 needs { std.sys.Fs } {
+    let n: u64 = 0
+    let dir = std.path.join(at, "kept/studies-1")
+    for e in try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] } { if (try { std.sys.Fs.stat(std.path.join(dir, e.name))?.len } catch { std.sys.IoError { .. } => 0 }) > 100 { n += 1 } }
+    n
+}
+/// Ticks until both songs were studied and heard, for at most twenty seconds: a measure of each, the ending of one and the
+/// opening of the other are kept. And then some, for what is planned from them.
+priv fn ears_done(mut s: bitchord.app.State, at: str) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs, std.sys.Clock } {
+    let still: u64 = 0
+    for _ in 0..4000 {
+        send(mut s, .Tick)
+        if ears_kept(at) == 4 { still += 1 }
+        if still > 60 { return }
+        std.time.sleep(std.time.millis(5))
+    }
+    assert false
+}
+
+test "app: Automix plans anew once the models heard both songs, and remembers them" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-ears")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        for n in ["A - One", "B - Two"] { std.sys.Fs.write(std.path.join(at, "$n.wav"), claps(90))? }
+        assert bitchord.audio.Player.open(false) == 1
+        let settings = std.path.join(at, "kept/settings")
+        let names: Vec<str> = []
+        // Without a voice, with one, and with one that is remembered while the models hear nothing at all.
+        for voice in [0.0f64, 0.8, 0.8] {
+            let again = names.len() == 2
+            if !again && ears_kept(at) > 0 { std.sys.Fs.remove_tree(std.path.join(at, "kept/studies-1"))? }
+            bitchord.audio.Player.hear_pretend(120.0, 0.0, if again { 0.0 } else { voice })
+            let s = bitchord.app.State.new(at, settings)
+            send(mut s, .Rescan)
+            s.blend = true
+            send(mut s, .Play { song: 0 })
+            wait(mut s, 1)
+            // The next song is armed 70 seconds before the end.
+            send(mut s, .Seek { to: 0.3 })
+            wait(mut s, 1)
+            ears_done(mut s, at)
+            assert s.now.armed
+            names.push(s.mix.clone())
+            send(mut s, .Toggle)
+        }
+        assert names == ["early handover", "echo out on the beat", "echo out on the beat"]
+        // A damaged one is not used.
+        for e in std.sys.Fs.list(std.path.join(at, "kept/studies-1"))? { std.sys.Fs.write(std.path.join(at, "kept/studies-1/${e.name}"), [1, 2, 3, 4, 5, 6, 7, 8])? }
+        bitchord.audio.Player.hear_pretend(120.0, 0.0, 0.0)
+        let s = bitchord.app.State.new(at, settings)
+        send(mut s, .Rescan)
+        s.blend = true
+        send(mut s, .Play { song: 0 })
+        send(mut s, .Seek { to: 0.3 })
+        wait(mut s, 1)
+        ears_done(mut s, at)
+        assert s.mix == names[0]
+        bitchord.audio.Player.hear_pretend(0.0, 0.0, 0.0)
+    } }
+}

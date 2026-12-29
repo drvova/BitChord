@@ -282,6 +282,9 @@ pub struct State {
     priv studied: Vec<Studied> = []
     /// The path of the song being studied.
     priv studying: str = ""
+    priv ears: EarsState = EarsState {}
+    /// The songs whose kept study was looked for.
+    priv recalled: Vec<str> = []
     /// What the armed handover was planned from, where it starts, and the next song's length.
     priv known: u64 = 0
     priv leaves_at: f64 = 0.0

@@ -1,0 +1,93 @@
+/// What is made of the two models' answers.
+namespace bitchord.mix_tests
+
+/// What the beat model says where there is a beat at each of `at`, in frames.
+priv fn hills(n: u64, at: [f64], height: f64) -> Vec<f64> {
+    let out: Vec<f64> = Vec.filled(n, -8.0)
+    for t in at { for i in 0..n { let d = i.to_f64() - t; let v = height - d * d; if v > out[i] { out[i] = v } } }
+    out
+}
+priv fn every(first: f64, gap: f64, count: u64) -> Vec<f64> { let out: Vec<f64> = []; for i in 0..count { out.push(first + gap * i.to_f64()) }; out }
+
+/// A window as `hear_run` says it: beats from `first` seconds into the song on, a bar starting at the first.
+priv fn ear(mut n: Vec<f64>, start: f64, first: f64, gap: f64, voice: f64) {
+    let beats: Vec<f64> = []
+    let downs: Vec<f64> = []
+    let i: u64 = 0
+    while first + gap * i.to_f64() < start + 22.0 {
+        let t = (first + gap * i.to_f64() - start) * 50.0
+        if t > 1.0 { beats.push(t); if i % 4 == 0 { downs.push(t) } }
+        i += 1
+    }
+    n.append_cloned([start, 22.245, 1113.0, 959.0])
+    n.append_cloned(hills(1113, beats, 5.0))
+    n.append_cloned(hills(1113, downs, 5.0))
+    n.append_cloned(Vec.filled<f64>(959, voice))
+}
+
+test "heard: peaks are above zero, one for a tie, and finer than a frame" {
+    let p = bitchord.mix.beat_peaks(hills(100, [20.0, 45.3, 70.0], 5.0))
+    assert p.len() == 3 && close(p[0], 20.0) && std.f64.abs(p[1] - 45.3) < 0.01
+    assert bitchord.mix.beat_peaks(hills(100, [20.0], -1.0)).is_empty()
+    // The weaker of two within three frames goes, and equal neighbours are one between them.
+    let near = hills(40, [10.0], 5.0)
+    near[12] = 4.5
+    near[30] = 2.0
+    near[31] = 2.0
+    let q = bitchord.mix.beat_peaks(near)
+    assert q.len() == 2 && std.f64.abs(q[1] - 30.5) <= 0.5
+}
+
+test "heard: the tempo bears a missed beat, and the confidence says how even they are" {
+    let b = every(1.0, 0.5, 20)
+    assert close(bitchord.mix.beat_tempo(b), 120.0) && bitchord.mix.beat_tempo(b[0..7]) == 0.0
+    let missed: Vec<f64> = []
+    for i in 0..20u64 { if i != 7 { missed.push(b[i]) } }
+    assert close(bitchord.mix.beat_tempo(missed), 120.0)
+    assert bitchord.mix.beat_tempo(every(0.0, 0.1, 20)) == 0.0
+    let sure: Vec<f64> = Vec.filled(20, 9.0)
+    let unsure: Vec<f64> = Vec.filled(20, 0.5)
+    assert bitchord.mix.beat_confidence(b, sure) == 0.95 && close(bitchord.mix.beat_confidence(b, unsure), 0.875)
+    assert bitchord.mix.beat_confidence(missed, unsure) < 0.875
+}
+
+test "heard: windows meet in the middle of what they share, and give one grid" {
+    let n: Vec<f64> = [10.0, 43.49, 175.0, 240.0, 2.0]
+    ear(mut n, 0.0, 0.3, 60.0 / 125.0, 0.1)
+    ear(mut n, 21.245, 0.3, 60.0 / 125.0, 0.7)
+    let .Some(h) = bitchord.mix.heard(n) else { assert false; return }
+    assert h.full && h.opening && !h.ending && h.tail is .None && h.vocals.len() == 2
+    let .Some(side) = h.head else { assert false; return }
+    assert std.f64.abs(side.bpm - 125.0) < 0.01 && side.confidence > 0.9
+    for i in 1..side.beats.len() { assert std.f64.abs(side.beats[i] - side.beats[i - 1] - 0.48) < 0.005 }
+    assert std.f64.abs(side.downbeats[0] - 0.3) < 0.005 && std.f64.abs(side.downbeats[1] - 2.22) < 0.005
+    assert h.vocals[1].start == 21.245 && std.f64.abs(h.vocals[1].values[0].to_f64() - 0.7) < 0.001
+    // Numbers that stop short, or are none, are no answer.
+    assert bitchord.mix.heard([]) is .None && bitchord.mix.heard(n[0..n.len() - 1]) is .None && bitchord.mix.heard(n[0..7]) is .None
+    n[7] = 1.0e300
+    assert bitchord.mix.heard(n) is .None
+    n[7] = -1.0
+    assert bitchord.mix.heard(n) is .None
+}
+
+test "heard: singing at both ends changes the mix, and the model's beats lead" {
+    let ending: Vec<f64> = [12.0, 43.49, 175.0, 240.0, 3.0]
+    for at in [175.0f64, 196.4, 217.7] { ear(mut ending, at, 0.5, 0.5, 0.6) }
+    let opening: Vec<f64> = [10.0, 43.49, 175.0, 240.0, 2.0]
+    for at in [0.0f64, 21.245] { ear(mut opening, at, 0.5, 0.5, 0.6) }
+    let a = song(Song {})
+    let b = song(Song {})
+    let deaf = plan(a, b)
+    assert !deaf.facts.vocal_clash
+    let hears = plan(a.with_heard(.None, bitchord.mix.heard(ending)), b.with_heard(bitchord.mix.heard(opening), .None))
+    assert hears.facts.vocal_clash && hears.decision.strategy != deaf.decision.strategy
+    // Without a voice in the next song there is nothing to keep apart.
+    let quiet: Vec<f64> = [10.0, 43.49, 175.0, 240.0, 2.0]
+    for at in [0.0f64, 21.245] { ear(mut quiet, at, 0.5, 0.5, 0.0) }
+    assert !plan(a.with_heard(.None, bitchord.mix.heard(ending)), b.with_heard(bitchord.mix.heard(quiet), .None)).facts.vocal_clash
+    // What was measured wrong is put right, and what wasn't heard stays.
+    let wrong = song(Song { bpm: 90.0 })
+    let right = wrong.with_heard(bitchord.mix.heard(opening), .None)
+    assert std.f64.abs(right.bpm - 120.0) < 0.01 && std.f64.abs(right.first_beat - 0.5) < 0.01
+    assert wrong.with_heard(.Some(bitchord.mix.Heard {}), .None).bpm == 90.0
+}

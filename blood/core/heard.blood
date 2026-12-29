@@ -1,0 +1,240 @@
+/// Makes beats and singing of what the player's `hear.h` gets out of Automix's two models.
+///
+/// Ported from `BeatTracker.kt` and `TrackAnalyzer.kt`, the first itself ported from Orchard
+/// (https://github.com/SFG5453/Orchard).
+/// Copyright (C) 2026 SFG545 (original Orchard implementation)
+/// Copyright (C) 2026 Kushagra Singh (BitChord adaptation)
+/// Orchard's source is under the GNU AGPL v3 or later; per its section 13 this file is combined
+/// into BitChord (GPL v3 or later) and itself remains governed by the AGPLv3.
+namespace bitchord.mix
+
+/// What was heard of a song's opening, or its ending, or both when it is short.
+pub struct Heard {
+    /// The windows heard were all there are of that part, and with both models.
+    pub full: bool = false
+    /// It is about the opening, and about the ending.
+    pub opening: bool = false
+    pub ending: bool = false
+    pub head: Option<BeatSide> = .None
+    pub tail: Option<BeatSide> = .None
+    /// The voice's share of the sound over each window. Neighbours share a second.
+    pub vocals: Vec<CurveWindow> = []
+}
+
+/// How many answers a second the beat model gives, and the vocal model.
+priv const BEAT_RATE: f64 = 50.0
+priv const VOICE_RATE: f64 = 44100.0 / 1024.0
+priv const HEARD_HEAD: u64 = 5
+priv const PEAK_REACH: u64 = 3
+priv const MIN_BEATS: u64 = 8
+/// A beat may be this far off a steady grid, on the whole, for the song to have one.
+priv const STEADY_SEC: f64 = 0.03
+
+/// One window's beats and the first ones of its bars, in the song's own seconds.
+priv struct BeatWindow { start: f64, end: f64, beats: Vec<f64>, downbeats: Vec<f64>, confidence: f64 }
+
+/// Where `logits` peak: above zero and the most of seven, neighbours that tie as one, and between frames by the parabola
+/// through a peak and the two beside it.
+pub fn beat_peaks(logits: [f64]) -> Vec<f64> {
+    let n = logits.len
+    let peaks: Vec<u64> = []
+    for i in 0..n {
+        if !(logits[i] > 0.0) { continue }
+        let top = true
+        for j in (if i > PEAK_REACH { i - PEAK_REACH } else { 0 })..std.num.min(n, i + PEAK_REACH + 1) { if logits[j] > logits[i] { top = false } }
+        if top { peaks.push(i) }
+    }
+    let out: Vec<f64> = []
+    let i: u64 = 0
+    while i < peaks.len() {
+        let mean = peaks[i].to_f64()
+        let count: f64 = 1.0
+        while i + 1 < peaks.len() && peaks[i + 1].to_f64() - mean <= 1.0 {
+            i += 1
+            count += 1.0
+            mean += (peaks[i].to_f64() - mean) / count
+        }
+        i += 1
+        let at = std.f64.floor(mean + 0.5).to_u64()
+        let shift: f64 = 0.0
+        if at > 0 && at + 1 < n {
+            let bend = logits[at - 1] - 2.0 * logits[at] + logits[at + 1]
+            if std.f64.abs(bend) > 0.000000001 { shift = lo(hi(0.5 * (logits[at - 1] - logits[at + 1]) / bend, -0.5), 0.5) }
+        }
+        out.push(at.to_f64() + shift)
+    }
+    out
+}
+
+priv fn median(values: [f64]) -> f64 {
+    if values.len == 0 { return 0.0 }
+    let all: Vec<f64> = []
+    for x in values { all.push(x) }
+    std.slice.sort_f64(mut all)
+    all[all.len() / 2]
+}
+priv fn gaps_of(beats: [f64]) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 1..beats.len { out.push(beats[i] - beats[i - 1]) }
+    out
+}
+
+/// The tempo of the usual gap between two beats, or 0 when there is no likely one.
+pub fn beat_tempo(beats: [f64]) -> f64 {
+    if beats.len < MIN_BEATS { return 0.0 }
+    let gaps = gaps_of(beats)
+    let rough = median(gaps)
+    if rough <= 0.0 { return 0.0 }
+    // Once more without those where a beat was missed.
+    let near: Vec<f64> = []
+    for g in gaps { if std.f64.abs(g - rough) <= rough * 0.2 { near.push(g) } }
+    let gap = if near.len() >= 4 { median(near) } else { rough }
+    let bpm = 60.0 / gap
+    if bpm >= 40.0 && bpm <= 220.0 { bpm } else { 0.0 }
+}
+
+/// How far the beats can be trusted, up to 0.95: how even they are, and how sure the model was of each.
+pub fn beat_confidence(beats: [f64], strengths: [f64]) -> f64 {
+    if beats.len < MIN_BEATS { return 0.0 }
+    let gaps = gaps_of(beats)
+    let gap = median(gaps)
+    if gap <= 0.0 { return 0.0 }
+    let even: f64 = 0.0
+    for g in gaps { if std.f64.abs(g - gap) <= gap * 0.1 { even += 1.0 } }
+    let strength = 1.0 / (1.0 + std.f64.exp(0.5 - median(strengths)))
+    hi(0.0, lo(0.95, 0.35 + 0.4 * even / gaps.len().to_f64() + 0.25 * strength))
+}
+
+priv fn beat_window(beats: [f64], downs: [f64], start: f64, seconds: f64) -> Option<BeatWindow> {
+    let peaks = beat_peaks(beats)
+    let at: Vec<f64> = []
+    let strengths: Vec<f64> = []
+    for p in peaks { at.push(start + p / BEAT_RATE); strengths.push(beats[std.num.min(std.f64.floor(p + 0.5).to_u64(), beats.len - 1)]) }
+    if beat_tempo(at) <= 0.0 { return .None }
+    // The first beat of a bar is a beat: the model finds the two apart from each other, and they can be a frame apart.
+    let first: Vec<f64> = []
+    for p in beat_peaks(downs) {
+        let t = start + p / BEAT_RATE
+        let near = at[0]
+        for b in at { if std.f64.abs(b - t) < std.f64.abs(near - t) { near = b } }
+        if first.is_empty() || near > first[first.len() - 1] { first.push(near) }
+    }
+    .Some(BeatWindow { start, end: start + seconds, confidence: beat_confidence(at, strengths), beats: at, downbeats: first })
+}
+
+/// The beats of [from, to]: where two windows overlap, the first one's up to the middle of it, and then the other's.
+priv fn beat_side(windows: [BeatWindow], from: f64, to: f64) -> Option<BeatSide> {
+    let side = BeatSide { bpm: 0.0, confidence: 0.0 }
+    let weight: f64 = 0.0
+    for i in 0..windows.len {
+        let w = windows[i]
+        let first = if i > 0 && windows[i - 1].end > w.start { (windows[i - 1].end + w.start) / 2.0 } else { w.start - 1.0 }
+        let last = if i + 1 < windows.len && windows[i + 1].start < w.end { (w.end + windows[i + 1].start) / 2.0 } else { w.end + 1.0 }
+        for t in w.beats { if t >= first && t < last {
+            weight += w.confidence
+            side.confidence += 1.0
+            if t >= from && t <= to { side.beats.push(t) }
+        } }
+        for t in w.downbeats { if t >= first && t < last && t >= from && t <= to { side.downbeats.push(t) } }
+    }
+    side.bpm = beat_tempo(side.beats)
+    if side.bpm <= 0.0 { return .None }
+    side.confidence = weight / side.confidence
+    steady(mut side)
+    .Some(side)
+}
+
+/// The usual gap is right to a millisecond or so, which over a hundred beats is a tenth of a second. Where the beats keep to one
+/// grid, the tempo is that of the line through all of them, and the bars start where most of them do.
+priv fn steady(mut side: BeatSide) {
+    let n = side.beats.len()
+    let gap = 60.0 / side.bpm
+    let counts: Vec<f64> = [0.0]
+    for i in 1..n { counts.push(counts[i - 1] + hi(1.0, std.f64.floor((side.beats[i] - side.beats[i - 1]) / gap + 0.5))) }
+    let sx: f64 = 0.0
+    let sy: f64 = 0.0
+    let sxx: f64 = 0.0
+    let sxy: f64 = 0.0
+    for i in 0..n { let x = counts[i]; let y = side.beats[i]; sx += x; sy += y; sxx += x * x; sxy += x * y }
+    let count = n.to_f64()
+    let each = (count * sxy - sx * sy) / (count * sxx - sx * sx)
+    if !(each > 0.0) || std.f64.abs(each - gap) > gap * 0.02 { return }
+    let base = (sy - each * sx) / count
+    let off: f64 = 0.0
+    for i in 0..n { let d = side.beats[i] - base - each * counts[i]; off += d * d }
+    if off > STEADY_SEC * STEADY_SEC * count { return }
+    side.bpm = 60.0 / each
+    if side.downbeats.is_empty() { return }
+    let votes: Vec<u64> = [0, 0, 0, 0]
+    let places: Vec<u64> = []
+    for t in side.downbeats { let k = std.f64.floor(hi(0.0, (t - base) / each) + 0.5).to_u64(); places.push(k); votes[k % 4] += 1 }
+    let best = places[0]
+    for k in places { if votes[k % 4] > votes[best % 4] { best = k } }
+    // It goes first, for that is the one the planner counts from.
+    let bars: Vec<f64> = []
+    for k in places { if k % 4 == best % 4 { bars.push(base + each * k.to_f64()) } }
+    side.downbeats = bars
+}
+
+/// Reads the numbers `hear_run` gives. None when they aren't such.
+pub fn heard(n: [f64]) -> Option<Heard> {
+    if n.len < HEARD_HEAD || !(n[0] >= 1.0 && n[0] < 16.0) || !(n[4] >= 0.0 && n[4] < 64.0) { return .None }
+    let bits = n[0].to_u64()
+    let (head_end, tail_start, seconds) = (n[1], n[2], n[3])
+    let out = Heard { full: bits & 8 != 0 && bits & 1 == 0, opening: bits & 3 != 0, ending: bits & 4 != 0 }
+    let windows: Vec<BeatWindow> = []
+    let at = HEARD_HEAD
+    for _ in 0..n[4].to_u64() {
+        if at + 4 > n.len || !(n[at + 2] >= 0.0 && n[at + 2] < 100000.0 && n[at + 3] >= 0.0 && n[at + 3] < 100000.0) { return .None }
+        let start = n[at]
+        let length = n[at + 1]
+        let beats = n[at + 2].to_u64()
+        let sung = n[at + 3].to_u64()
+        at += 4
+        if beats * 2 + sung > n.len - at { return .None }
+        if beats > 0 && beat_window(n[at..at + beats], n[at + beats..at + beats * 2], start, length) is .Some(w) { windows.push(w) }
+        at += beats * 2
+        if sung > 0 {
+            let voice: Vec<f32> = []
+            for i in at..at + sung { voice.push(n[i].to_f32()) }
+            out.vocals.push(CurveWindow { start, frame_rate: VOICE_RATE, values: voice })
+        }
+        at += sung
+    }
+    if out.opening { out.head = beat_side(windows, 0.0, head_end) }
+    if out.ending { out.tail = beat_side(windows, tail_start, seconds + 1.0) }
+    .Some(out)
+}
+
+/// What was measured of a song with what the models heard of it. Where they found no beats, the measured ones stay.
+pub fn TrackAnalysis.with_heard(a: TrackAnalysis, opening: Option<Heard>, ending: Option<Heard>) -> TrackAnalysis {
+    let out = a.clone()
+    let head: Option<BeatSide> = .None
+    let tail: Option<BeatSide> = .None
+    // A short song's ending comes with its opening.
+    for part in [opening.clone(), ending.clone()] { if part is .Some(h) {
+        for w in h.vocals { out.vocals.push(w.clone()) }
+        if h.head is .Some(b) { head = .Some(b.clone()) }
+        if h.tail is .Some(b) { tail = .Some(b.clone()) }
+    } }
+    if head is .Some(b) { out.lead(b); out.first_beat = b.beats[0]; out.head_beats = .Some(b.clone()) }
+    if tail is .Some(b) {
+        out.lead(b)
+        let side = b.clone()
+        // The bars are the model's. Which of them start a phrase of eight is still counted from the song's first.
+        if a.tail_beats is .Some(old) && old.downbeats.len() > 0 && b.downbeats.len() > 0 {
+            let bar = 240.0 / b.bpm
+            side.downbeats = [b.downbeats[0] + std.f64.floor((old.downbeats[0] - b.downbeats[0]) / bar + 0.5) * bar]
+            side.downbeats.append_cloned(b.downbeats)
+        }
+        out.tail_beats = .Some(move side)
+    }
+    out
+}
+/// For an end without beats of its own.
+priv fn TrackAnalysis.lead(mut a: TrackAnalysis, b: BeatSide) {
+    a.bpm = b.bpm
+    a.beat_interval = 60.0 / b.bpm
+    a.beat_confidence = b.confidence
+    a.downbeats = b.downbeats.clone()
+}

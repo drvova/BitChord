@@ -1,0 +1,145 @@
+/// Has Automix's two models hear the ending of the playing song and the opening of the next, once both were measured, so that two
+/// voices don't sing at once in a mix. What came of a song is kept beside the settings: `AnalysisStore.kt`.
+namespace bitchord.app
+
+/// The parts of `Player.study`.
+priv const MEASURED: u32 = 0
+priv const OPENING: u32 = 1
+priv const ENDING: u32 = 2
+
+/// The part of a song being studied, whether it was let go of, and what it is kept under.
+struct EarsState { part: u32 = 0, dropped: bool = false, key: str = "" }
+
+/// Some 80 KB a song.
+priv const STUDIES_KEPT: u64 = 12 << 20
+/// Goes up when the numbers mean something else.
+priv const STUDIES: str = "studies-1"
+
+/// The song's place among `studied`, when it was measured.
+priv fn measured(s: State, song: u64) -> Option<u64> { s.study_of(song) }
+
+/// Puts one of the models on to something, when there is time and they are here. The ending first: it takes longest.
+fn tend_ears(mut s: State, leaving: u64, entering: Option<u64>) needs { bitchord.audio.Player, std.sys.Fs } {
+    if measured(s, leaving) is .Some(i) {
+        let one = s.studied[i]
+        if one.study.whole && one.ending is .None && hear(mut s, i, leaving, ENDING, s.live.stream) { return }
+    }
+    let .Some(next) = entering else { return }
+    if measured(s, next) is .Some(i) {
+        let one = s.studied[i]
+        // The opening of one that had only partly arrived is heard again when it is all here.
+        let done = if one.opening is .Some(h) { h.full || !one.study.whole || one.tried } else { false }
+        if !done { let _ = hear(mut s, i, next, OPENING, if s.coming.song == next { s.coming.stream } else { 0 }) }
+    }
+}
+
+priv fn hear(mut s: State, i: u64, song: u64, part: u32, stream: u32) -> bool needs { bitchord.audio.Player, std.sys.Fs } {
+    let can = bitchord.audio.Player.hears()
+    if can == 2 { return false }
+    let online = !s.songs[song].video.is_empty()
+    let began = can == 1 && if online { stream != 0 && bitchord.audio.Player.study([], stream, part) } else { here(s.songs[song].path) && bitchord.audio.Player.study(std.bytes.of_str(s.songs[song].path), 0, part) }
+    if began { s.studying = s.songs[song].path.clone(); s.ears = EarsState { part, key: study_key(s, song) }; return true }
+    // It won't be heard, and isn't tried again.
+    take_heard(mut s, i, part, .None)
+    false
+}
+
+priv fn take_heard(mut s: State, i: u64, part: u32, heard: Option<bitchord.mix.Heard>) {
+    // What is known of a part stays when nothing better came.
+    let again = part == OPENING && s.studied[i].opening is .Some(_)
+    if again { s.studied[i].tried = true; if heard is .None { return } }
+    let is = heard.clone() ?? bitchord.mix.Heard {}
+    if part == ENDING { s.studied[i].ending = .Some(move is); return }
+    // A short song is heard whole.
+    if is.ending && is.full { s.studied[i].ending = .Some(bitchord.mix.Heard {}) }
+    s.studied[i].opening = .Some(move is)
+}
+
+/// Lets go of a song that is neither playing nor next any more, for the ones that are should not wait for it.
+fn drop_ears(mut s: State, leaving: Option<u64>, entering: Option<u64>) needs { bitchord.audio.Player } {
+    if s.ears.part == MEASURED || s.ears.dropped { return }
+    for x in [leaving, entering] { if x is .Some(i) { if s.songs[i].path == s.studying { return } } }
+    s.ears.dropped = true
+    bitchord.audio.Player.study_drop()
+}
+
+/// Takes in what the models said. False when it was not they who were asked.
+fn take_ears(mut s: State, numbers: [f64], path: str) -> bool needs { std.sys.Fs } {
+    if s.ears.part == MEASURED { return false }
+    let ears = std.mem.replace(mut s.ears, EarsState {})
+    if ears.dropped { return true }
+    let heard = bitchord.mix.heard(numbers)
+    for i in 0..s.studied.len() { if s.studied[i].path == path {
+        // In an ending that isn't all here there is no telling where it ends.
+        if heard is .Some(h) { if h.full { keep_study(s, ears.key, ears.part, numbers) } }
+        take_heard(mut s, i, ears.part, heard)
+        return true
+    } }
+    true
+}
+
+/// What a song's study is kept under: its name and, for a file, its size and age, as another may take its place.
+fn study_key(s: State, song: u64) -> str needs { std.sys.Fs } {
+    let one = s.songs[song]
+    if s.settings.is_empty() { return "" }
+    if !one.video.is_empty() { return bitchord.lastfm.md5("online\n${one.video}") }
+    let is = try { std.sys.Fs.stat(one.path)? } catch { std.sys.IoError { .. } => return "" }
+    bitchord.lastfm.md5("${one.path}\n${is.len}\n${is.modified.ns}")
+}
+priv fn study_file(s: State, key: str, part: u32) -> str { std.path.join(beside(s, STUDIES), "$key.$part") }
+
+/// Keeps the numbers as they came, four bytes each, behind their sum.
+fn keep_study(s: State, key: str, part: u32, numbers: [f64]) needs { std.sys.Fs } {
+    if key.is_empty() || numbers.len == 0 { return }
+    let out = std.bytes.Bytes.new()
+    out.push_u32_le(0)
+    for x in numbers { out.push_u32_le(std.f32.to_bits(x.to_f32())) }
+    let all = std.bytes.Bytes.into_vec(move out)
+    let sum = study_sum(all)
+    for i in 0..4u64 { all[i] = (sum >> (8 * i.to_u32()) & 255).to_u8() }
+    studies_room(s, all.len())
+    let _ = try { std.sys.Fs.make_dir_all(beside(s, STUDIES))?; std.sys.Fs.write_atomic(study_file(s, key, part), all)?; true } catch { std.sys.IoError { .. } => false }
+}
+priv fn study_sum(b: [u8]) -> u32 {
+    let sum: u64 = 2166136261
+    for i in 4..b.len { sum = ((sum ^ b[i].to_u64()) * 16777619) & 0xffffffff }
+    sum.to_u32()
+}
+priv fn kept_study(s: State, key: str, part: u32) -> Option<Vec<f64>> needs { std.sys.Fs } {
+    let b = try { std.sys.Fs.read(study_file(s, key, part))? } catch { std.sys.IoError { .. } => return .None }
+    if b.len() < 8 || b.len() % 4 != 0 || std.bytes.load_u32_le(b, 0) != study_sum(b) { return .None }
+    let out: Vec<f64> = []
+    for i in 1..b.len() / 4 { out.push(std.f32.from_bits(std.bytes.load_u32_le(b, i * 4)).to_f64()) }
+    .Some(out)
+}
+
+/// Puts back what is known of a song from another time. True when it was there. The disk is asked once for each song.
+fn recall_study(mut s: State, song: u64) -> bool needs { std.sys.Fs } {
+    for x in s.recalled { if x == s.songs[song].path { return false } }
+    if s.recalled.len() >= MAX_STUDIED { s.recalled = [] }
+    s.recalled.push(s.songs[song].path.clone())
+    let key = study_key(s, song)
+    if key.is_empty() { return false }
+    let .Some(numbers) = kept_study(s, key, MEASURED) else { return false }
+    let one = Studied { path: s.songs[song].path.clone(), study: bitchord.mix.study(numbers) }
+    if s.studied.len() >= MAX_STUDIED { s.studied = [] }
+    s.studied.push(move one)
+    let at = s.studied.len() - 1
+    for part in [OPENING, ENDING] { if kept_study(s, key, part) is .Some(n) { if bitchord.mix.heard(n) is .Some(h) { take_heard(mut s, at, part, .Some(h.clone())) } } }
+    true
+}
+
+/// Removes the ones kept longest ago, until there is room for `more` bytes.
+priv fn studies_room(s: State, more: u64) needs { std.sys.Fs } {
+    let dir = beside(s, STUDIES)
+    let all: Vec<(i64, u64, str)> = []
+    let sum = more
+    for e in try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] } {
+        let path = std.path.join(dir, e.name)
+        let is = try { std.sys.Fs.stat(path)? } catch { std.sys.IoError { .. } => continue }
+        sum += is.len
+        all.push((is.modified.ns, is.len, path))
+    }
+    all.sort_by_key(|x| x.0)
+    for x in all { if sum <= STUDIES_KEPT { return }; remove(x.2); sum -= x.1 }
+}

@@ -1,0 +1,209 @@
+/// Backups in the hidden folder an app may have in somebody's Google Drive: `DriveApi.kt` and `DriveAuth.kt`. Google
+/// wants each program to have a client ID, and there is none in here, so one brings one's own. It is asked as
+/// "TVs and Limited Input devices" are: with a code that is typed in on Google's page.
+namespace bitchord.drive
+
+/// The one thing that is asked for: that folder, and nothing else in the Drive.
+pub const SCOPE: str = "https://www.googleapis.com/auth/drive.appdata"
+priv const DOOR: str = "https://oauth2.googleapis.com"
+priv const API: str = "https://www.googleapis.com/drive/v3/files"
+priv const UPLOAD: str = "https://www.googleapis.com/upload/drive/v3/files"
+priv const FIELDS: str = "id,name,md5Checksum,modifiedTime,size,appProperties"
+/// What Google takes in one request with a file's name and the like.
+pub const MOST: u64 = 5_000_000
+priv const FORM: str = "application/x-www-form-urlencoded"
+
+/// A request: how, where, what kind of body, and the body.
+@derive(Eq, Show)
+pub struct Order { pub how: str = "GET", pub url: str, pub kind: str = "", pub body: str = "" }
+
+/// Whether these can be a client's ID and secret, as Google's page shows them.
+pub fn good(id: str, secret: str) -> bool { id.ends_with(".apps.googleusercontent.com") && plain(id) && plain(secret) }
+priv fn plain(s: str) -> bool {
+    if s.is_empty() || s.len() > 512 { return false }
+    for i in 0..s.len() { let b = s.byte(i); if b <= ' ' || b >= 127 { return false } }
+    true
+}
+
+priv fn form(path: str, all: Vec<(str, str)>) -> Order {
+    let body = ""
+    for x in all { body.push("${if body.is_empty() { "" } else { "&" }}${x.0}=${bitchord.lrclib.escaped(x.1)}") }
+    Order { how: "POST", url: "$DOOR$path", kind: FORM, body }
+}
+pub fn ask_code(id: str) -> Order { form("/device/code", [("client_id", id.clone()), ("scope", SCOPE)]) }
+pub fn ask_grant(id: str, secret: str, device: str) -> Order {
+    form("/token", [("client_id", id.clone()), ("client_secret", secret.clone()), ("device_code", device.clone()), ("grant_type", "urn:ietf:params:oauth:grant-type:device_code")])
+}
+pub fn ask_again(id: str, secret: str, refresh: str) -> Order {
+    form("/token", [("client_id", id.clone()), ("client_secret", secret.clone()), ("refresh_token", refresh.clone()), ("grant_type", "refresh_token")])
+}
+/// Ends what was allowed, not only this token.
+pub fn revoke(token: str) -> Order { form("/revoke", [("token", token.clone())]) }
+
+/// The status and the text of an answer, as `bitchord.net` hands it over. 0 for none.
+pub fn answer(raw: [u8]) -> (u64, str) {
+    let text = std.text.from_utf8_slice(raw) ?? ""
+    let at = text.find("\n") ?? 0
+    (std.num.parse_u64(text[0..at]) ?? 0, if at < text.len() { text[at + 1..text.len()].clone() } else { "" })
+}
+
+/// A text or a number in an object, as text.
+priv fn at(x: std.json.DocNode, name: str) -> str {
+    let .Some(y) = x.get(name) else { return "" }
+    if y.as_str() is .Some(s) { s.clone() } else if y.as_i64() is .Some(n) { "$n" } else { "" }
+}
+priv fn clean(s: str) -> str { s.replace("\n", " ").replace("\r", " ").trim().clone() }
+
+/// What is typed on Google's page, `page`, and how long that may take. All in seconds.
+@derive(Eq, Show)
+pub struct Code { pub device: str, pub code: str, pub page: str, pub lasts: i64, pub pause: i64 }
+pub fn read_code(text: str) -> Option<Code> {
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => return .None }
+    let x = doc.root()
+    let one = Code { device: at(x, "device_code"), code: at(x, "user_code"), page: at(x, "verification_url"), lasts: std.num.parse_i64(at(x, "expires_in")) ?? 1800, pause: std.num.parse_i64(at(x, "interval")) ?? 5 }
+    if !plain(one.device) || !plain(one.code) || one.code.len() > 32 || !googles(one.page) { return .None }
+    one.lasts = std.num.max(std.num.min(one.lasts, 3600), 0)
+    one.pause = std.num.max(std.num.min(one.pause, 120), 1)
+    .Some(one)
+}
+/// Whether a page is Google's own: it is opened.
+priv fn googles(url: str) -> bool { plain(url) && (url.starts_with("https://www.google.com/") || url.starts_with("https://google.com/")) }
+
+@derive(Eq, Show)
+pub enum Grant {
+    /// The key for an hour or so, the one that gets the next, "" when it stays, and the seconds the first is good for.
+    Yes { token: str, refresh: str, lasts: i64 }
+    /// Nobody has said yes or no yet; and asking less often is wished.
+    Wait
+    Slower
+    No
+    /// The code is too old, or what was allowed is over.
+    Over
+    /// It doesn't know the client's ID or secret, or the client is of another type.
+    Stranger { why: str }
+    /// It didn't answer, or has trouble of its own.
+    Later
+}
+pub fn read_grant(status: u64, text: str) -> Grant {
+    if status == 0 || status >= 500 { return .Later }
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => return .Later }
+    let x = doc.root()
+    if status == 200 {
+        let token = at(x, "access_token")
+        let refresh = at(x, "refresh_token")
+        if !plain_key(token) || (!refresh.is_empty() && !plain_key(refresh)) { return .Later }
+        // Without the folder there is nothing to do with it.
+        let scope = at(x, "scope")
+        if !scope.is_empty() && !" $scope ".contains(" $SCOPE ") { return .No }
+        return .Yes { token, refresh, lasts: std.num.max(std.num.parse_i64(at(x, "expires_in")) ?? 3600, 0) }
+    }
+    match at(x, "error") {
+        "authorization_pending" => .Wait
+        "slow_down" => .Slower
+        "access_denied" | "org_internal" | "admin_policy_enforced" | "client_user_mismatch" => .No
+        "invalid_grant" | "expired_token" => .Over
+        "invalid_client" | "unauthorized_client" | "deleted_client" | "invalid_request" | "invalid_scope" | "unsupported_grant_type" => .Stranger { why: if at(x, "error_description").lower().contains("type") { "That client isn't of the type \"TVs and Limited Input devices\"" } else { "Google doesn't know that client ID and secret" } }
+        _ => .Later
+    }
+}
+/// Google's keys may be 2048 bytes long.
+priv fn plain_key(s: str) -> bool { if s.is_empty() || s.len() > 4096 { return false }; for i in 0..s.len() { let b = s.byte(i); if b <= ' ' || b >= 127 { return false } }; true }
+
+/// One device's backup there.
+@derive(Eq, Show)
+pub struct Kept {
+    pub id: str
+    pub name: str
+    /// When Google got it, in seconds since 1970.
+    pub at: i64 = 0
+    pub size: u64 = 0
+    pub md5: str = ""
+    /// The device it is of, and what that called this state of it.
+    pub device: str = ""
+    pub stamp: str = ""
+}
+/// The newest ones first.
+pub fn ask_files() -> Order {
+    Order { url: "$API?spaces=appDataFolder&orderBy=${bitchord.lrclib.escaped("modifiedTime desc")}&pageSize=100&q=${bitchord.lrclib.escaped("trashed = false")}&fields=${bitchord.lrclib.escaped("files($FIELDS)")}" }
+}
+priv fn kept(x: std.json.DocNode) -> Option<Kept> {
+    let id = at(x, "id")
+    if !plain(id) || id.contains("/") || id.contains("?") { return .None }
+    let when = try { std.time.parse_rfc3339(at(x, "modifiedTime"))?.ns / 1_000_000_000 } catch { std.Malformed { .. } => 0 }
+    let (device, stamp) = if x.get("appProperties") is .Some(p) { (at(p, "device"), at(p, "stamp")) } else { ("", "") }
+    .Some(Kept { id, name: clean(at(x, "name")), at: when, size: std.num.parse_u64(at(x, "size")) ?? 0, md5: at(x, "md5Checksum"), device, stamp })
+}
+/// None when that is no list.
+pub fn read_files(text: str) -> Option<Vec<Kept>> {
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => return .None }
+    let .Some(all) = doc.root().get("files") else { return .None }
+    if !all.is_array() { return .None }
+    let out: Vec<Kept> = []
+    let it = all.elems()
+    while it.next(all) is .Some(x) { if kept(x) is .Some(one) { if !one.device.is_empty() { out.push(one.clone()) } } }
+    out.sort_by_key(|k| 0 - k.at)
+    .Some(out)
+}
+pub fn read_file(text: str) -> Option<Kept> {
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => return .None }
+    kept(doc.root())
+}
+
+priv fn quoted(s: str) -> str { std.json.encode<str>(s) }
+/// Puts a backup there, over the one with the number `over` unless that is "". `edge` must be nowhere in it.
+pub fn put(over: str, name: str, device: str, stamp: str, content: str, edge: str) -> Order {
+    let parents = if over.is_empty() { ",\"parents\":[\"appDataFolder\"]" } else { "" }
+    let about = "{\"name\":${quoted(name)},\"mimeType\":\"application/json\",\"appProperties\":{\"device\":${quoted(device)},\"stamp\":${quoted(stamp)}}$parents}"
+    Order {
+        how: if over.is_empty() { "POST" } else { "PATCH" }
+        url: "$UPLOAD${if over.is_empty() { "" } else { "/$over" }}?uploadType=multipart&fields=${bitchord.lrclib.escaped(FIELDS)}"
+        kind: "multipart/related; boundary=$edge"
+        body: "--$edge\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$about\r\n--$edge\r\nContent-Type: application/json\r\n\r\n$content\r\n--$edge--\r\n"
+    }
+}
+pub fn fetch(id: str) -> Order { Order { url: "$API/$id?alt=media" } }
+pub fn delete(id: str) -> Order { Order { how: "DELETE", url: "$API/$id" } }
+
+/// Why Google said no, for people.
+pub fn trouble(status: u64, text: str) -> str {
+    if status == 0 { return "Google Drive doesn't answer" }
+    if status >= 500 || status == 429 { return "Google Drive has trouble, try again later" }
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => return "Google Drive said no ($status)" }
+    let .Some(x) = doc.root().get("error") else { return "Google Drive said no ($status)" }
+    let said = clean(at(x, "message"))
+    if text.contains("accessNotConfigured") || text.contains("SERVICE_DISABLED") { return "Turn on the Google Drive API in your Google project" }
+    if text.contains("storageQuotaExceeded") { return "Your Google Drive is full" }
+    if said.is_empty() { "Google Drive said no ($status)" } else { "Google Drive: $said" }
+}
+
+test "drive: asks Google as it says to" {
+    let id = "12-ab.apps.googleusercontent.com"
+    assert good(id, "GOCSPX-x_y") && !good(id, "") && !good(id, "a b") && !good("me", "x") && !good("a\nb.apps.googleusercontent.com", "x")
+    assert ask_code(id) == Order { how: "POST", url: "https://oauth2.googleapis.com/device/code", kind: FORM, body: "client_id=$id&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.appdata" }
+    assert ask_grant(id, "s&s", "4/d").body == "client_id=$id&client_secret=s%26s&device_code=4%2Fd&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"
+    // Its own examples.
+    let code = "{\"device_code\":\"4/4-GMMhmHCXhWEzkobqIHGG_EnNYYsAkukHspeYUk9E8\",\"user_code\":\"GQVQ-JKEC\",\"verification_url\":\"https://www.google.com/device\",\"expires_in\":1800,\"interval\":5}"
+    let read = read_code(code) ?? Code { device: "", code: "", page: "", lasts: 0, pause: 0 }
+    assert read.code == "GQVQ-JKEC" && read.page == "https://www.google.com/device" && read.lasts == 1800 && read.pause == 5
+    assert read_code(code.replace("www.google.com/", "www.google.com.evil.test/")) is .None && read_code("{}") is .None && read_code("") is .None
+    let yes = "{\"access_token\":\"ya29.x\",\"expires_in\":3920,\"scope\":\"$SCOPE\",\"token_type\":\"Bearer\",\"refresh_token\":\"1//r\"}"
+    assert read_grant(200, yes) == .Yes { token: "ya29.x", refresh: "1//r", lasts: 3920 } && read_grant(200, yes.replace("drive.appdata", "userinfo.email")) == .No
+    assert read_grant(200, yes.replace("1//r", "a\\nb")) == .Later && read_grant(0, "") == .Later && read_grant(502, "<html>") == .Later
+    for (status, error, is) in [(428u64, "authorization_pending", Grant.Wait), (403, "slow_down", .Slower), (403, "access_denied", .No), (400, "invalid_grant", .Over), (401, "invalid_client", .Stranger { why: "Google doesn't know that client ID and secret" })] { assert read_grant(status, "{\"error\":\"$error\",\"error_description\":\"x\"}") == is }
+    assert read_grant(401, "{\"error\":\"invalid_client\",\"error_description\":\"Invalid client type.\"}") is .Stranger { why } && why.contains("Limited Input")
+    assert revoke("1//r").body == "token=1%2F%2Fr"
+}
+
+test "drive: files there" {
+    let one = "{\"id\":\"f1\",\"name\":\"My\\nphone\",\"md5Checksum\":\"m\",\"modifiedTime\":\"2026-12-29T18:00:00.000Z\",\"size\":\"120\",\"appProperties\":{\"device\":\"d1\",\"stamp\":\"s1\"}}"
+    let old = one.replace("f1", "f0").replace("2026", "2025")
+    let all = read_files("{\"files\":[$old,{\"id\":\"x\",\"name\":\"other\"},{\"name\":\"none\"},$one,${one.replace("f1", "../f")}]}") ?? []
+    assert all.len() == 2 && all[0] == Kept { id: "f1", name: "My phone", at: 1798567200, size: 120, md5: "m", device: "d1", stamp: "s1" } && all[1].id == "f0"
+    assert read_files("{\"error\":{}}") is .None && read_files("") is .None && read_files("{\"files\":[]}") is .Some(_)
+    let order = put("", "A \"b\"", "d", "s", "{}", "edge")
+    assert order.how == "POST" && order.url.starts_with("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&") && order.body.contains("{\"name\":\"A \\\"b\\\"\",") && order.body.contains("\"parents\":[\"appDataFolder\"]") && order.body.ends_with("\r\n\r\n{}\r\n--edge--\r\n")
+    let over = put("f1", "A", "d", "s", "{}", "edge")
+    assert over.how == "PATCH" && over.url.contains("/files/f1?") && !over.body.contains("parents")
+    assert answer(std.bytes.of_str("204\n")) == (204, "") && answer(std.bytes.of_str("200\na\nb")) == (200, "a\nb") && answer([]) == (0, "") && answer(std.bytes.of_str("x")) == (0, "")
+    assert trouble(403, "{\"error\":{\"message\":\"Drive API has not been used\",\"errors\":[{\"reason\":\"accessNotConfigured\"}]}}").starts_with("Turn on") && trouble(404, "{\"error\":{\"message\":\"File not found\"}}") == "Google Drive: File not found" && trouble(400, "no") == "Google Drive said no (400)"
+}

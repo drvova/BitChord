@@ -1,0 +1,49 @@
+/// Asking Google for the backups in `core/drive.blood`: with other verbs than the rest of the app uses, and with
+/// an answer that says how it went.
+namespace bitchord.net
+
+/// The answer to one of these is its status, a line's end, and its text. `token` goes to Google's Drive and nowhere
+/// else, and is "" for the questions that get one.
+pub fn google(o: bitchord.drive.Order, token: str) -> str { "$GOOGLE${o.how}\n${o.kind}\n$token" }
+priv const GOOGLE: str = "Google\n"
+
+/// `who` for what may be asked, and only the first line of it for anything else.
+priv fn for_google(url: str, who: str) -> str {
+    let parts = who.split("\n")
+    if parts.len() != 4 { return GOOGLE }
+    let drive = url.starts_with("https://www.googleapis.com/drive/v3/") || url.starts_with("https://www.googleapis.com/upload/drive/v3/")
+    if if parts[3].is_empty() { url.starts_with("https://oauth2.googleapis.com/") } else { drive } { who.clone() } else { GOOGLE }
+}
+
+priv fn ask_google(url: str, body: [u8], who: str) -> Vec<u8> needs { http.Client } {
+    let parts = who.split("\n")
+    if parts.len() != 4 { return [] }
+    try {
+        let ask = match parts[1] { "GET" => http.ClientRequest.get(url), "POST" => http.ClientRequest.post(url), "PATCH" => http.ClientRequest.patch(url), "DELETE" => http.ClientRequest.delete(url), _ => return [] }
+        ask = (move ask).with_header("User-Agent", "BitChord")?
+        if body.len > 0 { ask = (move ask).with_text_body(std.text.from_utf8_slice(body) ?? "").with_header("Content-Type", parts[2])? }
+        if !parts[3].is_empty() { ask = (move ask).with_bearer(parts[3])? }
+        // A backup may be large, and the way up slow.
+        ask = (move ask).with_timeout(http.ClientTimeout { headers_ms: 90_000, total_ms: 180_000 })
+        let r = http.Client.execute(ask)?
+        let out = std.bytes.of_str("${r.status}\n")
+        out.append_cloned(r.body)
+        out
+    } catch { _ => [] }
+}
+
+test "net: a key for Google's Drive goes there and nowhere else" {
+    let key = google(bitchord.drive.ask_files(), "ya29.x")
+    let door = google(bitchord.drive.ask_code("me"), "")
+    assert signed(bitchord.drive.ask_files().url, key, 9) == key && signed("https://www.googleapis.com/upload/drive/v3/files/x", key, 9) == key
+    for url in ["https://www.googleapis.com/youtube/v3/", "https://www.googleapis.com.evil.test/drive/v3/files", "http://www.googleapis.com/drive/v3/files", "https://oauth2.googleapis.com/token", ""] { assert signed(url, key, 9) == GOOGLE }
+    assert signed("https://oauth2.googleapis.com/token", door, 9) == door && signed("https://evil.test/token", door, 9) == GOOGLE
+    assert signed(bitchord.drive.ask_files().url, google(bitchord.drive.ask_files(), "a\nb"), 9) == GOOGLE
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/drive/v3/files", 401, "no")
+        assert fetch(bitchord.drive.ask_files().url, [], key) == std.bytes.of_str("401\nno")
+        assert fetch("https://evil.test/", [], GOOGLE).len() == 0
+        http.ClientStubCtrl.on_post("/device/code", 200, "yes")
+        assert fetch("https://oauth2.googleapis.com/device/code", std.bytes.of_str("a=b"), door) == std.bytes.of_str("200\nyes")
+    }
+}

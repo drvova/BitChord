@@ -1,0 +1,279 @@
+/// Backups in Google Drive, against a small Google made of files.
+namespace bitchord.app_tests
+
+/// The time is what the test wrote, and names count up.
+layer Watch(at: str): bitchord.net.Line needs { std.sys.Fs } {
+    fn dial(_url: str, _token: str) -> bool { false }
+    fn hang_up() {}
+    fn tone() -> bitchord.net.Tone { .Down }
+    fn say(_text: str) {}
+    fn hear() -> Option<(str, i64)> { .None }
+    fn now() -> i64 { std.num.parse_i64(noted(at, "now")) ?? 0 }
+    fn date() -> i64 { std.num.parse_i64(noted(at, "date")) ?? 0 }
+    fn fresh() -> str { let n = count(at, "names"); "name$n" }
+}
+priv fn count(at: str, what: str) -> u64 needs { std.sys.Fs } { let n = (std.num.parse_u64(noted(at, what)) ?? 0) + 1; note(at, what, "$n"); n }
+
+priv const ME: str = "12-ab.apps.googleusercontent.com"
+/// "says" is what its page heard, "key" the one it takes, "store" a line for each file, and "log" what it was asked.
+layer Google(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, who: str) -> u32 {
+        let n = count(at, "asked")
+        let parts = who.split("\n")
+        let back = if parts.len() != 4 || parts[0] != "Google" { "" } else { reply(at, url, body, parts[1], parts[3]) }
+        note(at, "back$n", if noted(at, "lost") == "1" { "" } else { back })
+        n.to_u32()
+    }
+    fn check(id: u32) -> bitchord.net.Reply { let back = noted(at, "back$id"); if back.is_empty() { .Failed } else { .Back { body: std.bytes.of_str(back) } } }
+    fn open(url: str) -> bool { note(at, "opened", url); true }
+    fn sign_in() -> bool { false }
+}
+priv fn row(at: str, line: str) -> str needs { std.sys.Fs } {
+    let x = line.split("\t")
+    "{\"id\":\"${x[0]}\",\"name\":\"${x[1]}\",\"md5Checksum\":\"${bitchord.lastfm.md5(noted(at, x[0]))}\",\"modifiedTime\":\"2023-11-14T22:13:20.000Z\",\"size\":\"1500\",\"appProperties\":{\"device\":\"${x[2]}\",\"stamp\":\"${x[3]}\"}}"
+}
+priv fn between(s: str, from: str, to: str) -> str {
+    if !s.contains(from) { return "" }
+    let a = s.find(from) ?? 0
+    let rest = s[a + from.len()..s.len()].clone()
+    rest[0..rest.find(to) ?? rest.len()].clone()
+}
+priv fn reply(at: str, url: str, body: str, how: str, key: str) -> str needs { std.sys.Fs } {
+    note(at, "log", "${noted(at, "log")}$how ${url.split("?")[0]}\n")
+    if url == "https://oauth2.googleapis.com/device/code" {
+        if !body.contains(ME) { return "401\n{\"error\":\"invalid_client\",\"error_description\":\"The OAuth client was not found.\"}" }
+        return "200\n{\"device_code\":\"dev/1\",\"user_code\":\"GQVQ-JKEC\",\"verification_url\":\"https://www.google.com/device\",\"expires_in\":1800,\"interval\":5}"
+    }
+    if url == "https://oauth2.googleapis.com/revoke" { note(at, "revoked", body); return "200\n{}" }
+    if url == "https://oauth2.googleapis.com/token" {
+        if !body.contains("client_secret=sec-ret") { return "401\n{\"error\":\"invalid_client\",\"error_description\":\"Unauthorized\"}" }
+        let says = noted(at, "says")
+        if body.contains("grant_type=refresh_token") {
+            if says != "yes" || !body.contains("refresh_token=1%2F%2Flasting") { return "400\n{\"error\":\"invalid_grant\"}" }
+            let n = count(at, "keys")
+            note(at, "key", "ya29.$n")
+            return "200\n{\"access_token\":\"ya29.$n\",\"expires_in\":3600,\"token_type\":\"Bearer\"}"
+        }
+        if !body.contains("device_code=dev%2F1") { return "400\n{\"error\":\"invalid_grant\"}" }
+        if says == "yes" { note(at, "key", "ya29.0"); return "200\n{\"access_token\":\"ya29.0\",\"refresh_token\":\"1//lasting\",\"expires_in\":3600,\"scope\":\"https://www.googleapis.com/auth/drive.appdata\",\"token_type\":\"Bearer\"}" }
+        return if says == "no" { "403\n{\"error\":\"access_denied\"}" } else if says == "slow" { "403\n{\"error\":\"slow_down\"}" } else { "428\n{\"error\":\"authorization_pending\"}" }
+    }
+    if key.is_empty() || key != noted(at, "key") { return "401\n{\"error\":{\"code\":401,\"message\":\"Invalid Credentials\"}}" }
+    if noted(at, "off") == "1" { return "403\n{\"error\":{\"message\":\"It is disabled\",\"errors\":[{\"reason\":\"accessNotConfigured\"}]}}" }
+    let store = noted(at, "store")
+    if url.starts_with("https://www.googleapis.com/upload/drive/v3/files") {
+        let id = if how == "PATCH" { between(url, "/files/", "?") } else { "f${count(at, "files")}" }
+        let edge = between(body, "--", "\r\n")
+        note(at, id, between(body, "Content-Type: application/json\r\n\r\n", "\r\n--$edge--\r\n"))
+        let line = "$id\t${between(body, "\"name\":\"", "\"")}\t${between(body, "\"device\":\"", "\"")}\t${between(body, "\"stamp\":\"", "\"")}"
+        let all = ""
+        for x in store.split("\n") { if !x.is_empty() && !x.starts_with("$id\t") { all.push("$x\n") } }
+        note(at, "store", "$all$line\n")
+        return "200\n${row(at, line)}"
+    }
+    let id = if url.contains("/files/") { between(url, "/files/", "?") } else { "" }
+    if id.is_empty() {
+        let all = ""
+        for x in store.split("\n") { if !x.is_empty() { all.push("${if all.is_empty() { "" } else { "," }}${row(at, x)}") } }
+        return "200\n{\"files\":[$all]}"
+    }
+    if !store.contains("$id\t") { return "404\n{\"error\":{\"message\":\"File not found\"}}" }
+    if how == "DELETE" {
+        let all = ""
+        for x in store.split("\n") { if !x.is_empty() && !x.starts_with("$id\t") { all.push("$x\n") } }
+        note(at, "store", all)
+        return "204\n"
+    }
+    "200\n${noted(at, id)}"
+}
+/// Lets it get done with whatever it is at.
+priv fn calm(mut s: bitchord.app.State) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } { ticks(mut s, 12) }
+priv fn join(mut s: bitchord.app.State, id: str, secret: str, name: str) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    send(mut s, .Drive { to: .Open { what: .Steps } })
+    send(mut s, .Drive { to: .Open { what: .Keys } })
+    send(mut s, .MenuName { text: id.clone() })
+    send(mut s, .MenuMore { at: 1, text: secret.clone() })
+    send(mut s, .MenuMore { at: 2, text: name.clone() })
+    send(mut s, .Drive { to: .Join })
+}
+priv fn lines(at: str, name: str) -> u64 needs { std.sys.Fs } { noted(at, name).split("\n").len() - 1 }
+
+test "app: backups go to one's own Google Drive, one for each device, and come back from there" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-drive")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        std.sys.Fs.write(std.path.join(at, "A - One.wav"), silence(60))?
+        std.sys.Fs.write(std.path.join(at, "B - Two.wav"), silence(60))?
+        let day: i64 = 1700000000
+        note(at, "date", "$day")
+        note(at, "now", "1000")
+        provide { bitchord.audio.Player, Watch(at.clone()), Google(at.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "one/settings"))
+            send(mut s, .Open)
+            calm(mut s)
+            assert noted(at, "log") == "" && s.drive_line() == "Off"
+
+            // What can't be right isn't asked with, and what Google doesn't know is said.
+            join(mut s, "nonsense", "x", "")
+            assert s.toast.contains(".apps.googleusercontent.com") && s.menu.on
+            join(mut s, "99.apps.googleusercontent.com", "x", "")
+            calm(mut s)
+            assert s.toast == "Google doesn't know that client ID and secret" && s.drive_line() == "Off" && !there(std.path.join(at, "one/drive"))
+
+            // The code is on show until Google's page heard yes.
+            send(mut s, .Drive { to: .Page { at: 2 } })
+            assert noted(at, "opened") == "https://console.cloud.google.com/auth/clients"
+            join(mut s, " $ME ", "sec-ret", "Kitchen")
+            calm(mut s)
+            assert s.drive_line() == "GQVQ-JKEC" && s.menu.on && s.menu.field(0) == "GQVQ-JKEC"
+            assert drawn(s, (390.0, 844.0)).rect_of(ui.key("root").child("name")) is .Some(_)
+            send(mut s, .Drive { to: .Door })
+            assert noted(at, "opened") == "https://www.google.com/device"
+            let asked = lines(at, "log")
+            calm(mut s)
+            assert lines(at, "log") == asked
+            note(at, "now", "7000")
+            note(at, "says", "slow")
+            calm(mut s)
+            assert lines(at, "log") == asked + 1 && !s.drive.on()
+            // Ten seconds from then on.
+            note(at, "says", "yes")
+            note(at, "now", "13000")
+            calm(mut s)
+            assert lines(at, "log") == asked + 1
+            note(at, "now", "17001")
+            calm(mut s)
+            assert s.drive.on() && s.toast == "Connected to Google Drive" && !s.menu.on
+            // There is nothing to back up yet.
+            assert noted(at, "store") == "" && s.drive.last == 0
+            for word in ["1//lasting", "sec-ret", ME, "Kitchen"] { assert noted(at, "one/drive").contains(word) && !s.save().contains(word) }
+
+            // The first one goes by itself, and the next a day later.
+            send(mut s, .Like { song: 0 })
+            send(mut s, .Speed { to: 1.5 })
+            send(mut s, .Show { tab: .Settings })
+            calm(mut s)
+            assert lines(at, "store") == 1 && noted(at, "store").starts_with("f1\tKitchen\t") && noted(at, "f1").starts_with("{\"bitchord\":1,")
+            for word in ["1//lasting", "sec-ret", ME, "ya29"] { assert !noted(at, "f1").contains(word) }
+            let first = noted(at, "store")
+            note(at, "date", "${day + 86000}")
+            send(mut s, .Show { tab: .Settings })
+            calm(mut s)
+            assert noted(at, "store") == first
+            note(at, "date", "${day + 86400}")
+            s.metered = true
+            send(mut s, .Show { tab: .Settings })
+            calm(mut s)
+            assert noted(at, "store") == first
+            // Over the same file, and with another key once the old one isn't taken.
+            note(at, "key", "ya29.other")
+            send(mut s, .Drive { to: .Cell })
+            calm(mut s)
+            assert lines(at, "store") == 1 && noted(at, "store") != first && noted(at, "store").starts_with("f1\t") && noted(at, "key") == "ya29.1" && s.drive.last == day + 86400
+
+            // When the answer is lost it is this device's all the same.
+            note(at, "lost", "1")
+            send(mut s, .Drive { to: .BackUp })
+            calm(mut s)
+            assert s.toast == "Google Drive doesn't answer" && s.drive.trouble == "Google Drive doesn't answer"
+            assert drawn(s, (390.0, 3000.0)).rect_of(ui.key("root")) is .Some(_)
+            note(at, "lost", "")
+            send(mut s, .Drive { to: .BackUp })
+            calm(mut s)
+            assert lines(at, "store") == 1 && s.toast == "Backed up to Google Drive" && s.drive.trouble == ""
+            let again = bitchord.app.State.new(at, std.path.join(at, "one/settings"))
+            send(mut again, .Open)
+            assert again.drive.on() && again.drive.name == "Kitchen" && again.drive.stamp == s.drive.stamp
+
+            // A copy of this app went on with that backup: it stays, and this one gets another.
+            send(mut again, .Drive { to: .BackUp })
+            calm(mut again)
+            let theirs = noted(at, "store")
+            send(mut s, .Drive { to: .BackUp })
+            calm(mut s)
+            assert lines(at, "store") == 2 && noted(at, "store").starts_with(theirs)
+            send(mut s, .Drive { to: .BackUp })
+            calm(mut s)
+            assert lines(at, "store") == 2 && s.drive.mine != again.drive.mine
+
+            // Another device takes one, after it was asked whether to.
+            let t = bitchord.app.State.new(at, std.path.join(at, "two/settings"))
+            send(mut t, .Open)
+            send(mut t, .Like { song: 1 })
+            note(at, "says", "yes")
+            join(mut t, ME, "sec-ret", "")
+            calm(mut t)
+            note(at, "now", "30000")
+            calm(mut t)
+            assert t.drive.on() && lines(at, "store") == 3
+            send(mut t, .Drive { to: .Open { what: .Files } })
+            assert drawn(t, (390.0, 844.0)).rect_of(ui.key("root").child("menu")) is .Some(_)
+            calm(mut t)
+            assert (t.drive.files ?? []).len() == 3 && t.menu.on
+            assert drawn(t, (390.0, 844.0)).rect_of(ui.key("root").child("menu")) is .Some(_)
+            send(mut t, .Drive { to: .Choose { id: "f1" } })
+            calm(mut t)
+            assert t.speed == 1.0 && !t.liked(0) && t.menu.part == (.Drive { what: .One })
+            send(mut t, .Drive { to: .Restore })
+            calm(mut t)
+            assert t.speed == 1.5 && t.liked(0) && t.liked(1) && t.toast == "Restored" && !t.menu.on && t.drive.on()
+
+            // One that was spoiled on its way changes nothing.
+            send(mut t, .Speed { to: 1.0 })
+            send(mut t, .Drive { to: .Open { what: .Files } })
+            calm(mut t)
+            let whole = noted(at, "f1")
+            note(at, "f1", whole.replace("speed=150", "speed=200"))
+            send(mut t, .Drive { to: .Choose { id: "f1" } })
+            send(mut t, .Drive { to: .Restore })
+            calm(mut t)
+            assert t.speed == 1.0 && t.toast.contains("didn't come over whole")
+
+            // Without its own backup it doesn't make another one right away.
+            send(mut t, .Drive { to: .Open { what: .Files } })
+            calm(mut t)
+            send(mut t, .Drive { to: .Choose { id: "f3" } })
+            send(mut t, .Drive { to: .Delete })
+            calm(mut t)
+            assert lines(at, "store") == 2 && t.drive.days == 0 && t.toast.starts_with("Deleted")
+            send(mut t, .Drive { to: .Every { days: 7 } })
+            calm(mut t)
+            assert lines(at, "store") == 3 && noted(at, "two/drive").split("\n")[6] == "7"
+
+            // The project isn't ready.
+            note(at, "off", "1")
+            send(mut t, .Drive { to: .BackUp })
+            calm(mut t)
+            assert t.toast == "Turn on the Google Drive API in your Google project"
+            note(at, "off", "")
+
+            // What was allowed is taken back: it says so once, and asks no more by itself.
+            note(at, "says", "no")
+            note(at, "key", "")
+            note(at, "date", "${day + 86400 * 30}")
+            note(at, "now", "9000000")
+            send(mut t, .Show { tab: .Settings })
+            calm(mut t)
+            assert !t.drive.on() && t.drive_line() == "Sign in again" && t.toast == "Google Drive wants you to sign in again"
+            let quiet = lines(at, "log")
+            send(mut t, .Show { tab: .Settings })
+            calm(mut t)
+            assert lines(at, "log") == quiet
+            send(mut t, .Drive { to: .Again })
+            ticks(mut t, 3)
+            assert t.drive_line() == "GQVQ-JKEC"
+            note(at, "now", "9010000")
+            calm(mut t)
+            assert t.toast == "Google heard a no" && t.drive_line() == "Sign in again"
+
+            // It leaves, tells Google, and keeps nothing that lets it in.
+            send(mut s, .Drive { to: .Leave })
+            calm(mut s)
+            assert s.toast == "Disconnected from Google Drive" && noted(at, "revoked") == "token=1%2F%2Flasting" && s.drive_line() == "Off"
+            for word in ["1//lasting", "sec-ret", ME] { assert !noted(at, "one/drive").contains(word) }
+            assert noted(at, "one/drive").contains(s.drive.mine) && lines(at, "store") == 3
+        }
+    }
+}

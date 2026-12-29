@@ -30,6 +30,8 @@ pub enum Part {
     LastFm
     Proxy
     Server
+    /// The backups in Google Drive.
+    Drive { what: Shelf }
     /// Whether to really forget what was listened to.
     Forget
 }

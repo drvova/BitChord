@@ -52,6 +52,15 @@ pub fn show(pid: u32, card: Option<Card>, turn: u64) -> str {
     move out
 }
 
+/// `card` for a phone, whose shell tells Discord's app: a line each for the app's entry, the title, the artist, the cover, the link and the two times.
+pub fn lines(c: Card) -> str {
+    let art = if c.art.starts_with("https://") && c.art.len <= 256 { c.art.clone() } else { "" }
+    let link = if c.video.is_empty() { "" } else { bitchord.catalog.link(c.video) }
+    let artist = if c.artist.trim().is_empty() { "" } else { flat(fit(c.artist)) }
+    "$APP\n${flat(fit(c.title))}\n$artist\n${flat(art)}\n$link\n${c.from_ms}\n${if c.to_ms > c.from_ms { c.to_ms } else { 0 }}"
+}
+priv fn flat(text: str) -> str { text.replace("\n", " ") }
+
 priv fn quoted(text: str) -> str { std.json.encode<str>(text) }
 
 /// Between the 2 and 128 characters a line may have, or the whole card is refused. It counts as

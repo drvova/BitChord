@@ -1,5 +1,6 @@
 /// Showing the song in Discord, as `data/discord/` does, but through Discord's own app on the same
-/// computer: that asks for no account. Phones have no such way in.
+/// device: that asks for no account. A computer's has a socket for it, and Android's is reached with
+/// Discord's Social SDK, in builds that have it. iPhones have no such way in.
 namespace bitchord.app
 
 priv struct Discord {
@@ -10,6 +11,10 @@ priv struct Discord {
     shown: Option<bitchord.presence.Card> = .None
     turn: u64 = 0
     next: i64 = 0
+    /// This is a phone whose build has the SDK.
+    here: bool = false
+    /// Why the phone's Discord doesn't show it.
+    trouble: str = ""
 }
 /// Discord may not be running, or start later.
 priv const LOOK_AGAIN_MS: i64 = 15000
@@ -46,6 +51,42 @@ pub fn State.tell_discord(mut s: State) -> bool needs { bitchord.net.Desk } {
         s.discord.next = now + bitchord.presence.GAP_MS
     } else { lost(mut s, now) }
     false
+}
+
+/// What a phone's Discord is to show now: `bitchord.presence.lines`, "off" for nothing, or "" when that hasn't changed. `news` is 1
+/// when the shell can reach Discord at all, and of the last card 2 when it was taken, 3 when there is no Discord and 4 when it wasn't
+/// taken. `now` is in milliseconds since 1970.
+pub fn Phone.discord(mut p: Phone, news: u32, now: i64) -> str {
+    let before = (p.state.discord.here, p.state.discord.trouble.clone())
+    let out = presence(mut p.state, news, now)
+    // The page may show it.
+    if (before.0 != p.state.discord.here || before.1 != p.state.discord.trouble) && p.opened && !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }
+    move out
+}
+
+priv fn presence(mut s: State, news: u32, now: i64) -> str {
+    match news {
+        1 => s.discord.here = true
+        2 => s.discord.trouble = ""
+        3 | 4 => {
+            s.discord.trouble = if news == 3 { "The Discord app isn't on this phone." } else { "Discord didn't take it. Open the Discord app and see that you are signed in." }
+            s.discord.shown = .None
+            s.discord.next = now + LOOK_AGAIN_MS
+        }
+        _ => ()
+    }
+    if !s.discord.on { s.discord.trouble = "" }
+    if !s.discord.here { return "" }
+    if s.discord.on && (s.loading || (s.now.playing && s.now.waiting)) { return "" }
+    let want: Option<bitchord.presence.Card> = if s.discord.on && s.now.playing { card_of(s, now) } else { .None }
+    let same = match want {
+        .Some(card) => match s.discord.shown { .Some(old) => old.same(card), .None => false }
+        .None => s.discord.shown is .None
+    }
+    if same || now < s.discord.next { return "" }
+    s.discord.next = now + bitchord.presence.GAP_MS
+    s.discord.shown = want.clone()
+    match want { .Some(card) => bitchord.presence.lines(card), .None => "off" }
 }
 
 /// While a song plays there are ticks anyway. After a pause this keeps them coming until Discord knows.

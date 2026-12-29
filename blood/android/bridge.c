@@ -33,6 +33,7 @@ extern uint64_t bitchord_android_watch(uint64_t handle, const uint8_t *news, siz
 extern uint64_t bitchord_android_source(uint64_t handle, uint64_t id, uint8_t *out, size_t len);
 extern uint64_t bitchord_android_cover(uint64_t handle, uint64_t at, uint8_t *out, size_t len);
 extern uint64_t bitchord_android_work(uint64_t handle, uint32_t news, uint8_t *out, size_t len);
+extern uint64_t bitchord_android_discord(uint64_t handle, uint32_t news, int64_t now, uint8_t *out, size_t len);
 
 uint64_t bitchord_opened(const uint8_t *snapshot, size_t len) { return app = blood_android_open(snapshot, len); }
 bool bitchord_closed(uint64_t handle) {
@@ -82,6 +83,14 @@ static jbyteArray work(JNIEnv *env, jclass c, jint told) {
     what = (uint64_t)(uint32_t)told;
     jbyteArray out = fetch(env, ask_work, 16 << 10);
     return out || !app ? out : (*env)->NewByteArray(env, 0);
+}
+static int64_t moment;
+static uint64_t ask_discord(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_discord(h, (uint32_t)what, moment, b, n); }
+static jbyteArray discord(JNIEnv *env, jclass c, jint told, jlong now) {
+    (void)c;
+    what = (uint64_t)(uint32_t)told;
+    moment = now;
+    return fetch(env, ask_discord, 16 << 10);
 }
 // Has the window look at itself again: what it does when it gets the focus, which it has.
 static void poke(JNIEnv *env, jclass c) {
@@ -170,7 +179,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     const JNINativeMethod ways[] = {
         {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"queue", "()[B", (void *)queue}, {"picture", "()[B", (void *)picture},
         {"poke", "()V", (void *)poke}, {"watch", "([B)[B", (void *)watch}, {"source", "(J)[B", (void *)source}, {"cover", "(I)[B", (void *)cover},
-        {"work", "(I)[B", (void *)work},
+        {"work", "(I)[B", (void *)work}, {"discord", "(IJ)[B", (void *)discord},
         {"pull", "(Ljava/nio/ByteBuffer;II)V", (void *)dac_pull}, {"lost", "()V", (void *)dac_lost},
         {"filmWanted", "(I)I", (void *)film_wanted}, {"filmEnd", "(IZ)V", (void *)film_end},
         {"filmPicture", "(ILjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;[IJ)Z", (void *)film_picture},

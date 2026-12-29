@@ -2,6 +2,7 @@
 # Builds bitchord.apk, signed with a debug key it makes on first use.
 # Needs ANDROID_NDK_HOME (r27 or newer), and ANDROID_HOME with build-tools and a platform (35), and a JDK (17 or newer).
 # On first use it also fetches the libraries that reach a watch: libraries.txt.
+# DISCORD_SOCIAL_SDK, the unpacked C++ SDK from Discord's developer portal, 1.10 or newer, puts the song in Discord.
 set -eu
 cd "$(dirname "$0")/.."
 : "${ANDROID_NDK_HOME:?set it to an Android NDK}" "${ANDROID_HOME:?set it to an Android SDK}"
@@ -55,6 +56,33 @@ while read -r sum path; do
     esac
 done < android/libraries.txt
 
+# Discord's SDK isn't ours to pass on, so it is only in a build that was given one.
+libs="lib/arm64-v8a/libapp.so lib/arm64-v8a/libonnxruntime.so"
+rm -rf "$out/discord" "$out/assets/discord" "$out"/lib/arm64-v8a/libpresence.so "$out"/lib/arm64-v8a/libdiscord_partner_sdk.so "$out"/lib/arm64-v8a/libc++_shared.so
+if [ -n "${DISCORD_SOCIAL_SDK:-}" ]; then
+    aar=$(find "$DISCORD_SOCIAL_SDK" -name discord_partner_sdk.aar -path '*release*' | head -1)
+    [ -n "$aar" ] || { echo "no release/discord_partner_sdk.aar in $DISCORD_SOCIAL_SDK" >&2; exit 1; }
+    mkdir -p "$out/discord"
+    unzip -qo "$aar" -d "$out/discord"
+    header=$(find "$out/discord" "$DISCORD_SOCIAL_SDK" -name discordpp.h | head -1)
+    [ -n "$header" ] && [ -f "$out/discord/jni/arm64-v8a/libdiscord_partner_sdk.so" ] || { echo "$aar has no header or no library for 64-bit ARM" >&2; exit 1; }
+    cp "$out/discord/jni/arm64-v8a/libdiscord_partner_sdk.so" "$out/lib/arm64-v8a/"
+    ndk=$(ls -d "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/* | head -1)
+    "$ndk/bin/clang++" --target=aarch64-linux-android28 -std=c++20 -O2 -Wall -Wextra -fPIC -shared -static-libstdc++ \
+        -Wl,-z,max-page-size=16384 -Wl,--no-undefined -isystem "$(dirname "$header")" android/presence.cpp \
+        -L"$out/lib/arm64-v8a" -ldiscord_partner_sdk -o "$out/lib/arm64-v8a/libpresence.so"
+    libs="$libs lib/arm64-v8a/libpresence.so lib/arm64-v8a/libdiscord_partner_sdk.so"
+    if "$ndk/bin/llvm-readelf" -d "$out/lib/arm64-v8a/libdiscord_partner_sdk.so" | grep -q 'libc++_shared'; then
+        cp "$ndk/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$out/lib/arm64-v8a/"
+        libs="$libs lib/arm64-v8a/libc++_shared.so"
+    fi
+    jars="$jars $out/discord/classes.jar"
+    [ ! -s "$out/discord/proguard.txt" ] || rules="$rules --pg-conf $out/discord/proguard.txt"
+    # Discord wants these passed on with it.
+    notices=$(find "$DISCORD_SOCIAL_SDK" -name 'License-Notices.txt' | head -1)
+    if [ -n "$notices" ]; then mkdir -p "$out/assets/discord"; cp "$notices" "$out/assets/discord/"; fi
+fi
+
 cp android/watch.xml android/widget.xml "$out/res/values/"
 "$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
 rm -rf "$out/gen" "$out/classes"
@@ -69,7 +97,7 @@ javac -nowarn -source 17 -target 17 -classpath "$platform/android.jar$(printf ':
 java -cp "$tools/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 28 --lib "$platform/android.jar" \
     --pg-conf android/rules.pro $rules --output "$out" $(find "$out/classes" -name '*.class') $jars
 # Stored, not compressed, and on a 16 KB boundary: Android maps the libraries straight from the APK.
-(cd "$out" && zip -q -0 unaligned.apk lib/arm64-v8a/libapp.so lib/arm64-v8a/libonnxruntime.so && zip -q unaligned.apk classes.dex)
+(cd "$out" && zip -q -0 unaligned.apk $libs && zip -q unaligned.apk classes.dex)
 "$tools/zipalign" -f -P 16 4 "$out/unaligned.apk" "$out/bitchord.apk"
 
 key=${BITCHORD_KEYSTORE:-$out/debug.keystore}

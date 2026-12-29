@@ -125,6 +125,8 @@ still the full one, and nothing here changes it.
   Automix, its queue stays with you when you leave, and closing the app leaves the party.
 - On a desktop, showing the song in Discord: a switch in the library, off at first. It goes through Discord's own app on the
   same computer, so there is nothing to sign in to.
+- The same on an Android phone, through the Discord app there, in builds that were given [Discord's Social SDK](#discord-on-android). It wasn't
+  tried with the real SDK or the real app yet, only built and tested against stand-ins made from Discord's documentation.
 - Android TV, with the same APK and a remote: the arrows go to the nearest control, OK presses it, and Back leads to the
   tabs, to Home and out. The arrow keys do the same on a desktop, where `BITCHORD_TV=1` shows the television's layout.
 - Wear OS, with the Kotlin app's own watch app: the song, its cover and colours, play, skip, seek, like, shuffle, repeat, the
@@ -194,7 +196,9 @@ still the full one, and nothing here changes it.
 - Live broadcasts with DRM: Widevine and FairPlay open only for licensed players.
 - Downloading on an iPhone for longer than the half minute or so that iOS gives an app out of sight. iOS would go on by itself only with whole
   files that its own downloader fetches. A song comes here in parts, over Blood's own connection, from an address that is soon too old.
-- Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
+- Discord on iPhones. Discord wants people to link their account to the app there first, which takes changes to BitChord's entry in its
+  developer portal. The Kotlin app's way, with your account's own token, isn't here: Discord's terms forbid it, and it only works by passing
+  for Discord's own web client.
 - Automix's models on Macs with an Intel processor and on Windows for ARM: the build has no ONNX Runtime for those.
 - Installing the watch app on a watch that isn't found on the Wi-Fi: there is no field to type its address in. Nor over Bluetooth.
 - Counting the plays of the Kotlin app and of this one together, unless both sign in through one Google project. Nor do the
@@ -204,8 +208,10 @@ still the full one, and nothing here changes it.
   [a hint](https://developer.apple.com/library/archive/qa/qa1631/_index.html); it can read the rate that came of it, but not the
   depth, nor whether the system mixed something in or turned the volume down. So nothing could be promised, and the setting isn't there.
 - Moving covers from Apple Music, Spotify and Tidal. The Kotlin app gets those with a token taken from their web players.
-- Songs from JioSaavn and Tidal. JioSaavn has only a private API whose links must be decrypted first, and Tidal needs a token
-  taken from its own players.
+  Apple's own API doesn't list them, also for developers with a key.
+- Songs from JioSaavn and Tidal. JioSaavn has only a private API whose links must be decrypted first. Tidal has one for other apps, but it plays
+  30 seconds of a song, only in Tidal's own player, and [its rules](https://developer.tidal.com/documentation/guidelines/guidelines-developer-guidelines-2_0)
+  forbid mixing its songs with another service's.
 - Playing on an Apple Watch itself, or choosing from it where the phone's sound goes, which iOS leaves to its own list.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan 1.1. Blood 0.0.26 compiles for
   Android only as 64-bit ARM (`docs/targets.md`), its Android host needs 64-bit addresses (`native_activity.c`), and Vulkan is
@@ -315,6 +321,23 @@ adb push song.mp3 /sdcard/Android/data/com.music.bitchord.blood/files/Music/   #
 ```
 
 It installs next to the Kotlin app. The first build fetches the libraries in `android/libraries.txt` from Google, and checks them.
+
+### Discord on Android
+
+Discord doesn't let anyone else pass its SDK on, so it isn't in this repository. Without it the switch isn't there.
+
+1. Open [Discord's developer portal](https://discord.com/developers/applications), and choose an application of yours or make one. It is only
+   for the download: the song is shown under BitChord's own entry.
+2. Under *Discord Social SDK*, *Getting Started*, fill in the form. Then download the C++ one under *Downloads*, 1.10 or newer, and unpack it.
+3. Build with it, and with its terms in mind if you give the APK to others:
+
+```sh
+DISCORD_SOCIAL_SDK=~/Downloads/discord_social_sdk android/build.sh
+```
+
+The switch is in the library. The Discord app has to be on the phone and signed in.
+
+### Wear OS
 
 The watch app needs platform 36 as well, and has to be built after the phone's, because they share a key:
 

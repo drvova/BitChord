@@ -129,7 +129,7 @@ test "app: finds songs, plays through the queue by itself, and keeps up with see
         send(mut s, .Toggle)
         assert s.now.playing && s.now.position < 1.0
         provide { Tube(long_tone()?) } { online_songs(dir.path()) }
-        provide { InParty(dir.path().clone()), Station(std.sys.Fs.read("audio/testdata/tone.webm")?, [std.sys.Fs.read("audio/testdata/live0.ts")?, std.sys.Fs.read("audio/testdata/live1.ts")?, std.sys.Fs.read("audio/testdata/live2.ts")?]) } { imports(dir.path()); party(dir.path()); provide { Told(dir.path().clone()) } { discord(dir.path()) }; more_online(dir.path()) }
+        provide { InParty(dir.path().clone()), Station(std.sys.Fs.read("audio/testdata/tone.webm")?, [std.sys.Fs.read("audio/testdata/live0.ts")?, std.sys.Fs.read("audio/testdata/live1.ts")?, std.sys.Fs.read("audio/testdata/live2.ts")?]) } { imports(dir.path()); party(dir.path()); phone_discord(dir.path()); provide { Told(dir.path().clone()) } { discord(dir.path()) }; more_online(dir.path()) }
     } }
 }
 
@@ -556,6 +556,42 @@ priv fn discord(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.ne
     assert again.save() == s.save() && again.save().contains(" 1 speed=")
     send(mut s, .Discord)
     assert !s.tell_discord() && noted(dir, "desk").is_empty()
+}
+
+/// Whether the library has a part by that name.
+priv fn on_page(s: bitchord.app.State, part: str) -> bool { drawn(s, (390.0, 844.0)).rect_of(ui.key("root").child("page").child("column").child("list").child(part)) is .Some(_) }
+/// And the phone's part: its shell gets a line for each thing on the card.
+priv fn phone_discord(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
+    let s = bitchord.app.State.new(dir, std.path.join(dir, "set"))
+    s.restore(bitchord.app.State.new(dir, "").save())
+    s.handset = true
+    send(mut s, .Follow { item: bitchord.catalog.Item { title: "One", subtitle: "Ann • 3:00", video: "aaaaaaaaaaa" } })
+    ticks(mut s, 8)
+    send(mut s, .Discord)
+    send(mut s, .Show { tab: .Library })
+    let p = bitchord.app.phone_with(move s)
+    // Without the SDK there is no switch, and nothing is sent.
+    assert p.discord(0, 100000) == "" && !on_page(p.state, "discord") && on_page(p.state, "own")
+    let card = p.discord(1, 100000).split("\n")
+    assert on_page(p.state, "discord") && !on_page(p.state, "discord trouble")
+    assert card.len() == 7 && card[0] == bitchord.presence.APP && card[1] == "One" && card[2] == "Ann" && card[4].ends_with("watch?v=aaaaaaaaaaa")
+    assert p.discord(1, 100200) == "" && p.discord(2, 100300) == ""
+    // One that wasn't taken is tried again later, and the page says why.
+    assert p.discord(4, 104500) == "" && on_page(p.state, "discord trouble") && p.discord(1, 119000) == ""
+    assert p.discord(1, 119600).contains("\nOne\n") && p.discord(3, 119700) == "" && on_page(p.state, "discord trouble")
+    assert p.discord(1, 135000).contains("\nOne\n") && p.discord(2, 135100) == "" && !on_page(p.state, "discord trouble")
+    // A pause takes it away, once, and not sooner than Discord allows.
+    send(mut p.state, .Toggle)
+    assert p.discord(1, 136000) == "" && p.discord(1, 139100) == "off" && p.discord(1, 150000) == ""
+    // So does the switch.
+    send(mut p.state, .Toggle)
+    ticks(mut p.state, 3)
+    assert p.discord(1, 160000).contains("\nOne\n")
+    send(mut p.state, .Discord)
+    assert p.discord(1, 165000) == "off" && p.discord(1, 170000) == ""
+    // A television has no Discord.
+    p.state.tv = true
+    assert !on_page(p.state, "discord")
 }
 
 /// The part of the playing test about listening together.

@@ -147,6 +147,15 @@ pub fn work(handle: u64, news: u32, mut out: [u8]) -> u64 {
     give(std.bytes.of_str(left), mut out)
 }
 
+/// What Discord is to show now: `Phone.discord`. How long it is.
+@export("bitchord_android_discord")
+pub fn discord(handle: u64, news: u32, now: i64, mut out: [u8]) -> u64 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let card = if app.phone.opened { app.phone.discord(news, now) } else { "" }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    give(std.bytes.of_str(card), mut out)
+}
+
 /// Nothing: the settings are in a file of their own.
 @export("blood_android_snapshot")
 pub fn snapshot(_handle: u64, mut _out: [u8]) -> u64 { 0 }

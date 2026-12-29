@@ -27,6 +27,8 @@ public final class MainActivity extends NativeActivity {
     static native byte[] cover(int at);
     /** See DownloadService. */
     static native byte[] work(int news);
+    /** See Discord. */
+    static native byte[] discord(int news, long now);
     // In dac.h, for the DAC's own thread: the song's next frames, and that they get nowhere now.
     static native void pull(java.nio.ByteBuffer into, int frames, int bits);
     static native void lost();
@@ -79,6 +81,7 @@ public final class MainActivity extends NativeActivity {
         if (on == this) on = null;
         stopService(new Intent(this, PlaybackService.class));
         stopService(new Intent(this, DownloadService.class));
+        Discord.close();
         Watch.show(this, null);
         Widget.show(this, null, null);
         super.onDestroy();
@@ -150,6 +153,7 @@ public final class MainActivity extends NativeActivity {
         else if (card != null && (card.playing() || card.onWatch())) PlaybackService.start(this);
         Watch.show(this, card);
         Widget.show(this, card, service == null ? null : service.cover(card));
+        Discord.look(this);
         boolean saving = DownloadService.look(this, away, leaving);
         if (!away) handler.postDelayed(look, 500);
         // With nothing playing for long the service stops, and then this does.

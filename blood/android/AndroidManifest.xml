@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- To have a USB DAC opened at a song's own rate. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Discord's own app, which shows what plays: see Discord.java. -->
+    <queries><package android:name="com.discord" /></queries>
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
     <uses-feature android:name="android.hardware.vulkan.level" android:required="true" />
     <!-- The same app is for televisions, which have no touch screen. -->

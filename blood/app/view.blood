@@ -207,9 +207,10 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
         section(s, mut v, "together", "Listen Together")
         v.col("party", ui.Box {}) { mut v => row_to(s, mut v, 0, .RowTogether, party_line(s), .Together { on: true }) }
         gap(mut v, "after party", 14.0)
-        if !s.handset {
+        if !s.handset || (s.discord.here && !s.tv) {
             section(s, mut v, "discord", "Discord")
             v.col("card", ui.Box {}) { mut v => switch_row(s, mut v, "on", "Show what I play", .RowDiscord, s.discord.on, .Discord) }
+            if s.discord.on && !s.discord.trouble.is_empty() { footer(s, mut v, "discord trouble", s.discord.trouble) }
             gap(mut v, "after discord", 14.0)
         }
         section(s, mut v, "own", "On This Device")

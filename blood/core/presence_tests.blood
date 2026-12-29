@@ -26,3 +26,8 @@ test "presence: a seek is news, the clock going on isn't" {
     assert !a.same(bitchord.presence.Card { from_ms: 4000, to_ms: 64000, ..a.clone() })
     assert !a.same(bitchord.presence.Card { title: "U", ..a.clone() })
 }
+
+test "presence: a phone gets a line for each thing, whatever is in them" {
+    let card = bitchord.presence.Card { title: "A\nB", artist: " ", art: "http://plain", from_ms: 1000, to_ms: 500 }
+    assert bitchord.presence.lines(card) == "${bitchord.presence.APP}\nA B\n\n\n\n1000\n0"
+}

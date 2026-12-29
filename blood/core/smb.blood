@@ -1,0 +1,714 @@
+/// A music folder on a file share, as Windows and network drives have them: `SmbClient.kt`. This is SMB 2 and 3, for
+/// reading only, over whatever `Wire` leads to the server. The version before those is never spoken: it can't be trusted.
+namespace bitchord.smb
+
+/// The way to a server: whole messages, without their length in front.
+pub service Wire {
+    fn say(message: [u8]) -> bool;
+    /// The next message, or nothing when none will come.
+    fn hear() -> Vec<u8>;
+    /// Bytes nobody can guess, or nothing when there are none.
+    fn chance(n: u64) -> Vec<u8>;
+    /// Whether a walk through folders has gone on for long enough to show what it has.
+    fn late() -> bool;
+}
+
+/// Why there is no answer.
+@derive(Copy, Eq, Show)
+pub enum Why {
+    /// The line went dead. It may work the next time, and everything else won't.
+    Lost
+    /// What came makes no sense, or somebody changed it on the way.
+    Odd
+    Stranger
+    Unnamed
+    NoShare
+    NoFolder
+    Closed
+    Unsafe
+}
+/// "" when it is worth another try.
+pub fn Why.words(w: Why) -> str {
+    match w {
+        .Lost => ""
+        .Odd => "The server's answers make no sense"
+        .Stranger => "The server doesn't take that name and password"
+        .Unnamed => "The server doesn't know that name. Leave it empty to come as a guest"
+        .NoShare => "The server has no share by that name"
+        .NoFolder => "That folder isn't on the share"
+        .Closed => "The server doesn't let you into that share"
+        .Unsafe => "The server wants a way to sign or encrypt that isn't in this app"
+    }
+}
+
+// Addresses.
+
+/// The folder's address as "smb://host:port/share/folder/", or "" when it isn't one. `\\host\share\folder` is one too.
+pub fn address(typed: str) -> str {
+    let s = typed.trim().clone()
+    let windows = s.starts_with("\\\\")
+    if windows { s = s[2..s.len()].clone().replace("\\", "/") } else if s.lower().starts_with("smb://") { s = s[6..s.len()].clone() } else { return "" }
+    let parts = s.split("/")
+    let host = parts[0].lower()
+    let port: u64 = 445
+    let colon = host.find(":") ?? host.len()
+    if colon < host.len() { port = std.num.parse_u64(host[colon + 1..host.len()]) ?? 0; host = host[0..colon].clone() }
+    if host.is_empty() || port == 0 || port > 65535 { return "" }
+    for i in 0..host.len() { let b = host.byte(i); if !((b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '.' || b == '-' || b == '_') { return "" } }
+    let out = "smb://$host"
+    if port != 445 { out.push(":$port") }
+    out.push("/")
+    let depth: u64 = 0
+    for i in 1..parts.len() {
+        if parts[i].is_empty() { continue }
+        let name = if windows { parts[i].clone() } else { plain(parts[i]) }
+        if !good(name) { return "" }
+        out.push(bitchord.lrclib.escaped(name))
+        out.push("/")
+        depth += 1
+    }
+    if depth == 0 { "" } else { out }
+}
+priv fn plain(s: str) -> str { let out = ""; std.enc.push_percent_decode_lossy(mut out, s); out }
+/// Whether something there can have this name.
+priv fn good(name: str) -> bool {
+    if name.is_empty() || name == "." || name == ".." { return false }
+    for i in 0..name.len() { let b = name.byte(i); if b < ' ' || b == '/' || b == '\\' || b == ':' || b == '*' || b == '?' || b == '"' || b == '<' || b == '>' || b == '|' { return false } }
+    true
+}
+
+/// Where something is: the server, the share, and the names on the way there.
+@derive(Eq, Show)
+pub struct Place { pub host: str, pub port: u16, pub share: str, pub path: Vec<str> }
+pub fn place(url: str) -> Option<Place> {
+    if !url.starts_with("smb://") { return .None }
+    let parts = url[6..url.len()].clone().split("/")
+    let host = parts[0].clone()
+    let port: u64 = 445
+    let colon = host.find(":") ?? host.len()
+    if colon < host.len() { port = std.num.parse_u64(host[colon + 1..host.len()]) ?? 0; host = host[0..colon].clone() }
+    if host.is_empty() || port == 0 || port > 65535 || parts.len() < 2 { return .None }
+    let names: Vec<str> = []
+    for i in 1..parts.len() {
+        if parts[i].is_empty() && i == parts.len() - 1 { continue }
+        let name = plain(parts[i])
+        if !good(name) { return .None }
+        names.push(name)
+    }
+    if names.len() == 0 { return .None }
+    let share = names[0].clone()
+    .Some(Place { host, port: port.to_u16(), share, path: names.slice(1, names.len()) })
+}
+
+// Bytes. Everything that is read from a message goes through `cut` and the ones after it, which look at the length.
+
+priv fn cut(x: [u8], at: u64, n: u64) -> [u8] fails { Why } { if at > x.len || n > x.len - at { fail .Odd }; x[at..at + n] }
+priv fn two(x: [u8], at: u64) -> u64 fails { Why } { std.bytes.load_u16_le(cut(x, at, 2)?, 0).to_u64() }
+priv fn four(x: [u8], at: u64) -> u64 fails { Why } { std.bytes.load_u32_le(cut(x, at, 4)?, 0).to_u64() }
+priv fn eight(x: [u8], at: u64) -> u64 fails { Why } { std.bytes.load_u64_le(cut(x, at, 8)?, 0) }
+priv fn wide(s: str) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for u in std.utf16.utf8_to_utf16(s) { out.push_u16_le(u) }
+    std.bytes.Bytes.into_vec(move out)
+}
+/// None for what isn't text: a name with half a letter in it can't be asked for again.
+priv fn narrow(x: [u8]) -> Option<str> {
+    let units: Vec<u16> = []
+    for i in 0..x.len / 2 { units.push(std.bytes.load_u16_le(x, i * 2)) }
+    try { .Some(std.utf16.utf16_to_utf8_strict(units)?) } catch { std.Malformed { .. } => .None }
+}
+
+// Logging in: NTLMv2 in SPNEGO.
+
+/// A piece of ASN.1: what it is, and its insides.
+priv fn wrapped(tag: u8, inside: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(tag)
+    if inside.len < 128 { out.push_byte(inside.len.to_u8()) } else { out.push_byte(0x82); out.push_u16_be(inside.len.to_u16()) }
+    out.push_bytes(inside)
+    std.bytes.Bytes.into_vec(move out)
+}
+/// The insides of the first piece in `x` that has this tag.
+priv fn within(x: [u8], tag: u8) -> [u8] fails { Why } {
+    let at: u64 = 0
+    while at < x.len {
+        let is = x[at]
+        let n = cut(x, at + 1, 1)?[0].to_u64()
+        at += 2
+        if n >= 128 {
+            let digits = n - 128
+            if digits == 0 || digits > 4 { fail .Odd }
+            n = 0
+            for b in cut(x, at, digits)? { n = n << 8 | b.to_u64() }
+            at += digits
+        }
+        let piece = cut(x, at, n)?
+        if is == tag { return piece }
+        at += n
+    }
+    fail .Odd
+}
+/// "NTLM", and the only one there is.
+priv const MECHS: [u8; 14] = [0x30, 12, 6, 10, 0x2b, 6, 1, 4, 1, 0x82, 0x37, 2, 2, 10]
+priv const SPNEGO: [u8; 8] = [6, 6, 0x2b, 6, 1, 5, 5, 2]
+
+priv fn joined(a: [u8], b: [u8]) -> Vec<u8> { let out = a.to_vec(); for x in b { out.push(x) }; out }
+priv fn hello() -> Vec<u8> {
+    let inside = wrapped(0xa0, wrapped(0x30, joined(wrapped(0xa0, MECHS), wrapped(0xa2, wrapped(4, ntlm_hello())))))
+    wrapped(0x60, joined(SPNEGO, inside))
+}
+
+/// Unicode, a target, signing, NTLM, always signing, NTLM 2's keys, target info, a version, 128 bits, a key of our own.
+priv const WANTS: u64 = 0x62888215
+priv const NTLM2_KEYS: u64 = 0x80000
+priv const OWN_KEY: u64 = 0x40000000
+priv fn ntlm_head(kind: u32) -> std.bytes.Bytes { let out = std.bytes.Bytes.new(); out.push_str("NTLMSSP\0"); out.push_u32_le(kind); out }
+priv fn push_version(mut out: std.bytes.Bytes) { out.push_bytes([10u8, 0, 0x61, 0x4a, 0, 0, 0, 15]) }
+priv fn ntlm_hello() -> Vec<u8> {
+    let out = ntlm_head(1)
+    out.push_u32_le(WANTS.to_u32())
+    out.push_u64_le(0)
+    out.push_u64_le(0)
+    push_version(mut out)
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// Who comes. Without a name it is a guest.
+@derive(Eq)
+pub struct Who { pub domain: str = "", pub name: str = "", pub password: str = "" }
+/// `DOMAIN\name` names a domain, which hardly anybody has at home.
+pub fn who(name: str, password: str) -> Who {
+    let at = name.find("\\") ?? return Who { name: name.clone(), password: password.clone() }
+    Who { domain: name[0..at].clone(), name: name[at + 1..name.len()].clone(), password: password.clone() }
+}
+
+priv fn great(s: str) -> str { let out = std.bytes.Bytes.new(); for c in s.chars() { let u: u32 = std.text.upper_char(c); let _ = out.push_scalar(u) }; out.to_str() ?? s.clone() }
+
+/// The answer to the server's challenge, and the key both sides then have.
+priv struct Reply { token: Vec<u8>, key: [u8; 16] }
+/// `time` is the server's, `nobody` a login without a name, and `dice` are 24 bytes nobody can guess.
+priv fn respond(blob: [u8], who: Who, nobody: bool, time: u64, dice: [u8]) -> Reply fails { Why } {
+    let from = within(within(within(within(blob, 0xa1)?, 0x30)?, 0xa2)?, 4)?
+    if cut(from, 0, 8)? != std.bytes.of_str("NTLMSSP\0") || four(from, 8)? != 2 { fail .Odd }
+    let flags = four(from, 20)? & WANTS
+    if flags & NTLM2_KEYS == 0 { fail .Unsafe }
+    let challenge = cut(from, 24, 8)?
+    let info = cut(from, four(from, 44)?, two(from, 40)?)?
+    let told = std.bytes.Bytes.new()
+    let now = time
+    let at: u64 = 0
+    while at < info.len {
+        let kind = two(info, at)?
+        let value = cut(info, at + 4, two(info, at + 2)?)?
+        if kind == 0 { break }
+        if kind == 7 { now = eight(value, 0)? }
+        // 6 says that there is a sum over all three messages, which there is.
+        if kind != 6 { told.push_bytes(info[at..at + 4 + value.len]) }
+        at += 4 + value.len
+    }
+    told.push_u16_le(6)
+    told.push_u16_le(4)
+    told.push_u32_le(2)
+    told.push_u32_le(0)
+
+    let base: [u8; 16] = [0; 16]
+    let proof: Vec<u8> = []
+    if nobody { flags = flags | 0x800 } else {
+        let secret = hmac_md5(md4(wide(who.password)), wide("${great(who.name)}${who.domain}"))
+        let more = std.bytes.Bytes.new()
+        more.push_u64_le(0x101)
+        more.push_u64_le(now)
+        more.push_bytes(dice[0..8])
+        more.push_u32_le(0)
+        more.push_bytes(told)
+        more.push_u32_le(0)
+        let sum = hmac_md5(secret, joined(challenge, more))
+        base = hmac_md5(secret, sum)
+        proof = joined(sum, more)
+    }
+    let key = if flags & OWN_KEY != 0 { sixteen(dice[8..24]) } else { base }
+    let parts: [Vec<u8>; 6] = [if nobody { [0u8] } else { Vec.filled(24, 0u8) }, proof, wide(who.domain), wide(who.name), [], if flags & OWN_KEY != 0 { rc4(base, key) } else { [] }]
+    let out = ntlm_head(3)
+    let next: u64 = 88
+    for p in parts { out.push_u16_le(p.len().to_u16()); out.push_u16_le(p.len().to_u16()); out.push_u32_le(next.to_u32()); next += p.len() }
+    out.push_u32_le(flags.to_u32())
+    push_version(mut out)
+    out.push_u64_le(0)
+    out.push_u64_le(0)
+    for p in parts { out.push_bytes(p) }
+    let sum = hmac_md5(key, joined(joined(ntlm_hello(), from), out))
+    for i in 0..16u64 { out.set(72 + i, sum[i]) }
+
+    // And one over the ways to log in that were offered, so that nobody takes the better ones out.
+    let mine = std.crypto.md5(joined(key, std.bytes.of_str("session key to client-to-server signing key magic constant\0")))
+    let whole = hmac_md5(mine, joined([0u8, 0, 0, 0], MECHS))
+    let first = whole[0..8].to_vec()
+    if flags & OWN_KEY != 0 { first = rc4(std.crypto.md5(joined(key, std.bytes.of_str("session key to client-to-server sealing key magic constant\0"))), first) }
+    let mic = std.bytes.Bytes.new()
+    mic.push_u32_le(1)
+    mic.push_bytes(first)
+    mic.push_u32_le(0)
+    let all = joined(wrapped(0xa2, wrapped(4, out)), wrapped(0xa3, wrapped(4, mic)))
+    Reply { token: wrapped(0xa1, wrapped(0x30, all)), key }
+}
+
+// Talking to a server.
+
+priv const NEGOTIATE: u64 = 0
+priv const SESSION_SETUP: u64 = 1
+priv const TREE_CONNECT: u64 = 3
+priv const CREATE: u64 = 5
+priv const CLOSE: u64 = 6
+priv const READ: u64 = 8
+priv const IOCTL: u64 = 11
+priv const QUERY_DIRECTORY: u64 = 14
+
+priv const MORE: u64 = 0xc0000016
+priv const PENDING: u64 = 0x103
+priv const NO_MORE_FILES: u64 = 0x80000006
+priv const NO_SUCH_FILE: u64 = 0xc000000f
+priv const DENIED: u64 = 0xc0000022
+
+priv const DIALECTS: [u16; 5] = [0x202, 0x210, 0x300, 0x302, 0x311]
+/// What this side can do: answers of more than 64 KiB, and encryption.
+priv const CAN: u32 = 0x44
+
+/// The keys for encrypting, one each way.
+priv struct Seal { gcm: bool, out: [u8; 16], back: [u8; 16], sealer: Aes, opener: Aes }
+
+pub struct Talk {
+    priv dialect: u64 = 0
+    priv guid: Vec<u8> = []
+    /// The server's: its number, what it can do, how it signs, its clock, and the most it sends at once.
+    priv server: Vec<u8> = []
+    priv can: u64 = 0
+    priv mode: u64 = 0
+    priv time: u64 = 0
+    priv most: u64 = 65536
+    /// How 3.1.1 encrypts here: 1 for CCM, 2 for GCM.
+    priv cipher: u64 = 0
+    /// What was said until the login, summed up, so that both sides know they heard the same.
+    priv heard: Vec<u8> = []
+    priv next: u64 = 0
+    priv credits: u64 = 1
+    priv session: u64 = 0
+    priv tree: u64 = 0
+    /// Set once messages have to be signed, or encrypted.
+    priv key: Option<[u8; 16]> = .None
+    priv signer: Option<Aes> = .None
+    priv seal: Option<Seal> = .None
+    priv sealed: bool = false
+    /// How many messages were encrypted: no two may be so in the same way.
+    priv count: u64 = 0
+}
+
+/// One question, and its answer: what the server says about it, and the whole message. `large` is how many bytes go or
+/// come at most.
+priv fn Talk.ask(mut t: Talk, what: u64, body: [u8], large: u64) -> (u64, Vec<u8>) needs { Wire } fails { Why } {
+    let big = t.dialect > 0x202 && t.can & 4 != 0
+    let worth = if big { std.num.max((large + 65535) / 65536, 1) } else { 1 }
+    if t.credits < worth { fail .Odd }
+    t.credits -= worth
+    let id = t.next
+    t.next += worth
+    let m = std.bytes.Bytes.with_capacity(64 + body.len)
+    m.push_u32_le(0x424d53fe)
+    m.push_u16_le(64)
+    m.push_u16_le(if big { worth.to_u16() } else { 0 })
+    m.push_u32_le(0)
+    m.push_u16_le(what.to_u16())
+    m.push_u16_le(if t.credits < 64 { 64 } else { worth.to_u16() })
+    let signs = t.key is .Some(_) && !t.sealed
+    m.push_u32_le(if signs { 8 } else { 0 })
+    m.push_u32_le(0)
+    m.push_u64_le(id)
+    m.push_u32_le(0)
+    m.push_u32_le(t.tree.to_u32())
+    m.push_u64_le(t.session)
+    m.push_u64_le(0)
+    m.push_u64_le(0)
+    m.push_bytes(body)
+    if signs { let sum = t.sum(m); for i in 0..16u64 { m.set(48 + i, sum[i]) } }
+    if t.session == 0 || what == SESSION_SETUP { t.listen(m) }
+    let went = if t.sealed { Wire.say(t.lock(m)?) } else { Wire.say(m) }
+    if !went { fail .Lost }
+    loop {
+        let got = Wire.hear()
+        if got.len() == 0 { fail .Lost }
+        if t.sealed { got = t.unlock(got)? }
+        if four(got, 0)? != 0x424d53fe || two(got, 4)? != 64 || got.len() < 66 || four(got, 16)? & 1 == 0 { fail .Odd }
+        // Word that somebody else wants a file, which nobody here holds on to.
+        if eight(got, 24)? == std.u64.MAX { continue }
+        if eight(got, 24)? != id || two(got, 12)? != what { fail .Odd }
+        t.credits = std.num.min(t.credits + two(got, 14)?, 65535)
+        let says = four(got, 8)?
+        // It is at it, and will say more.
+        if says == PENDING { continue }
+        if signs && !t.signed(got) { fail .Odd }
+        return (says, got)
+    }
+}
+priv fn Talk.sum(t: Talk, message: [u8]) -> [u8; 16] {
+    if t.signer is .Some(k) { return k.cmac(message) }
+    sixteen(std.crypto.hmac_sha256(t.key ?? [0; 16], message))
+}
+priv fn Talk.signed(t: Talk, message: [u8]) -> bool {
+    if message.len < 64 || message[16] & 8 == 0 { return false }
+    let bare = message.to_vec()
+    for i in 48..64u64 { bare[i] = 0 }
+    std.crypto.ct_eq(t.sum(bare), message[48..64])
+}
+priv fn Talk.listen(mut t: Talk, message: [u8]) { t.heard = std.crypto.sha512(joined(t.heard, message)).to_vec() }
+
+priv fn Talk.lock(mut t: Talk, message: [u8]) -> Vec<u8> fails { Why } {
+    let session = t.session
+    t.count += 1
+    let .Some(s) = t.seal else { fail .Unsafe }
+    let nonce = std.bytes.Bytes.new()
+    nonce.push_u64_le(t.count)
+    nonce.push_u64_le(0)
+    let more = std.bytes.Bytes.new()
+    more.push_bytes(nonce)
+    more.push_u32_le(message.len.to_u32())
+    more.push_u16_le(0)
+    more.push_u16_le(1)
+    more.push_u64_le(session)
+    let locked = if s.gcm { gcm_seal(s.out, nonce.view_of()[0..12], more, message)? } else { s.sealer.ccm_seal(nonce.view_of()[0..11], more, message) }
+    let out = std.bytes.Bytes.with_capacity(locked.len() + 36)
+    out.push_u32_le(0x424d53fd)
+    out.push_bytes(locked.view_of()[message.len..message.len + 16])
+    out.push_bytes(more)
+    out.push_bytes(locked.view_of()[0..message.len])
+    std.bytes.Bytes.into_vec(move out)
+}
+priv fn Talk.unlock(t: Talk, got: [u8]) -> Vec<u8> fails { Why } {
+    let .Some(s) = t.seal else { fail .Unsafe }
+    if four(got, 0)? != 0x424d53fd || got.len < 52 || four(got, 36)? != got.len - 52 || eight(got, 44)? != t.session { fail .Odd }
+    let locked = joined(got[52..got.len], got[4..20])
+    if s.gcm { gcm_open(s.back, got[20..32], got[20..52], locked)? } else { s.opener.ccm_open(got[20..31], got[20..52], locked) ?? fail .Odd }
+}
+priv fn gcm_seal(key: [u8], nonce: [u8], more: [u8], plain: [u8]) -> Vec<u8> fails { Why } {
+    let out = std.bytes.Bytes.with_capacity(plain.len + 16)
+    let ok = try { std.crypto.aes_gcm_seal(key, nonce, more, plain, mut out)?; true } catch { _ => false }
+    if ok { std.bytes.Bytes.into_vec(move out) } else { fail .Odd }
+}
+priv fn gcm_open(key: [u8], nonce: [u8], more: [u8], sealed: [u8]) -> Vec<u8> fails { Why } {
+    let out = std.bytes.Bytes.with_capacity(sealed.len)
+    let ok = try { std.crypto.aes_gcm_open(key, nonce, more, sealed, mut out)?; true } catch { _ => false }
+    if ok { std.bytes.Bytes.into_vec(move out) } else { fail .Odd }
+}
+
+priv fn dice(n: u64) -> Vec<u8> needs { Wire } fails { Why } { let x = Wire.chance(n); if x.len() == n { x } else { fail .Lost } }
+
+/// Logs in and opens the share.
+pub fn open(place: Place, who: Who) -> Talk needs { Wire } fails { Why } {
+    let t = Talk { heard: Vec.filled(64, 0u8), guid: dice(16)? }
+    t.negotiate()?
+    if who.name.is_empty() {
+        // Some servers let a guest in by that name, and some only one without any.
+        let heard = t.heard.clone()
+        let known = try { t.login(Who { name: "Guest" }, false)?; true } catch { Why.Stranger => false, _ => ? }
+        if !known { t.heard = heard; t.session = 0; t.login(Who {}, true)? }
+    } else { t.login(who, false)? }
+    t.join(place)?
+    t
+}
+
+priv fn Talk.negotiate(mut t: Talk) needs { Wire } fails { Why } {
+    let b = std.bytes.Bytes.new()
+    b.push_u16_le(36)
+    b.push_u16_le(5)
+    b.push_u16_le(1)
+    b.push_u16_le(0)
+    b.push_u32_le(CAN)
+    b.push_bytes(t.guid)
+    // 64 + 36 bytes, the five versions, and two to make it a multiple of eight.
+    b.push_u32_le(112)
+    b.push_u16_le(2)
+    b.push_u16_le(0)
+    for d in DIALECTS { b.push_u16_le(d) }
+    b.push_u16_le(0)
+    // SHA-512 over what is said, with some salt; and GCM or else CCM.
+    b.push_u16_le(1)
+    b.push_u16_le(38)
+    b.push_u32_le(0)
+    for x in [1u16, 32, 1] { b.push_u16_le(x) }
+    b.push_bytes(dice(32)?)
+    b.push_u16_le(0)
+    b.push_u16_le(2)
+    b.push_u16_le(6)
+    b.push_u32_le(0)
+    for x in [2u16, 2, 1] { b.push_u16_le(x) }
+    let (says, got) = t.ask(NEGOTIATE, b, 0)?
+    if says != 0 || got.len() < 128 { fail .Odd }
+    t.dialect = two(got, 68)?
+    let known = false
+    for d in DIALECTS { if d.to_u64() == t.dialect { known = true } }
+    if !known { fail .Odd }
+    t.mode = two(got, 66)?
+    t.server = cut(got, 72, 16)?.to_vec()
+    t.can = four(got, 88)?
+    t.most = std.num.clamp(four(got, 96)?, 4096, 1 << 20)
+    if t.dialect == 0x202 || t.can & 4 == 0 { t.most = std.num.min(t.most, 65536) }
+    t.time = eight(got, 104)?
+    if t.dialect != 0x311 { t.cipher = if t.dialect >= 0x300 && t.can & 0x40 != 0 { 1 } else { 0 }; return }
+    t.listen(got)
+    let at = four(got, 124)?
+    let sums = false
+    for _ in 0..two(got, 70)? {
+        let n = two(got, at + 2)?
+        let x = cut(got, at + 8, n)?
+        match two(got, at)? {
+            1 => { if two(x, 0)? != 1 || two(x, 4)? != 1 { fail .Odd }; sums = true }
+            2 => { if two(x, 0)? != 1 { fail .Odd }; t.cipher = two(x, 2)?; if t.cipher > 2 { fail .Odd } }
+            _ => ()
+        }
+        at += (8 + n + 7) / 8 * 8
+    }
+    if !sums { fail .Odd }
+}
+
+priv fn Talk.login(mut t: Talk, who: Who, nobody: bool) needs { Wire } fails { Why } {
+    let (first, asked) = t.ask(SESSION_SETUP, setup(hello()), 0)?
+    if first != MORE { fail refused(first) }
+    t.session = eight(asked, 40)?
+    t.listen(asked)
+    let r = respond(cut(asked, two(asked, 68)?, two(asked, 70)?)?, who, nobody, t.time, dice(24)?)?
+    let (says, got) = t.ask(SESSION_SETUP, setup(r.token), 0)?
+    if says != 0 { fail refused(says) }
+    // 1 for a guest, 2 for nobody, 4 to encrypt from here on.
+    let is = two(got, 66)?
+    let known = is & 3 == 0
+    if !known && !who.name.is_empty() && who.name != "Guest" { fail .Unnamed }
+    if known && nobody { fail .Odd }
+    let sign = r.key
+    if t.dialect >= 0x300 {
+        let new = t.dialect == 0x311
+        let (a, b, c) = if new { (t.heard.clone(), t.heard.clone(), t.heard.clone()) } else { (std.bytes.of_str("SmbSign\0"), std.bytes.of_str("ServerIn \0"), std.bytes.of_str("ServerOut\0")) }
+        sign = derived(r.key, if new { "SMBSigningKey" } else { "SMB2AESCMAC" }, a)
+        t.signer = .Some(Aes.new(sign))
+        if t.cipher != 0 {
+            let out = derived(r.key, if new { "SMBC2SCipherKey" } else { "SMB2AESCCM" }, b)
+            let back = derived(r.key, if new { "SMBS2CCipherKey" } else { "SMB2AESCCM" }, c)
+            t.seal = .Some(Seal { gcm: t.cipher == 2, out, back, sealer: Aes.new(out), opener: Aes.new(back) })
+        }
+    }
+    // Nobody shares a secret with a guest, so nothing can be signed for one.
+    if known {
+        t.key = .Some(sign)
+        if (t.dialect == 0x311 || got[16] & 8 != 0) && !t.signed(got) { fail .Odd }
+    }
+    if is & 4 != 0 { if t.seal is .None { fail .Unsafe }; t.sealed = true }
+}
+priv fn setup(token: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_u16_le(25)
+    b.push_byte(0)
+    b.push_byte(1)
+    b.push_u32_le(0)
+    b.push_u32_le(0)
+    b.push_u16_le(88)
+    b.push_u16_le(token.len.to_u16())
+    b.push_u64_le(0)
+    b.push_bytes(token)
+    std.bytes.Bytes.into_vec(move b)
+}
+priv fn refused(says: u64) -> Why {
+    match says {
+        // A wrong name or password, one that is locked, disabled, expired or not for this.
+        0xc000006d | 0xc0000064 | 0xc000006a | 0xc000006e | 0xc000006f | 0xc0000070 | 0xc0000071 | 0xc0000072 | 0xc0000193 | 0xc0000224 | 0xc0000234 | 0xc000015b | DENIED => .Stranger
+        // Too much under way there.
+        0xc00000d0 | 0xc0000205 | 0xc000009a | 0xc0000203 | 0xc000035c => .Lost
+        _ => .Odd
+    }
+}
+
+priv fn Talk.join(mut t: Talk, place: Place) needs { Wire } fails { Why } {
+    let path = wide("\\\\${place.host}\\${place.share}")
+    let b = std.bytes.Bytes.new()
+    b.push_u16_le(9)
+    b.push_u16_le(0)
+    b.push_u16_le(72)
+    b.push_u16_le(path.len().to_u16())
+    b.push_bytes(path)
+    let (says, got) = t.ask(TREE_CONNECT, b, 0)?
+    if says == DENIED { fail .Closed }
+    if says == 0xc00000cc || says == 0xc0000033 || says == 0xc00000c9 { fail .NoShare }
+    if says != 0 { fail refused(says) }
+    // Not a printer.
+    if cut(got, 66, 1)?[0] != 1 { fail .NoShare }
+    t.tree = four(got, 36)?
+    if four(got, 68)? & 0x8000 != 0 && !t.sealed { if t.seal is .None { fail .Unsafe }; t.sealed = true }
+    if t.dialect != 0x311 && t.key is .Some(_) { t.agree()? }
+}
+/// Asks again, signed, what was agreed on before anything was: somebody in between could have left the better ways out.
+priv fn Talk.agree(mut t: Talk) needs { Wire } fails { Why } {
+    let b = std.bytes.Bytes.new()
+    b.push_u16_le(57)
+    b.push_u16_le(0)
+    b.push_u32_le(0x140204)
+    b.push_u64_le(std.u64.MAX)
+    b.push_u64_le(std.u64.MAX)
+    for x in [120u32, 34, 0, 0, 0, 24, 1, 0] { b.push_u32_le(x) }
+    b.push_u32_le(CAN)
+    b.push_bytes(t.guid)
+    b.push_u16_le(1)
+    b.push_u16_le(5)
+    for d in DIALECTS { b.push_u16_le(d) }
+    let (says, got) = t.ask(IOCTL, b, 0)?
+    // One from before SMB 3 doesn't know the question, and says so with its signature.
+    if says == 0xc00000bb || says == 0xc0000010 || says == 0xc0000128 || says == 0xc000019c { return }
+    if says != 0 { fail .Odd }
+    let x = cut(got, four(got, 96)?, 24)?
+    if four(x, 0)? != t.can || x[4..20] != t.server.view_of() || two(x, 20)? != t.mode || two(x, 22)? != t.dialect { fail .Odd }
+}
+
+/// Something that is open, and how long it is.
+priv struct File { id: Vec<u8>, size: u64 }
+priv fn Talk.enter(mut t: Talk, path: [str], folder: bool) -> File needs { Wire } fails { Why } {
+    let name = wide(std.text.join(path.to_vec(), "\\"))
+    let b = std.bytes.Bytes.new()
+    b.push_u16_le(57)
+    b.push_u16_le(0)
+    b.push_u32_le(2)
+    b.push_u64_le(0)
+    b.push_u64_le(0)
+    // To read it and what it is; others may do what they like with it. It has to be there.
+    for x in [0x100081u32, 0, 7, 1, if folder { 1 } else { 0x44 }] { b.push_u32_le(x) }
+    b.push_u16_le(120)
+    b.push_u16_le(name.len().to_u16())
+    b.push_u64_le(0)
+    b.push_bytes(name)
+    if name.len() == 0 { b.push_byte(0) }
+    let (says, got) = t.ask(CREATE, b, 0)?
+    if says == DENIED { fail .Closed }
+    if says != 0 { fail if refused(says) == .Lost { Why.Lost } else { Why.NoFolder } }
+    File { id: cut(got, 128, 16)?.to_vec(), size: eight(got, 112)? }
+}
+priv fn Talk.leave(mut t: Talk, f: File) needs { Wire } fails { Why } {
+    let b = std.bytes.Bytes.new()
+    b.push_u16_le(24)
+    b.push_u16_le(0)
+    b.push_u32_le(0)
+    b.push_bytes(f.id)
+    let _ = t.ask(CLOSE, b, 0)?
+}
+
+/// The bytes of a file from `from` until before `to`.
+pub fn Talk.part(mut t: Talk, path: [str], from: u64, to: u64) -> Vec<u8> needs { Wire } fails { Why } {
+    let f = t.enter(path, false)?
+    if to > f.size || from > to { fail .Odd }
+    let out = std.bytes.Bytes.with_capacity(to - from)
+    while out.len() < to - from {
+        let n = std.num.min(std.num.min(t.most, to - from - out.len()), std.num.max(t.credits, 1) * 65536)
+        let b = std.bytes.Bytes.new()
+        b.push_u16_le(49)
+        b.push_u16_le(0x50)
+        b.push_u32_le(n.to_u32())
+        b.push_u64_le(from + out.len())
+        b.push_bytes(f.id)
+        for _ in 0..4 { b.push_u32_le(0) }
+        b.push_byte(0)
+        let (says, got) = t.ask(READ, b, n)?
+        if says != 0 { fail refused(says) }
+        let some = cut(got, cut(got, 66, 1)?[0].to_u64(), four(got, 68)?)?
+        if some.len == 0 || some.len > n { fail .Odd }
+        out.push_bytes(some)
+    }
+    t.leave(f)?
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// One thing in a folder.
+@derive(Eq, Show)
+priv struct Found { name: str, folder: bool, size: u64 }
+/// What is in a part of a folder's list. Those that Windows hides from everybody are left out.
+priv fn listed(x: [u8]) -> Vec<Found> fails { Why } {
+    let out: Vec<Found> = []
+    let at: u64 = 0
+    loop {
+        let next = four(x, at)?
+        let kind = four(x, at + 56)?
+        let size = eight(x, at + 40)?
+        let name = narrow(cut(x, at + 64, four(x, at + 60)?)?) ?? ""
+        if good(name) && kind & 6 != 6 { out.push(Found { name, folder: kind & 16 != 0, size }) }
+        if next == 0 { return out }
+        if next < 64 { fail .Odd }
+        at += next
+    }
+}
+priv fn Talk.list(mut t: Talk, path: [str]) -> Vec<Found> needs { Wire } fails { Why } {
+    let f = t.enter(path, true)?
+    let out: Vec<Found> = []
+    let first = true
+    while out.len() < MOST {
+        let b = std.bytes.Bytes.new()
+        b.push_u16_le(33)
+        b.push_byte(1)
+        b.push_byte(if first { 1 } else { 0 })
+        b.push_u32_le(0)
+        b.push_bytes(f.id)
+        b.push_u16_le(96)
+        b.push_u16_le(2)
+        b.push_u32_le(65536)
+        b.push_bytes(wide("*"))
+        let (says, got) = t.ask(QUERY_DIRECTORY, b, 65536)?
+        if says == NO_MORE_FILES || (first && says == NO_SUCH_FILE) { break }
+        if says != 0 { fail refused(says) }
+        first = false
+        out.append_move(listed(cut(got, two(got, 66)?, four(got, 68)?)?)?)
+    }
+    t.leave(f)?
+    out
+}
+/// The most things that are looked at in one folder, and how deep folders go.
+priv const MOST: u64 = 100000
+priv const DEEP: u64 = 32
+
+/// The songs in the folder at `url` and in those inside of it, a line each. When that takes long, the folders that are
+/// left are named, to be asked for by themselves.
+pub fn Talk.walk(mut t: Talk, url: str, path: [str]) -> str needs { Wire } fails { Why } {
+    let left: Vec<(str, Vec<str>)> = [(url.clone(), path.to_vec())]
+    let out = ""
+    let at: u64 = 0
+    while at < left.len() {
+        if at > 0 && (Wire.late() || out.len() > 1 << 20) { break }
+        let (here, names) = left[at].clone()
+        let all = try { t.list(names)? } catch {
+            // The first is the one that was asked for. A closed one further in is left out.
+            w => { if at == 0 { fail w }; if w is .Lost | .Odd { break }; [] }
+        }
+        at += 1
+        for f in all {
+            let to = here.clone()
+            to.push(bitchord.lrclib.escaped(f.name))
+            if !f.folder { if f.size > 0 && bitchord.library.song(f.name) is .Some(_) { out.push("${f.size} $to\n") }; continue }
+            if names.len() >= DEEP { continue }
+            to.push("/")
+            let more = names.clone()
+            more.push(f.name.clone())
+            left.push((to, more))
+        }
+    }
+    for i in at..left.len() { out.push("- ${left[i].0}\n") }
+    out
+}
+/// What `walk` wrote. Nothing outside of `of` is taken.
+pub fn entries(text: str, of: str) -> Vec<bitchord.dav.Entry> {
+    let out: Vec<bitchord.dav.Entry> = []
+    for line in text.split("\n") {
+        let at = line.find(" ") ?? 0
+        let url = line[std.num.min(at + 1, line.len())..line.len()].clone()
+        if at > 0 && url != of && url.starts_with(of) { out.push(bitchord.dav.Entry { url, folder: line[0..at] == "-", size: std.num.parse_u64(line[0..at]) ?? 0 }) }
+    }
+    out
+}
+
+test "smb: a share's address" {
+    assert address(" smb://NAS.local/Music ") == "smb://nas.local/Music/"
+    assert address("smb://192.168.1.4:4450/My Music/A%20b/100%/") == "smb://192.168.1.4:4450/My%20Music/A%20b/100%25/"
+    assert address("\\\\PC\\Musik\\Jóga") == "smb://pc/Musik/J%C3%B3ga/" && address("SMB://pc:445/a//b") == "smb://pc/a/b/"
+    for no in ["", "smb://", "smb://pc", "smb://pc/", "smb:///a", "smb://me@pc/a", "smb://pc:0/a", "smb://pc:70000/a", "smb://pc/a/../b", "smb://pc/a%2Fb", "https://pc/a", "smb://pc/a?b"] { assert address(no) == "" }
+    assert place("smb://pc:4450/My%20Music/J%C3%B3ga/a%23.mp3") == .Some(Place { host: "pc", port: 4450, share: "My Music", path: ["Jóga", "a#.mp3"] })
+    for no in ["smb://pc", "smb://pc/", "smb://pc/a//b", "smb://pc/a/..", "https://pc/a", "smb://pc/a%5Cb"] { assert place(no) is .None }
+}

@@ -1,0 +1,93 @@
+/// The way to a file share: `core/smb.blood` does the talking.
+namespace bitchord.net
+
+/// Asks a share for the songs in a folder and the ones inside of it, or with `from` and `to` for those bytes of a file.
+/// The name and the password go to `origin` and nowhere else, and not as they are: only a sum over them does.
+pub fn share(origin: str, user: str, password: str) -> str { "Smb\n$origin\n${secret(user, password)}\n" }
+pub fn share_part(origin: str, user: str, password: str, from: u64, to: u64) -> str { "Smb\n$origin\n${secret(user, password)}\n$from-$to" }
+
+/// How long folders are looked through before what was found is handed over.
+priv const WALK_NS: u64 = 1_500_000_000
+
+/// "+" and what was asked for, "!" and why that will never come, or nothing when it may the next time.
+/// A share is at home, where no proxy leads, and only somebody at home is asked.
+fn smb(url: str, who: str) -> Vec<u8> needs { std.sys.Net, std.sys.Dns, std.sys.Clock, std.sys.Poll, std.sys.Random } {
+    let parts = who.split("\n")
+    if parts.len() != 4 || parts[1].is_empty() || !url.starts_with("${parts[1]}/") { return [] }
+    let .Some(place) = bitchord.smb.place(url) else { return [] }
+    let known = std.text.from_utf8(std.enc.base64_decode_vec(parts[2], .Standard) ?? []) ?? ""
+    let colon = known.find(":") ?? known.len()
+    let user = bitchord.smb.who(known[0..colon].clone(), known[std.num.min(colon + 1, known.len())..known.len()].clone())
+    let at = try { provide { http.DnsLookup } { http.HostLookup.resolve(place.host)? } } catch { _ => return [] }
+    for one in at {
+        let .Some(http.Ip.V4 { addr }) = http.parse_ip(one) else { continue }
+        if !http.is_private(one) { return std.bytes.of_str("!That server isn't at home, and a share is only safe there") }
+        let fd = try { std.sys.Net.connect(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(addr), place.port), .Some(std.os.Timespec { sec: 10, nsec: 0 }))? } catch { std.sys.IoError { .. } => return [] }
+        let now = std.sys.Clock.now()
+        let raw = std.os.into_raw(move fd)
+        let back = provide { ToShare(raw, now + DAV_NS, now + WALK_NS) } { asked(url, place, user, parts[3]) }
+        std.sys.Net.close_quiet(std.os.from_raw(raw))
+        return back
+    }
+    []
+}
+priv fn asked(url: str, place: bitchord.smb.Place, user: bitchord.smb.Who, part: str) -> Vec<u8> needs { bitchord.smb.Wire } {
+    let out = std.bytes.Bytes.new()
+    try {
+        let talk = bitchord.smb.open(place, user)?
+        out.push_byte('+')
+        if part.is_empty() { out.push_str(talk.walk(url, place.path)?) } else {
+            let dash = part.find("-") ?? 0
+            let from = std.num.parse_u64(part[0..dash]) ?? 0
+            let to = std.num.parse_u64(part[dash + 1..part.len()]) ?? 0
+            if to < from || to - from >= DAV_MOST { return [] }
+            out.push_bytes(talk.part(place.path, from, to + 1)?)
+        }
+    } catch { why => { let said = why.words(); return if said.is_empty() { [] } else { std.bytes.of_str("!$said") } } }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// A line to a server, until `until`.
+layer ToShare(raw: i32, until: u64, soon: u64): bitchord.smb.Wire needs { std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Random } {
+    fn say(message: [u8]) -> bool {
+        let all = std.bytes.Bytes.with_capacity(message.len + 4)
+        all.push_u32_be(message.len.to_u32())
+        all.push_bytes(message)
+        let fd = std.os.from_raw(raw)
+        let went = try { std.sys.Net.send(fd, all)?; true } catch { std.sys.IoError { .. } => false }
+        let _ = std.os.into_raw(move fd)
+        went
+    }
+    fn hear() -> Vec<u8> {
+        let head = next_of(raw, 4, until)
+        if head.len() < 4 || head[0] != 0 { return [] }
+        let n = std.bytes.load_u32_be(head, 0).to_u64()
+        // More than it was asked for at once.
+        if n > (1 << 20) + 65536 { return [] }
+        let all = next_of(raw, n, until)
+        if all.len() < n { [] } else { all }
+    }
+    fn chance(n: u64) -> Vec<u8> { std.sys.Random.bytes(n) ?? [] }
+    fn late() -> bool { std.sys.Clock.now() > soon }
+}
+/// The next `n` bytes, or less when the line is dead.
+priv fn next_of(raw: i32, n: u64, until: u64) -> Vec<u8> needs { std.sys.Net, std.sys.Clock, std.sys.Poll } {
+    let got = std.bytes.Bytes.with_capacity(n)
+    let fd = std.os.from_raw(raw)
+    let _ = try {
+        let poll = std.sys.Poll.open()?
+        let _ = try {
+            std.sys.Poll.register_fd(mut poll, fd.borrow(), std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))?
+            let events: Vec<std.sys.PollEvent> = []
+            while got.len() < n {
+                if std.sys.Poll.wait(mut poll, mut events, .Some(left(until)))? == 0 && left(until) == 0 { break }
+                if std.sys.Net.recv_upto(fd, mut got, n - got.len())? == 0 { break }
+            }
+            true
+        } catch { std.sys.IoError { .. } => false }
+        std.sys.Poll.close(mut poll)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    let _ = std.os.into_raw(move fd)
+    std.bytes.Bytes.into_vec(move got)
+}

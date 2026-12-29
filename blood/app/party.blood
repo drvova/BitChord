@@ -185,6 +185,9 @@ priv fn permitted(mut s: State, msg: Msg) -> bool needs { bitchord.audio.Player 
         .Back => (true, true)
         .Seek { .. } => (false, true)
         .Shuffle | .Radio => { if !s.room.locked() { s.room.listed = true; return true }; (true, false) }
+        // The places in the queue are the party's.
+        .PlayNext { .. } | .Enqueue { .. } | .Dequeue { .. } | .Reorder { .. } => { if !s.room.locked() { s.room.listed = true; return true }; (true, false) }
+        .SongRadio { .. } => (true, false)
         .Repeat => { s.room.note = "Songs don't repeat in a party"; return false }
         _ => return true
     }

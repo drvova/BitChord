@@ -10,10 +10,11 @@ pub enum Icon {
     Quiet, Loud, Bars, Paused, Check, Chevron, Again, Note, RowTune
     Before, Leave, Speaker, Headphones
     Save, Saved, Radio, RadioOn, RowLiked, RowQueue, RowDisc, RowPerson, RowMic, RowOut, RowTogether, RowDiscord, Add, Bin
+    Star, StarFill, More, PlayNext, PlayLast, AddTo, TakeOut, Up, Down, Pencil
 }
 
 /// Every icon, in the order the gallery keeps them.
-pub const ICONS: [Icon; 52] = [
+pub const ICONS: [Icon; 62] = [
     .TabHome, .TabExplore, .TabRadio, .TabLibrary, .TabSearch
     .Play, .Pause, .Back, .Next, .MiniPlay, .MiniPause, .MiniNext, .RoundPlay
     .Lyrics, .LyricsOn, .Output, .Queue, .QueueOn
@@ -21,6 +22,7 @@ pub const ICONS: [Icon; 52] = [
     .Quiet, .Loud, .Bars, .Paused, .Check, .Chevron, .Again, .Note, .RowTune
     .Before, .Leave, .Speaker, .Headphones
     .Save, .Saved, .Radio, .RadioOn, .RowLiked, .RowQueue, .RowDisc, .RowPerson, .RowMic, .RowOut, .RowTogether, .RowDiscord, .Add, .Bin
+    .Star, .StarFill, .More, .PlayNext, .PlayLast, .AddTo, .TakeOut, .Up, .Down, .Pencil
 ]
 
 /// How large an icon is drawn, in points. Each is rasterised for that size and never stretched.
@@ -33,7 +35,7 @@ pub fn Icon.pt(i: Icon) -> f32 {
         .MiniNext => 25.0
         .RoundPlay => 34.0
         .Lyrics | .LyricsOn | .Output | .Queue | .QueueOn => 26.0
-        .Shuffle | .ShuffleOn | .Repeat | .RepeatOn | .RepeatOne | .Mix | .MixOn | .RowTune | .Again | .Save | .Saved | .Radio | .RadioOn | .RowLiked | .RowQueue | .RowDisc | .RowPerson | .RowMic | .RowOut | .RowTogether | .RowDiscord | .Add | .Bin => 24.0
+        .Shuffle | .ShuffleOn | .Repeat | .RepeatOn | .RepeatOne | .Mix | .MixOn | .RowTune | .Again | .Save | .Saved | .Radio | .RadioOn | .RowLiked | .RowQueue | .RowDisc | .RowPerson | .RowMic | .RowOut | .RowTogether | .RowDiscord | .Add | .Bin | .Star | .StarFill | .More | .PlayNext | .PlayLast | .AddTo | .TakeOut | .Up | .Down | .Pencil => 24.0
         .Note => 96.0
         .Check => 22.0
         .Quiet | .Loud | .Bars | .Paused | .Chevron | .Before => 20.0
@@ -66,6 +68,12 @@ priv const RADIO: str = "M0,12C0,14.94 1.09,17.67 3.02,19.7C3.4,20.11 3.98,20.1 
 priv const NOTE: str = "M19.952 1.651a.75.75 0 0 1 .298.599V16.303a3 3 0 0 1-2.176 2.884l-1.32.377a2.553 2.553 0 1 1-1.403-4.909l2.311-.66a1.5 1.5 0 0 0 1.088-1.442V6.994l-9 2.572v9.737a3 3 0 0 1-2.176 2.884l-1.32.377a2.553 2.553 0 1 1-1.402-4.909l2.31-.66a1.5 1.5 0 0 0 1.088-1.442V5.25a.75.75 0 0 1 .544-.721l10.5-3a.75.75 0 0 1 .658.122Z"
 
 priv fn dot(x: str, y: str, r: str, ink: str) -> str { "<circle cx=\"$x\" cy=\"$y\" r=\"$r\" fill=\"$ink\"/>" }
+
+/// A star with soft points, as Apple Music has for a favourite.
+priv const STAR: str = "M12 3.6L14.6 9L20.500 9.800L16.200 13.900L17.300 19.800L12 17L6.700 19.800L7.800 13.900L3.500 9.800L9.400 9Z"
+/// Lines of a list with room at the start or the end for what is done to it.
+priv fn lines(ink: str, d: str) -> str { line(d, "2", ink) }
+priv fn wedge(ink: str, d: str) -> str { "<path d=\"$d\" fill=\"$ink\" stroke=\"$ink\" stroke-width=\"1.4\" stroke-linejoin=\"round\"/>" }
 
 /// Three sliders, for what the Kotlin app takes from SF Symbols.
 priv fn sliders(ink: str) -> str {
@@ -155,6 +163,16 @@ pub fn Icon.svg(i: Icon) -> str {
         .RowDiscord => ("0 0 24 24", solid(DISCORD, WHITE))
         .Add => ("0 0 24 24", line("M12 5V19M5 12H19", "2", WHITE))
         .Bin => ("0 0 24 24", line("M4.5 6.800H19.500M9.500 6.500V4.500H14.500V6.500M6.500 7L7.400 19.500H16.600L17.500 7M10.200 10.500V16M13.800 10.500V16", "1.8", WHITE))
+        .Star => ("0 0 24 24", line(STAR, "1.9", WHITE))
+        .StarFill => ("0 0 24 24", both(solid(STAR, WHITE), line(STAR, "1.9", WHITE)))
+        .More => ("0 0 24 24", "${dot("5.2", "12", "1.9", WHITE)}${dot("12", "12", "1.9", WHITE)}${dot("18.8", "12", "1.9", WHITE)}")
+        .PlayNext => ("0 0 24 24", both(lines(WHITE, "M12.5 6.500H20.500M3.5 13H20.500M3.5 19H20.5"), wedge(WHITE, "M4.200 3.800L8.800 6.500L4.200 9.200Z")))
+        .PlayLast => ("0 0 24 24", both(lines(WHITE, "M3.5 5H20.500M3.5 11H20.500M12.5 17.500H20.5"), wedge(WHITE, "M4.200 14.800L8.800 17.500L4.200 20.200Z")))
+        .AddTo => ("0 0 24 24", lines(WHITE, "M3.5 6H20.500M3.5 12H11.500M3.5 18H11.500M17.5 12.500V20.500M13.5 16.500H21.5"))
+        .TakeOut => ("0 0 24 24", lines(WHITE, "M3.5 6H20.500M3.5 12H20.500M3.5 18H11.500M14.5 18H21.5"))
+        .Up => ("0 0 24 24", line("M12 19V5.500M6 11.200L12 5.200L18 11.2", "2", WHITE))
+        .Down => ("0 0 24 24", line("M12 5V18.500M6 12.800L12 18.800L18 12.8", "2", WHITE))
+        .Pencil => ("0 0 24 24", line("M4.5 19.500L5.600 15.200L15.800 5A2.2 2.2 0 0 1 19 8.200L8.800 18.400ZM13.8 7L17 10.2", "1.8", WHITE))
         .Note => ("0 0 24 24", cut(NOTE, WHITE))
     }
     "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"$view\">$body</svg>"

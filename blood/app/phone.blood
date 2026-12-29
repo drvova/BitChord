@@ -135,6 +135,6 @@ pub fn Phone.look(mut p: Phone, mut scene: ui.Scene<Msg>, fb: ui.engine.FrameBuf
 
 /// Bytes of keyboard session to ask the host for: some while a field is in use.
 pub fn typing(scene: ui.Scene<Msg>) -> u32 {
-    for id in [search_id(), link_id(), party_id("name"), party_id("code"), party_id("server")] { if scene.focused() == id { return 256 } }
+    for id in [search_id(), link_id(), party_id("name"), party_id("code"), party_id("server"), name_id()] { if scene.focused() == id { return 256 } }
     0
 }

@@ -70,8 +70,37 @@ pub enum Msg {
     StopImport
     /// A playlist kept on this device.
     OpenList { at: u64 }
-    /// Removes the open one.
-    RemoveList
+    /// Opens the menu of a song, of a row on an online page, or of the open playlist.
+    Menu { song: u64, from: From }
+    RowMenu { item: bitchord.catalog.Item, shelf: u64, at: u64 }
+    ListMenu
+    /// Shows another part of it, or puts it away.
+    MenuPart { part: Part }
+    CloseMenu
+    /// What is in its field for a name.
+    MenuName { text: str }
+    /// Likes a song, or stops liking it.
+    Like { song: u64 }
+    PlayNext { song: u64 }
+    Enqueue { song: u64 }
+    /// Plays a song and then others like it.
+    SongRadio { song: u64 }
+    /// Downloads a song, as `Download` does the current one.
+    Save { song: u64 }
+    /// Takes an entry out of the queue, or moves it by one.
+    Dequeue { at: u64 }
+    Reorder { at: u64, up: bool }
+    /// Puts the menu's song in a playlist kept here, or in one on the account.
+    AddHere { at: u64 }
+    AddThere { at: u64 }
+    /// Makes a playlist, here or on the account.
+    MakeList { online: bool }
+    /// Renames or deletes the open one.
+    RenameList
+    DeleteList
+    /// Takes the menu's row out of the open playlist, or moves it by one.
+    TakeOut
+    Shift { up: bool }
     /// Shows the sheet for listening together, or puts it away.
     Together { on: bool }
     PartyName { text: str }
@@ -111,6 +140,11 @@ pub struct State {
     /// The playlists kept on this device.
     pub lists: Vec<List> = []
     pub import: Import = Import {}
+    pub menu: Menu = Menu {}
+    priv edits: Edits = Edits {}
+    /// Something said over the page for a moment, and for how many ticks more.
+    pub toast: str = ""
+    priv toast_left: u64 = 0
     pub room: Room = Room {}
     pub discord: Discord = Discord {}
     pub all_matches: bool = false
@@ -249,9 +283,10 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             s.online.poll(who)
             follow_source(mut s)
             tend_room(mut s)
+            tend_edits(mut s)
         }
         .Show { tab } => show(mut s, tab)
-        .Follow { item } => if item.video.is_empty() { s.online.open(item) } else { play_online(mut s, item) }
+        .Follow { item } => if !is_song(item) { s.online.open(item) } else { play_online(mut s, item) }
         .Elsewhere => if s.song() is .Some(song) {
             if !s.songs[song].video.is_empty() && !bitchord.net.Net.open(bitchord.catalog.link(s.songs[song].video)) { s.problem = .Some("No app here opens it") }
         }
@@ -282,7 +317,31 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .LeaveParty => leave_room(mut s, "")
         .HostOnly => if s.room.on() { bitchord.net.Line.say(bitchord.party.only_host(!s.room.party.host_only)) }
         .OpenList { at } => open_list(mut s, at)
-        .RemoveList => remove_list(mut s)
+        .Menu { song, from } => open_menu(mut s, .Some(song), from)
+        .RowMenu { item, shelf, at } => if song_of(mut s, item) is .Some(song) { open_menu(mut s, .Some(song), .Page { shelf, at }) }
+        .ListMenu => if s.editable() { open_menu(mut s, .None, .Library) }
+        .MenuPart { part } => {
+            s.menu.on = true
+            s.menu.part = part
+            if part == .Lists { ask_for_mine(mut s) }
+            if part is .Name { fresh } { s.menu.text = if fresh { "" } else { s.page().title.clone() } }
+        }
+        .CloseMenu => close_menu(mut s)
+        .MenuName { text } => s.menu.text = move text
+        .Like { song } => like(mut s, song)
+        .PlayNext { song } => { close_menu(mut s); enqueue(mut s, song, true) }
+        .Enqueue { song } => { close_menu(mut s); enqueue(mut s, song, false) }
+        .SongRadio { song } => { close_menu(mut s); song_radio(mut s, song) }
+        .Save { song } => if song < s.songs.len() { close_menu(mut s); download(mut s, song); if s.kept(song) is .Coming { .. } { s.say("Downloading") } }
+        .Dequeue { at } => { close_menu(mut s); dequeue(mut s, at) }
+        .Reorder { at, up } => move_in_queue(mut s, at, up)
+        .AddHere { at } => add_here(mut s, at)
+        .AddThere { at } => add_there(mut s, at)
+        .MakeList { online } => make_list(mut s, online)
+        .RenameList => rename_list(mut s)
+        .DeleteList => delete_list(mut s)
+        .TakeOut => take_out(mut s)
+        .Shift { up } => shift(mut s, up)
         .Download => if s.song() is .Some(song) { download(mut s, song) }
         .Radio => {
             s.radio = !s.radio
@@ -380,7 +439,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0) && !s.ticking
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.toast_left > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -401,6 +460,7 @@ priv fn show(mut s: State, tab: Tab) {
     s.sheet = false
     s.import.sheet = false
     s.room.sheet = false
+    close_menu(mut s)
     s.online.leave()
     if tab != .Search && !s.query.is_empty() { s.query = ""; s.online.search(""); filter(mut s) }
     ask_for_tab(mut s)
@@ -585,6 +645,7 @@ priv fn rescan(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     s.lyrics = []
     s.songs = []
     forget_ahead(mut s)
+    close_menu(mut s)
     s.open = false
     s.gallery.clear()
     walk(s.music_dir, 0, mut s.songs)

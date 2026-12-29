@@ -17,6 +17,10 @@ still the full one, and nothing here changes it.
 - Plays MP3, FLAC and WAV files from a folder and the folders inside it. Titles and artists come from file
   names (`Artist - Title.mp3`).
 - Queue, shuffle, repeat, search and seeking.
+- A menu on every song, behind its three dots or a right click: like it, play it next, add it to the queue or a playlist,
+  start its radio, download it, and move or remove it in the queue and in your own playlists.
+- Likes and playlists. Signed in, they are your account's on YouTube Music, and a change it refuses is undone. Without
+  an account, and for your own files, they are kept on this device.
 - Automix: the playing song and the next are studied on the device for their beat, key, energy and ends, and mixed the
   way the planner picks, with bass swaps, filters, echoes and the next song at this one's tempo, which it then
   leaves again in small steps. The queue names the mix. Songs that can't be studied in time get a crossfade.

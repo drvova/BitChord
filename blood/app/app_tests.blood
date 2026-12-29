@@ -475,8 +475,8 @@ layer Station(move song: Vec<u8>, move pieces: Vec<Vec<u8>>): bitchord.net.Net {
     fn sign_in() -> bool { false }
 }
 
-priv fn ticks(mut s: bitchord.app.State, n: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } { for _ in 0..n { send(mut s, .Tick) } }
-priv fn there(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false } }
+fn ticks(mut s: bitchord.app.State, n: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } { for _ in 0..n { send(mut s, .Tick) } }
+fn there(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false } }
 
 /// A line where what is said can be read, and what is heard and the time are whatever the test wrote.
 layer InParty(move dir: str): bitchord.net.Line needs { std.sys.Fs } {
@@ -686,9 +686,9 @@ priv fn imports(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.ne
     let first = later.page().shelves[0].items[0].clone()
     send(mut later, .Follow { item: first })
     assert later.queue.order.len() == 101 && later.loading
-    send(mut later, .RemoveList)
+    send(mut later, .DeleteList)
     assert later.lists.len() == 0 && later.online.opened.len() == 0 && !there(file)
-    send(mut later, .RemoveList)
+    send(mut later, .DeleteList)
     // A playlist nobody may see says so.
     send(mut later, .Rescan)
 }
@@ -875,4 +875,167 @@ priv fn bits(p: bitchord.app.Phone) -> u64 {
     let last = ""
     for line in p.card().split("\n") { last = line.clone() }
     std.num.parse_u64(last) ?? 0
+}
+
+/// A YouTube Music that does what it is told, or says no to everything. Its one list of playlists has
+/// one, and that has two songs.
+layer Ledger(move yes: bool): bitchord.net.Net {
+    fn start(url: str, body: str, who: str) -> u32 {
+        if !who.contains("SAPISID=good") { return 9 }
+        if url.contains("/like/") || url.contains("/playlist/") || url.contains("/edit_playlist?") { return if yes { 1 } else { 2 } }
+        if body.contains("FEmusic_liked_playlists") { return 3 }
+        if body.contains("VLPL1") { return 4 }
+        if url.contains("/next?") { 5 } else { 9 }
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let row = "{\"musicResponsiveListItemRenderer\":{\"playlistItemData\":{\"videoId\":\"vNN\",\"playlistSetVideoId\":\"sNN\"},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"NN\"}]}}}]}}"
+        let card = "{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"NN\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VLNN\"}}}}"
+        let text = match id {
+            1 => "{\"status\":\"STATUS_SUCCEEDED\"}"
+            2 => "{\"error\":{\"message\":\"Not yours\"}}"
+            3 => "{\"gridRenderer\":{\"items\":[${card.replace("NN", "LM")},${card.replace("NN", "PL1")}]}}"
+            4 => "{\"header\":{\"musicEditablePlaylistDetailHeaderRenderer\":{}},\"musicPlaylistShelfRenderer\":{\"contents\":[${row.replace("NN", "1")},${row.replace("NN", "2")}]}}"
+            5 => "{\"playlistPanelVideoRenderer\":{\"videoId\":\"v1\",\"title\":{\"runs\":[{\"text\":\"1\"}]},\"menu\":{\"menuRenderer\":{\"topLevelButtons\":[{\"likeButtonRenderer\":{\"likeStatus\":\"LIKE\"}}]}}}}"
+            _ => return .Failed
+        }
+        .Back { body: std.bytes.of_str(text) }
+    }
+    fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
+}
+
+priv fn songs_named(names: [str]) -> Vec<bitchord.library.Song> {
+    let out: Vec<bitchord.library.Song> = []
+    for n in names { if bitchord.library.song(n) is .Some(x) { out.push(x.clone()) } }
+    out
+}
+priv fn titles(s: bitchord.app.State) -> str {
+    let out = ""
+    if s.page().shelves.len() > 0 { for x in s.page().shelves[0].items { out.push("${x.title},") } }
+    out
+}
+
+test "app: songs are liked and put in playlists on this device, and are still there later" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-lists")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let kept = std.path.join(dir.path(), "settings")
+        let s = bitchord.app.State.new("/music", kept)
+        s.songs = songs_named(["/music/A - One.mp3", "/music/in/B - Two.mp3", "/music/C - Three [dQw4w9WgXcQ].webm"])
+        s.shown = [0, 1, 2]
+        send(mut s, .Like { song: 1 })
+        send(mut s, .Like { song: 2 })
+        assert s.liked(1) && s.liked(2) && !s.liked(0) && !s.toast.is_empty()
+        send(mut s, .Like { song: 2 })
+        assert !s.liked(2)
+
+        // A new playlist takes the song its menu was opened on.
+        send(mut s, .Menu { song: 0, from: .Library })
+        send(mut s, .MenuPart { part: .Name { fresh: true } })
+        send(mut s, .MakeList { online: false })
+        assert s.menu.on && s.lists.len() == 1
+        send(mut s, .MenuName { text: " Road " })
+        send(mut s, .MakeList { online: false })
+        assert !s.menu.on && s.lists.len() == 2 && s.lists[1].name == "Road" && s.lists[0].name == "Liked Songs"
+        for song in [1u64, 2, 2] { send(mut s, .Menu { song, from: .Library }); send(mut s, .AddHere { at: 1 }) }
+        send(mut s, .OpenList { at: 1 })
+        assert titles(s) == "One,Two,Three," && s.editable()
+        send(mut s, .RowMenu { item: s.page().shelves[0].items[2].clone(), shelf: 0, at: 2 })
+        assert s.can_shift(true) && !s.can_shift(false)
+        send(mut s, .Shift { up: true })
+        send(mut s, .Shift { up: true })
+        send(mut s, .Shift { up: true })
+        assert titles(s) == "Three,One,Two,"
+        send(mut s, .Shift { up: false })
+        send(mut s, .TakeOut)
+        assert titles(s) == "One,Two,"
+        send(mut s, .MenuPart { part: .Name { fresh: false } })
+        assert s.menu.text == "Road"
+        send(mut s, .MenuName { text: "Trip" })
+        send(mut s, .RenameList)
+        assert s.page().title == "Trip"
+
+        // The folder may be elsewhere next time.
+        let later = bitchord.app.State.new("/other", kept)
+        send(mut later, .Open)
+        later.songs = songs_named(["/other/in/B - Two.mp3"])
+        assert later.lists.len() == 2 && later.lists[1].name == "Trip" && later.liked(0)
+        send(mut later, .OpenList { at: 1 })
+        assert later.file_of(later.page().shelves[0].items[1]) == .Some(0) && later.file_of(later.page().shelves[0].items[0]) == .None
+        send(mut later, .ListMenu)
+        send(mut later, .DeleteList)
+        assert later.lists.len() == 1 && later.online.opened.len() == 0 && !there(std.path.join(dir.path(), "playlists/own-d1.json"))
+        for size in [(360.0f32, 640.0f32), (1080.0, 720.0)] { for part in [bitchord.app.Part.Song, .Lists, .Name { fresh: true }, .Name { fresh: false }] {
+            send(mut s, .Menu { song: 0, from: .Page { shelf: 0, at: 0 } })
+            send(mut s, .MenuPart { part })
+            let _ = drawn(s, size)
+        } }
+    } }
+}
+
+test "app: changes to the account show at once, and are undone when it says no" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone } {
+        let s = bitchord.app.State.new("/nowhere", "")
+        s.who = bitchord.account.Session { cookie: "SAPISID=good" }
+        provide { Ledger(true) } {
+            send(mut s, .Follow { item: bitchord.catalog.Item { title: "PL1", browse: "VLPL1" } })
+            ticks(mut s, 4)
+            assert titles(s) == "1,2," && s.editable()
+            let first = s.page().shelves[0].items[0].clone()
+            send(mut s, .RowMenu { item: first.clone(), shelf: 0, at: 0 })
+            let song = s.menu.song ?? 99
+            assert !s.liked(song)
+            ticks(mut s, 3)
+            assert s.liked(song)
+            send(mut s, .Shift { up: false })
+            assert titles(s) == "2,1,"
+            ticks(mut s, 4)
+            send(mut s, .TakeOut)
+            send(mut s, .Like { song })
+            assert titles(s) == "2," && !s.liked(song)
+            ticks(mut s, 8)
+            assert titles(s) == "2," && !s.liked(song)
+            // The likes made by YouTube are not offered.
+            send(mut s, .Menu { song, from: .Player })
+            send(mut s, .MenuPart { part: .Lists })
+            ticks(mut s, 4)
+            assert s.mine().len() == 1 && s.mine()[0].title == "PL1"
+            send(mut s, .AddThere { at: 0 })
+            ticks(mut s, 4)
+            assert s.toast == "Added to PL1"
+        }
+        provide { Ledger(false) } {
+            send(mut s, .Like { song: 0 })
+            assert s.liked(0)
+            ticks(mut s, 4)
+            assert !s.liked(0) && s.toast == "Not yours"
+            send(mut s, .RowMenu { item: s.page().shelves[0].items[0].clone(), shelf: 0, at: 0 })
+            send(mut s, .TakeOut)
+            assert titles(s) == ""
+            ticks(mut s, 6)
+            assert titles(s) == "1,2,"
+            ticks(mut s, 70)
+            assert s.toast == ""
+        }
+        send_offline(mut s)
+    } }
+}
+priv fn send_offline(mut s: bitchord.app.State) needs { bitchord.audio.Player, bitchord.net.Line, std.sys.Fs } {
+    provide { Offline } { s.who = bitchord.account.Session {}; ticks(mut s, 1) }
+}
+
+test "app: the queue takes songs in and lets them go, before what radio added" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        let s = bitchord.app.State.new("/nowhere", "")
+        s.songs = songs_named(["A - 0.mp3", "A - 1.mp3", "A - 2.mp3", "A - 3.mp3"])
+        s.queue.replace([0, 1], 0, 1)
+        send(mut s, .PlayNext { song: 2 })
+        send(mut s, .Enqueue { song: 3 })
+        assert s.queue.order == [0, 2, 1, 3] && !s.toast.is_empty()
+        send(mut s, .Menu { song: 3, from: .Queue { at: 3 } })
+        send(mut s, .Reorder { at: 3, up: true })
+        assert s.queue.order == [0, 2, 3, 1] && s.menu.from == .Queue { at: 2 }
+        send(mut s, .Dequeue { at: 1 })
+        assert s.queue.order == [0, 3, 1] && !s.menu.on
+    } }
 }

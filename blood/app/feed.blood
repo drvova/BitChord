@@ -236,6 +236,7 @@ fn Feed.load(mut f: Feed, waiting: bool) -> Option<f64> needs { bitchord.audio.P
 /// The place of an online song in `State.songs`, after the library's own. A downloaded one is the
 /// library's.
 fn adopt(mut s: State, item: bitchord.catalog.Item) -> u64 {
+    if item.liked { s.learn(item.video, true) }
     for i in 0..s.songs.len() { if s.songs[i].from == item.video { return i } }
     for i in 0..s.songs.len() { if s.songs[i].video == item.video { return i } }
     s.songs.push(bitchord.library.Song {
@@ -257,10 +258,11 @@ fn play_online(mut s: State, item: bitchord.catalog.Item) needs { bitchord.audio
     let queue: Vec<u64> = []
     let at: u64 = 0
     for x in beside {
-        if x.video.is_empty() { continue }
+        let .Some(song) = song_of(mut s, x) else { continue }
         if x == item { at = queue.len() }
-        queue.push(adopt(mut s, x))
+        queue.push(song)
     }
+    if queue.len() == 0 { s.problem = .Some("That file isn't in the music folder any more"); return }
     forget_ahead(mut s)
     // The rest of a long playlist joins the queue as it comes.
     s.online.source = if s.page().growing() { s.page().browse.clone() } else { "" }
@@ -282,7 +284,7 @@ fn follow_source(mut s: State) {
     if more.len() > 0 {
         s.online.queued += more.len()
         let songs: Vec<u64> = []
-        for x in more { if !x.video.is_empty() { songs.push(adopt(mut s, x)) } }
+        for x in more { if song_of(mut s, x) is .Some(song) { songs.push(song) } }
         s.queue.add(songs)
     }
     if !growing { s.online.source = ""; s.online.behind = Page {} }

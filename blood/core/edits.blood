@@ -1,0 +1,47 @@
+/// Changes to a YouTube Music account: likes and playlists. What `Innertube.kt` sends for them, and how
+/// the answers are read. All of it has to be signed, by `Session.headers`.
+namespace bitchord.edits
+
+priv fn ask(where: str, fields: str, who: bitchord.account.Session) -> (str, str) {
+    ("${bitchord.catalog.ORIGIN}/youtubei/v1/$where?prettyPrint=false", "{${bitchord.catalog.context(who)},$fields}")
+}
+priv fn quoted(s: str) -> str { std.json.encode<str>(s) }
+/// `VL` is only for opening one.
+priv fn bare(list: str) -> str { if list.starts_with("VL") { list[2..list.len()].clone() } else { list.clone() } }
+priv fn edit(list: str, action: str, fields: str, who: bitchord.account.Session) -> (str, str) {
+    ask("browse/edit_playlist", "\"playlistId\":${quoted(bare(list))},\"actions\":[{\"action\":\"$action\",$fields}]", who)
+}
+
+pub fn like(video: str, on: bool, who: bitchord.account.Session) -> (str, str) {
+    ask(if on { "like/like" } else { "like/removelike" }, "\"target\":{\"videoId\":${quoted(video)}}", who)
+}
+/// A new playlist that only its owner sees, with `video` in it unless that is "".
+pub fn create(name: str, video: str, who: bitchord.account.Session) -> (str, str) {
+    let songs = if video.is_empty() { "" } else { ",\"videoIds\":[${quoted(video)}]" }
+    ask("playlist/create", "\"title\":${quoted(name)},\"description\":\"\",\"privacyStatus\":\"PRIVATE\"$songs", who)
+}
+pub fn delete(list: str, who: bitchord.account.Session) -> (str, str) { ask("playlist/delete", "\"playlistId\":${quoted(bare(list))}", who) }
+pub fn rename(list: str, name: str, who: bitchord.account.Session) -> (str, str) { edit(list, "ACTION_SET_PLAYLIST_NAME", "\"playlistName\":${quoted(name)}", who) }
+pub fn add(list: str, video: str, who: bitchord.account.Session) -> (str, str) { edit(list, "ACTION_ADD_VIDEO", "\"addedVideoId\":${quoted(video)}", who) }
+/// `slot` tells apart two rows with the same song.
+pub fn take_out(list: str, slot: str, video: str, who: bitchord.account.Session) -> (str, str) {
+    edit(list, "ACTION_REMOVE_VIDEO", "\"setVideoId\":${quoted(slot)},\"removedVideoId\":${quoted(video)}", who)
+}
+/// Puts the row `slot` before the row `before`, or at the end when that is "".
+pub fn shift(list: str, slot: str, before: str, who: bitchord.account.Session) -> (str, str) {
+    let next = if before.is_empty() { "" } else { ",\"movedSetVideoIdSuccessor\":${quoted(before)}" }
+    edit(list, "ACTION_MOVE_VIDEO_BEFORE", "\"setVideoId\":${quoted(slot)}$next", who)
+}
+
+/// Why YouTube Music turned a change down, or "" when it did it. It says no with a 200.
+pub fn refusal(body: [u8]) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "YouTube Music gave no answer" }
+    let root = doc.root()
+    if !root.is_object() { return "YouTube Music gave no answer" }
+    if root.get("error") is .Some(e) {
+        if e.get("message") is .Some(m) { return m.as_str() ?? "YouTube Music said no" }
+        return "YouTube Music said no"
+    }
+    if root.get("status") is .Some(s) { if s.as_str() != .Some("STATUS_SUCCEEDED") { return "YouTube Music said no. Only your own playlists can be changed." } }
+    ""
+}

@@ -20,7 +20,7 @@ priv const AHEAD_TRIES: u64 = 4
 /// The number on YouTube of a song, also when it is a downloaded one.
 fn number(s: bitchord.library.Song) -> str { if s.video.is_empty() { s.from.clone() } else { s.video.clone() } }
 
-priv fn turn_to(mut a: Asked, video: str, mut dropped: Vec<u32>) {
+fn turn_to(mut a: Asked, video: str, mut dropped: Vec<u32>) {
     if a.video == video { return }
     if a.request != 0 { dropped.push(a.request) }
     a = Asked { video: video.clone() }

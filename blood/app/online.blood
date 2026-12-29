@@ -14,6 +14,8 @@ pub struct Page {
     pub load: Load = .Unasked
     /// Something to say under its shelves.
     pub note: str = ""
+    /// A playlist of the listener's own on YouTube Music.
+    pub own: bool = false
     pub shelves: Vec<bitchord.catalog.Shelf> = []
     /// How many cards each shelf has been moved along.
     pub along: Vec<u64> = []
@@ -157,7 +159,7 @@ pub fn Online.poll(mut o: Online, who: bitchord.account.Session) needs { bitchor
     turn(mut o.behind, who)
 }
 
-priv fn turn(mut p: Page, who: bitchord.account.Session) needs { bitchord.net.Net } {
+fn turn(mut p: Page, who: bitchord.account.Session) needs { bitchord.net.Net } {
     if p.load != .Waiting && !p.growing() { return }
     if p.rest > 0 { p.rest -= 1; return }
     let longer = p.load == .Ready && !p.token.is_empty()
@@ -189,6 +191,7 @@ pub fn Page.take(mut p: Page, body: [u8]) {
     p.load = .Ready
     if p.browse.is_empty() { return }
     let rest = bitchord.catalog.rest(body)
+    p.own = rest.own
     p.taller = p.browse == HOME
     p.token = if p.taller { rest.shelves.clone() } else { rest.list.clone() }
 }

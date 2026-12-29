@@ -53,6 +53,8 @@ fn sign_out(mut s: State) needs { std.sys.Fs } {
 /// Another account sees other pages.
 priv fn take_up(mut s: State, who: bitchord.account.Session) {
     s.who = who.clone()
+    forget_edits(mut s)
+    close_menu(mut s)
     s.online.leave()
     let gone = [s.online.home.request, s.online.radio.request]
     for id in gone { if id != 0 { s.online.dropped.push(id) } }

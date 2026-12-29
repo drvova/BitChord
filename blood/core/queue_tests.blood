@@ -42,3 +42,37 @@ test "queue: shuffle keeps every song and the playing one, and undoes itself" (s
     q.toggle_shuffle(0)
     assert q.order == [10, 11, 12, 13, 14] && q.current() == .Some(12)
 }
+
+test "queue: a song can be put next, moved and taken out, and the playing one stays" {
+    let q = five()
+    q.put(20, 3)
+    assert q.order == [10, 11, 12, 20, 13, 14] && q.current() == .Some(12)
+    // One that was to come later moves up, and isn't there twice.
+    q.put(14, 3)
+    assert q.order == [10, 11, 12, 14, 20, 13]
+    q.put(14, 99)
+    assert q.order == [10, 11, 12, 20, 13, 14]
+    assert q.shift(5, 3) && q.order == [10, 11, 12, 14, 20, 13]
+    assert q.shift(3, 4) && q.order == [10, 11, 12, 20, 14, 13]
+    assert !q.shift(3, 2) && !q.shift(1, 3) && !q.shift(3, 6)
+    q.remove(2)
+    assert q.order.len() == 6
+    q.remove(0)
+    assert q.order == [11, 12, 20, 14, 13] && q.current() == .Some(12)
+    q.remove(9)
+    let none = bitchord.queue.Queue.new()
+    none.put(3, 0)
+    assert none.current() == .Some(3)
+}
+
+test "queue: changes to a shuffled queue last when it is put back in order" {
+    let q = five()
+    q.toggle_shuffle(5)
+    q.put(20, 1)
+    let gone = q.order[2]
+    q.remove(2)
+    assert q.order[1] == 20 && q.order.len() == 5
+    q.toggle_shuffle(0)
+    assert q.current() == .Some(12) && q.order.len() == 5
+    for x in q.order { assert x != gone }
+}

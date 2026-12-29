@@ -1,0 +1,181 @@
+/// The menu of a song or a playlist, `SongActionsMenu` and `PlaylistPickerSheet`, and what is said over the page.
+namespace bitchord.app
+
+/// The room the button at the end of a row takes.
+priv const MORE: f32 = 50.0
+
+/// The three dots at the end of a row. `right` is what the right arrow does there.
+priv fn more_button(s: State, mut v: ui.View<Msg>, name: str, right: Option<Msg>, move msg: Msg) {
+    v.row("more", ui.Box { w: .Hug }) { mut v =>
+        if right is .Some(m) { v.on_key(.Right, ui.Mods {}, m.clone()) }
+        control(s, mut v, "dots", "More for $name", .More, 36.0, 0.65, move msg)
+    }
+}
+
+/// The field for a playlist's name.
+pub fn name_id() -> ui.Id { ui.key("root").child("name").child("card").child("text") }
+
+priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
+    if s.menu.part is .Name { fresh } { name_sheet(s, mut v, full, fresh); return }
+    let rows = menu_rows(s)
+    let width = std.num.min(full, 640.0)
+    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.5)), overlay: true })
+    v.stack("menu", ui.Box { h: .Fill, style: shade }) { mut v =>
+        v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .CloseMenu })
+        arrows(mut v)
+        let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
+        v.button_box("away", "", .Fill, .Fill, clear, .CloseMenu)
+        v.describe_label("Close")
+        v.col("foot", ui.Box { h: .Fill, align: .Center, justify: .End }) { mut v =>
+            let drawer = v.style(ui.Style { bg: .Some(raised()), radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }) })
+            v.col("drawer", ui.Box { w: .Fixed { pt: width }, style: drawer, pad: ui.Insets { left: 20.0, top: 10.0, right: 20.0, bottom: 14.0 + s.under, specified: true } }) { mut v =>
+                v.on_click(.Nothing)
+                v.row("handle", ui.Box { h: .Fixed { pt: 5.0 }, justify: .Center }) { mut v =>
+                    v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(white(0.3)) }) })
+                }
+                menu_head(s, mut v, width - 40.0)
+                if rows.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: ROW }, align: .Center }) { mut v => words(mut v, "text", "Nothing here", 16.0, REGULAR, muted()) } }
+                // As much of it as fits, and the rest scrolls.
+                let tall = std.num.min(rows.len().to_f32() * ROW, std.f32.floor((height - s.above - s.under - 130.0) / ROW) * ROW)
+                v.scroll("rows", ui.Box { h: .Fixed { pt: tall } }) { mut v =>
+                    for i in 0..rows.len() { menu_row(s, mut v, i, rows[i], width - 40.0) }
+                }
+            }
+        }
+    }
+}
+priv const ROW: f32 = 50.0
+
+/// The song, or the playlist, that the menu is about.
+priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
+    v.row("head", ui.Box { h: .Fixed { pt: 72.0 }, gap: 14.0, align: .Center }) { mut v =>
+        let pictured = s.menu.part == .Song && s.menu.song is .Some(_)
+        if pictured { if s.menu.song is .Some(i) { art(mut v, if s.song() == .Some(i) { s.gallery.stage.thumb } else { s.thumb(i) }, 48.0, 8.0) } }
+        let room = width - if pictured { 62.0 } else { 0.0 }
+        v.col("text", ui.Box { gap: 1.0 }) { mut v =>
+            let (title, under) = match s.menu.part {
+                .Lists => ("Add to playlist", if s.menu.song is .Some(i) { s.songs[i].title.clone() } else { "" })
+                .Sure => ("Delete ${s.page().title}?", if s.local() is .Some(_) { "It is only on this device." } else { "It goes from YouTube Music too, everywhere." })
+                _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
+            }
+            one_line(mut v, "title", title, 17.0, SEMIBOLD, white(1.0), room)
+            if !under.is_empty() { one_line(mut v, "under", under, 14.0, REGULAR, muted(), room) }
+        }
+    }
+}
+
+priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg }
+
+priv fn menu_rows(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    match s.menu.part {
+        .Name { .. } => ()
+        .Sure => {
+            out.push(Choice { glyph: .Bin, label: "Delete", msg: .DeleteList })
+            out.push(Choice { glyph: .Leave, label: "Keep it", msg: .CloseMenu })
+        }
+        .List => {
+            out.push(Choice { glyph: .Pencil, label: "Rename", msg: .MenuPart { part: .Name { fresh: false } } })
+            out.push(Choice { glyph: .Bin, label: "Delete", msg: .MenuPart { part: .Sure } })
+        }
+        .Lists => {
+            let .Some(song) = s.menu.song else { return out }
+            out.push(Choice { glyph: .Add, label: "New playlist", msg: .MenuPart { part: .Name { fresh: true } } })
+            for i in 0..s.lists.len() {
+                if s.lists[i].key == LIKED { continue }
+                out.push(Choice { glyph: .RowQueue, label: s.lists[i].name.clone(), detail: "On this device", msg: .AddHere { at: i } })
+            }
+            // A file of one's own can't go to YouTube.
+            if number(s.songs[song]).is_empty() || !s.who.on() { return out }
+            let mine = s.mine()
+            for i in 0..mine.len() { out.push(Choice { glyph: .RowQueue, label: mine[i].title.clone(), detail: "YouTube Music", msg: .AddThere { at: i } }) }
+            if s.mine_coming() { out.push(Choice { glyph: .Again, label: "Looking on YouTube Music…", msg: .Nothing }) }
+        }
+        .Song => {
+            let .Some(song) = s.menu.song else { return out }
+            let liked = s.liked(song)
+            let playing = s.song() == .Some(song)
+            out.push(Choice { glyph: if liked { .StarFill } else { .Star }, label: if liked { "Remove from liked songs" } else { "Like" }, msg: .Like { song } })
+            if !playing {
+                out.push(Choice { glyph: .PlayNext, label: "Play next", msg: .PlayNext { song } })
+                if !(s.menu.from is .Queue { .. }) { out.push(Choice { glyph: .PlayLast, label: "Add to queue", msg: .Enqueue { song } }) }
+            }
+            if s.menu.from is .Queue { at } {
+                if at > s.queue.at + 1 { out.push(Choice { glyph: .Up, label: "Move up", msg: .Reorder { at, up: true } }) }
+                if at + 1 < s.queue.order.len() { out.push(Choice { glyph: .Down, label: "Move down", msg: .Reorder { at, up: false } }) }
+                out.push(Choice { glyph: .TakeOut, label: "Remove from queue", msg: .Dequeue { at } })
+            }
+            out.push(Choice { glyph: .AddTo, label: "Add to playlist", msg: .MenuPart { part: .Lists } })
+            if s.menu.from is .Page { shelf, at } { if s.editable() && shelf < s.page().shelves.len() && at < s.page().shelves[shelf].items.len() {
+                if s.can_shift(true) { out.push(Choice { glyph: .Up, label: "Move up", msg: .Shift { up: true } }) }
+                if s.can_shift(false) { out.push(Choice { glyph: .Down, label: "Move down", msg: .Shift { up: false } }) }
+                out.push(Choice { glyph: .TakeOut, label: "Remove from this playlist", msg: .TakeOut })
+            } }
+            if !number(s.songs[song]).is_empty() {
+                out.push(Choice { glyph: .Radio, label: "Start radio", msg: .SongRadio { song } })
+                if !(playing && s.now.live) {
+                    let (glyph, label): (Icon, str) = match s.kept(song) {
+                        .No => (.Save, "Download")
+                        .Coming { part } => (.Save, "Stop downloading, at ${(part * 100.0).to_u64()}%")
+                        .Yes => (.Saved, "Remove download")
+                    }
+                    out.push(Choice { glyph, label, msg: .Save { song } })
+                }
+            }
+        }
+    }
+    out
+}
+
+priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32) {
+    let style = v.style(edged(s, ui.Style { radius: 12.0, hover_bg: .Some(white(0.06)), pressed_bg: .Some(white(if s.tv { 0.16 } else { 0.10 })) }))
+    v.row_ix(i, ui.Box { h: .Fixed { pt: ROW }, gap: 16.0, align: .Center, style, pad: sides(6.0, 0.0) }) { mut v =>
+        v.on_click(c.msg.clone())
+        v.describe_label("${c.label} ${c.detail}")
+        v.row("glyph", ui.Box { w: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, c.glyph, 0.92) }
+        v.col("text", ui.Box { gap: 1.0 }) { mut v =>
+            one_line(mut v, "label", c.label, 16.0, REGULAR, white(1.0), width - 56.0)
+            if !c.detail.is_empty() { words(mut v, "detail", c.detail, 12.0, REGULAR, muted()) }
+        }
+    }
+}
+
+priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
+    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.7)), overlay: true })
+    v.col("name", ui.Box { h: .Fill, align: .Center, justify: .Center, style: shade }) { mut v =>
+        v.key(.Escape, ui.Mods {}, .CloseMenu)
+        arrows(mut v)
+        v.on_click(.Nothing)
+        let width = std.num.min(full - 2.0 * GUTTER, 520.0)
+        let box = v.style(ui.Style { bg: .Some(raised()), radius: 24.0 })
+        v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
+            v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
+                v.row("title", ui.Box {}) { mut v => words(mut v, "text", if fresh { "New playlist" } else { "Rename playlist" }, 20.0, SEMIBOLD, white(1.0)); v.describe_heading() }
+                pill(s, mut v, "close", "Cancel", 84.0, .CloseMenu)
+            }
+            let field = v.style(ui.Style { bg: .Some(outline()), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted() } else { white(1.0) }), caret_ink: .Some(white(1.0)) })
+            v.field("text", "Name", s.menu.text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .MenuName { text } }
+            if !fresh { pill(s, mut v, "go", "Rename", width - 40.0, .RenameList); return }
+            pill(s, mut v, "go", if s.who.on() { "Keep on this device" } else { "Create" }, width - 40.0, .MakeList { online: false })
+            // A file of one's own can't go there.
+            let mine = if s.menu.song is .Some(i) { number(s.songs[i]).is_empty() } else { false }
+            if s.who.on() && !mine { pill(s, mut v, "there", "Create on YouTube Music", width - 40.0, .MakeList { online: true }) }
+        }
+    }
+}
+
+/// `QueueActionNotice`: a line over the bars for a moment.
+priv fn said(s: State, mut v: ui.View<Msg>, full: f32) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("said", ui.Box { h: .Fill, align: .Center, justify: if s.menu.on { .Start } else { .End }, style: over }) { mut v =>
+        // Over the menu it is at the top, clear of what can be chosen.
+        if s.menu.on { gap(mut v, "drop", s.above + 12.0) }
+        let width = std.num.min(full - 38.0, 440.0)
+        let box = v.style(ui.Style { radius: 14.0, bg: .Some(ui.Color.srgb(40, 40, 40, 1.0)), border: .Some(white(0.10)), border_w: 0.5 })
+        v.row("line", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 46.0 }, align: .Center, justify: .Center, style: box, pad: sides(16.0, 0.0) }) { mut v =>
+            v.describe_label(s.toast)
+            one_line(mut v, "text", s.toast, 14.0, MEDIUM, white(1.0), width - 32.0)
+        }
+        if !s.menu.on { gap(mut v, "lift", if s.open { 84.0 + s.under } else { clearance(s) }) }
+    }
+}

@@ -41,6 +41,52 @@ pub fn Queue.go_on_with(mut q: Queue, songs: [u64]) {
     q.shuffled = false
 }
 
+/// Has `song` play at place `at`, after the current one. One that was still to come moves there.
+pub fn Queue.put(mut q: Queue, song: u64, at: u64) {
+    if q.order.len() == 0 { q.source = [song]; q.order = [song]; q.at = 0; return }
+    let to = std.num.min(at, q.order.len())
+    for i in q.at + 1..q.order.len() {
+        if q.order[i] == song { drop_at(mut q.order, i); if i < to { to -= 1 }; break }
+    }
+    slip_in(mut q.order, std.num.max(to, q.at + 1), song)
+    if !q.shuffled { q.source = q.order.clone(); return }
+    // Unshuffled, it is where it was, or at the end.
+    let known = false
+    for x in q.source { if x == song { known = true } }
+    if !known { q.source.push(song) }
+}
+
+/// Takes the song at place `at` out. The playing one stays.
+pub fn Queue.remove(mut q: Queue, at: u64) {
+    if at >= q.order.len() || at == q.at { return }
+    let song = q.order[at]
+    drop_at(mut q.order, at)
+    if at < q.at { q.at -= 1 }
+    if !q.shuffled { q.source = q.order.clone(); return }
+    for i in 0..q.source.len() { if q.source[i] == song { drop_at(mut q.source, i); return } }
+}
+
+/// Moves the song at place `from` to place `to`. Both are after the playing one, or nothing happens.
+pub fn Queue.shift(mut q: Queue, from: u64, to: u64) -> bool {
+    if from <= q.at || to <= q.at || from >= q.order.len() || to >= q.order.len() || from == to { return false }
+    let song = q.order[from]
+    drop_at(mut q.order, from)
+    slip_in(mut q.order, to, song)
+    if !q.shuffled { q.source = q.order.clone() }
+    true
+}
+
+priv fn drop_at(mut all: Vec<u64>, at: u64) {
+    for i in at + 1..all.len() { all[i - 1] = all[i] }
+    all.truncate(all.len() - 1)
+}
+priv fn slip_in(mut all: Vec<u64>, at: u64, x: u64) {
+    all.push(x)
+    let i = all.len() - 1
+    while i > at { all[i] = all[i - 1]; i -= 1 }
+    all[at] = x
+}
+
 /// Takes `songs` out again, but not one that has played or is playing.
 pub fn Queue.trim(mut q: Queue, songs: [u64]) {
     let gone: Vec<u64> = []

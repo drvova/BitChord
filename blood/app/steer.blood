@@ -24,6 +24,10 @@ priv struct Steer {
 /// The controls that can be reached now, and what scrolls.
 priv struct Reach { spots: Vec<ui.engine.Hit>, lists: Vec<ui.engine.Hit> }
 
+/// Taller than this, a control with others in it is a sheet, which only stops touches; a row with a
+/// button at its end is reached like any other.
+priv const SHEET: f32 = 120.0
+
 priv fn holds(r: ui.Rect, x: f32, y: f32) -> bool { x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h }
 priv fn inside(a: ui.Rect, b: ui.Rect) -> bool { a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h }
 
@@ -45,7 +49,7 @@ priv fn reach(scene: ui.Scene<Msg>) -> Reach {
             let o = all.hits[k]
             if k == i || o.kind is .Scroll { continue }
             let over = if o.overlay == h.overlay { k > i } else { o.overlay }
-            if over && (holds(o.at, x, y) || (o.overlay == h.overlay && inside(o.at, h.at))) { covered = true; break }
+            if over && (holds(o.at, x, y) || (h.at.h > SHEET && o.overlay == h.overlay && inside(o.at, h.at))) { covered = true; break }
         }
         if !covered { r.spots.push(h) }
     }
@@ -55,6 +59,8 @@ priv fn reach(scene: ui.Scene<Msg>) -> Reach {
 /// How far `to` is from `from` going `way`, or nothing when it is not that way.
 priv fn far(from: ui.Rect, to: ui.Rect, way: Way) -> Option<f32> {
     let across = way == .Left || way == .Right
+    // Between a row and the button at its end.
+    if way == .Right && inside(to, from) || way == .Left && inside(from, to) { return .Some(0.0) }
     // Along the way, and across it.
     let (a0, a1, b0, b1) = if across { (from.x, from.x + from.w, to.x, to.x + to.w) } else { (from.y, from.y + from.h, to.y, to.y + to.h) }
     let (c0, c1, d0, d1) = if across { (from.y, from.y + from.h, to.y, to.y + to.h) } else { (from.x, from.x + from.w, to.x, to.x + to.w) }
@@ -111,6 +117,7 @@ priv fn room(scene: ui.Scene<Msg>, l: ui.engine.Hit, way: Way) -> bool {
 
 /// Which screen this is, for `Steer.been`.
 priv fn screen(s: State) -> str {
+    if s.menu.on { return "menu" }
     if s.import.sheet { return "import" }
     if s.room.sheet { return "party" }
     if s.signing == .Paste { return "sign in" }
@@ -185,7 +192,7 @@ pub fn State.follow(mut s: State, mut scene: ui.Scene<Msg>) -> bool {
         for b in s.steer.been { if b.0 == here { at = spot(r, b.1) } }
         if at is .None && s.open { at = spot(r, toggle_id()) }
         if at is .None { at = first(r, true) }
-        if at is .None && (s.import.sheet || s.room.sheet || s.sheet || s.signing == .Paste) { at = first(r, false) }
+        if at is .None && (s.menu.on || s.import.sheet || s.room.sheet || s.sheet || s.signing == .Paste) { at = first(r, false) }
         if at is .Some(h) { go(mut s, mut scene, r, h, true) }
     }
     let .Some(h) = at else { return s.steer.again is .Some(_) }

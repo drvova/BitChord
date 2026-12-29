@@ -136,8 +136,10 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             if s.tv && !(s.tab == .Home && s.steer.on_tabs) && s.online.opened.len() == 0 { v.key(.Escape, ui.Mods {}, .Retreat) }
             page(s, mut v, width)
             bars(s, mut v, width)
-            if s.signing == .Paste { cookie_sheet(s, mut v, width) } else if s.import.sheet { import_sheet(s, mut v, width) } else if s.room.sheet { party_sheet(s, mut v, width) }
+            if s.menu.on { () } else if s.signing == .Paste { cookie_sheet(s, mut v, width) } else if s.import.sheet { import_sheet(s, mut v, width) } else if s.room.sheet { party_sheet(s, mut v, width) }
         }
+        if s.menu.on { menu(s, mut v, width, height) }
+        if !s.toast.is_empty() { said(s, mut v, width) }
     }
 }
 
@@ -190,7 +192,9 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
         account(s, mut v, width)
         section(mut v, "lists", "Playlists")
         v.col("kept", ui.Box {}) { mut v =>
-            for i in 0..s.lists.len() { row_to(s, mut v, i, .RowQueue, s.lists[i].name, .OpenList { at: i }); rule(s, mut v, i, GUTTER + 40.0) }
+            for i in 0..s.lists.len() { row_to(s, mut v, i, if s.lists[i].key == LIKED { .StarFill } else { .RowQueue }, s.lists[i].name, .OpenList { at: i }); rule(s, mut v, i, GUTTER + 40.0) }
+            row_to(s, mut v, s.lists.len() + 1, .Add, "New playlist", .MenuPart { part: .Name { fresh: true } })
+            rule(s, mut v, s.lists.len() + 1, GUTTER + 40.0)
             row_to(s, mut v, s.lists.len(), .Add, if s.import.busy() { "Importing${progress(s.import)}" } else { "Import from Spotify" }, .Import { on: true })
         }
         gap(mut v, "after lists", 14.0)
@@ -447,10 +451,10 @@ priv fn opened(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 4.0, align: .Center, pad: sides(6.0, 0.0) }) { mut v =>
         control(s, mut v, "leave", "Back", .Leave, 44.0, 1.0, .Leave)
         v.row("title", ui.Box { align: .Center }) { mut v =>
-            one_line(mut v, "text", p.title, 24.0, BOLD, white(1.0), width - 72.0 - if s.local() is .Some(_) { 44.0 } else { 0.0 })
+            one_line(mut v, "text", p.title, 24.0, BOLD, white(1.0), width - 72.0 - if s.editable() { 44.0 } else { 0.0 })
             v.describe_heading()
         }
-        if s.local() is .Some(_) { control(s, mut v, "remove", "Remove this playlist", .Bin, 44.0, 0.92, .RemoveList) }
+        if s.editable() { control(s, mut v, "more", "Change this playlist", .More, 44.0, 0.92, .ListMenu) }
     }
     v.scroll("page${s.online.opened.len()}", ui.Box { h: .Fill }) { mut v =>
         contents(s, mut v, p, width, true)
@@ -494,7 +498,7 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
             if shelf.paged {
                 let to = std.num.min(p.along[i] + TRACKS, shelf.items.len())
                 shelf_heading(s, mut v, i, shelf, p.along[i], TRACKS, width)
-                for at in p.along[i]..to { online_row(s, mut v, at, shelf.items[at], at + 1 < to, width, turning(i, shelf, p.along[i], TRACKS, at, false)) }
+                for at in p.along[i]..to { online_row(s, mut v, i, at, shelf.items[at], at + 1 < to, width, turning(i, shelf, p.along[i], TRACKS, at, false)) }
             } else if shelf.list {
                 if headed && !shelf.title.is_empty() { section(mut v, "head", shelf.title) }
                 // Of a long list only what is near the screen is drawn; the rest is room.
@@ -504,7 +508,7 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
                 let to = if n <= LONG { n } else { std.num.min(from + LONG, n) }
                 let each = 60.0 + s.gallery.hairline()
                 if from > 0 { gap(mut v, "above", from.to_f32() * each) }
-                for at in from..to { online_row(s, mut v, at, shelf.items[at], at + 1 < n, width, (.None, .None)) }
+                for at in from..to { online_row(s, mut v, i, at, shelf.items[at], at + 1 < n, width, (.None, .None)) }
                 if to < n { gap(mut v, "below", (n - to).to_f32() * each) }
             } else if shelf.grid {
                 if headed && !shelf.title.is_empty() { section(mut v, "head", shelf.title) }
@@ -578,6 +582,7 @@ priv fn card(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item
     v.col_ix(at, ui.Box { w: .Fixed { pt: side }, style: edge, pad: ui.Insets.all(pad) }) { mut v =>
         turns(mut v, turn)
         v.on_click(.Follow { item: item.clone() })
+        if is_song(item) { v.on_right_click(.RowMenu { item: item.clone(), shelf: 0, at: std.u64.MAX }) }
         v.describe_label("${item.title}, ${item.subtitle}")
         art(mut v, s.online.picture(item.art), inner, 12.0)
         gap(mut v, "under", 10.0)
@@ -586,21 +591,26 @@ priv fn card(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item
     }
 }
 
-priv fn online_row(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item, divided: bool, width: f32, turn: (Option<Msg>, Option<Msg>)) {
-    let pictured = !item.art.is_empty()
-    let on = if s.song() is .Some(i) { !item.video.is_empty() && s.songs[i].video == item.video } else { false }
+priv fn online_row(s: State, mut v: ui.View<Msg>, shelf: u64, at: u64, item: bitchord.catalog.Item, divided: bool, width: f32, turn: (Option<Msg>, Option<Msg>)) {
+    let song = is_song(item)
+    let own = s.file_of(item)
+    let pictured = !item.art.is_empty() || own is .Some(_)
+    let on = if s.song() is .Some(i) { own == .Some(i) || (!item.video.is_empty() && number(s.songs[i]) == item.video) } else { false }
     let style = v.style(ui.Style { bg: .Some(if on { grey(0.14) } else { black() }), hover_bg: .Some(grey(if on { 0.14 } else { 0.06 })), pressed_bg: .Some(grey(if s.tv { 0.26 } else { 0.14 })), pad: sides(GUTTER, 4.0) })
     v.row_ix(at, ui.Box { h: .Fixed { pt: 60.0 }, gap: 14.0, align: .Center, style }) { mut v =>
-        turns(mut v, turn)
+        // Past the button at the end, to the right.
+        turns(mut v, if song { (turn.0.clone(), .None) } else { turn.clone() })
         v.on_click(.Follow { item: item.clone() })
+        if song { v.on_right_click(.RowMenu { item: item.clone(), shelf, at }) }
         v.describe_label("${item.title}, ${item.subtitle}")
-        if pictured { art(mut v, s.online.picture(item.art), 52.0, 8.0) }
-        let room = width - 2.0 * GUTTER - if pictured { 66.0 } else { 0.0 } - if on { 34.0 } else { 0.0 }
+        if pictured { art(mut v, if own is .Some(i) { s.thumb(i) } else { s.online.picture(item.art) }, 52.0, 8.0) }
+        let room = width - 2.0 * GUTTER - if pictured { 66.0 } else { 0.0 } - if on { 34.0 } else { 0.0 } - if song { MORE } else { 0.0 }
         v.col("text", ui.Box { gap: 2.0 }) { mut v =>
             one_line(mut v, "title", item.title, 16.0, MEDIUM, white(1.0), room)
             one_line(mut v, "artist", item.subtitle, 14.0, REGULAR, muted(), room)
         }
         if on { icon(s, mut v, if s.now.playing { .Bars } else { .Paused }, 1.0) }
+        if song { more_button(s, mut v, item.title, turn.1.clone(), .RowMenu { item: item.clone(), shelf, at }) }
     }
     if divided { rule(s, mut v, at, GUTTER + if pictured { 68.0 } else { 0.0 }) }
 }
@@ -685,14 +695,16 @@ priv fn song_row(s: State, mut v: ui.View<Msg>, song: u64, on: bool, divided: bo
     let artist = s.songs[song].artist
     v.row_ix(song, ui.Box { h: .Fixed { pt: 60.0 }, gap: 14.0, align: .Center, style }) { mut v =>
         v.on_click(.Play { song })
+        v.on_right_click(.Menu { song, from: .Library })
         v.describe_label("$name, $artist")
         art(mut v, s.thumb(song), 52.0, 8.0)
-        let room = width - 2.0 * GUTTER - 66.0 - if on { 34.0 } else { 0.0 }
+        let room = width - 2.0 * GUTTER - 66.0 - MORE - if on { 34.0 } else { 0.0 }
         v.col("text", ui.Box { gap: 2.0 }) { mut v =>
             one_line(mut v, "title", name, 16.0, MEDIUM, white(1.0), room)
             one_line(mut v, "artist", if artist.is_empty() { "Unknown artist" } else { artist }, 14.0, REGULAR, muted(), room)
         }
         if on { icon(s, mut v, if s.now.playing { .Bars } else { .Paused }, 1.0) }
+        more_button(s, mut v, name, .None, .Menu { song, from: .Library })
     }
     if divided { rule(s, mut v, song, GUTTER + 68.0) }
 }
@@ -854,28 +866,17 @@ priv fn name(s: State, mut v: ui.View<Msg>, song: u64, width: f32, small: bool) 
             v.describe_label("Back to the cover")
             art(mut v, s.gallery.stage.thumb, THUMB, 8.0)
         }
-        let online = !number(s.songs[song]).is_empty() && !s.now.live
-        let room = width - if small { THUMB + 12.0 } else if online { 56.0 } else { 0.0 }
+        let room = width - if small { THUMB + 12.0 } else { 104.0 }
         let size: f32 = if small { 17.0 } else { 20.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
             one_line(mut v, "title", s.songs[song].title, size, SEMIBOLD, white(1.0), room)
             one_line(mut v, "artist", s.songs[song].artist, size, REGULAR, white(0.55), room)
         }
-        if online && !small { save_button(s, mut v, song) }
-    }
-}
-
-/// Downloads the song: an arrow, then how much of it is here, then a tick.
-priv fn save_button(s: State, mut v: ui.View<Msg>, song: u64) {
-    match s.kept(song) {
-        .No => control(s, mut v, "save", "Download", .Save, 44.0, 0.92, .Download)
-        .Yes => control(s, mut v, "save", "Downloaded. Remove the download", .Saved, 44.0, 0.92, .Download)
-        .Coming { part } => {
-            let style = v.style(ui.Style { corners: .Circle, hover_bg: .Some(white(0.08)), pressed_bg: .Some(white(if s.tv { 0.30 } else { 0.14 })) })
-            v.row("save", ui.Box { w: .Fixed { pt: 44.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style }) { mut v =>
-                v.on_click(.Download)
-                v.describe_label("Downloading. Stop")
-                words(mut v, "part", "${(part * 100.0).to_u64()}%", 13.0, SEMIBOLD, white(0.92))
+        if !small {
+            v.row("buttons", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                let liked = s.liked(song)
+                control(s, mut v, "like", if liked { "Remove from your liked songs" } else { "Like this song" }, if liked { .StarFill } else { .Star }, 44.0, 0.92, .Like { song })
+                control(s, mut v, "more", "More for this song", .More, 44.0, 0.92, .Menu { song, from: .Player })
             }
         }
     }
@@ -1059,12 +1060,14 @@ priv fn queue(s: State, mut v: ui.View<Msg>, width: f32) {
             let style = v.style(ui.Style { radius: 8.0, hover_bg: .Some(white(0.06)), pressed_bg: .Some(white(0.06)) })
             v.row_ix(at, ui.Box { h: .Fixed { pt: 56.0 }, gap: 12.0, align: .Center, style }) { mut v =>
                 v.on_click(.Jump { at })
+                v.on_right_click(.Menu { song, from: .Queue { at } })
                 v.describe_label("Play ${s.songs[song].title}")
                 art(mut v, s.thumb(song), 44.0, 6.0)
                 v.col("text", ui.Box { gap: 1.0 }) { mut v =>
-                    one_line(mut v, "title", s.songs[song].title, 16.0, MEDIUM, white(0.92), width - 60.0)
-                    one_line(mut v, "artist", s.songs[song].artist, 14.0, REGULAR, white(0.55), width - 60.0)
+                    one_line(mut v, "title", s.songs[song].title, 16.0, MEDIUM, white(0.92), width - 60.0 - MORE)
+                    one_line(mut v, "artist", s.songs[song].artist, 14.0, REGULAR, white(0.55), width - 60.0 - MORE)
                 }
+                more_button(s, mut v, s.songs[song].title, .None, .Menu { song, from: .Queue { at } })
             }
         }
     }

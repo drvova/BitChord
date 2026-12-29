@@ -1,0 +1,42 @@
+namespace bitchord.edits_tests
+
+priv fn sent(a: (str, str), path: [str]) -> str {
+    let doc = try { std.json.Doc.parse_bytes(std.bytes.of_str(a.1))? } catch { _ => return "not JSON" }
+    leads(doc.root(), path)
+}
+priv fn leads(n: std.json.DocNode, path: [str]) -> str {
+    if path.len == 0 { return n.as_str() ?? "?" }
+    let next = if n.is_array() { n.at(0) } else { n.get(path[0]) }
+    if next is .Some(x) { leads(x, path[1..path.len]) } else { "" }
+}
+
+test "edits: each change names what it is about, as the account in use" {
+    let who = bitchord.account.Session { user: "me" }
+    let a = bitchord.edits.like("v\"1", true, who)
+    assert a.0 == "https://music.youtube.com/youtubei/v1/like/like?prettyPrint=false" && sent(a, ["target", "videoId"]) == "v\"1"
+    assert sent(a, ["context", "user", "onBehalfOfUser"]) == "me"
+    assert bitchord.edits.like("v", false, who).0.contains("/like/removelike?")
+    let n = bitchord.edits.create("Road", "v1", who)
+    assert sent(n, ["title"]) == "Road" && sent(n, ["videoIds", ""]) == "v1" && sent(n, ["privacyStatus"]) == "PRIVATE"
+    assert sent(bitchord.edits.create("Road", "", who), ["videoIds"]) == ""
+    assert sent(bitchord.edits.delete("VLPL1", who), ["playlistId"]) == "PL1"
+    let out = bitchord.edits.take_out("VLPL1", "s1", "v1", who)
+    assert sent(out, ["playlistId"]) == "PL1" && sent(out, ["actions", "", "setVideoId"]) == "s1" && sent(out, ["actions", "", "removedVideoId"]) == "v1"
+    assert sent(bitchord.edits.shift("PL1", "s1", "s2", who), ["actions", "", "movedSetVideoIdSuccessor"]) == "s2"
+    assert sent(bitchord.edits.shift("PL1", "s1", "", who), ["actions", "", "movedSetVideoIdSuccessor"]) == ""
+    assert sent(bitchord.edits.rename("PL1", "New", who), ["actions", "", "playlistName"]) == "New"
+    assert sent(bitchord.edits.add("PL1", "v1", who), ["actions", "", "addedVideoId"]) == "v1"
+}
+
+test "edits: a refusal comes as a good answer, and is told from one" {
+    for ok in ["{}", "{\"status\":\"STATUS_SUCCEEDED\"}", "{\"playlistId\":\"PL1\"}"] { assert bitchord.edits.refusal(std.bytes.of_str(ok)) == "" }
+    assert bitchord.edits.refusal(std.bytes.of_str("{\"error\":{\"message\":\"Nope\"}}")) == "Nope"
+    for bad in ["{\"status\":\"STATUS_FAILED\"}", "{\"error\":{}}", "[]", "<html>", ""] { assert bitchord.edits.refusal(std.bytes.of_str(bad)) != "" }
+}
+
+test "edits: a playlist's rows say which they are, what is liked, and whose the playlist is" {
+    let row = "{\"musicResponsiveListItemRenderer\":{\"playlistItemData\":{\"videoId\":\"v1\",\"playlistSetVideoId\":\"s1\"},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"One\"}]}}}],\"menu\":{\"menuRenderer\":{\"topLevelButtons\":[{\"likeButtonRenderer\":{\"likeStatus\":\"LIKE\"}}]}}}}"
+    let page = bitchord.catalog.rest(std.bytes.of_str("{\"header\":{\"musicEditablePlaylistDetailHeaderRenderer\":{}},\"x\":[$row]}"))
+    assert page.own && page.items == [bitchord.catalog.Item { title: "One", video: "v1", slot: "s1", liked: true }]
+    assert !bitchord.catalog.rest(std.bytes.of_str("[$row]")).own
+}

@@ -50,7 +50,7 @@ priv const MOST_TRACKS: u64 = 2000
 
 pub fn Import.busy(i: Import) -> bool { i.phase != .Idle }
 
-priv fn folder(s: State) -> str { beside(s, "playlists") }
+fn folder(s: State) -> str { beside(s, "playlists") }
 
 /// Reads the playlists kept here.
 fn read_lists(mut s: State) needs { std.sys.Fs } {
@@ -62,25 +62,29 @@ fn read_lists(mut s: State) needs { std.sys.Fs } {
         // Its name is what it is removed by.
         if "${one.key}.json" == e.name { s.lists.push(move one) }
     }
-    s.lists.sort_by_key(|x| x.name.lower().clone())
+    sort_lists(mut s)
 }
+/// By name, and the liked songs first.
+fn sort_lists(mut s: State) { s.lists.sort_by_key(|x| "${if x.key == LIKED { "0" } else { "1" }}${x.name.lower()}") }
 
 /// Opens one like a page of YouTube Music.
 fn open_list(mut s: State, at: u64) {
     if at >= s.lists.len() { return }
-    let one = s.lists[at].clone()
+    s.online.opened.push(page_of(s.lists[at]))
+}
+fn page_of(one: List) -> Page {
     let n = one.missing.len()
     let shown = std.num.min(n, 12)
     let names = ""
     for i in 0..shown { names.push(if i == 0 { one.missing[i] } else { "; ${one.missing[i]}" }) }
-    s.online.opened.push(Page {
+    Page {
         title: one.name.clone(), browse: "$LOCAL${one.key}", load: .Ready
         shelves: if one.items.len() > 0 { [bitchord.catalog.Shelf { list: true, items: one.items.clone() }] } else { [] }
         along: [0]
         note: if n == 0 { "" } else { "Not found on YouTube Music: $names${if n > shown { " and ${n - shown} more" } else { "" }}" }
-    })
+    }
 }
-priv const LOCAL: str = "local:"
+const LOCAL: str = "local:"
 
 /// The playlist kept here that is open, if one is.
 pub fn State.local(s: State) -> Option<u64> {
@@ -194,14 +198,15 @@ priv fn match_tracks(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
         let t = s.import.tracks[i]
         if s.import.found[i].video.is_empty() { one.missing.push(if t.artist.is_empty() { t.title.clone() } else { "${t.title} by ${t.artist}" }) } else { one.items.push(s.import.found[i].clone()) }
     }
-    let kept = !s.settings.is_empty() && try {
-        std.sys.Fs.make_dir_all(folder(s))?
-        std.sys.Fs.write_atomic(std.path.join(folder(s), "${one.key}.json"), std.bytes.of_str(std.json.encode<List>(one)))?
-        true
-    } catch { std.sys.IoError { .. } => false }
-    if !kept { stop_import(mut s, "Can't write the playlist down"); return }
+    let (key, name, found) = (one.key.clone(), one.name.clone(), one.items.len())
+    // Imported again, it takes the place of the first.
+    let others: Vec<List> = []
+    for x in s.lists { if x.key != key { others.push(x.clone()) } }
+    others.push(one)
+    s.lists = others
+    if !keep_list(mut s, key) { stop_import(mut s, "Can't write the playlist down"); return }
     let part = if s.import.note.is_empty() { "" } else { ". ${s.import.note}" }
-    stop_import(mut s, "Imported ${one.items.len()} of $n songs into ${one.name}$part")
+    stop_import(mut s, "Imported $found of $n songs into $name$part")
     s.import.link = ""
     read_lists(mut s)
 }

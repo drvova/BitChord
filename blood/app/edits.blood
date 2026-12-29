@@ -1,0 +1,452 @@
+/// What can be done with one song: liking it, its place in the queue, and playlists, kept here or on
+/// YouTube Music. A change to the account shows at once and is sent after; when YouTube says no, it is undone.
+namespace bitchord.app
+
+/// Where a menu was opened.
+@derive(Copy, Eq, Show)
+pub enum From { Library, Player, Queue { at: u64 }, Page { shelf: u64, at: u64 } }
+
+/// What the menu shows.
+@derive(Copy, Eq, Show)
+pub enum Part {
+    /// What can be done with the song.
+    Song
+    /// The playlists it can go into.
+    Lists
+    /// A name for a new playlist, or another one for the open playlist.
+    Name { fresh: bool }
+    /// What can be done with the open playlist.
+    List
+    /// Whether to really delete it.
+    Sure
+}
+
+pub struct Menu {
+    pub on: bool = false
+    pub part: Part = .Song
+    /// None when it is about the open playlist.
+    pub song: Option<u64> = .None
+    pub from: From = .Library
+    /// The name being typed.
+    pub text: str = ""
+}
+
+/// A change on its way to the account.
+priv struct Edit {
+    ask: (str, str)
+    /// What to say when it is done.
+    done: str = ""
+    undo: Undo = .Nothing
+    /// Sending it twice does no harm.
+    again: bool = true
+    request: u32 = 0
+    tries: u64 = 0
+}
+priv enum Undo { Nothing, Heart { video: str, was: bool }, Reload { browse: str }, Gone { browse: str }, Made }
+
+struct Edits {
+    waiting: Vec<Edit> = []
+    /// What is known of the account's likes, by a song's number.
+    hearts: Vec<(str, bool)> = []
+    /// The question whether a song is liked.
+    heart: Asked = Asked {}
+    /// The account's own playlists, for the menu.
+    mine: Page = Page {}
+}
+
+/// How long something is said for, in ticks.
+priv const SAID: u64 = 60
+priv const EDIT_TRIES: u64 = 3
+const LIKED: str = "liked"
+/// The account's playlists, and its liked songs.
+priv const MINE: str = "FEmusic_liked_playlists"
+priv const HEARTS: str = "VLLM"
+/// Before the path, from the music folder on, of a file in a playlist kept here.
+priv const FILE: str = "file:"
+
+fn Edits.busy(e: Edits) -> bool { e.waiting.len() > 0 || e.heart.request != 0 || e.mine.load == .Waiting }
+
+/// Says something over the page for a moment.
+fn State.say(mut s: State, text: str) { s.toast = text.clone(); s.toast_left = SAID }
+
+fn open_menu(mut s: State, song: Option<u64>, from: From) {
+    if song is .Some(i) { if i >= s.songs.len() { return } }
+    s.sheet = false
+    s.menu = Menu { on: true, song, from, part: if song is .None { .List } else { .Song } }
+}
+fn close_menu(mut s: State) { s.menu = Menu {} }
+
+/// The song on row `at` of a page: none when it is no song, or a file that is gone.
+fn song_of(mut s: State, item: bitchord.catalog.Item) -> Option<u64> {
+    if !item.video.is_empty() { return .Some(adopt(mut s, item)) }
+    s.file_of(item)
+}
+/// The library's song that a row of a playlist kept here names.
+pub fn State.file_of(s: State, item: bitchord.catalog.Item) -> Option<u64> {
+    if !item.browse.starts_with(FILE) { return .None }
+    let from = item.browse[FILE.len()..item.browse.len()].clone()
+    let path = std.path.join(s.music_dir, from)
+    for i in 0..s.songs.len() { if s.songs[i].path == path { return .Some(i) } }
+    .None
+}
+pub fn is_song(item: bitchord.catalog.Item) -> bool { !item.video.is_empty() || item.browse.starts_with(FILE) }
+
+/// A song as a row of a playlist.
+priv fn row_of(s: State, song: u64) -> bitchord.catalog.Item {
+    let one = s.songs[song]
+    let video = number(one)
+    let row = bitchord.catalog.Item { title: one.title.clone(), subtitle: one.artist.clone(), art: one.art.clone() }
+    if !video.is_empty() {
+        row.video = video.clone()
+        if row.art.is_empty() { row.art = "https://i.ytimg.com/vi/$video/hqdefault.jpg" }
+        return row
+    }
+    // The folder itself can move: iOS puts it elsewhere with each update.
+    let from = if one.path.starts_with(s.music_dir) { s.music_dir.len() } else { 0 }
+    while from < one.path.len() && from > 0 && (one.path.byte(from) == '/' || one.path.byte(from) == '\\') { from += 1 }
+    row.browse = "$FILE${one.path[from..one.path.len()]}"
+    row
+}
+priv fn same_song(a: bitchord.catalog.Item, b: bitchord.catalog.Item) -> bool { if a.video.is_empty() { a.browse == b.browse && !a.browse.is_empty() } else { a.video == b.video } }
+
+// Likes.
+
+/// Whether a song is liked: on the account when there is one, and otherwise on this device. A file from
+/// elsewhere is only ever liked here.
+pub fn State.liked(s: State, song: u64) -> bool {
+    let video = number(s.songs[song])
+    if s.who.on() && !video.is_empty() { return s.heart_of(video) ?? false }
+    let row = row_of(s, song)
+    for l in s.lists { if l.key == LIKED { for x in l.items { if same_song(x, row) { return true } } } }
+    false
+}
+priv fn State.heart_of(s: State, video: str) -> Option<bool> {
+    for h in s.edits.hearts { if h.0 == video { return .Some(h.1) } }
+    .None
+}
+/// Notes what YouTube says about a song. What was done here since then counts for more.
+fn State.learn(mut s: State, video: str, liked: bool) { if s.heart_of(video) is .None { s.edits.hearts.push((video.clone(), liked)) } }
+priv fn State.set_heart(mut s: State, video: str, liked: bool) {
+    for i in 0..s.edits.hearts.len() { if s.edits.hearts[i].0 == video { s.edits.hearts[i] = (video.clone(), liked); return } }
+    s.edits.hearts.push((video.clone(), liked))
+}
+
+fn like(mut s: State, song: u64) needs { std.sys.Fs } {
+    if song >= s.songs.len() { return }
+    let on = !s.liked(song)
+    let video = number(s.songs[song])
+    if s.who.on() && !video.is_empty() {
+        let was = s.heart_of(video) ?? false
+        s.set_heart(video, on)
+        s.edits.waiting.push(Edit { ask: bitchord.edits.like(video, on, s.who), undo: .Heart { video: video.clone(), was } })
+        s.say(if on { "Added to Liked Music" } else { "Removed from Liked Music" })
+        stale(mut s, HEARTS)
+        return
+    }
+    let row = row_of(s, song)
+    let at = 0
+    while at < s.lists.len() && s.lists[at].key != LIKED { at += 1 }
+    if at == s.lists.len() { s.lists.push(List { name: "Liked Songs", key: LIKED.clone() }) }
+    // The newest first.
+    let left: Vec<bitchord.catalog.Item> = if on { [row.clone()] } else { [] }
+    for x in s.lists[at].items { if !same_song(x, row) { left.push(x.clone()) } }
+    s.lists[at].items = left
+    if keep_list(mut s, LIKED) { s.say(if on { "Added to Liked Songs" } else { "Removed from Liked Songs" }) }
+    sort_lists(mut s)
+}
+
+/// Asks whether the song in view is liked, once, when no page has said so.
+priv fn tend_heart(mut s: State) needs { bitchord.net.Net } {
+    let about: Option<u64> = if s.menu.on { s.menu.song } else if s.open { s.song() } else { Option<u64>.None }
+    let .Some(song) = about else { return }
+    let video = if s.who.on() && song < s.songs.len() { number(s.songs[song]) } else { "" }
+    turn_to(mut s.edits.heart, video, mut s.online.dropped)
+    if video.is_empty() || s.edits.heart.done || s.heart_of(video) is .Some(_) { return }
+    if s.edits.heart.request == 0 {
+        let (url, body) = bitchord.catalog.radio(video, s.who)
+        s.edits.heart.request = bitchord.net.Net.start(url, body, s.who.save())
+        return
+    }
+    let found: Vec<bitchord.catalog.Item> = []
+    match bitchord.net.Net.check(s.edits.heart.request) {
+        .Waiting => return
+        .Failed => ()
+        .Back { body } => found = bitchord.catalog.queue(body)
+    }
+    s.edits.heart.request = 0
+    s.edits.heart.done = true
+    for x in found { if x.video == video { s.learn(video, x.liked); return } }
+}
+
+// Changes on their way to the account.
+
+fn tend_edits(mut s: State) needs { bitchord.net.Net } {
+    if s.toast_left > 0 { s.toast_left -= 1; if s.toast_left == 0 { s.toast = "" } }
+    tend_heart(mut s)
+    let who = s.who.clone()
+    turn(mut s.edits.mine, who)
+    if s.edits.waiting.len() == 0 { return }
+    if s.edits.waiting[0].request == 0 {
+        let ask = s.edits.waiting[0].ask.clone()
+        s.edits.waiting[0].request = bitchord.net.Net.start(ask.0, ask.1, who.save())
+        return
+    }
+    let why = match bitchord.net.Net.check(s.edits.waiting[0].request) {
+        .Waiting => return
+        .Failed => {
+            s.edits.waiting[0].request = 0
+            s.edits.waiting[0].tries += 1
+            if s.edits.waiting[0].again && s.edits.waiting[0].tries < EDIT_TRIES { return }
+            "Can't reach YouTube Music"
+        }
+        .Back { body } => bitchord.edits.refusal(body)
+    }
+    let e = s.edits.waiting[0].clone()
+    s.edits.waiting = s.edits.waiting.slice(1, s.edits.waiting.len()).clone()
+    if why.is_empty() {
+        if !e.done.is_empty() { s.say(e.done) }
+        match e.undo {
+            .Gone { browse } => {
+                stale(mut s, MINE)
+                if s.online.opened.len() > 0 && s.page().browse == browse { s.online.back() }
+            }
+            .Made => { stale(mut s, MINE); s.edits.mine = Page {} }
+            _ => ()
+        }
+        return
+    }
+    s.say(why)
+    match e.undo {
+        .Heart { video, was } => s.set_heart(video, was)
+        .Reload { browse } => stale(mut s, browse)
+        _ => ()
+    }
+}
+
+/// Has a page that was opened asked for again.
+priv fn stale(mut s: State, browse: str) {
+    for p in mut s.online.opened {
+        if p.browse != browse || p.load == .Waiting { continue }
+        if p.request != 0 { s.online.dropped.push(p.request) }
+        p = Page { title: p.title.clone(), browse: p.browse.clone(), params: p.params.clone(), load: .Waiting }
+    }
+}
+
+/// Nobody's changes are sent as somebody else.
+fn forget_edits(mut s: State) {
+    for e in s.edits.waiting { if e.request != 0 { s.online.dropped.push(e.request) } }
+    if s.edits.heart.request != 0 { s.online.dropped.push(s.edits.heart.request) }
+    if s.edits.mine.request != 0 { s.online.dropped.push(s.edits.mine.request) }
+    s.edits = Edits {}
+}
+
+// The queue.
+
+/// Puts a song right after the playing one, or at the end of what was asked for.
+fn enqueue(mut s: State, song: u64, next: bool) needs { bitchord.audio.Player, std.sys.Fs } {
+    if song >= s.songs.len() { return }
+    if s.song() is .None { forget_ahead(mut s); s.queue.replace([song], 0, s.seed); start(mut s); return }
+    if next && s.song() == .Some(song) { s.say("It's playing now"); return }
+    let to = s.queue.at + 1
+    // Songs that radio put there come after it.
+    if !next { to = s.queue.order.len(); while to > s.queue.at + 1 && has_song(s.suggested, s.queue.order[to - 1]) { to -= 1 } }
+    s.queue.put(song, to)
+    let left: Vec<u64> = []
+    for x in s.suggested { if x != song { left.push(x) } }
+    s.suggested = left
+    forget_next(mut s)
+    s.say(if next { "Song will play next" } else { "Added to the queue" })
+}
+priv fn has_song(all: Vec<u64>, x: u64) -> bool {
+    for a in all { if a == x { return true } }
+    false
+}
+
+fn dequeue(mut s: State, at: u64) needs { bitchord.audio.Player } {
+    s.queue.remove(at)
+    forget_next(mut s)
+}
+
+fn move_in_queue(mut s: State, at: u64, up: bool) needs { bitchord.audio.Player } {
+    if up && at == 0 { return }
+    let to = if up { at - 1 } else { at + 1 }
+    if !s.queue.shift(at, to) { return }
+    // The menu stays with its song.
+    if s.menu.from is .Queue { at: on } { if on == at { s.menu.from = .Queue { at: to } } }
+    forget_next(mut s)
+}
+
+/// Plays one song, and then others like it.
+fn song_radio(mut s: State, song: u64) needs { bitchord.audio.Player, std.sys.Fs } {
+    if song >= s.songs.len() { return }
+    forget_ahead(mut s)
+    s.queue.replace([song], 0, s.seed)
+    s.queue.repeat = .Off
+    s.radio = true
+    start(mut s)
+}
+
+// Playlists.
+
+/// Writes a playlist kept here down, and shows it as it is now. False, and says so, when it can't.
+fn keep_list(mut s: State, key: str) -> bool needs { std.sys.Fs } {
+    let folder = folder(s)
+    let kept = false
+    for one in s.lists {
+        if one.key != key { continue }
+        kept = !s.settings.is_empty() && try {
+            std.sys.Fs.make_dir_all(folder)?
+            std.sys.Fs.write_atomic(std.path.join(folder, "$key.json"), std.bytes.of_str(std.json.encode<List>(one)))?
+            true
+        } catch { std.sys.IoError { .. } => false }
+        let now = page_of(one)
+        for p in mut s.online.opened { if p.browse == now.browse { p.title = now.title.clone(); p.shelves = now.shelves.clone(); p.along = now.along.clone() } }
+    }
+    if !kept { s.say("Can't write the playlist down") }
+    kept
+}
+
+/// Whether the open page is a playlist that can be changed, here or on the account.
+pub fn State.editable(s: State) -> bool { s.online.opened.len() > 0 && (s.local() is .Some(_) || (s.page().own && s.who.on())) }
+
+/// Puts the menu's song into a playlist kept here.
+fn add_here(mut s: State, at: u64) needs { std.sys.Fs } {
+    let .Some(song) = s.menu.song else { return }
+    if at >= s.lists.len() { return }
+    let row = row_of(s, song)
+    let (key, name) = (s.lists[at].key.clone(), s.lists[at].name.clone())
+    close_menu(mut s)
+    for x in s.lists[at].items { if same_song(x, row) { s.say("Already in $name"); return } }
+    s.lists[at].items.push(row)
+    if keep_list(mut s, key) { s.say("Added to $name") }
+}
+
+/// The same for one on the account, the menu's `at`th.
+fn add_there(mut s: State, at: u64) {
+    let .Some(song) = s.menu.song else { return }
+    let all = s.mine()
+    let video = number(s.songs[song])
+    close_menu(mut s)
+    if at >= all.len() || video.is_empty() { return }
+    s.edits.waiting.push(Edit { ask: bitchord.edits.add(all[at].browse, video, s.who), done: "Added to ${all[at].title}", undo: .Reload { browse: all[at].browse.clone() }, again: false })
+}
+
+/// The account's playlists, as far as they are here. Which of them are only saved, YouTube says when asked.
+pub fn State.mine(s: State) -> Vec<bitchord.catalog.Item> {
+    let out: Vec<bitchord.catalog.Item> = []
+    for shelf in s.edits.mine.shelves { for x in shelf.items {
+        // Not the ones YouTube makes: likes, and episodes for later.
+        if x.browse.starts_with("VL") && x.browse != HEARTS && x.browse != "VLSE" { out.push(x.clone()) }
+    } }
+    out
+}
+fn ask_for_mine(mut s: State) { if s.who.on() && (s.edits.mine.load == .Unasked || s.edits.mine.load == .Failed) { s.edits.mine = Page { browse: MINE.clone(), load: .Waiting } } }
+pub fn State.mine_coming(s: State) -> bool { s.edits.mine.load == .Waiting }
+
+/// Makes a playlist with the name typed, and the menu's song in it when there is one.
+fn make_list(mut s: State, online: bool) needs { std.sys.Fs, bitchord.net.Line } {
+    let name = s.menu.text.trim().clone()
+    if name.is_empty() { return }
+    let song = s.menu.song
+    if online && s.who.on() {
+        let video = if song is .Some(i) { number(s.songs[i]) } else { "" }
+        close_menu(mut s)
+        s.edits.waiting.push(Edit { ask: bitchord.edits.create(name, video, s.who), done: "$name is on YouTube Music", undo: .Made, again: false })
+        return
+    }
+    let key = "own-${bitchord.net.Line.fresh()}"
+    for l in s.lists { if l.key == key { key.push("0") } }
+    let one = List { name: name.clone(), key: key.clone() }
+    if song is .Some(i) { one.items.push(row_of(s, i)) }
+    close_menu(mut s)
+    s.lists.push(one)
+    if keep_list(mut s, key) { s.say(if song is .Some(_) { "Added to $name" } else { "Made $name" }) }
+    sort_lists(mut s)
+}
+
+fn rename_list(mut s: State) needs { std.sys.Fs } {
+    let name = s.menu.text.trim().clone()
+    if name.is_empty() || !s.editable() { return }
+    close_menu(mut s)
+    if s.local() is .Some(at) {
+        s.lists[at].name = name
+        let key = s.lists[at].key.clone()
+        let _ = keep_list(mut s, key)
+        sort_lists(mut s)
+        return
+    }
+    let browse = s.page().browse.clone()
+    let top = s.online.opened.len() - 1
+    s.online.opened[top].title = name.clone()
+    s.edits.waiting.push(Edit { ask: bitchord.edits.rename(browse, name, s.who), undo: .Reload { browse } })
+    stale(mut s, MINE)
+}
+
+fn delete_list(mut s: State) needs { std.sys.Fs } {
+    if !s.editable() { return }
+    close_menu(mut s)
+    if s.local() is .Some(_) { remove_list(mut s); return }
+    let browse = s.page().browse.clone()
+    s.edits.waiting.push(Edit { ask: bitchord.edits.delete(browse, s.who), done: "Deleted ${s.page().title}", undo: .Gone { browse } })
+}
+
+/// Takes the menu's row out of the open playlist.
+fn take_out(mut s: State) needs { std.sys.Fs } {
+    let .Page { shelf, at } = s.menu.from else { return }
+    if !s.editable() || shelf >= s.page().shelves.len() || at >= s.page().shelves[shelf].items.len() { return }
+    close_menu(mut s)
+    if s.local() is .Some(i) {
+        if at >= s.lists[i].items.len() { return }
+        s.lists[i].items = without(s.lists[i].items, at)
+        let key = s.lists[i].key.clone()
+        let _ = keep_list(mut s, key)
+        return
+    }
+    let row = s.page().shelves[shelf].items[at].clone()
+    let browse = s.page().browse.clone()
+    if row.slot.is_empty() { return }
+    let top = s.online.opened.len() - 1
+    s.online.opened[top].shelves[shelf].items = without(s.online.opened[top].shelves[shelf].items, at)
+    s.edits.waiting.push(Edit { ask: bitchord.edits.take_out(browse, row.slot, row.video, s.who), undo: .Reload { browse } })
+}
+priv fn without(all: Vec<bitchord.catalog.Item>, at: u64) -> Vec<bitchord.catalog.Item> {
+    let out: Vec<bitchord.catalog.Item> = []
+    for i in 0..all.len() { if i != at { out.push(all[i].clone()) } }
+    out
+}
+
+/// Whether the menu's row can go up or down in the open playlist.
+pub fn State.can_shift(s: State, up: bool) -> bool {
+    let .Page { shelf, at } = s.menu.from else { return false }
+    if !s.editable() || shelf >= s.page().shelves.len() { return false }
+    let all = s.page().shelves[shelf].items
+    if up { return at > 0 && at < all.len() }
+    // The last row that is here may not be the last there is.
+    at + 1 < all.len() && (at + 2 < all.len() || !s.page().growing())
+}
+
+/// Moves it there, and stays with it.
+fn shift(mut s: State, up: bool) needs { std.sys.Fs } {
+    let .Page { shelf, at } = s.menu.from else { return }
+    if !s.can_shift(up) { return }
+    let to = if up { at - 1 } else { at + 1 }
+    if s.local() is .Some(i) {
+        if std.num.max(at, to) >= s.lists[i].items.len() { return }
+        let held = s.lists[i].items[at].clone()
+        s.lists[i].items[at] = s.lists[i].items[to].clone()
+        s.lists[i].items[to] = held
+        s.menu.from = .Page { shelf, at: to }
+        let key = s.lists[i].key.clone()
+        let _ = keep_list(mut s, key)
+        return
+    }
+    let all = s.page().shelves[shelf].items.clone()
+    if all[at].slot.is_empty() || all[to].slot.is_empty() { return }
+    let before = if up { all[to].slot.clone() } else if at + 2 < all.len() { all[at + 2].slot.clone() } else { "" }
+    let browse = s.page().browse.clone()
+    let top = s.online.opened.len() - 1
+    s.online.opened[top].shelves[shelf].items[at] = all[to].clone()
+    s.online.opened[top].shelves[shelf].items[to] = all[at].clone()
+    s.menu.from = .Page { shelf, at: to }
+    s.edits.waiting.push(Edit { ask: bitchord.edits.shift(browse, all[at].slot, before, s.who), undo: .Reload { browse } })
+}

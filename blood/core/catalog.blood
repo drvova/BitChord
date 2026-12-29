@@ -14,6 +14,10 @@ pub struct Item {
     pub params: str = ""
     /// The colour of a mood's card, as 0xAARRGGBB. Nothing else has one.
     pub tone: u32 = 0
+    /// In a playlist, which of its rows this is, for changing it.
+    pub slot: str = ""
+    /// YouTube says it is among the listener's liked songs.
+    pub liked: bool = false
 }
 
 @derive(Eq, Show)
@@ -33,7 +37,7 @@ pub const ORIGIN: str = "https://music.youtube.com"
 pub const VERSION: str = "1.20260707.12.00"
 
 /// Who asks: the web player, for `who` when somebody is signed in.
-priv fn context(who: bitchord.account.Session) -> str {
+fn context(who: bitchord.account.Session) -> str {
     let visitor = if who.visitor.is_empty() { "" } else { ",\"visitorData\":${quoted(who.visitor)}" }
     let user = if who.user.is_empty() { "" } else { ",\"user\":{\"lockedSafetyMode\":false,\"onBehalfOfUser\":${quoted(who.user)}}" }
     "\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"$VERSION\",\"hl\":\"en\",\"gl\":\"US\"$visitor}$user}"
@@ -163,6 +167,8 @@ pub struct Rest {
     pub list: str = ""
     /// Brings more shelves, or "".
     pub shelves: str = ""
+    /// The playlist is the listener's own, and can be changed.
+    pub own: bool = false
 }
 
 /// The items of a page, wherever they are, and what to ask for the rest of it with.
@@ -188,6 +194,8 @@ priv fn gather(n: std.json.DocNode, depth: u64, mut s: Shelf, mut r: Rest) {
     }
     let it = n.fields()
     while it.next(n) is .Some(f) {
+        // YouTube's own word for it.
+        if f.key_eq("musicEditablePlaylistDetailHeaderRenderer") { r.own = true }
         if f.key_eq("musicResponsiveListItemRenderer") { keep(mut s, row(f.value)) }
         else if f.key_eq("musicTwoRowItemRenderer") { keep(mut s, card(f.value)) }
         else if f.key_eq("musicMultiRowListItemRenderer") { keep(mut s, episode(f.value)) }
@@ -209,8 +217,18 @@ priv fn queued(n: std.json.DocNode) -> Item {
     Item {
         title: runs(n, ["title"]), subtitle: runs(n, ["longBylineText"])
         art: if n.get("thumbnail") is .Some(t) { picture(t, ["thumbnails"]) } else { "" }
-        video: text(n, ["videoId"])
+        video: text(n, ["videoId"]), liked: liked(n)
     }
+}
+
+/// The heart in the menu of a row.
+priv fn liked(n: std.json.DocNode) -> bool {
+    let .Some(m) = n.get("menu") else { return false }
+    let .Some(r) = m.get("menuRenderer") else { return false }
+    let .Some(all) = r.get("topLevelButtons") else { return false }
+    let it = all.elems()
+    while it.next(all) is .Some(b) { if text(b, ["likeButtonRenderer", "likeStatus"]) == "LIKE" { return true } }
+    false
 }
 
 priv const MAX_DEPTH: u64 = 24
@@ -301,6 +319,8 @@ priv fn row(n: std.json.DocNode) -> Item {
     }
     // An unavailable song has a row and no id.
     i.video = text(n, ["playlistItemData", "videoId"])
+    i.slot = text(n, ["playlistItemData", "playlistSetVideoId"])
+    i.liked = liked(n)
     if i.video.is_empty() {
         i.video = text(n, ["overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "videoId"])
     }

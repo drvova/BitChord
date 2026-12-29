@@ -1002,7 +1002,7 @@ priv fn output_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                 }
                 gap(mut v, "b", 8.0)
                 sheet_row(s, mut v, 98, .RowTogether, "Listen Together", if s.room.on() { party_line(s) } else { "" }, s.room.on(), .Together { on: true })
-                sheet_row(s, mut v, 99, .RowTune, "Equalizer", if s.eq_on { "On" } else { "Off" }, false, .Show { tab: .Equalizer })
+                sheet_row(s, mut v, 99, .RowTune, "Equalizer", if s.straight() { "Off for the DAC" } else if s.eq_on { "On" } else { "Off" }, false, .Show { tab: .Equalizer })
                 sheet_row(s, mut v, 97, .Settings, "Playback settings", "", false, .Show { tab: .Settings })
             }
         }

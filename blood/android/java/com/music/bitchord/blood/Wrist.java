@@ -85,8 +85,6 @@ final class Wrist {
         wake();
     }
 
-    /** Brings the song back here, paused. */
-    static void back() { tell("back\t0"); wake(); }
     static void tell(String line) { news = news.isEmpty() ? line : news + "\n" + line; }
     private static void wake() { if (MainActivity.on != null) MainActivity.on.order(MainActivity.NONE, 0); }
 

@@ -54,6 +54,8 @@ public final class PlaybackService extends Service {
     private String artOf = "";
     private int looks;
     private long quiet;
+    /** The song was asked back from the watch, to stop after it. */
+    private boolean leaving;
     /** What the system was last told of the position, and when. */
     private int toldBits = -1;
     private long told, toldAt;
@@ -156,11 +158,11 @@ public final class PlaybackService extends Service {
     void show(MainActivity.Card card) {
         long now = SystemClock.elapsedRealtime();
         boolean playing = card != null && card.playing(), here = card == null || !card.onWatch();
-        if (playing) quiet = now;
+        if (playing) { quiet = now; leaving = false; }
         if (card == null || now - quiet > PATIENCE) {
             // The watch has only this phone to get its songs from, so without it the song waits here.
-            if (!here) Wrist.back();
-            stopSelf();
+            // The app hears of that after this, and then there is no more to do.
+            if (here) stopSelf(); else if (!leaving) { leaving = true; Wrist.tell("back\t0"); }
             return;
         }
         if (!here && focused) { audio.abandonAudioFocusRequest(focus); focused = resume = false; }

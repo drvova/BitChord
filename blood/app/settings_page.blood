@@ -72,10 +72,12 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
         footer(s, mut v, "history footer", if s.history.token.is_empty() && s.fm.session.is_empty() { "It stays on this device." } else { "Choose a connected one again to disconnect." })
         heading(s, mut v, "server heading", "MUSIC ON A SERVER")
         v.col("server", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
-            line_to(s, mut v, "webdav", "WebDAV", .RowDisc, s.server_line(), if s.server.address.is_empty() { .Pick { part: .Server } } else { .LeaveServer })
-            if !s.server.address.is_empty() { rule(s, mut v, 0, 56.0); line_to(s, mut v, "again", "Look for new songs there", .Again, "", .LookThere) }
+            line_to(s, mut v, "webdav", "WebDAV", .RowDisc, s.server_line(false), if s.server.on(false) is .None { .Pick { part: .Server } } else { .LeaveServer })
+            rule(s, mut v, 1, 56.0)
+            line_to(s, mut v, "smb", "SMB", .RowDisc, s.server_line(true), if s.server.on(true) is .None { .Pick { part: .Share } } else { .LeaveShare })
+            if s.server.shelves.len() > 0 { rule(s, mut v, 0, 56.0); line_to(s, mut v, "again", "Look for new songs there", .Again, "", .LookThere) }
         } }
-        footer(s, mut v, "server footer", if s.server.address.is_empty() { "Its songs join your library. The last gigabyte of them stays on this device." } else { "Choose WebDAV again to disconnect." })
+        footer(s, mut v, "server footer", if s.server.shelves.len() == 0 { "Its songs join your library. The last gigabyte of them stays on this device. SMB is what Windows and network drives share folders with." } else { "Choose a connected one again to disconnect." })
         if !s.wrist.app.is_empty() {
             heading(s, mut v, "watch heading", "BITCHORD FOR WEAR OS")
             v.col("watch", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>

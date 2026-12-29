@@ -1,0 +1,248 @@
+/// The old and the new cryptography a file share wants: MD4, RC4 and MD5 for its logins, AES for its signatures
+/// and its secrecy. What Blood's library has is used from there.
+namespace bitchord.smb
+
+/// MD4, RFC 1320. A share knows a password by it.
+@overflow(wrap)
+fn md4(data: [u8]) -> [u8; 16] {
+    let all = std.bytes.Bytes.new()
+    all.push_bytes(data)
+    all.push_byte(128)
+    while all.len() % 64 != 56 { all.push_byte(0) }
+    all.push_u64_le(data.len * 8)
+    let m = all.view_of()
+    let a: u32 = 0x67452301
+    let b: u32 = 0xefcdab89
+    let c: u32 = 0x98badcfe
+    let d: u32 = 0x10325476
+    for block in 0..m.len / 64 {
+        let (a0, b0, c0, d0) = (a, b, c, d)
+        for i in 0..48u64 {
+            let (f, k, add) = if i < 16 { ((b & c) | ((b ^ 0xffffffff) & d), i, 0u32) }
+                else if i < 32 { ((b & c) | (b & d) | (c & d), i % 4 * 4 + i / 4 % 4, 0x5a827999u32) }
+                else { (b ^ c ^ d, THIRD[i - 32], 0x6ed9eba1u32) }
+            let x = a + f + add + std.bytes.load_u32_le(m, block * 64 + k * 4)
+            let by = TURNS[i / 16 * 4 + i % 4]
+            a = d
+            d = c
+            c = b
+            b = (x << by) | (x >> (32 - by))
+        }
+        a += a0
+        b += b0
+        c += c0
+        d += d0
+    }
+    let out = std.bytes.Bytes.new()
+    for x in [a, b, c, d] { out.push_u32_le(x) }
+    sixteen(out)
+}
+priv const THIRD: [u64; 16] = [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15]
+priv const TURNS: [u32; 12] = [3, 7, 11, 19, 3, 5, 9, 13, 3, 9, 11, 15]
+
+/// The first 16 bytes. What is shorter is filled up with zeros.
+fn sixteen(from: [u8]) -> [u8; 16] {
+    let out: [u8; 16] = [0; 16]
+    for i in 0..std.num.min(from.len, 16) { out[i] = from[i] }
+    out
+}
+
+/// HMAC with MD5, RFC 2104, for keys of up to 64 bytes.
+fn hmac_md5(key: [u8], data: [u8]) -> [u8; 16] {
+    let inner = std.bytes.Bytes.new()
+    let outer = std.bytes.Bytes.new()
+    for i in 0..64u64 {
+        let k = if i < key.len { key[i] } else { 0u8 }
+        inner.push_byte(k ^ 0x36)
+        outer.push_byte(k ^ 0x5c)
+    }
+    inner.push_bytes(data)
+    outer.push_bytes(std.crypto.md5(inner))
+    std.crypto.md5(outer)
+}
+
+fn rc4(key: [u8], data: [u8]) -> Vec<u8> {
+    let s: [u8; 256] = [0; 256]
+    for i in 0..256u64 { s[i] = i.to_u8() }
+    let j: u64 = 0
+    for i in 0..256u64 { j = (j + s[i].to_u64() + key[i % key.len].to_u64()) & 255; let t = s[i]; s[i] = s[j]; s[j] = t }
+    let out = std.Vec.with_capacity<u8>(data.len)
+    j = 0
+    for n in 0..data.len {
+        let i = (n + 1) & 255
+        j = (j + s[i].to_u64()) & 255
+        let t = s[i]
+        s[i] = s[j]
+        s[j] = t
+        out.push(data[n] ^ s[(s[i].to_u64() + s[j].to_u64()) & 255])
+    }
+    out
+}
+
+/// SMB 3 makes a key for each purpose out of the login's: SP 800-108 with HMAC-SHA256, in counter mode. `n` is 16 or 32.
+fn derived(key: [u8], label: str, context: [u8], n: u64) -> Vec<u8> {
+    let x = std.bytes.Bytes.new()
+    x.push_u32_be(1)
+    x.push_str(label)
+    x.push_bytes([0u8, 0])
+    x.push_bytes(context)
+    x.push_u32_be((n * 8).to_u32())
+    let all = std.crypto.hmac_sha256(key, x)
+    all[0..n].to_vec()
+}
+
+/// AES with a key of 128 bits, one block at a time. It looks things up by secret bytes, which another program on the same
+/// processor could time. Blood's own AES doesn't, but does only GCM.
+struct Aes { keys: [u32; 44], mixed: [u32; 256], box: [u8; 256] }
+
+fn Aes.new(key: [u8; 16]) -> Aes {
+    // The S-box: walking through the field with 3 and its inverse at once.
+    let box: [u8; 256] = [0; 256]
+    let p: u32 = 1
+    let q: u32 = 1
+    loop {
+        p = (p ^ (p << 1) ^ (if p & 128 != 0 { 0x11b } else { 0 })) & 255
+        q = q ^ (q << 1)
+        q = q ^ (q << 2)
+        q = (q ^ (q << 4)) & 255
+        if q & 128 != 0 { q = q ^ 9 }
+        let x = q ^ (q << 1 | q >> 7) ^ (q << 2 | q >> 6) ^ (q << 3 | q >> 5) ^ (q << 4 | q >> 4)
+        box[p.to_u64()] = ((x ^ 0x63) & 255).to_u8()
+        if p == 1 { break }
+    }
+    box[0] = 0x63
+    let mixed: [u32; 256] = [0; 256]
+    for i in 0..256u64 {
+        let s = box[i].to_u32()
+        let two = (s << 1) ^ (if s & 128 != 0 { 0x11b } else { 0 })
+        mixed[i] = two << 24 | s << 16 | s << 8 | (two ^ s)
+    }
+    let keys: [u32; 44] = [0; 44]
+    for i in 0..4u64 { keys[i] = std.bytes.load_u32_be(key, i * 4) }
+    let round: u32 = 1
+    for i in 4..44u64 {
+        let t = keys[i - 1]
+        if i % 4 == 0 {
+            t = sub(box, turn(t, 8)) ^ round << 24
+            round = (round << 1) ^ (if round & 128 != 0 { 0x11b } else { 0 })
+        }
+        keys[i] = keys[i - 4] ^ t
+    }
+    Aes { keys, mixed, box }
+}
+@inline priv fn turn(x: u32, by: u32) -> u32 { x << by | x >> (32 - by) }
+priv fn sub(box: [u8], x: u32) -> u32 { box[(x >> 24).to_u64()].to_u32() << 24 | box[(x >> 16 & 255).to_u64()].to_u32() << 16 | box[(x >> 8 & 255).to_u64()].to_u32() << 8 | box[(x & 255).to_u64()].to_u32() }
+
+/// Four words with the first byte on top.
+@derive(Copy, Eq)
+struct Block { a: u32 = 0, b: u32 = 0, c: u32 = 0, d: u32 = 0 }
+priv fn block_at(x: [u8], at: u64) -> Block { Block { a: std.bytes.load_u32_be(x, at), b: std.bytes.load_u32_be(x, at + 4), c: std.bytes.load_u32_be(x, at + 8), d: std.bytes.load_u32_be(x, at + 12) } }
+/// The end of `x` from `at`, with zeros after it.
+priv fn rest_at(x: [u8], at: u64) -> [u8; 16] { sixteen(x[at..std.num.min(at + 16, x.len)]) }
+priv fn Block.xor(x: Block, y: Block) -> Block { Block { a: x.a ^ y.a, b: x.b ^ y.b, c: x.c ^ y.c, d: x.d ^ y.d } }
+priv fn Block.bytes(x: Block) -> [u8; 16] {
+    let out = std.bytes.Bytes.with_capacity(16)
+    for w in [x.a, x.b, x.c, x.d] { out.push_u32_be(w) }
+    sixteen(out)
+}
+
+priv fn Aes.block(k: Aes, x: Block) -> Block {
+    let a = x.a ^ k.keys[0]
+    let b = x.b ^ k.keys[1]
+    let c = x.c ^ k.keys[2]
+    let d = x.d ^ k.keys[3]
+    for r in 1..10u64 {
+        let e = k.column(a, b, c, d) ^ k.keys[r * 4]
+        let f = k.column(b, c, d, a) ^ k.keys[r * 4 + 1]
+        let g = k.column(c, d, a, b) ^ k.keys[r * 4 + 2]
+        d = k.column(d, a, b, c) ^ k.keys[r * 4 + 3]
+        a = e
+        b = f
+        c = g
+    }
+    Block { a: sub(k.box, picked(a, b, c, d)) ^ k.keys[40], b: sub(k.box, picked(b, c, d, a)) ^ k.keys[41], c: sub(k.box, picked(c, d, a, b)) ^ k.keys[42], d: sub(k.box, picked(d, a, b, c)) ^ k.keys[43] }
+}
+@inline priv fn picked(a: u32, b: u32, c: u32, d: u32) -> u32 { (a & 0xff000000) | (b & 0xff0000) | (c & 0xff00) | (d & 255) }
+@inline priv fn Aes.column(k: Aes, a: u32, b: u32, c: u32, d: u32) -> u32 {
+    k.mixed[(a >> 24).to_u64()] ^ turn(k.mixed[(b >> 16 & 255).to_u64()], 24) ^ turn(k.mixed[(c >> 8 & 255).to_u64()], 16) ^ turn(k.mixed[(d & 255).to_u64()], 8)
+}
+
+/// AES-CMAC, RFC 4493: what SMB 3 signs with.
+fn Aes.cmac(k: Aes, data: [u8]) -> [u8; 16] {
+    let one = doubled(k.block(Block {}))
+    let x = Block {}
+    let last = if data.len == 0 { 0 } else { (data.len - 1) / 16 * 16 }
+    for i in 0..last / 16 { x = k.block(x.xor(block_at(data, i * 16))) }
+    let end = rest_at(data, last)
+    if data.len - last < 16 { end[data.len - last] = 128; one = doubled(one) }
+    k.block(x.xor(block_at(end, 0)).xor(one)).bytes()
+}
+priv fn doubled(x: Block) -> Block {
+    Block { a: x.a << 1 | x.b >> 31, b: x.b << 1 | x.c >> 31, c: x.c << 1 | x.d >> 31, d: (x.d << 1) ^ (if x.a >> 31 == 1 { 0x87 } else { 0 }) }
+}
+
+/// AES-CCM, RFC 3610, with a nonce of 11 bytes and a tag of 16: what SMB 3.0 is encrypted with. The tag comes last.
+fn Aes.ccm_seal(k: Aes, nonce: [u8], more: [u8], plain: [u8]) -> Vec<u8> {
+    let out = k.ccm_mask(nonce, plain)
+    for b in k.ccm_tag(nonce, more, plain) { out.push(b) }
+    out
+}
+/// None when it isn't what was sealed.
+fn Aes.ccm_open(k: Aes, nonce: [u8], more: [u8], sealed: [u8]) -> Option<Vec<u8>> {
+    if sealed.len < 16 { return .None }
+    let n = sealed.len - 16
+    let plain = k.ccm_mask(nonce, sealed[0..n])
+    if std.crypto.ct_eq(k.ccm_tag(nonce, more, plain), sealed[n..sealed.len]) { .Some(plain) } else { .None }
+}
+priv fn ccm_block(first: u8, nonce: [u8], n: u64) -> Block {
+    let x = std.bytes.Bytes.with_capacity(16)
+    x.push_byte(first)
+    x.push_bytes(nonce[0..11])
+    x.push_u32_be(n.to_u32())
+    block_at(x, 0)
+}
+priv fn Aes.ccm_mask(k: Aes, nonce: [u8], data: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(data.len + 32)
+    let count = ccm_block(3, nonce, 0)
+    let at: u64 = 0
+    while at < data.len {
+        count.d += 1
+        let m = k.block(count)
+        let x = if at + 16 <= data.len { block_at(data, at) } else { let end = rest_at(data, at); block_at(end, 0) }
+        for w in [x.a ^ m.a, x.b ^ m.b, x.c ^ m.c, x.d ^ m.d] { out.push_u32_be(w) }
+        at += 16
+    }
+    out.truncate(data.len)
+    std.bytes.Bytes.into_vec(move out)
+}
+priv fn Aes.ccm_tag(k: Aes, nonce: [u8], more: [u8], plain: [u8]) -> [u8; 16] {
+    let x = k.block(ccm_block(0x40 | 7 << 3 | 3, nonce, plain.len))
+    // What goes along unencrypted has its length in front, in two bytes.
+    let head = std.bytes.Bytes.new()
+    head.push_u16_be(more.len.to_u16())
+    head.push_bytes(more)
+    for part in [head.view_of(), plain] {
+        let at: u64 = 0
+        while at < part.len {
+            let y = if at + 16 <= part.len { block_at(part, at) } else { let end = rest_at(part, at); block_at(end, 0) }
+            x = k.block(x.xor(y))
+            at += 16
+        }
+    }
+    x.xor(k.block(ccm_block(3, nonce, 0))).bytes()
+}
+
+fn hex(b: [u8]) -> str { std.enc.hex_str(b) }
+fn raw(s: str) -> Vec<u8> { std.enc.hex_decode_vec(s) ?? [] }
+
+test "smb: the sums and ciphers give what their papers say" {
+    for (say, sum) in [("", "31d6cfe0d16ae931b73c59d7e0c089c0"), ("abc", "a448017aaf21d8525fc10ae87aa6729d"), ("12345678901234567890123456789012345678901234567890123456789012345678901234567890", "e33b4ddc9c38f2199c3e7b164fcc0536")] { assert hex(md4(std.bytes.of_str(say))) == sum }
+    assert hex(hmac_md5(std.bytes.of_str("Jefe"), std.bytes.of_str("what do ya want for nothing?"))) == "750c783e6ab0b503eaa86e310a5db738"
+    assert hex(rc4(std.bytes.of_str("Key"), std.bytes.of_str("Plaintext"))) == "bbf316e8d940af0ad3"
+    // FIPS 197, C.1.
+    assert hex(Aes.new(sixteen(raw("000102030405060708090a0b0c0d0e0f"))).block(block_at(raw("00112233445566778899aabbccddeeff"), 0)).bytes()) == "69c4e0d86a7b0430d8cdb78070b4c55a"
+    // RFC 4493.
+    let k = Aes.new(sixteen(raw("2b7e151628aed2a6abf7158809cf4f3c")))
+    let m = raw("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710")
+    for (n, sum) in [(0u64, "bb1d6929e95937287fa37d129b756746"), (16, "070a16b46b4d4144f79bdd9dd04a287c"), (40, "dfa66747de9ae63030ca32611497c827"), (64, "51f0bebf7e3b9d92fc49741779363cfe")] { assert hex(k.cmac(m.view_of()[0..n])) == sum }
+}

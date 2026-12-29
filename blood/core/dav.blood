@@ -25,12 +25,13 @@ priv fn encoded(s: str) -> str {
     for i in 0..s.len() {
         let b = s.byte(i)
         if b > ' ' && b < 127 && b != '"' && b != '<' && b != '>' { continue }
-        out.push(s[from..i])
+        // Not even an empty piece can start inside a letter.
+        if i > from { out.push(s[from..i]) }
         out.push("%")
         for d in [b >> 4, b & 15] { out.push(HEX[d.to_u64()..d.to_u64() + 1]) }
         from = i + 1
     }
-    out.push(s[from..s.len()])
+    if from < s.len() { out.push(s[from..s.len()]) }
     out
 }
 priv const HEX: str = "0123456789ABCDEF"
@@ -102,6 +103,7 @@ pub fn ending(url: str) -> str {
 
 test "dav: a folder's address" {
     assert address(" cloud.test/remote.php/dav/files/me/My Music ") == "https://cloud.test/remote.php/dav/files/me/My%20Music/"
+    assert address("cloud.test/Jóga 日") == "https://cloud.test/J%C3%B3ga%20%E6%97%A5/"
     assert address("http://192.168.1.4:8080") == "http://192.168.1.4:8080/" && origin("http://192.168.1.4:8080/a/b") == "http://192.168.1.4:8080"
     for no in ["", "ftp://x/", "https://", "https:///a", "https://me:pw@x/", "x/?a"] { assert address(no) == "" }
 }

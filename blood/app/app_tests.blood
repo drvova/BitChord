@@ -1402,7 +1402,7 @@ test "app: songs on a server join the library, come here before they play, and l
             send(mut s, .MenuMore { at: 2, text: "pw" })
             send(mut s, .JoinServer)
             for _ in 0..8 { send(mut s, .Tick) }
-                        assert s.server_line() == "2 songs" && s.songs.len() == 2 && s.songs[0].title == "Far" && s.songs[0].artist == "Ann"
+                        assert s.server_line(false) == "2 songs" && s.songs.len() == 2 && s.songs[0].title == "Far" && s.songs[0].artist == "Ann"
             assert read_text(at, "kept/settings").contains("pw") == false
 
             send(mut s, .Play { song: 0 })
@@ -1423,7 +1423,7 @@ test "app: songs on a server join the library, come here before they play, and l
             send(mut again, .Play { song: 0 })
             assert !again.loading && again.now.playing && noted(at, "asked") == ""
             send(mut again, .LeaveServer)
-            assert again.songs.len() == 0 && read_text(at, "kept/webdav") == "" && read_text(at, "kept/webdav-songs") == "" && again.server_line() == "Off"
+            assert again.songs.len() == 0 && read_text(at, "kept/webdav") == "" && read_text(at, "kept/webdav-songs") == "" && again.server_line(false) == "Off"
         }
     }
 }

@@ -43,6 +43,12 @@ still the full one, and nothing here changes it.
   here whole before it plays, the next one while there is time. The last gigabyte stays on the device. Without https
   only for a server at home. The password is in a file of its own beside the settings, readable to nobody else, and
   in no backup.
+- Music on a file share of a Windows PC or a network drive, over SMB 2 or 3, next to WebDAV and in the same way:
+  `smb://server/share/folder`, or `\\server\share\folder`, with a port after the server if it has its own. As a guest, or
+  with a name (`DOMAIN\name` where there is a domain) and a password, which itself is never sent. With a name everything is
+  signed, and encrypted when the server wants it. A guest shares no secret with the server, so nothing protects what he
+  hears. Only a server at home, by IPv4, and never through the proxy. The app never speaks SMB 1, and knows no Kerberos,
+  no DFS and no list of a server's shares. It was tried against Samba 4.19, and not yet against Windows.
 - Playing on a speaker of the network that speaks DLNA, from the player's output button. It fetches what would be heard
   here, so mixes, equalizer and online songs all go there, and its volume is the slider's. It is a few seconds behind:
   so are pause and skip, and the lyrics run ahead of it. Not on Windows, and an iPhone finds none until Apple grants
@@ -54,7 +60,7 @@ still the full one, and nothing here changes it.
   whose maker built it in, or Linux, where the DAC must be free (`BITCHORD_DAC=hw:1,0` names one that isn't on USB). Not tried with
   a real DAC yet: on Linux what ALSA gives out was compared, byte for byte, with what `ffmpeg` decodes.
 - A proxy, HTTP or SOCKS5, with a login where it wants one. Everything goes through it or not at all, except Google's
-  sign-in page on the phones, which is the system's browser, and speakers at home.
+  sign-in page on the phones, which is the system's browser, and speakers and file shares at home.
 - A look for a newer version once a day, among this repository's releases with a tag like `blood-v0.2`. It opens the page.
 - A backup of likes, playlists, history and settings in one file in the music folder.
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
@@ -121,6 +127,7 @@ still the full one, and nothing here changes it.
 - Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, and files over SMB.
 - Moving covers from Apple Music, Spotify and Tidal. The Kotlin app gets those with a token taken from their web players.
   Nor do the ones there are move on an album's page, or give the player its colours.
+- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, and moving covers.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 

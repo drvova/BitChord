@@ -102,6 +102,7 @@ pub enum Msg {
     JoinServer
     LookThere
     LeaveServer
+    LeaveShare
     /// Looks for a newer version now, or shows it; and whether that is looked for every day.
     Update
     KeepUpdates
@@ -405,7 +406,8 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .UseProxy => { let to = s.menu.text.clone(); set_proxy(mut s, to); close_menu(mut s) }
         .JoinServer => { join_server(mut s); close_menu(mut s) }
         .LookThere => look_there(mut s)
-        .LeaveServer => { leave_server(mut s); s.say("The server's songs are out of the library") }
+        .LeaveServer => { leave_server(mut s, false); s.say("The server's songs are out of the library") }
+        .LeaveShare => { leave_server(mut s, true); s.say("The share's songs are out of the library") }
         .Update => if s.fresh.version.is_empty() { s.fresh.wanted = true } else if !bitchord.net.Net.open(s.fresh.page) { s.problem = .Some("No app here opens it") }
         .KeepUpdates => { s.updates = !s.updates; keep(s) }
         .Sing => { s.sing = !s.sing; close_menu(mut s); shape(s) }
@@ -538,13 +540,15 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             filter(mut s)
         }
         .Play { song } => {
+            let_try(mut s)
             let at: u64 = 0
             for i in 0..s.shown.len() { if s.shown[i] == song { at = i } }
             forget_ahead(mut s); s.queue.replace(s.shown, at, s.seed)
             start(mut s)
         }
-        .Jump { at } => if at < s.queue.order.len() { s.queue.at = at; start(mut s) }
+        .Jump { at } => if at < s.queue.order.len() { let_try(mut s); s.queue.at = at; start(mut s) }
         .Toggle => {
+            let_try(mut s)
             if s.song() is .None {
                 if s.shown.len() > 0 { forget_ahead(mut s); s.queue.replace(s.shown, 0, s.seed); start(mut s) }
             } else if s.loading { s.now.playing = !s.now.playing }
@@ -660,6 +664,7 @@ priv fn begin(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     s.next = .None
     s.loading = false
     s.server.awaited = .None
+    s.server.stuck = false
     s.live.drop(mut s.online.dropped)
     if s.wrist.on { put_there(mut s, 0.0, true); return }
     for _ in 0..s.queue.order.len() {
@@ -698,7 +703,7 @@ priv fn tick(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
         read_lyrics(mut s)
         moved_on(mut s)
     }
-    if s.now.ended {
+    if s.now.ended && !s.server.stuck {
         if s.sleep == .End { s.sleep = .Off; let _ = s.queue.advance(false); s.say("Sleep timer: good night"); return }
         if s.queue.advance(false) { start(mut s); moved_on(mut s) }
         return

@@ -97,7 +97,7 @@ fn film_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
             switch_row(s, mut v, "mobile", "Play animated cover over cellular", .Cell, s.film.mobile, .Covers { mobile: true })
         }
     } }
-    footer(s, mut v, "covers footer", if s.film.here { "Plays the looping video a few songs have instead of a still sleeve, from a list that people keep by hand." } else { "Covers stand still on this computer. Moving ones take Linux or a Mac with the ffmpeg program installed." })
+    footer(s, mut v, "covers footer", if s.film.here { "Plays the looping video a few songs have instead of a still sleeve, from a list that people keep by hand. Whoever hosts such a video sees when it is first fetched." } else { "Covers stand still on this computer. Moving ones take Linux or a Mac with the ffmpeg program installed." })
 }
 
 fn switch_covers(mut s: State, mobile: bool) needs { bitchord.audio.Player } {

@@ -1,6 +1,6 @@
 namespace app_ui.views
 
-/// Root draw function — lays out search, content, and now-playing bar.
+/// Root draw function — lays out nav, screen content, and now-playing bar.
 pub fn draw(s: app_ui.app.AppState, mut v: ui.View<app_ui.app.Msg>) {
     let theme = s.theme
     let bg = v.style(ui.Style.plain().with_bg(ui.Color.from_rgb(theme.background, 1.0)))
@@ -52,29 +52,68 @@ pub fn draw(s: app_ui.app.AppState, mut v: ui.View<app_ui.app.Msg>) {
             .with_bg(ui.Color.from_rgb(theme.surface, 1.0))
             .with_pad_all(12.0),
     )
+    let nav_bg = v.style(
+        ui.Style.plain()
+            .with_bg(ui.Color.from_rgb(theme.surface, 1.0))
+            .with_pad_xy(8.0, 6.0),
+    )
+    let nav_active_st = v.style(
+        ui.Style.plain()
+            .with_bg(ui.Color.from_rgb(theme.primary, 0.2))
+            .with_color(ui.Color.from_rgb(theme.accent, 1.0))
+            .with_pad_xy(14.0, 8.0)
+            .with_radius(8.0)
+            .with_font(ui.Font.sized(12.0, ui.FACE_SEMIBOLD)),
+    )
+    let nav_inactive_st = v.style(
+        ui.Style.plain()
+            .with_color(ui.Color.from_rgb(theme.on_surface, 0.6))
+            .with_pad_xy(14.0, 8.0)
+            .with_radius(8.0)
+            .with_hover_bg(ui.Color.from_rgb(theme.primary, 0.1))
+            .with_font(ui.Font.sized(12.0, ui.FACE_MEDIUM)),
+    )
 
     v.col("root", ui.Box { style: bg }) { mut v =>
-        draw_search_bar(s, mut v, surface, body_st, small_btn_st)
-        draw_content(s, mut v, title_st, body_st, dim_st, accent_st, small_btn_st)
-        draw_now_playing(s, mut v, transport_bg, title_st, accent_st, dim_st, btn_st)
+        match s.screen {
+            .Home => draw_home_screen(s, mut v, title_st, body_st, dim_st, accent_st, small_btn_st)
+            .Search => draw_search_screen(s, mut v, surface, title_st, body_st, dim_st, accent_st, small_btn_st)
+            .Library => draw_library_screen(s, mut v, title_st, body_st, dim_st, accent_st, small_btn_st)
+            .Settings => draw_settings_screen(s, mut v, title_st, body_st, dim_st, accent_st, small_btn_st)
+            .NowPlaying => draw_now_playing_full(s, mut v, title_st, accent_st, dim_st, btn_st, theme)
+        }
+
+        draw_nav_bar(s, mut v, nav_bg, nav_active_st, nav_inactive_st)
+
+        if !(s.screen is .NowPlaying) {
+            draw_now_playing_mini(s, mut v, transport_bg, title_st, accent_st, dim_st, btn_st)
+        }
     }
 }
 
-/// Search bar at the top.
-fn draw_search_bar(
+/// Bottom navigation bar.
+fn draw_nav_bar(
     s: app_ui.app.AppState,
     mut v: ui.View<app_ui.app.Msg>,
-    surface_st: ui.StyleId,
-    body_st: ui.StyleId,
-    btn_st: ui.StyleId,
+    bar_st: ui.StyleId,
+    active_st: ui.StyleId,
+    inactive_st: ui.StyleId,
 ) {
-    v.row("search_bar", ui.Box { gap: 8.0, pad: ui.Insets.xy(16.0, 12.0), style: surface_st, align: .Center }) { mut v =>
-        v.text("search_label", "Search", body_st)
+    v.row("nav_bar", ui.Box { style: bar_st, justify: .SpaceEvenly, align: .Center }) { mut v =>
+        let home_st = if s.screen is .Home { active_st } else { inactive_st }
+        let search_st = if s.screen is .Search { active_st } else { inactive_st }
+        let lib_st = if s.screen is .Library { active_st } else { inactive_st }
+        let settings_st = if s.screen is .Settings { active_st } else { inactive_st }
+
+        v.button_styled("nav_home", "Home", home_st, move app_ui.app.Msg.Navigate(.Home))
+        v.button_styled("nav_search", "Search", search_st, move app_ui.app.Msg.Navigate(.Search))
+        v.button_styled("nav_library", "Library", lib_st, move app_ui.app.Msg.Navigate(.Library))
+        v.button_styled("nav_settings", "Settings", settings_st, move app_ui.app.Msg.Navigate(.Settings))
     }
 }
 
-/// Main content area — search results or queue.
-fn draw_content(
+/// Home screen — queue with header.
+fn draw_home_screen(
     s: app_ui.app.AppState,
     mut v: ui.View<app_ui.app.Msg>,
     title_st: ui.StyleId,
@@ -83,97 +122,320 @@ fn draw_content(
     accent_st: ui.StyleId,
     btn_st: ui.StyleId,
 ) {
-    v.scroll("content", ui.Box { h: .Fill }) { mut v =>
-        if !s.search_results.is_empty() {
-            draw_search_results(s, mut v, title_st, body_st, dim_st, btn_st)
-        } else {
-            draw_queue(s, mut v, title_st, body_st, accent_st, btn_st)
-        }
-    }
-}
+    v.scroll("home_scroll", ui.Box { h: .Fill }) { mut v =>
+        v.col("home", ui.Box { gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
+            app_ui.components.section_header(mut v, "home_hdr", "Up Next", title_st)
 
-/// Render search results list.
-fn draw_search_results(
-    s: app_ui.app.AppState,
-    mut v: ui.View<app_ui.app.Msg>,
-    title_st: ui.StyleId,
-    body_st: ui.StyleId,
-    dim_st: ui.StyleId,
-    btn_st: ui.StyleId,
-) {
-    v.col("results", ui.Box { gap: 4.0, pad: ui.Insets.all(16.0) }) { mut v =>
-        v.text("results_header", "Results", title_st)
+            let tracks = s.queue.tracks
+            let len = tracks.len()
+            if len == 0 {
+                v.text("empty", "Your queue is empty. Search for music to get started.", dim_st)
+                return
+            }
 
-        let results = s.search_results
-        let len = results.len()
-        let i = 0
-        while i < len {
-            let result = results[i]
-            match result {
-                .Track(song) => {
-                    v.col_ix(i, ui.Box { gap: 2.0, pad: ui.Insets.xy(8.0, 6.0) }) { mut v =>
-                        v.text("title", song.title, body_st)
+            let i = 0
+            while i < len {
+                let song = tracks[i]
+                let is_current = i == s.queue.current_index
+                let st = if is_current { accent_st } else { body_st }
+                v.row_ix(i, ui.Box { gap: 8.0, pad: ui.Insets.xy(8.0, 8.0), align: .Center }) { mut v =>
+                    v.col("info", ui.Box { gap: 2.0 }) { mut v =>
+                        v.text("title", song.title, st)
                         v.text("artist", song.artist, dim_st)
                     }
                 }
-                .PlaylistResult(pl) => {
-                    v.col_ix(i, ui.Box { gap: 2.0, pad: ui.Insets.xy(8.0, 6.0) }) { mut v =>
-                        v.text("title", pl.title, body_st)
-                        v.text("author", pl.author, dim_st)
-                    }
-                }
-                .ArtistResult { name, .. } => {
-                    v.col_ix(i, ui.Box { pad: ui.Insets.xy(8.0, 6.0) }) { mut v =>
-                        v.text("name", name, body_st)
-                    }
-                }
-                .AlbumResult { title, artist, .. } => {
-                    v.col_ix(i, ui.Box { gap: 2.0, pad: ui.Insets.xy(8.0, 6.0) }) { mut v =>
-                        v.text("title", title, body_st)
-                        v.text("artist", artist, dim_st)
-                    }
-                }
+                i = i + 1
             }
-            i = i + 1
         }
     }
 }
 
-/// Render the play queue.
-fn draw_queue(
+/// Search screen.
+fn draw_search_screen(
+    s: app_ui.app.AppState,
+    mut v: ui.View<app_ui.app.Msg>,
+    surface_st: ui.StyleId,
+    title_st: ui.StyleId,
+    body_st: ui.StyleId,
+    dim_st: ui.StyleId,
+    accent_st: ui.StyleId,
+    btn_st: ui.StyleId,
+) {
+    v.scroll("search_scroll", ui.Box { h: .Fill }) { mut v =>
+        v.col("search", ui.Box { gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
+            v.row("search_bar", ui.Box { gap: 8.0, style: surface_st, pad: ui.Insets.all(12.0), align: .Center }) { mut v =>
+                v.text("search_label", "Search Music", title_st)
+            }
+
+            if s.search_query.len() > 0 {
+                let header = "Results for \"${s.search_query}\""
+                v.text("query_display", header, dim_st)
+            }
+
+            let results = s.search_results
+            let len = results.len()
+            if len == 0 && s.search_query.len() > 0 {
+                v.text("no_results", "No results found", dim_st)
+            }
+
+            let i = 0
+            while i < len {
+                let result = results[i]
+                match result {
+                    .Track(song) => {
+                        v.col_ix(i, ui.Box { gap: 2.0, pad: ui.Insets.xy(8.0, 8.0) }) { mut v =>
+                            v.text("title", song.title, body_st)
+                            v.text("artist", song.artist, dim_st)
+                            if song.duration_text is .Some(dur) {
+                                v.text("dur", dur, dim_st)
+                            }
+                        }
+                    }
+                    .PlaylistResult(pl) => {
+                        v.col_ix(i, ui.Box { gap: 2.0, pad: ui.Insets.xy(8.0, 8.0) }) { mut v =>
+                            v.text("title", pl.title, body_st)
+                            v.text("author", pl.author, dim_st)
+                        }
+                    }
+                    .ArtistResult { name, .. } => {
+                        v.col_ix(i, ui.Box { pad: ui.Insets.xy(8.0, 8.0) }) { mut v =>
+                            v.text("name", name, accent_st)
+                        }
+                    }
+                    .AlbumResult { title, artist, .. } => {
+                        v.col_ix(i, ui.Box { gap: 2.0, pad: ui.Insets.xy(8.0, 8.0) }) { mut v =>
+                            v.text("title", title, body_st)
+                            v.text("artist", artist, dim_st)
+                        }
+                    }
+                }
+                i = i + 1
+            }
+        }
+    }
+}
+
+/// Library screen — playlists and liked songs.
+fn draw_library_screen(
     s: app_ui.app.AppState,
     mut v: ui.View<app_ui.app.Msg>,
     title_st: ui.StyleId,
     body_st: ui.StyleId,
+    dim_st: ui.StyleId,
     accent_st: ui.StyleId,
     btn_st: ui.StyleId,
 ) {
-    v.col("queue", ui.Box { gap: 4.0, pad: ui.Insets.all(16.0) }) { mut v =>
-        v.text("q_header", "Queue", title_st)
+    v.scroll("lib_scroll", ui.Box { h: .Fill }) { mut v =>
+        v.col("library", ui.Box { gap: 16.0, pad: ui.Insets.all(16.0) }) { mut v =>
+            app_ui.components.section_header(mut v, "lib_hdr", "Your Library", title_st)
 
-        let tracks = s.queue.tracks
-        let len = tracks.len()
-        if len == 0 {
-            v.label("No tracks in queue")
-            return
-        }
-
-        let i = 0
-        while i < len {
-            let song = tracks[i]
-            let is_current = i == s.queue.current_index
-            let st = if is_current { accent_st } else { body_st }
-            v.col_ix(i, ui.Box { gap: 2.0, pad: ui.Insets.xy(8.0, 6.0) }) { mut v =>
-                v.text("title", song.title, st)
-                v.text("artist", song.artist, body_st)
+            v.col("liked", ui.Box { gap: 4.0 }) { mut v =>
+                v.row("liked_row", ui.Box { gap: 8.0, pad: ui.Insets.xy(8.0, 12.0), align: .Center }) { mut v =>
+                    v.text("liked_icon", "Liked Songs", accent_st)
+                }
             }
-            i = i + 1
+
+            app_ui.components.divider(mut v, "div1", s.theme.on_surface)
+
+            v.col("recent", ui.Box { gap: 8.0 }) { mut v =>
+                v.text("recent_hdr", "Recently Played", body_st)
+                v.text("recent_empty", "Your listening history will appear here", dim_st)
+            }
+
+            app_ui.components.divider(mut v, "div2", s.theme.on_surface)
+
+            v.col("playlists", ui.Box { gap: 8.0 }) { mut v =>
+                v.text("pl_hdr", "Playlists", body_st)
+                v.text("pl_empty", "Create or save playlists to see them here", dim_st)
+            }
         }
     }
 }
 
-/// Now-playing bar at bottom with transport controls.
-fn draw_now_playing(
+/// Settings screen.
+fn draw_settings_screen(
+    s: app_ui.app.AppState,
+    mut v: ui.View<app_ui.app.Msg>,
+    title_st: ui.StyleId,
+    body_st: ui.StyleId,
+    dim_st: ui.StyleId,
+    accent_st: ui.StyleId,
+    btn_st: ui.StyleId,
+) {
+    v.scroll("settings_scroll", ui.Box { h: .Fill }) { mut v =>
+        v.col("settings", ui.Box { gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
+            app_ui.components.section_header(mut v, "settings_hdr", "Settings", title_st)
+
+            v.col("quality_section", ui.Box { gap: 6.0 }) { mut v =>
+                v.text("q_hdr", "Audio Quality", body_st)
+
+                v.row("q_wifi", ui.Box { gap: 8.0, pad: ui.Insets.xy(0.0, 4.0), align: .Center }) { mut v =>
+                    v.text("q_wifi_lbl", "WiFi", dim_st)
+                    let q_text = match s.settings.wifi_quality {
+                        .Low => "Low"
+                        .Medium => "Medium"
+                        .High => "High"
+                        .Lossless => "Lossless"
+                    }
+                    v.text("q_wifi_val", q_text, accent_st)
+                }
+
+                v.row("q_mobile", ui.Box { gap: 8.0, pad: ui.Insets.xy(0.0, 4.0), align: .Center }) { mut v =>
+                    v.text("q_mob_lbl", "Mobile", dim_st)
+                    let m_text = match s.settings.mobile_quality {
+                        .Low => "Low"
+                        .Medium => "Medium"
+                        .High => "High"
+                        .Lossless => "Lossless"
+                    }
+                    v.text("q_mob_val", m_text, accent_st)
+                }
+            }
+
+            app_ui.components.divider(mut v, "div_playback", s.theme.on_surface)
+
+            v.col("playback_section", ui.Box { gap: 6.0 }) { mut v =>
+                v.text("pb_hdr", "Playback", body_st)
+
+                let cf_text: str = ""
+                std.text.push_u64(mut cf_text, s.settings.crossfade_seconds)
+                cf_text.push("s")
+                app_ui.components.value_row(mut v, "crossfade", "Crossfade", cf_text, dim_st, accent_st)
+
+                let sp_text = if s.settings.playback_speed == 1.0 { "1.0x" }
+                    else if s.settings.playback_speed == 1.5 { "1.5x" }
+                    else if s.settings.playback_speed == 2.0 { "2.0x" }
+                    else { "Custom" }
+                app_ui.components.value_row(mut v, "speed", "Playback Speed", sp_text, dim_st, accent_st)
+
+                app_ui.components.toggle_row(mut v, "skip_silence", "Skip Silence", s.settings.skip_silence, dim_st, btn_st, move app_ui.app.Msg.ToggleSkipSilence)
+                app_ui.components.toggle_row(mut v, "gapless", "Gapless Playback", s.settings.gapless, dim_st, btn_st, move app_ui.app.Msg.ToggleGapless)
+            }
+
+            app_ui.components.divider(mut v, "div_about", s.theme.on_surface)
+
+            v.col("about_section", ui.Box { gap: 4.0 }) { mut v =>
+                v.text("about_hdr", "About", body_st)
+                v.text("version", "BitChord 2.0 (Blood)", dim_st)
+            }
+        }
+    }
+}
+
+/// Full-screen now-playing view.
+fn draw_now_playing_full(
+    s: app_ui.app.AppState,
+    mut v: ui.View<app_ui.app.Msg>,
+    title_st: ui.StyleId,
+    accent_st: ui.StyleId,
+    dim_st: ui.StyleId,
+    btn_st: ui.StyleId,
+    theme: app_ui.theme.ThemePalette,
+) {
+    let large_title_st = v.style(
+        ui.Style.plain()
+            .with_color(ui.Color.from_rgb(theme.on_surface, 1.0))
+            .with_font(ui.Font.sized(28.0, ui.FACE_BOLD)),
+    )
+    let artist_st = v.style(
+        ui.Style.plain()
+            .with_color(ui.Color.from_rgb(theme.accent, 1.0))
+            .with_font(ui.Font.sized(18.0, ui.FACE_MEDIUM)),
+    )
+    let art_placeholder_st = v.style(
+        ui.Style.plain()
+            .with_bg(ui.Color.from_rgb(theme.surface, 1.0))
+            .with_radius(16.0),
+    )
+    let large_btn_st = v.style(
+        ui.Style.plain()
+            .with_bg(ui.Color.from_rgb(theme.primary, 1.0))
+            .with_color(ui.Color.from_rgb(theme.on_primary, 1.0))
+            .with_hover_bg(ui.Color.from_rgb(theme.accent, 1.0))
+            .with_pad_xy(24.0, 12.0)
+            .with_radius(24.0)
+            .with_font(ui.Font.sized(18.0, ui.FACE_SEMIBOLD)),
+    )
+    let control_btn_st = v.style(
+        ui.Style.plain()
+            .with_color(ui.Color.from_rgb(theme.on_surface, 0.8))
+            .with_hover_bg(ui.Color.from_rgb(theme.primary, 0.2))
+            .with_pad_xy(16.0, 10.0)
+            .with_radius(8.0)
+            .with_font(ui.Font.sized(14.0, ui.FACE_MEDIUM)),
+    )
+
+    v.col("np_full", ui.Box { h: .Fill, gap: 16.0, pad: ui.Insets.all(24.0), justify: .Center, align: .Center }) { mut v =>
+        v.row("np_top", ui.Box { align: .Start }) { mut v =>
+            v.button_styled("back", "Back", control_btn_st, move app_ui.app.Msg.Navigate(.Home))
+        }
+
+        v.col("art", ui.Box { w: .Fixed(280.0), h: .Fixed(280.0), style: art_placeholder_st, justify: .Center, align: .Center }) { mut v =>
+            v.text("art_icon", "Album Art", dim_st)
+        }
+
+        if s.current_song is .Some(song) {
+            v.text("np_title", song.title, large_title_st)
+            v.text("np_artist", song.artist, artist_st)
+            if song.album_name is .Some(album) {
+                v.text("np_album", album, dim_st)
+            }
+        } else {
+            let track = core.queue.current(s.queue)
+            if track is .Some(song) {
+                v.text("np_title", song.title, large_title_st)
+                v.text("np_artist", song.artist, artist_st)
+            } else {
+                v.text("np_empty", "Nothing playing", dim_st)
+            }
+        }
+
+        let progress = if s.duration_ms > 0 {
+            (s.position_ms.to_f32() / s.duration_ms.to_f32())
+        } else {
+            0.0
+        }
+        app_ui.components.progress_bar(mut v, "np_progress", progress, theme.accent, theme.on_surface)
+
+        let pos = app_ui.app.format_time(s.position_ms)
+        let dur = app_ui.app.format_time(s.duration_ms)
+        v.row("np_time", ui.Box { gap: 8.0 }) { mut v =>
+            v.text("pos", pos, dim_st)
+            v.text("sep", "/", dim_st)
+            v.text("dur", dur, dim_st)
+        }
+
+        v.row("np_transport", ui.Box { gap: 16.0, align: .Center }) { mut v =>
+            v.button_styled("shuffle", if s.shuffle { "Shuffle On" } else { "Shuffle" }, control_btn_st, move app_ui.app.Msg.ToggleShuffle)
+            v.button_styled("prev", "Prev", control_btn_st, move app_ui.app.Msg.Previous)
+
+            if s.play_state is .Playing {
+                v.button_styled("play_pause", "Pause", large_btn_st, move app_ui.app.Msg.Pause)
+            } else {
+                v.button_styled("play_pause", "Play", large_btn_st, move app_ui.app.Msg.Play)
+            }
+
+            v.button_styled("next", "Next", control_btn_st, move app_ui.app.Msg.Next)
+            v.button_styled("repeat", app_ui.app.repeat_label(s.repeat_mode), control_btn_st, move app_ui.app.Msg.CycleRepeat)
+        }
+
+        v.row("np_extras", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            let lyrics_label = if s.show_lyrics { "Hide Lyrics" } else { "Show Lyrics" }
+            v.button_styled("lyrics", lyrics_label, control_btn_st, move app_ui.app.Msg.ToggleLyrics)
+        }
+
+        if s.show_lyrics {
+            if s.lyrics is .Some(text) {
+                v.text("lyrics_text", text, dim_st)
+            } else {
+                v.text("lyrics_none", "No lyrics available", dim_st)
+            }
+        }
+    }
+}
+
+/// Mini now-playing bar at bottom with transport controls.
+fn draw_now_playing_mini(
     s: app_ui.app.AppState,
     mut v: ui.View<app_ui.app.Msg>,
     bar_st: ui.StyleId,
@@ -182,30 +444,30 @@ fn draw_now_playing(
     dim_st: ui.StyleId,
     btn_st: ui.StyleId,
 ) {
-    v.col("now_playing", ui.Box { style: bar_st, gap: 8.0 }) { mut v =>
-        // Song info
-        if s.current_song is .Some(song) {
-            v.text("np_title", song.title, title_st)
-            v.text("np_artist", song.artist, accent_st)
-        } else {
-            let track = core.queue.current(s.queue)
-            if track is .Some(song) {
+    v.col("now_playing", ui.Box { style: bar_st, gap: 6.0 }) { mut v =>
+        v.row("np_info", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            if s.current_song is .Some(song) {
                 v.text("np_title", song.title, title_st)
                 v.text("np_artist", song.artist, accent_st)
             } else {
-                v.text("np_empty", "Nothing playing", dim_st)
+                let track = core.queue.current(s.queue)
+                if track is .Some(song) {
+                    v.text("np_title", song.title, title_st)
+                    v.text("np_artist", song.artist, accent_st)
+                } else {
+                    v.text("np_empty", "Nothing playing", dim_st)
+                }
             }
         }
 
-        // Progress
+        v.button_styled("open_np", "Now Playing", btn_st, move app_ui.app.Msg.Navigate(.NowPlaying))
+
         let pos = app_ui.app.format_time(s.position_ms)
         let dur = app_ui.app.format_time(s.duration_ms)
-        let progress = "$pos / $dur"
-        v.text("progress", progress, dim_st)
+        let progress_text = "$pos / $dur"
+        v.text("progress", progress_text, dim_st)
 
-        // Transport buttons
         v.row("transport", ui.Box { gap: 12.0, justify: .Center, align: .Center }) { mut v =>
-            v.button_styled("shuffle", if s.shuffle { "Shuffle On" } else { "Shuffle" }, btn_st, move app_ui.app.Msg.ToggleShuffle)
             v.button_styled("prev", "Prev", btn_st, move app_ui.app.Msg.Previous)
 
             if s.play_state is .Playing {
@@ -215,7 +477,6 @@ fn draw_now_playing(
             }
 
             v.button_styled("next", "Next", btn_st, move app_ui.app.Msg.Next)
-            v.button_styled("lyrics", if s.show_lyrics { "Hide Lyrics" } else { "Lyrics" }, btn_st, move app_ui.app.Msg.ToggleLyrics)
         }
     }
 }

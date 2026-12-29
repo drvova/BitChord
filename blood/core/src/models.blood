@@ -70,6 +70,40 @@ pub struct Playlist {
     pub author: str = ""
 }
 
+/// Repeat mode.
+@derive(Copy, Eq, Show)
+pub enum RepeatMode {
+    Off
+    All
+    One
+}
+
+/// EQ preset.
+@derive(Copy, Eq, Show)
+pub enum EqPreset {
+    Flat
+    BassBoost
+    VocalBoost
+    Treble
+    Loudness
+    Electronic
+    Classical
+    Rock
+}
+
+/// Navigation screen identifiers.
+@derive(Show)
+pub enum NavigationScreen {
+    Home
+    Search
+    Library
+    Settings
+    NowPlaying
+    ArtistDetail { browse_id: str }
+    AlbumDetail { album_id: str }
+    PlaylistDetail { playlist_id: str }
+}
+
 /// A search result item.
 @derive(Show)
 pub enum SearchResult {
@@ -77,4 +111,21 @@ pub enum SearchResult {
     PlaylistResult(Playlist)
     ArtistResult { name: str, browse_id: str, thumbnail_url: Option<str> }
     AlbumResult { title: str, album_id: str, artist: str, thumbnail_url: Option<str> }
+}
+
+/// Library collection items.
+@derive(Show)
+pub enum LibraryItem {
+    SavedPlaylist(Playlist)
+    RecentSong(Song)
+    LikedSong(Song)
+}
+
+/// Download state for offline playback.
+@derive(Show)
+pub enum DownloadState {
+    None
+    Downloading { progress: u64 }
+    Downloaded
+    Failed
 }

@@ -5,6 +5,7 @@ pub struct PlayQueue {
     pub tracks: Vec<core.models.Song> = []
     pub current_index: u64 = 0
     pub shuffle: bool = false
+    pub repeat: core.models.RepeatMode = .Off
 }
 
 /// Return the currently selected track, if any.
@@ -13,43 +14,220 @@ pub fn current(q: PlayQueue) -> Option<core.models.Song> {
     q.tracks.get_cloned(q.current_index)
 }
 
-/// Advance to the next track. Wraps around.
-pub fn next_index(q: PlayQueue) -> u64 {
-    if q.tracks.is_empty() { return 0 }
-    (q.current_index + 1) % q.tracks.len()
+/// Advance to the next track index respecting repeat mode.
+pub fn next_index(q: PlayQueue) -> Option<u64> {
+    if q.tracks.is_empty() { return .None }
+    match q.repeat {
+        .One => .Some(q.current_index)
+        .All => .Some((q.current_index + 1) % q.tracks.len())
+        .Off => {
+            let ni = q.current_index + 1
+            if ni >= q.tracks.len() { .None } else { .Some(ni) }
+        }
+    }
 }
 
-/// Go to the previous track. Wraps around.
-pub fn prev_index(q: PlayQueue) -> u64 {
-    if q.tracks.is_empty() { return 0 }
-    if q.current_index == 0 { q.tracks.len() - 1 } else { q.current_index - 1 }
+/// Go to the previous track index respecting repeat mode.
+pub fn prev_index(q: PlayQueue) -> Option<u64> {
+    if q.tracks.is_empty() { return .None }
+    match q.repeat {
+        .One => .Some(q.current_index)
+        .All => {
+            if q.current_index == 0 { .Some(q.tracks.len() - 1) } else { .Some(q.current_index - 1) }
+        }
+        .Off => {
+            if q.current_index == 0 { .None } else { .Some(q.current_index - 1) }
+        }
+    }
 }
 
-test "next wraps around" {
-    let q: PlayQueue = PlayQueue {
-        tracks: [
-            core.models.Song { video_id: "a", title: "A", artist: "X" },
-            core.models.Song { video_id: "b", title: "B", artist: "Y" },
-        ],
+/// Append a track to the end of the queue.
+pub fn add_track(move q: PlayQueue, move song: core.models.Song) -> PlayQueue {
+    let result = q
+    result.tracks.push(move song)
+    result
+}
+
+/// Insert a track right after the current position (play-next).
+pub fn add_next(move q: PlayQueue, move song: core.models.Song) -> PlayQueue {
+    let result = q
+    let insert_at = if result.tracks.is_empty() { 0 } else { result.current_index + 1 }
+    try { result.tracks.insert(insert_at, move song)? } catch { std.NotFound { .. } => {} }
+    result
+}
+
+/// Remove a track at the given index. Adjusts current_index if needed.
+pub fn remove_at(move q: PlayQueue, index: u64) -> PlayQueue
+    fails { std.NotFound }
+{
+    if index >= q.tracks.len() { return q }
+    let result = q
+    let _ = result.tracks.remove(index)?
+    if result.tracks.is_empty() {
+        result.current_index = 0
+    } else if index < result.current_index {
+        result.current_index = result.current_index - 1
+    } else if result.current_index >= result.tracks.len() {
+        result.current_index = result.tracks.len() - 1
+    }
+    result
+}
+
+/// Move a track from one position to another.
+pub fn move_track(move q: PlayQueue, from: u64, to: u64) -> PlayQueue {
+    if from >= q.tracks.len() { return q }
+    if to >= q.tracks.len() { return q }
+    if from == to { return q }
+    let result = q
+    let moved = try {
+        let song = result.tracks.remove(from)?
+        result.tracks.insert(to, move song)?
+        true
+    } catch {
+        std.NotFound { .. } => false
+    }
+    if moved {
+        if result.current_index == from {
+            result.current_index = to
+        } else if from < result.current_index && to >= result.current_index {
+            result.current_index = result.current_index - 1
+        } else if from > result.current_index && to <= result.current_index {
+            result.current_index = result.current_index + 1
+        }
+    }
+    result
+}
+
+/// Clear the queue entirely.
+pub fn clear(move q: PlayQueue) -> PlayQueue {
+    let result = q
+    result.tracks.clear()
+    result.current_index = 0
+    result
+}
+
+/// Jump to a specific index in the queue.
+pub fn set_index(move q: PlayQueue, index: u64) -> PlayQueue {
+    let result = q
+    if index < result.tracks.len() {
+        result.current_index = index
+    }
+    result
+}
+
+/// Shuffle tracks after current_index using a seed for determinism.
+pub fn shuffle_remaining(move q: PlayQueue, seed: u64) -> PlayQueue {
+    let result = q
+    let start = result.current_index + 1
+    let len = result.tracks.len()
+    if start >= len { return result }
+    let s = seed % 1000000007
+    let i = start
+    while i < len - 1 {
+        s = (s * 48271 + 1) % 1000000007
+        let range = len - i
+        let j = i + (s % range)
+        result.tracks.swap(i, j)
+        i = i + 1
+    }
+    result
+}
+
+// --- tests ---
+
+fn make_song(move id: str, move title: str) -> core.models.Song {
+    core.models.Song { video_id: id, title: title, artist: "Test" }
+}
+
+fn make_queue() -> PlayQueue {
+    PlayQueue {
+        tracks: [make_song("a", "A"), make_song("b", "B"), make_song("c", "C")],
         current_index: 1,
     }
-    assert next_index(q) == 0
 }
 
-test "prev wraps around" {
-    let q: PlayQueue = PlayQueue {
-        tracks: [
-            core.models.Song { video_id: "a", title: "A", artist: "X" },
-            core.models.Song { video_id: "b", title: "B", artist: "Y" },
-        ],
-        current_index: 0,
-    }
-    assert prev_index(q) == 1
+test "current returns song at index" {
+    let q = make_queue()
+    let s = current(q)
+    assert s is .Some
+    assert s.get()?.video_id == "b"
 }
 
-test "empty queue returns zero" {
-    let q: PlayQueue = PlayQueue {}
-    assert next_index(q) == 0
-    assert prev_index(q) == 0
+test "next_index repeat off stops at end" {
+    let q = PlayQueue { tracks: [make_song("a", "A")], current_index: 0 }
+    assert next_index(q) is .None
+}
+
+test "next_index repeat all wraps" {
+    let q = PlayQueue { tracks: [make_song("a", "A"), make_song("b", "B")], current_index: 1, repeat: .All }
+    assert next_index(q) == .Some(0)
+}
+
+test "next_index repeat one stays" {
+    let q = PlayQueue { tracks: [make_song("a", "A"), make_song("b", "B")], current_index: 0, repeat: .One }
+    assert next_index(q) == .Some(0)
+}
+
+test "prev_index repeat off stops at start" {
+    let q = PlayQueue { tracks: [make_song("a", "A")], current_index: 0 }
+    assert prev_index(q) is .None
+}
+
+test "prev_index repeat all wraps" {
+    let q = PlayQueue { tracks: [make_song("a", "A"), make_song("b", "B")], current_index: 0, repeat: .All }
+    assert prev_index(q) == .Some(1)
+}
+
+test "add_track appends" {
+    let q = PlayQueue { tracks: [make_song("a", "A")] }
+    let q2 = add_track(move q, make_song("b", "B"))
+    assert q2.tracks.len() == 2
+}
+
+test "add_next inserts after current" {
+    let q = PlayQueue { tracks: [make_song("a", "A"), make_song("c", "C")], current_index: 0 }
+    let q2 = add_next(move q, make_song("b", "B"))
+    assert q2.tracks.len() == 3
+    assert q2.tracks[1].video_id == "b"
+}
+
+test "remove_at adjusts index" {
+    let q = PlayQueue { tracks: [make_song("a", "A"), make_song("b", "B"), make_song("c", "C")], current_index: 2 }
+    let q2 = remove_at(move q, 0)?
+    assert q2.tracks.len() == 2
+    assert q2.current_index == 1
+}
+
+test "move_track repositions" {
+    let q = PlayQueue { tracks: [make_song("a", "A"), make_song("b", "B"), make_song("c", "C")], current_index: 0 }
+    let q2 = move_track(move q, 0, 2)
+    assert q2.tracks[2].video_id == "a"
+    assert q2.current_index == 2
+}
+
+test "clear empties queue" {
+    let q = make_queue()
+    let q2 = clear(move q)
+    assert q2.tracks.is_empty()
+    assert q2.current_index == 0
+}
+
+test "set_index jumps" {
+    let q = make_queue()
+    let q2 = set_index(move q, 2)
+    assert q2.current_index == 2
+}
+
+test "shuffle_remaining reorders tail" {
+    let q = PlayQueue { tracks: [make_song("a", "A"), make_song("b", "B"), make_song("c", "C"), make_song("d", "D"), make_song("e", "E")], current_index: 0 }
+    let q2 = shuffle_remaining(move q, 42)
+    assert q2.tracks[0].video_id == "a"
+    assert q2.tracks.len() == 5
+}
+
+test "empty queue operations" {
+    let q = PlayQueue {}
+    assert next_index(q) is .None
+    assert prev_index(q) is .None
     assert current(q) is .None
 }

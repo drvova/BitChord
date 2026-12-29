@@ -1,5 +1,32 @@
 namespace app_ui.app
 
+/// Navigation screens.
+@derive(Copy, Eq, Show)
+pub enum Screen {
+    Home
+    Search
+    Library
+    Settings
+    NowPlaying
+}
+
+/// Repeat mode for queue playback.
+@derive(Copy, Eq, Show)
+pub enum RepeatMode {
+    Off
+    All
+    One
+}
+
+/// Cycle repeat mode: Off -> All -> One -> Off.
+pub fn next_repeat(mode: RepeatMode) -> RepeatMode {
+    match mode {
+        .Off => .All
+        .All => .One
+        .One => .Off
+    }
+}
+
 /// Top-level app messages — all user interactions.
 @derive(Show)
 pub enum Msg {
@@ -16,10 +43,19 @@ pub enum Msg {
     SelectSong(core.models.Song)
     SetLyrics(Option<str>)
     Tick(u64)
+    Navigate(Screen)
+    AddToQueue(core.models.Song)
+    RemoveFromQueue(u64)
+    CycleRepeat
+    SetPlaybackSpeed(f64)
+    SetCrossfade(u64)
+    ToggleSkipSilence
+    ToggleGapless
 }
 
 /// Top-level app state.
 pub struct AppState {
+    pub screen: Screen = .Home
     pub queue: core.queue.PlayQueue = core.queue.PlayQueue {}
     pub play_state: core.models.PlayState = .Idle
     pub current_song: Option<core.models.Song> = .None
@@ -30,6 +66,7 @@ pub struct AppState {
     pub show_lyrics: bool = false
     pub lyrics: Option<str> = .None
     pub shuffle: bool = false
+    pub repeat_mode: RepeatMode = .Off
     pub settings: core.settings.AppSettings = core.settings.AppSettings {}
     pub theme: app_ui.theme.ThemePalette = app_ui.theme.dark_default()
 }
@@ -41,27 +78,35 @@ pub fn update(move state: AppState, move msg: Msg) -> AppState {
         .Play => AppState { play_state: .Playing, ..s }
         .Pause => AppState { play_state: .Paused, ..s }
         .Next => {
-            let idx = core.queue.next_index(s.queue)
-            let song = s.queue.tracks.get_cloned(idx)
-            AppState {
-                queue: core.queue.PlayQueue { current_index: idx, ..s.queue },
-                current_song: song,
-                position_ms: 0,
-                ..s,
+            let maybe_idx = core.queue.next_index(s.queue)
+            if maybe_idx is .Some(idx) {
+                let song = s.queue.tracks.get_cloned(idx)
+                AppState {
+                    queue: core.queue.PlayQueue { current_index: idx, ..s.queue },
+                    current_song: song,
+                    position_ms: 0,
+                    ..s,
+                }
+            } else {
+                AppState { play_state: .Idle, position_ms: 0, ..s }
             }
         }
         .Previous => {
-            let idx = core.queue.prev_index(s.queue)
-            let song = s.queue.tracks.get_cloned(idx)
-            AppState {
-                queue: core.queue.PlayQueue { current_index: idx, ..s.queue },
-                current_song: song,
-                position_ms: 0,
-                ..s,
+            let maybe_idx = core.queue.prev_index(s.queue)
+            if maybe_idx is .Some(idx) {
+                let song = s.queue.tracks.get_cloned(idx)
+                AppState {
+                    queue: core.queue.PlayQueue { current_index: idx, ..s.queue },
+                    current_song: song,
+                    position_ms: 0,
+                    ..s,
+                }
+            } else {
+                AppState { play_state: .Idle, position_ms: 0, ..s }
             }
         }
         .Seek(ms) => AppState { position_ms: ms, ..s }
-        .Search(query) => AppState { search_query: query, search_results: [], ..s }
+        .Search(query) => AppState { search_query: query, search_results: [], screen: .Search, ..s }
         .SearchComplete(results) => AppState { search_results: results, ..s }
         .SetQuality(q) => AppState {
             settings: core.settings.AppSettings { wifi_quality: q, ..s.settings },
@@ -83,6 +128,47 @@ pub fn update(move state: AppState, move msg: Msg) -> AppState {
         }
         .SetLyrics(lyrics) => AppState { lyrics: lyrics, ..s }
         .Tick(ms) => AppState { position_ms: ms, ..s }
+        .Navigate(screen) => AppState { screen: screen, ..s }
+        .AddToQueue(song) => {
+            let tracks = s.queue.tracks
+            tracks.push(move song)
+            AppState {
+                queue: core.queue.PlayQueue { tracks: tracks, ..s.queue },
+                ..s,
+            }
+        }
+        .RemoveFromQueue(idx) => {
+            let tracks = s.queue.tracks
+            if idx < tracks.len() {
+                let _ = tracks.try_remove(idx)
+            }
+            let current = if s.queue.current_index >= tracks.len() && tracks.len() > 0 {
+                tracks.len() - 1
+            } else {
+                s.queue.current_index
+            }
+            AppState {
+                queue: core.queue.PlayQueue { tracks: tracks, current_index: current, ..s.queue },
+                ..s,
+            }
+        }
+        .CycleRepeat => AppState { repeat_mode: next_repeat(s.repeat_mode), ..s }
+        .SetPlaybackSpeed(speed) => AppState {
+            settings: core.settings.AppSettings { playback_speed: speed, ..s.settings },
+            ..s,
+        }
+        .SetCrossfade(secs) => AppState {
+            settings: core.settings.AppSettings { crossfade_seconds: secs, ..s.settings },
+            ..s,
+        }
+        .ToggleSkipSilence => AppState {
+            settings: core.settings.AppSettings { skip_silence: !s.settings.skip_silence, ..s.settings },
+            ..s,
+        }
+        .ToggleGapless => AppState {
+            settings: core.settings.AppSettings { gapless: !s.settings.gapless, ..s.settings },
+            ..s,
+        }
     }
 }
 
@@ -97,6 +183,15 @@ pub fn format_time(ms: u64) -> str {
     if secs < 10 { out.push("0") }
     std.text.push_u64(mut out, secs)
     out
+}
+
+/// Repeat mode display label.
+pub fn repeat_label(mode: RepeatMode) -> str {
+    match mode {
+        .Off => "Repeat Off"
+        .All => "Repeat All"
+        .One => "Repeat One"
+    }
 }
 
 // --- Tests ---
@@ -125,7 +220,22 @@ test "next advances index" {
     assert s.queue.current_index == 1
 }
 
-test "previous wraps around" {
+test "previous wraps with repeat all" {
+    let initial = AppState {
+        queue: core.queue.PlayQueue {
+            tracks: [
+                core.models.Song { video_id: "a", title: "A", artist: "X" },
+                core.models.Song { video_id: "b", title: "B", artist: "Y" },
+            ],
+            current_index: 0,
+            repeat: .All,
+        },
+    }
+    let s = update(move initial, move Msg.Previous)
+    assert s.queue.current_index == 1
+}
+
+test "previous at start with repeat off goes idle" {
     let initial = AppState {
         queue: core.queue.PlayQueue {
             tracks: [
@@ -136,7 +246,7 @@ test "previous wraps around" {
         },
     }
     let s = update(move initial, move Msg.Previous)
-    assert s.queue.current_index == 1
+    assert s.play_state is .Idle
 }
 
 test "seek updates position" {
@@ -184,4 +294,76 @@ test "format_time formats correctly" {
 test "set quality updates settings" {
     let s = update(move AppState {}, move Msg.SetQuality(.Lossless))
     assert s.settings.wifi_quality is .Lossless
+}
+
+test "navigate changes screen" {
+    let s = update(move AppState {}, move Msg.Navigate(.Settings))
+    assert s.screen is .Settings
+}
+
+test "add to queue appends track" {
+    let song = core.models.Song { video_id: "z", title: "Z", artist: "Q" }
+    let s = update(move AppState {}, move Msg.AddToQueue(move song))
+    assert s.queue.tracks.len() == 1
+}
+
+test "remove from queue removes track" {
+    let initial = AppState {
+        queue: core.queue.PlayQueue {
+            tracks: [
+                core.models.Song { video_id: "a", title: "A", artist: "X" },
+                core.models.Song { video_id: "b", title: "B", artist: "Y" },
+            ],
+            current_index: 0,
+        },
+    }
+    let s = update(move initial, move Msg.RemoveFromQueue(0))
+    assert s.queue.tracks.len() == 1
+}
+
+test "cycle repeat mode" {
+    let s = update(move AppState {}, move Msg.CycleRepeat)
+    assert s.repeat_mode is .All
+    let s = update(move s, move Msg.CycleRepeat)
+    assert s.repeat_mode is .One
+    let s = update(move s, move Msg.CycleRepeat)
+    assert s.repeat_mode is .Off
+}
+
+test "set playback speed" {
+    let s = update(move AppState {}, move Msg.SetPlaybackSpeed(1.5))
+    assert s.settings.playback_speed == 1.5
+}
+
+test "set crossfade" {
+    let s = update(move AppState {}, move Msg.SetCrossfade(5))
+    assert s.settings.crossfade_seconds == 5
+}
+
+test "toggle skip silence" {
+    let s = update(move AppState {}, move Msg.ToggleSkipSilence)
+    assert s.settings.skip_silence
+}
+
+test "toggle gapless" {
+    let s = update(move AppState { settings: core.settings.AppSettings { gapless: true } }, move Msg.ToggleGapless)
+    assert !s.settings.gapless
+}
+
+test "search navigates to search screen" {
+    let s = update(move AppState {}, move Msg.Search("test"))
+    assert s.screen is .Search
+    assert s.search_query == "test"
+}
+
+test "repeat label matches mode" {
+    assert repeat_label(.Off) == "Repeat Off"
+    assert repeat_label(.All) == "Repeat All"
+    assert repeat_label(.One) == "Repeat One"
+}
+
+test "next_repeat cycles correctly" {
+    assert next_repeat(.Off) is .All
+    assert next_repeat(.All) is .One
+    assert next_repeat(.One) is .Off
 }

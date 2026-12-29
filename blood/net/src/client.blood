@@ -22,6 +22,21 @@ pub fn lyrics_url() -> str {
     "$BASE_URL/get_lyrics"
 }
 
+/// Build an artist URL (uses the browse endpoint).
+pub fn artist_url() -> str {
+    "$BASE_URL/browse"
+}
+
+/// Build a next/suggestions URL.
+pub fn next_url() -> str {
+    "$BASE_URL/next"
+}
+
+/// Build a home feed URL (uses the browse endpoint).
+pub fn home_url() -> str {
+    "$BASE_URL/browse"
+}
+
 /// Build the standard innertube context JSON fragment (without outer braces).
 pub fn innertube_context_fragment() -> str {
     "\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"1.20231204.01.00\"}}"
@@ -34,4 +49,14 @@ test "base url is set" {
 test "search url includes base" {
     let url = search_url("test")
     assert url.contains("search")
+}
+
+test "next url includes next" {
+    let url = next_url()
+    assert url.contains("next")
+}
+
+test "home url uses browse" {
+    let url = home_url()
+    assert url.contains("browse")
 }

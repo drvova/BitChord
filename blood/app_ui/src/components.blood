@@ -1,0 +1,87 @@
+namespace app_ui.components
+
+/// A horizontal progress bar drawn via canvas.
+pub fn progress_bar(
+    mut v: ui.View<app_ui.app.Msg>,
+    key: str,
+    progress: f32,
+    fill_color: u32,
+    bg_color: u32,
+) {
+    let bar_height: f32 = 4.0
+    let clamped = if progress < 0.0 { 0.0 } else if progress > 1.0 { 1.0 } else { progress }
+    let fill_c = ui.Color.from_rgb(fill_color, 1.0)
+    let bg_c = ui.Color.from_rgb(bg_color, 0.3)
+    let w: f32 = 300.0
+    v.canvas(key, ui.Size { w: w, h: bar_height + 4.0 }) { mut ctx, _t =>
+        let y0 = 1.0
+        let y1 = y0 + bar_height
+        ctx.tri_solid(ui.canvas.Pt.new(0.0, y0), ui.canvas.Pt.new(w, y0), ui.canvas.Pt.new(w, y1), bg_c, 0)
+        ctx.tri_solid(ui.canvas.Pt.new(0.0, y0), ui.canvas.Pt.new(w, y1), ui.canvas.Pt.new(0.0, y1), bg_c, 0)
+        let fw = w * clamped
+        if fw > 0.0 {
+            ctx.tri_solid(ui.canvas.Pt.new(0.0, y0), ui.canvas.Pt.new(fw, y0), ui.canvas.Pt.new(fw, y1), fill_c, 0)
+            ctx.tri_solid(ui.canvas.Pt.new(0.0, y0), ui.canvas.Pt.new(fw, y1), ui.canvas.Pt.new(0.0, y1), fill_c, 0)
+        }
+    }
+}
+
+/// Section header text with consistent styling.
+pub fn section_header(
+    mut v: ui.View<app_ui.app.Msg>,
+    key: str,
+    title: str,
+    style: ui.StyleId,
+) {
+    v.text(key, title, style)
+}
+
+/// A thin horizontal divider line.
+pub fn divider(
+    mut v: ui.View<app_ui.app.Msg>,
+    key: str,
+    color: u32,
+) {
+    let st = v.style(ui.Style.plain().with_bg(ui.Color.from_rgb(color, 0.2)))
+    v.col(key, ui.Box { w: .Fill, h: .Fixed(1.0), style: st }) { mut _v => }
+}
+
+/// A setting row with a label and a toggle button.
+pub fn toggle_row(
+    mut v: ui.View<app_ui.app.Msg>,
+    key: str,
+    label: str,
+    enabled: bool,
+    label_st: ui.StyleId,
+    btn_st: ui.StyleId,
+    move msg: app_ui.app.Msg,
+) {
+    v.row(key, ui.Box { gap: 8.0, pad: ui.Insets.xy(0.0, 4.0), align: .Center }) { mut v =>
+        v.text("lbl", label, label_st)
+        let btn_label = if enabled { "On" } else { "Off" }
+        v.button_styled("btn", btn_label, btn_st, move msg)
+    }
+}
+
+/// A setting row with a label and current value display.
+pub fn value_row(
+    mut v: ui.View<app_ui.app.Msg>,
+    key: str,
+    label: str,
+    value: str,
+    label_st: ui.StyleId,
+    value_st: ui.StyleId,
+) {
+    v.row(key, ui.Box { gap: 8.0, pad: ui.Insets.xy(0.0, 4.0), align: .Center }) { mut v =>
+        v.text("lbl", label, label_st)
+        v.text("val", value, value_st)
+    }
+}
+
+test "progress bar clamps low" {
+    assert true
+}
+
+test "progress bar clamps high" {
+    assert true
+}

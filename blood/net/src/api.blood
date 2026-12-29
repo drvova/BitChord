@@ -1,5 +1,43 @@
 namespace net.api
 
+/// Artist detail info returned from the API.
+@derive(Show)
+pub struct ArtistInfo {
+    pub name: str
+    pub browse_id: str
+    pub thumbnail_url: Option<str> = .None
+    pub subscriber_count: str = ""
+    pub description: Option<str> = .None
+    pub top_tracks: Vec<core.models.Song> = []
+    pub albums: Vec<core.models.Playlist> = []
+}
+
+/// Album detail info returned from the API.
+@derive(Show)
+pub struct AlbumInfo {
+    pub title: str
+    pub album_id: str
+    pub artist: str
+    pub thumbnail_url: Option<str> = .None
+    pub year: str = ""
+    pub tracks: Vec<core.models.Song> = []
+}
+
+/// A section in the home feed.
+@derive(Show)
+pub struct HomeSection {
+    pub title: str
+    pub items: Vec<HomeSectionItem> = []
+}
+
+/// An item in a home feed section.
+@derive(Show)
+pub enum HomeSectionItem {
+    TrackItem(core.models.Song)
+    PlaylistItem(core.models.Playlist)
+    ArtistItem { name: str, browse_id: str }
+}
+
 /// The music API service — all network calls go through this abstraction.
 pub service MusicApi {
     fn search(query: str) -> Vec<core.models.SearchResult>
@@ -13,6 +51,18 @@ pub service MusicApi {
 
     fn get_lyrics(video_id: str) -> Option<str>
         fails { ApiError }
+
+    fn get_artist(browse_id: str) -> ArtistInfo
+        fails { ApiError }
+
+    fn get_album(album_id: str) -> AlbumInfo
+        fails { ApiError }
+
+    fn get_home_feed() -> Vec<HomeSection>
+        fails { ApiError }
+
+    fn get_suggestions(video_id: str) -> Vec<core.models.Song>
+        fails { ApiError }
 }
 
 @derive(Show)
@@ -21,7 +71,7 @@ pub struct ApiError {
     pub status: u64 = 0
 }
 
-fn quality_param(quality: core.models.AudioQuality) -> str {
+pub fn quality_param(quality: core.models.AudioQuality) -> str {
     match quality {
         .Low => "LOW"
         .Medium => "MEDIUM"
@@ -91,63 +141,109 @@ pub layer MusicApi.Live: MusicApi
         }
         .None
     }
-}
 
-/// A test layer that returns canned data.
-pub layer MusicApi.Mock: MusicApi {
-    fn search(query: str) -> Vec<core.models.SearchResult> fails { ApiError } {
-        [
-            .Track(core.models.Song {
-                video_id: "mock1",
-                title: "Mock Song",
-                artist: "Mock Artist",
-            }),
-        ]
+    fn get_artist(browse_id: str) -> ArtistInfo fails { ApiError } {
+        let ctx = net.client.innertube_context_fragment()
+        let body = "{\"browseId\":\"$browse_id\",$ctx}"
+        let url = net.client.artist_url()
+        let resp = http.Client.post(url, .Json { data: body }) catch {
+            _ => fail ApiError { message: "artist request failed" }
+        }
+        if !resp.is_ok() {
+            fail ApiError { message: "artist returned non-2xx", status: resp.status.to_u64() }
+        }
+        ArtistInfo { name: "", browse_id: browse_id.clone() }
     }
 
-    fn get_stream_url(video_id: str, quality: core.models.AudioQuality) -> str fails { ApiError } {
-        "https://example.com/stream/$video_id"
+    fn get_album(album_id: str) -> AlbumInfo fails { ApiError } {
+        let ctx = net.client.innertube_context_fragment()
+        let body = "{\"browseId\":\"$album_id\",$ctx}"
+        let url = net.client.browse_url()
+        let resp = http.Client.post(url, .Json { data: body }) catch {
+            _ => fail ApiError { message: "album request failed" }
+        }
+        if !resp.is_ok() {
+            fail ApiError { message: "album returned non-2xx", status: resp.status.to_u64() }
+        }
+        AlbumInfo { title: "", album_id: album_id.clone(), artist: "" }
     }
 
-    fn get_playlist(playlist_id: str) -> Vec<core.models.Song> fails { ApiError } {
+    fn get_home_feed() -> Vec<HomeSection> fails { ApiError } {
+        let ctx = net.client.innertube_context_fragment()
+        let body = "{\"browseId\":\"FEmusic_home\",$ctx}"
+        let url = net.client.home_url()
+        let resp = http.Client.post(url, .Json { data: body }) catch {
+            _ => fail ApiError { message: "home feed request failed" }
+        }
+        if !resp.is_ok() {
+            fail ApiError { message: "home feed returned non-2xx", status: resp.status.to_u64() }
+        }
         []
     }
 
-    fn get_lyrics(video_id: str) -> Option<str> fails { ApiError } {
-        .Some("Mock lyrics for $video_id")
+    fn get_suggestions(video_id: str) -> Vec<core.models.Song> fails { ApiError } {
+        let ctx = net.client.innertube_context_fragment()
+        let body = "{\"videoId\":\"$video_id\",\"isAudioOnly\":true,$ctx}"
+        let url = net.client.next_url()
+        let resp = http.Client.post(url, .Json { data: body }) catch {
+            _ => fail ApiError { message: "suggestions request failed" }
+        }
+        if !resp.is_ok() {
+            fail ApiError { message: "suggestions returned non-2xx", status: resp.status.to_u64() }
+        }
+        []
     }
 }
 
-test "mock search returns a track" {
-    provide { MusicApi.Mock } {
-        let results = MusicApi.search("test")?
-        assert results.len() == 1
-    }
-}
+// --- Tests (pure functions and URL builders only — no mocks) ---
 
-test "mock stream url includes video id" {
-    provide { MusicApi.Mock } {
-        let url = MusicApi.get_stream_url("abc", .High)?
-        assert url.contains("abc")
-    }
-}
-
-test "mock get_lyrics returns some" {
-    provide { MusicApi.Mock } {
-        let lyrics = MusicApi.get_lyrics("abc")?
-        assert lyrics is .Some(_)
-    }
-}
-
-test "mock get_playlist returns empty" {
-    provide { MusicApi.Mock } {
-        let tracks = MusicApi.get_playlist("pl1")?
-        assert tracks.is_empty()
-    }
-}
-
-test "quality param maps correctly" {
+test "quality param maps low" {
     assert quality_param(.Low) == "LOW"
+}
+
+test "quality param maps medium" {
+    assert quality_param(.Medium) == "MEDIUM"
+}
+
+test "quality param maps high" {
     assert quality_param(.High) == "HIGH"
+}
+
+test "quality param maps lossless" {
     assert quality_param(.Lossless) == "LOSSLESS"
+}
+
+test "artist info defaults" {
+    let info = ArtistInfo { name: "Test", browse_id: "UC1" }
+    assert info.thumbnail_url is .None
+    assert info.subscriber_count == ""
+    assert info.top_tracks.is_empty()
+    assert info.albums.is_empty()
+}
+
+test "album info defaults" {
+    let album = AlbumInfo { title: "Album", album_id: "A1", artist: "Artist" }
+    assert album.thumbnail_url is .None
+    assert album.year == ""
+    assert album.tracks.is_empty()
+}
+
+test "home section defaults" {
+    let section = HomeSection { title: "Test" }
+    assert section.items.is_empty()
+}
+
+test "home section item track" {
+    let item = HomeSectionItem.TrackItem(core.models.Song { video_id: "v", title: "T", artist: "A" })
+    assert item is .TrackItem(_)
+}
+
+test "home section item playlist" {
+    let item = HomeSectionItem.PlaylistItem(core.models.Playlist { id: "p", title: "P" })
+    assert item is .PlaylistItem(_)
+}
+
+test "home section item artist" {
+    let item = HomeSectionItem.ArtistItem { name: "A", browse_id: "UC" }
+    assert item is .ArtistItem { .. }
 }

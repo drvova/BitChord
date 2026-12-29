@@ -1,0 +1,303 @@
+namespace player.audio_fx
+
+/// One parametric EQ band.
+@derive(Copy, Show)
+pub struct EqBand {
+    pub frequency: f32
+    pub gain_db: f32
+    pub q: f32 = 1.0
+}
+
+/// Crossfade interpolation curve.
+@derive(Copy, Eq, Show)
+pub enum CrossfadeCurve {
+    Linear
+    EqualPower
+    SCurve
+}
+
+/// Crossfade configuration.
+@derive(Copy, Show)
+pub struct CrossfadeConfig {
+    pub duration_ms: u64 = 0
+    pub curve: CrossfadeCurve = .Linear
+}
+
+/// Crossfade state machine.
+@derive(Copy, Show)
+pub enum CrossfadeState {
+    Idle
+    FadingOut { progress: f32 }
+    FadingIn { progress: f32 }
+}
+
+/// Normalization mode.
+@derive(Copy, Eq, Show)
+pub enum NormalizationMode {
+    Off
+    Track
+    Album
+}
+
+/// Return EQ band definitions for a preset.
+pub fn eq_bands_for_preset(preset: core.models.EqPreset) -> Vec<EqBand> {
+    match preset {
+        .Flat => []
+        .BassBoost => [
+            EqBand { frequency: 60.0, gain_db: 6.0, q: 0.7 },
+            EqBand { frequency: 150.0, gain_db: 4.0, q: 1.0 },
+            EqBand { frequency: 400.0, gain_db: 1.0, q: 1.0 },
+        ]
+        .VocalBoost => [
+            EqBand { frequency: 300.0, gain_db: -1.0, q: 1.0 },
+            EqBand { frequency: 1000.0, gain_db: 3.0, q: 0.8 },
+            EqBand { frequency: 3000.0, gain_db: 4.0, q: 1.0 },
+            EqBand { frequency: 5000.0, gain_db: 2.0, q: 1.0 },
+        ]
+        .Treble => [
+            EqBand { frequency: 4000.0, gain_db: 3.0, q: 1.0 },
+            EqBand { frequency: 8000.0, gain_db: 5.0, q: 0.7 },
+            EqBand { frequency: 12000.0, gain_db: 4.0, q: 0.7 },
+        ]
+        .Loudness => [
+            EqBand { frequency: 60.0, gain_db: 5.0, q: 0.7 },
+            EqBand { frequency: 400.0, gain_db: -2.0, q: 1.0 },
+            EqBand { frequency: 2000.0, gain_db: 1.0, q: 1.0 },
+            EqBand { frequency: 8000.0, gain_db: 4.0, q: 0.7 },
+        ]
+        .Electronic => [
+            EqBand { frequency: 60.0, gain_db: 5.0, q: 0.7 },
+            EqBand { frequency: 200.0, gain_db: 3.0, q: 1.0 },
+            EqBand { frequency: 3000.0, gain_db: -2.0, q: 1.0 },
+            EqBand { frequency: 8000.0, gain_db: 4.0, q: 0.7 },
+        ]
+        .Classical => [
+            EqBand { frequency: 200.0, gain_db: -1.0, q: 1.0 },
+            EqBand { frequency: 1000.0, gain_db: 1.0, q: 1.0 },
+            EqBand { frequency: 4000.0, gain_db: 2.0, q: 1.0 },
+            EqBand { frequency: 10000.0, gain_db: 3.0, q: 0.7 },
+        ]
+        .Rock => [
+            EqBand { frequency: 80.0, gain_db: 4.0, q: 0.7 },
+            EqBand { frequency: 500.0, gain_db: -1.0, q: 1.0 },
+            EqBand { frequency: 2000.0, gain_db: 2.0, q: 1.0 },
+            EqBand { frequency: 6000.0, gain_db: 3.0, q: 0.7 },
+        ]
+    }
+}
+
+/// Apply a dB gain to every sample in a raw interleaved stereo buffer.
+pub fn apply_gain(move samples: Vec<f32>, gain_db: f32) -> Vec<f32> {
+    let buf = samples
+    let gain = audio.db_to_lin(gain_db)
+    let len = buf.len()
+    let i: u64 = 0
+    while i < len {
+        buf[i] = buf[i] * gain
+        i = i + 1
+    }
+    buf
+}
+
+/// Soft-clip every sample using tanh saturation.
+pub fn apply_soft_clip(move samples: Vec<f32>) -> Vec<f32> {
+    let buf = samples
+    let len = buf.len()
+    let i: u64 = 0
+    while i < len {
+        buf[i] = audio.tanh7(buf[i])
+        i = i + 1
+    }
+    buf
+}
+
+/// Compute the peak absolute amplitude in a sample buffer.
+pub fn compute_peak(samples: [f32]) -> f32 {
+    let peak: f32 = 0.0
+    let len = samples.len()
+    let i: u64 = 0
+    while i < len {
+        let abs_val = if samples[i] < 0.0 { -samples[i] } else { samples[i] }
+        if abs_val > peak { peak = abs_val }
+        i = i + 1
+    }
+    peak
+}
+
+/// Normalize a sample buffer to a target dB level.
+pub fn normalize(move samples: Vec<f32>, target_db: f32) -> Vec<f32> {
+    let buf = samples
+    let peak = compute_peak(buf.view_of())
+    if peak < 0.0001 { return buf }
+    let target_lin = audio.db_to_lin(target_db)
+    let gain = target_lin / peak
+    let len = buf.len()
+    let i: u64 = 0
+    while i < len {
+        buf[i] = buf[i] * gain
+        i = i + 1
+    }
+    buf
+}
+
+/// Compute outgoing and incoming gains for a crossfade at position t (0..1).
+pub fn crossfade_gain(curve: CrossfadeCurve, t: f32) -> (f32, f32) {
+    let tc = audio.clamp_f32(t, 0.0, 1.0)
+    match curve {
+        .Linear => (1.0 - tc, tc)
+        .EqualPower => {
+            let pan = tc * 2.0 - 1.0
+            let (left, right) = audio.equal_power_pan(pan)
+            let inv_sqrt2: f32 = 0.70710678
+            (left * inv_sqrt2, right * inv_sqrt2)
+        }
+        .SCurve => {
+            let s = tc * tc * (3.0 - 2.0 * tc)
+            (1.0 - s, s)
+        }
+    }
+}
+
+/// Mix two equal-length interleaved stereo sample buffers at crossfade position t.
+pub fn mix_crossfade(move outgoing: Vec<f32>, move incoming: Vec<f32>, t: f32, curve: CrossfadeCurve) -> Vec<f32> {
+    let out = outgoing
+    let inc = incoming
+    let (g_out, g_in) = crossfade_gain(curve, t)
+    let len = out.len()
+    let inc_len = inc.len()
+    let mix_len = if len < inc_len { len } else { inc_len }
+    let result: Vec<f32> = Vec.with_capacity(mix_len)
+    let i: u64 = 0
+    while i < mix_len {
+        result.push(out[i] * g_out + inc[i] * g_in)
+        i = i + 1
+    }
+    result
+}
+
+// --- Tests ---
+
+test "apply_gain 0dB is identity" {
+    let samples: Vec<f32> = [0.5, -0.3, 0.8, -0.1]
+    let result = apply_gain(move samples, 0.0)
+    let diff = result[0] - 0.5
+    assert diff < 0.01
+    assert diff > -0.01
+}
+
+test "apply_gain positive dB increases amplitude" {
+    let samples: Vec<f32> = [0.25, -0.25]
+    let result = apply_gain(move samples, 6.0)
+    assert result[0] > 0.45
+    assert result[0] < 0.55
+}
+
+test "apply_soft_clip limits to tanh range" {
+    let samples: Vec<f32> = [3.0, -3.0, 0.5, -0.5]
+    let result = apply_soft_clip(move samples)
+    let i: u64 = 0
+    while i < result.len() {
+        assert result[i] <= 1.0
+        assert result[i] >= -1.0
+        i = i + 1
+    }
+}
+
+test "compute_peak finds maximum" {
+    let samples: Vec<f32> = [0.1, -0.5, 0.3, -0.9]
+    let peak = compute_peak(samples.view_of())
+    let diff = peak - 0.9
+    assert diff < 0.001
+    assert diff > -0.001
+}
+
+test "compute_peak of silence is zero" {
+    let samples: Vec<f32> = [0.0, 0.0, 0.0, 0.0]
+    let peak = compute_peak(samples.view_of())
+    assert peak == 0.0
+}
+
+test "normalize scales to target" {
+    let samples: Vec<f32> = [0.5, -0.5, 0.25, -0.25]
+    let result = normalize(move samples, 0.0)
+    let peak = compute_peak(result.view_of())
+    let diff = peak - 1.0
+    assert diff < 0.01
+    assert diff > -0.01
+}
+
+test "normalize of silence is no-op" {
+    let samples: Vec<f32> = [0.0, 0.0]
+    let result = normalize(move samples, 0.0)
+    assert result[0] == 0.0
+}
+
+test "crossfade_gain linear at t=0" {
+    let (g_out, g_in) = crossfade_gain(.Linear, 0.0)
+    assert g_out == 1.0
+    assert g_in == 0.0
+}
+
+test "crossfade_gain linear at t=1" {
+    let (g_out, g_in) = crossfade_gain(.Linear, 1.0)
+    assert g_out == 0.0
+    assert g_in == 1.0
+}
+
+test "crossfade_gain linear at t=0.5" {
+    let (g_out, g_in) = crossfade_gain(.Linear, 0.5)
+    assert g_out == 0.5
+    assert g_in == 0.5
+}
+
+test "crossfade_gain scurve at boundaries" {
+    let (g_out_0, g_in_0) = crossfade_gain(.SCurve, 0.0)
+    assert g_out_0 == 1.0
+    assert g_in_0 == 0.0
+    let (g_out_1, g_in_1) = crossfade_gain(.SCurve, 1.0)
+    assert g_out_1 == 0.0
+    assert g_in_1 == 1.0
+}
+
+test "mix_crossfade at t=0 is outgoing only" {
+    let outgoing: Vec<f32> = [1.0, 1.0]
+    let incoming: Vec<f32> = [0.5, 0.5]
+    let result = mix_crossfade(move outgoing, move incoming, 0.0, .Linear)
+    assert result[0] == 1.0
+    assert result[1] == 1.0
+}
+
+test "mix_crossfade at t=1 is incoming only" {
+    let outgoing: Vec<f32> = [1.0, 1.0]
+    let incoming: Vec<f32> = [0.5, 0.5]
+    let result = mix_crossfade(move outgoing, move incoming, 1.0, .Linear)
+    assert result[0] == 0.5
+    assert result[1] == 0.5
+}
+
+test "eq_bands_for_preset flat returns empty" {
+    let bands = eq_bands_for_preset(.Flat)
+    assert bands.is_empty()
+}
+
+test "eq_bands_for_preset bass_boost returns 3 bands" {
+    let bands = eq_bands_for_preset(.BassBoost)
+    assert bands.len() == 3
+}
+
+test "eq_bands_for_preset vocal_boost returns 4 bands" {
+    let bands = eq_bands_for_preset(.VocalBoost)
+    assert bands.len() == 4
+}
+
+test "eq_bands_for_preset rock returns 4 bands" {
+    let bands = eq_bands_for_preset(.Rock)
+    assert bands.len() == 4
+}
+
+test "crossfade_gain equal_power at boundaries" {
+    let (g_out_0, g_in_0) = crossfade_gain(.EqualPower, 0.0)
+    assert g_in_0 < 0.01
+    let (g_out_1, g_in_1) = crossfade_gain(.EqualPower, 1.0)
+    assert g_out_1 < 0.01
+}

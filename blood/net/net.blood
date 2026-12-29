@@ -170,7 +170,7 @@ pub fn fetch(url: str, body: [u8], head: str) -> Vec<u8> needs { http.Client } {
             if form(text) { http.ClientRequest.post(url).with_text_body(text).with_header("Content-Type", "application/x-www-form-urlencoded")? } else { http.ClientRequest.post(url).with_json_body(text) }
         }
         // The sound's servers compare who asks with who was given the link.
-        let sound = url.contains("youtube.com/youtubei/v1/player?") || url.contains(".googlevideo.com/")
+        let sound = url.contains("www.youtube.com/youtubei/v1/player?") || url.contains(".googlevideo.com/")
         let words = url.contains("${bitchord.lrclib.HOST}/")
         let dressed = if words { (move ask).with_header("User-Agent", bitchord.lrclib.AGENT)? } else if sound { (move ask).with_header("User-Agent", bitchord.catalog.PLAYER_AGENT)? } else if !of_music(url) { (move ask).with_header("User-Agent", AGENT)? } else {
             (move ask).with_header("User-Agent", AGENT)?.with_header("Origin", "https://music.youtube.com")?

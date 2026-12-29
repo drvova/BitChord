@@ -19,8 +19,9 @@ pub extern service Player {
     fn live() -> u32 = "bc_audio_live"
     /// Seconds of it that are here and not yet played, or -1.
     fn live_here(live: u32) -> f64 = "bc_audio_live_here"
-    /// Takes in its next piece. False when there is nothing to play in it.
-    fn live_feed(live: u32, bytes: [u8]) -> bool = "bc_audio_live_feed"
+    /// Takes in its next piece. `lock` is empty, or its key and then its vector, 16 bytes each. False
+    /// when there is nothing to play in it.
+    fn live_feed(live: u32, bytes: [u8], lock: [u8]) -> bool = "bc_audio_live_feed"
     fn live_over(live: u32) = "bc_audio_live_over"
     /// Puts it on the live deck or the waiting one: 0, -1 when it is gone, or -2 when too little is here.
     fn load_live(live: u32, waiting: bool) -> f64 = "bc_audio_live_load"

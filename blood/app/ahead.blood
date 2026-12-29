@@ -55,7 +55,7 @@ fn tend_words(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
 /// Puts songs like the ones in it at the end of an online queue, before it runs out.
 fn tend_ahead(mut s: State) needs { bitchord.net.Net } {
     let n = s.queue.order.len()
-    if !s.radio || n == 0 || s.queue.repeat != .Off || s.now.live { return }
+    if !s.radio || n == 0 || s.queue.repeat != .Off || s.now.live || !s.online.source.is_empty() { return }
     if s.ahead.request == 0 {
         if s.queue.at + 1 + LOW <= n { return }
         // Like the last one, unless that has been tried.
@@ -93,4 +93,5 @@ fn forget_ahead(mut s: State) {
     if s.ahead.request != 0 { s.online.dropped.push(s.ahead.request) }
     s.ahead = Asked {}
     s.suggested = []
+    s.online.let_go()
 }

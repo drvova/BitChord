@@ -185,8 +185,9 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
     match move msg {
         .Tick => {
             s.ticking = false
-            s.live.turn()
-            s.coming.turn()
+            let me = s.who.clone()
+            s.live.turn(me)
+            s.coming.turn(me)
             tick(mut s)
             tend_words(mut s)
             tend_ahead(mut s)
@@ -194,6 +195,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_account(mut s)
             let who = s.who.clone()
             s.online.poll(who)
+            follow_source(mut s)
         }
         .Show { tab } => show(mut s, tab)
         .Follow { item } => if item.video.is_empty() { s.online.open(item) } else { play_online(mut s, item) }

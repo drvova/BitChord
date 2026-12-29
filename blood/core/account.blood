@@ -1,6 +1,6 @@
 /// A YouTube Music sign-in: the browser's cookie, who it is for, and how a request is signed with it.
 /// Ported from `SessionScope` and `sapisidHash` in `Innertube.kt`. Only requests to
-/// music.youtube.com are ever signed.
+/// music.youtube.com are signed, and the one that asks for a song's sound.
 namespace bitchord.account
 
 pub struct Session {
@@ -68,13 +68,17 @@ priv fn whom(raw: str) -> str {
 }
 
 /// The headers of a signed request, a line each, at `now` in seconds since 1970. "" when signed out.
-pub fn Session.headers(s: Session, now: u64) -> str {
+pub fn Session.headers(s: Session, now: u64) -> str { s.sign(bitchord.catalog.ORIGIN, "X-YouTube-Client-Name: 67\nX-YouTube-Client-Version: ${bitchord.catalog.VERSION}\n", now) }
+
+/// The same for the request that asks for a song's sound, which goes to YouTube itself.
+pub fn Session.player_headers(s: Session, now: u64) -> str { s.sign("https://www.youtube.com", "X-YouTube-Client-Name: 101\nX-YouTube-Client-Version: 0.1\nOrigin: https://www.youtube.com\n", now) }
+
+priv fn Session.sign(s: Session, origin: str, client: str, now: u64) -> str {
     if !s.on() { return "" }
-    let origin = bitchord.catalog.ORIGIN
     let digest = std.crypto.sha1(std.bytes.of_str("$now ${secret(s.cookie)} $origin"))
     let hash = ""
     for b in digest { for d in [b >> 4, b & 15] { hash.push(HEX[d.to_u64()..d.to_u64() + 1]) } }
-    let out = "Cookie: ${s.cookie}\nAuthorization: SAPISIDHASH ${now}_$hash\nX-Origin: $origin\nX-Goog-AuthUser: ${s.index}\nX-YouTube-Client-Name: 67\nX-YouTube-Client-Version: ${bitchord.catalog.VERSION}\n"
+    let out = "Cookie: ${s.cookie}\nAuthorization: SAPISIDHASH ${now}_$hash\nX-Origin: $origin\nX-Goog-AuthUser: ${s.index}\n$client"
     if !s.page_id.is_empty() { out.push("X-Goog-PageId: ${s.page_id}\n") }
     if !s.visitor.is_empty() { out.push("X-Goog-Visitor-Id: ${s.visitor}\n") }
     out

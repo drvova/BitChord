@@ -81,7 +81,8 @@ fn tend_saving(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, st
         s.to_save = s.to_save.slice(1, s.to_save.len()).clone()
         s.saving = Save { feed: Feed.to_keep(next.video), title: next.title.clone(), artist: next.artist.clone(), art: next.art.clone() }
     }
-    s.saving.feed.turn()
+    let me = s.who.clone()
+    s.saving.feed.turn(me)
     if !s.saving.feed.trouble.is_empty() {
         s.problem = .Some("Can't download ${s.saving.title}: ${s.saving.feed.trouble}")
         stop_saving(mut s)

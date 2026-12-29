@@ -424,10 +424,19 @@ double bc_audio_live_here(uint32_t id) {
     return l ? (double)live_here(l) / RATE : -1;
 }
 
-// Takes in the next piece. False when there is nothing to play in it.
-bool bc_audio_live_feed(uint32_t id, const uint8_t *bytes, size_t len) {
+// Takes in the next piece. `lock` is empty, or the 16 bytes of its key and the 16 of its vector.
+// False when there is nothing to play in it.
+bool bc_audio_live_feed(uint32_t id, const uint8_t *bytes, size_t len, const uint8_t *lock, size_t lock_len) {
     Live *l = find_live(id);
-    return l && live_feed(l, bytes, len);
+    if (!l || !len) return false;
+    if (lock_len != 32) return !lock_len && live_feed(l, bytes, len);
+    uint8_t *open = malloc(len);
+    if (!open) return false;
+    memcpy(open, bytes, len);
+    size_t n = cbc_unlock(open, len, lock);
+    bool good = n && live_feed(l, open, n);
+    free(open);
+    return good;
 }
 
 // The last piece is in.

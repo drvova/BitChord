@@ -3,7 +3,34 @@
 namespace bitchord.hls
 
 @derive(Eq, Show)
-pub struct Piece { pub number: u64, pub url: str }
+pub struct Piece {
+    pub number: u64
+    pub url: str
+    pub lock: Lock = Lock {}
+    /// What has to be read before it, when it is a fragment of an MP4: the settings, or "".
+    pub head: str = ""
+    pub head_lock: Lock = Lock {}
+}
+
+/// How a piece is locked: `METHOD=AES-128`, whose key is a file of 16 bytes at `key`. "" when it isn't.
+@derive(Eq, Show)
+pub struct Lock { pub key: str = "", pub vector: Vec<u8> = [] }
+
+/// The 16 bytes in `0x…`, or none.
+priv fn vector(hex: str) -> Vec<u8> {
+    if hex.len() != 34 || !hex.lower().starts_with("0x") { return [] }
+    let out: Vec<u8> = []
+    for i in 1..17 {
+        let one: u8 = 0
+        for j in 0..2 {
+            let c = hex.byte(i * 2 + j)
+            let digit = if c >= '0' && c <= '9' { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else if c >= 'A' && c <= 'F' { c - 'A' + 10 } else { return [] }
+            one = one << 4 | digit
+        }
+        out.push(one)
+    }
+    out
+}
 
 @derive(Eq, Show)
 pub struct Media {
@@ -87,15 +114,39 @@ pub fn media(text: str, base: str) -> Option<Media> {
     if !text.trim().starts_with("#EXTM3U") { return .None }
     let out = Media {}
     let number: u64 = 0
+    let lock = Lock {}
+    let head = ""
+    let head_lock = Lock {}
     for raw in text.lines() {
         let line = raw.trim()
         if line.starts_with("#EXT-X-MEDIA-SEQUENCE:") { number = std.num.parse_u64(line[22..line.len()].trim()) ?? 0 }
         else if line.starts_with("#EXT-X-TARGETDURATION:") { out.target = std.num.max(std.num.parse_u64(line[22..line.len()].trim()) ?? 5, 1) }
         else if line == "#EXT-X-ENDLIST" { out.over = true }
-        // Fragmented MP4, or a lock.
-        else if line.starts_with("#EXT-X-MAP:") { return .None }
-        else if line.starts_with("#EXT-X-KEY:") && attribute(line, "METHOD") != "NONE" { return .None }
-        else if !line.is_empty() && !line.starts_with("#") { out.pieces.push(Piece { number, url: resolve(base, line) }); number += 1 }
+        else if line.starts_with("#EXT-X-MAP:") {
+            // A part of a file can't be asked for.
+            if attribute(line, "URI").is_empty() || !attribute(line, "BYTERANGE").is_empty() { return .None }
+            head = resolve(base, attribute(line, "URI"))
+            head_lock = lock.clone()
+        }
+        else if line.starts_with("#EXT-X-BYTERANGE:") { return .None }
+        else if line.starts_with("#EXT-X-KEY:") {
+            let method = attribute(line, "METHOD")
+            if method == "NONE" { lock = Lock {}; continue }
+            let form = attribute(line, "KEYFORMAT")
+            // The others are DRM, which gives its key to certified players alone.
+            if method != "AES-128" || (!form.is_empty() && form != "identity") || attribute(line, "URI").is_empty() { return .None }
+            lock = Lock { key: resolve(base, attribute(line, "URI")), vector: vector(attribute(line, "IV")) }
+        }
+        else if !line.is_empty() && !line.starts_with("#") {
+            let own = lock.clone()
+            // Without a vector it is the piece's number.
+            if !own.key.is_empty() && own.vector.len() != 16 {
+                own.vector = std.Vec.filled<u8>(8, 0)
+                for i in 0..8 { own.vector.push((number >> (56 - i * 8) & 255).to_u8()) }
+            }
+            out.pieces.push(Piece { number, url: resolve(base, line), lock: own, head: head.clone(), head_lock: head_lock.clone() })
+            number += 1
+        }
     }
     .Some(out)
 }

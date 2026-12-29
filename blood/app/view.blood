@@ -322,6 +322,9 @@ priv fn section(mut v: ui.View<Msg>, key: str, text: str) {
 priv const CARD: f32 = 150.0
 priv const CARD_GAP: f32 = 12.0
 
+/// Rows of a list that are drawn at a time, a third of them above the screen.
+priv const LONG: u64 = 120
+
 /// The shelves of a page, or what stands in for them.
 priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: bool) {
     let note = ui.Box { gap: 14.0, align: .Center, pad: sides(22.0, 64.0) }
@@ -345,7 +348,15 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
                 for at in p.along[i]..to { online_row(s, mut v, at, shelf.items[at], at + 1 < to, width) }
             } else if shelf.list {
                 if headed && !shelf.title.is_empty() { section(mut v, "head", shelf.title) }
-                for at in 0..shelf.items.len() { online_row(s, mut v, at, shelf.items[at], at + 1 < shelf.items.len(), width) }
+                // Of a long list only what is near the screen is drawn; the rest is room.
+                let n = shelf.items.len()
+                let near = if i == s.online.near_shelf { s.online.near_item } else if i < s.online.near_shelf { n } else { 0 }
+                let from = if n <= LONG || near <= LONG / 3 { 0 } else { std.num.min(near - LONG / 3, n - LONG) }
+                let to = if n <= LONG { n } else { std.num.min(from + LONG, n) }
+                let each = 60.0 + s.gallery.hairline()
+                if from > 0 { gap(mut v, "above", from.to_f32() * each) }
+                for at in from..to { online_row(s, mut v, at, shelf.items[at], at + 1 < n, width) }
+                if to < n { gap(mut v, "below", (n - to).to_f32() * each) }
             } else if shelf.grid {
                 if headed && !shelf.title.is_empty() { section(mut v, "head", shelf.title) }
                 let across = std.num.max(((width - 2.0 * GUTTER + CARD_GAP) / (CARD + CARD_GAP)).to_u64(), 2)
@@ -860,7 +871,8 @@ priv fn queue(s: State, mut v: ui.View<Msg>, width: f32) {
     v.scroll("queue", ui.Box { h: .Fill }) { mut v =>
         let from = s.queue.at + 1
         if from >= s.queue.order.len() { words(mut v, "none", "Nothing after this song", 14.0, REGULAR, white(0.55)) }
-        for at in from..s.queue.order.len() {
+        // The end of a very long queue can wait.
+        for at in from..std.num.min(s.queue.order.len(), from + 200) {
             let song = s.queue.order[at]
             let style = v.style(ui.Style { radius: 8.0, hover_bg: .Some(white(0.06)), pressed_bg: .Some(white(0.06)) })
             v.row_ix(at, ui.Box { h: .Fixed { pt: 56.0 }, gap: 12.0, align: .Center, style }) { mut v =>

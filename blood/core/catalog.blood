@@ -63,10 +63,13 @@ pub fn link(video: str) -> str { "$ORIGIN/watch?v=$video" }
 /// The client that is asked for the sound, and how it names itself.
 pub const PLAYER: str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
 pub const PLAYER_AGENT: str = "com.google.visionos.youtube/0.1 (RealityDevice14,1; U; CPU visionOS 2_5 like Mac OS X; en_US)"
-priv const PLAYER_CONTEXT: str = "\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"0.1\",\"deviceMake\":\"Apple\",\"deviceModel\":\"RealityDevice14,1\",\"osName\":\"visionOS\",\"osVersion\":\"2.5.22F76\",\"hl\":\"en\",\"gl\":\"US\"}}"
+priv const PLAYER_CONTEXT: str = "\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"0.1\",\"deviceMake\":\"Apple\",\"deviceModel\":\"RealityDevice14,1\",\"osName\":\"visionOS\",\"osVersion\":\"2.5.22F76\",\"hl\":\"en\",\"gl\":\"US\"}"
 
-/// The address and the body to ask for a song's sound with.
-pub fn player(video: str) -> (str, str) { (PLAYER, "{$PLAYER_CONTEXT,\"videoId\":${quoted(video)}}") }
+/// The address and the body to ask for a song's sound with, as nobody in particular or as `who`.
+pub fn player(video: str, who: bitchord.account.Session) -> (str, str) {
+    let user = if who.user.is_empty() { "" } else { ",\"user\":{\"onBehalfOfUser\":${quoted(who.user)}}" }
+    (PLAYER, "{$PLAYER_CONTEXT$user},\"videoId\":${quoted(video)}}")
+}
 
 @derive(Eq, Show)
 pub enum Sound {

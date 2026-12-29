@@ -12,8 +12,17 @@ test "hls: picks sound alone, or else the lightest version that has sound" {
 test "hls: numbers the pieces, sees the end, and turns down what it can't read" {
     let .Some(m) = bitchord.hls.media("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:41\n#EXTINF:5.0,\na.ts\n#EXTINF:5.0,\nhttps://x.test/b.ts\r\n#EXT-X-ENDLIST", "https://h.test/l/i.m3u8") else { assert false; return }
     assert m.target == 6 && m.over && m.pieces.len() == 2 && m.pieces[0].number == 41 && m.pieces[0].url == "https://h.test/l/a.ts" && m.pieces[1].url == "https://x.test/b.ts"
-    assert bitchord.hls.media("#EXTM3U\n#EXT-X-MAP:URI=\"i\"", "") is .None && bitchord.hls.media("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"", "") is .None
+    assert bitchord.hls.media("#EXTM3U\n#EXT-X-MAP:URI=\"i\",BYTERANGE=\"9@0\"", "") is .None && bitchord.hls.media("#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"", "") is .None && bitchord.hls.media("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,KEYFORMAT=\"com.apple.streamingkeydelivery\",URI=\"k\"", "") is .None
     assert bitchord.hls.media("no", "") is .None
+}
+
+test "hls: says which key opens a piece, and what comes before it" {
+    let text = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:258\n#EXT-X-KEY:METHOD=AES-128,URI=\"/k1\"\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:1,\na\n#EXT-X-KEY:METHOD=AES-128,URI=\"/k2\",IV=0x000102030405060708090A0b0c0D0e0f\n#EXTINF:1,\nb\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:1,\nc"
+    let .Some(m) = bitchord.hls.media(text, "https://h.test/l/i") else { assert false; return }
+    assert m.pieces[0].lock.key == "https://h.test/k1" && m.pieces[0].lock.vector == [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2]
+    assert m.pieces[0].head == "https://h.test/l/init.mp4" && m.pieces[0].head_lock.key == "https://h.test/k1"
+    assert m.pieces[1].lock.key == "https://h.test/k2" && m.pieces[1].lock.vector == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    assert m.pieces[2].lock.key == "" && m.pieces[2].number == 260
 }
 
 test "lrclib: asks without what YouTube adds, and takes the version of the same length" {

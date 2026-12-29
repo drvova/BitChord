@@ -35,6 +35,12 @@ pub struct Feed {
     priv heard: u64 = 0
     priv known: u64 = 0
     priv over: bool = false
+    /// The last key fetched and where from, and the last settings taken.
+    priv key: Vec<u8> = []
+    priv key_from: str = ""
+    priv head: str = ""
+    /// It is being asked for as whoever is signed in, after it was refused to nobody in particular.
+    priv signed: bool = false
 }
 
 /// How often one thing is asked for before giving up, some ten seconds in all.
@@ -69,13 +75,14 @@ fn Feed.whole(f: Feed) -> bool { f.size > 0 && f.bytes.len() == f.size }
 fn Feed.busy(f: Feed) -> bool { f.on() && f.trouble.is_empty() && (f.request != 0 || f.stream == 0 || f.live) }
 
 /// Sends what is due and takes in what has come.
-fn Feed.turn(mut f: Feed) needs { bitchord.audio.Player, bitchord.net.Net } {
+fn Feed.turn(mut f: Feed, who: bitchord.account.Session) needs { bitchord.audio.Player, bitchord.net.Net } {
     if !f.on() || !f.trouble.is_empty() { return }
     if f.rest > 0 { f.rest -= 1; return }
     if f.request == 0 {
         if f.url.is_empty() {
-            let (url, body) = bitchord.catalog.player(f.video)
-            f.request = bitchord.net.Net.start(url, body, "")
+            let me = if f.signed { who.clone() } else { bitchord.account.Session {} }
+            let (url, body) = bitchord.catalog.player(f.video, me)
+            f.request = bitchord.net.Net.start(url, body, if f.signed { who.save() } else { "" })
             return
         }
         if f.live { f.ask_live(); return }
@@ -118,6 +125,9 @@ fn Feed.turn(mut f: Feed) needs { bitchord.audio.Player, bitchord.net.Net } {
                 f.list = ""
                 return
             }
+            // Some songs are only for people who have an account.
+            .Refused { .. } if !f.signed && who.on() && f.tries + 1 >= REFUSALS => { f.signed = true; f.tries = 0; return }
+            .Suspicious if !f.signed && who.on() => { f.signed = true; f.tries = 0; return }
             // YouTube says this of songs it plays a moment later too, so it has to say it again.
             .Refused { why } => if f.tries + 1 >= REFUSALS { f.trouble = why.clone(); f.refused = true; return }
             .Suspicious => if f.tries + 1 >= FEED_TRIES { f.trouble = "YouTube turned this network away as a bot"; return }
@@ -146,15 +156,35 @@ priv const LIVE_FROM: u64 = 3
 priv fn Feed.ask_live(mut f: Feed) needs { bitchord.audio.Player, bitchord.net.Net } {
     let here = bitchord.audio.Player.live_here(f.stream)
     if here < 0.0 || here > LIVE_AHEAD { return }
-    if f.pieces.len() > 0 { f.request = bitchord.net.Net.start(f.pieces[0].url, "", ""); return }
+    if f.pieces.len() > 0 { f.request = bitchord.net.Net.start(f.due(), "", ""); return }
     if f.over { bitchord.audio.Player.live_over(f.stream); return }
     f.request = bitchord.net.Net.start(if f.list.is_empty() { f.url } else { f.list }, "", "")
 }
 
-/// Takes in a playlist or a piece. False when it was no good.
+/// What the next piece needs first: a key, its settings, or nothing but itself.
+priv fn Feed.due(f: Feed) -> str {
+    let p = f.pieces[0]
+    let lock = if p.head != f.head { p.head_lock.key.clone() } else { p.lock.key.clone() }
+    if !lock.is_empty() && lock != f.key_from { return lock }
+    if p.head != f.head { p.head.clone() } else { p.url.clone() }
+}
+
+/// Takes in a playlist, a key, or a piece. False when it was no good.
 priv fn Feed.take_live(mut f: Feed, body: [u8]) -> bool needs { bitchord.audio.Player } {
     if f.pieces.len() > 0 {
-        let good = bitchord.audio.Player.live_feed(f.stream, body)
+        let due = f.due()
+        let heading = f.pieces[0].head != f.head
+        let lock = if heading { f.pieces[0].head_lock.clone() } else { f.pieces[0].lock.clone() }
+        if !lock.key.is_empty() && due == lock.key {
+            if body.len() != 16 { return false }
+            f.key = body.to_vec()
+            f.key_from = due
+            return true
+        }
+        let whole: Vec<u8> = []
+        if !lock.key.is_empty() { whole = f.key.clone(); whole.append_cloned(lock.vector) }
+        let good = bitchord.audio.Player.live_feed(f.stream, body, whole)
+        if heading { if good { f.head = due }; return good }
         // After a few tries the broadcast goes on without it.
         if !good && f.tries < 2 { return false }
         f.heard = f.pieces[0].number
@@ -178,12 +208,19 @@ priv fn Feed.take_live(mut f: Feed, body: [u8]) -> bool needs { bitchord.audio.P
     let from = if f.known == 0 || f.heard + 1 < media.pieces[0].number { if n > LIVE_FROM { n - LIVE_FROM } else { 0 } } else { 0 }
     for i in from..n {
         let p = media.pieces[i]
-        if (f.known == 0 || p.number > f.heard) && bitchord.catalog.from_youtube(p.url) { f.pieces.push(p.clone()) }
+        if (f.known == 0 || p.number > f.heard) && p.at_home() { f.pieces.push(p.clone()) }
     }
     // Half a piece's length when nothing is new, as RFC 8216 asks, in ticks.
     if f.pieces.len() == 0 { f.rest = media.target * 10 }
     f.known = last + 1
     true
+}
+
+/// Everything the piece needs is on YouTube's own servers.
+priv fn bitchord.hls.Piece.at_home(p: bitchord.hls.Piece) -> bool {
+    let all = bitchord.catalog.from_youtube(p.url)
+    for x in [p.head.clone(), p.lock.key.clone(), p.head_lock.key.clone()] { if !x.is_empty() && !bitchord.catalog.from_youtube(x) { all = false } }
+    all
 }
 
 /// Puts the song on a deck once enough of it is here: its length. None until then.
@@ -225,8 +262,30 @@ fn play_online(mut s: State, item: bitchord.catalog.Item) needs { bitchord.audio
         queue.push(adopt(mut s, x))
     }
     forget_ahead(mut s)
+    // The rest of a long playlist joins the queue as it comes.
+    s.online.source = if s.page().growing() { s.page().browse.clone() } else { "" }
+    s.online.queued = beside.len()
     s.queue.replace(queue, at, s.seed)
     start(mut s)
+}
+
+/// Adds what has come of the playlist that is playing to the queue.
+fn follow_source(mut s: State) {
+    let o = s.online
+    if o.source.is_empty() { return }
+    let page = if o.behind.browse == o.source { o.behind.clone_rows(o.queued) } else {
+        let found: Option<(Vec<bitchord.catalog.Item>, bool)> = .None
+        for p in o.opened { if p.browse == o.source { found = p.clone_rows(o.queued) } }
+        found
+    }
+    let .Some((more, growing)) = page else { s.online.source = ""; return }
+    if more.len() > 0 {
+        s.online.queued += more.len()
+        let songs: Vec<u64> = []
+        for x in more { if !x.video.is_empty() { songs.push(adopt(mut s, x)) } }
+        s.queue.add(songs)
+    }
+    if !growing { s.online.source = ""; s.online.behind = Page {} }
 }
 
 /// The live song's cover, larger than the lists show it.

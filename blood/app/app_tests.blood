@@ -414,8 +414,8 @@ layer Station(move song: Vec<u8>, move pieces: Vec<Vec<u8>>): bitchord.net.Net {
         if url.contains("lrclib.net/api/get") { return 2 }
         if url.contains("lrclib.net/api/search") { return 12 }
         if url.contains("/next?") { return 13 }
-        if url.contains("/browse?") { return if !known || !body.contains("\"onBehalfOfUser\":\"me\"") { 2 } else if url.contains("ctoken=more") { 15 } else { 14 } }
-        if url.contains("/player?") { return if body.contains("on air") { 16 } else { 1 } }
+        if url.contains("/browse?") { if body.contains("VLlong") { return 30 }; if url.contains("ctoken=long") { return 31 }; return if !known || !body.contains("\"onBehalfOfUser\":\"me\"") { 2 } else if url.contains("ctoken=more") { 15 } else { 14 } }
+        if url.contains("/player?") { return if body.contains("on air") { 16 } else if body.contains("just for me") && !(known && body.contains("\"onBehalfOfUser\":\"me\"")) { 19 } else { 1 } }
         if url.ends_with("/master") { return 17 }
         if url.ends_with("/list") { return 18 }
         for i in 0..3 { if url.ends_with("/piece$i") { return 20 + i.to_u32() } }
@@ -436,6 +436,13 @@ layer Station(move song: Vec<u8>, move pieces: Vec<Vec<u8>>): bitchord.net.Net {
             16 => "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{\"isLive\":true},\"streamingData\":{\"hlsManifestUrl\":\"https://m.googlevideo.com/master\"}}"
             17 => "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"mp4a.40.2\"\n/list\n"
             18 => "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:2,\n/piece0\n#EXTINF:2,\n/piece1\n#EXTINF:2,\n/piece2\n#EXT-X-ENDLIST"
+            19 => "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"Members only\"}}"
+            30 => {
+                let all = ""
+                for i in 0..100 { all.push("${row.replace("NN", "first$i")},") }
+                "{\"musicPlaylistShelfRenderer\":{\"contents\":[$all{\"continuationItemRenderer\":{\"continuationEndpoint\":{\"continuationCommand\":{\"token\":\"long\"}}}}]}}"
+            }
+            31 => "{\"continuationItems\":[${row.replace("NN", "again")},{\"continuationItemRenderer\":{\"continuationEndpoint\":{\"continuationCommand\":{\"token\":\"long\"}}}}]}"
             _ => if id >= 20 { return .Back { body: pieces[id.to_u64() - 20].clone() } } else { return .Failed }
         }
         .Back { body: std.bytes.of_str(text) }
@@ -487,6 +494,19 @@ priv fn more_online(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchor
     s.signing = .Away
     ticks(mut s, 6)
     assert s.who.cookie == "SAPISID=late" && s.who.index == "1" && !there(left)
+    // What is refused to nobody in particular is asked for again as whoever is signed in.
+    send(mut s, .Follow { item: bitchord.catalog.Item { title: "Mine", video: "just for me" } })
+    ticks(mut s, 80)
+    assert !s.loading && s.now.playing && s.problem is .None
+    // A long playlist comes in whole, and into the queue as well, even once its page is left.
+    send(mut s, .Follow { item: bitchord.catalog.Item { title: "Long", browse: "VLlong" } })
+    ticks(mut s, 4)
+    let first = s.page().shelves[0].items[0].clone()
+    send(mut s, .Follow { item: first })
+    assert s.queue.order.len() >= 100
+    send(mut s, .Leave)
+    ticks(mut s, 500)
+    assert s.online.behind.browse.is_empty() && s.online.source.is_empty() && s.queue.order.len() > 100
     send(mut s, .SignOut)
     assert !s.who.on() && !there(secret)
 

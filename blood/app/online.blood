@@ -24,6 +24,7 @@ pub struct Page {
     /// The request that will bring it, or 0.
     priv request: u32 = 0
     priv tries: u64 = 0
+    priv rest: u64 = 0
 }
 
 /// A picture from the network.
@@ -44,9 +45,14 @@ pub struct Online {
     priv art: Vec<Art> = []
     /// Numbers of requests nobody is waiting for any more; they still have to be taken back.
     dropped: Vec<u32> = []
-    /// The shelf at the top of the screen, and how far down it that is, in hundredths.
-    priv near_shelf: u64 = 0
-    priv near_part: u64 = 0
+    /// The shelf at the top of the screen, and which of its items that is, give or take `NEAR_STEP`.
+    near_shelf: u64 = 0
+    near_item: u64 = 0
+    /// The playlist that is playing while it is still coming, and how much of it has been queued. It is
+    /// kept in `behind` once its page is left.
+    source: str = ""
+    queued: u64 = 0
+    behind: Page = Page {}
     /// Ticks since the search last changed.
     priv still: u64 = 0
 }
@@ -59,8 +65,12 @@ priv const ART_PX: u32 = 300
 priv const ART_AT_ONCE: u64 = 5
 /// YouTube turns away a request now and then that it answers a moment later.
 priv const TRIES: u64 = 8
-/// How far a long page is followed: some 500 songs, or a home page of a dozen shelves.
+/// How far a long page is followed: a home page of a dozen shelves, and a list of as many songs as
+/// YouTube lets a playlist have, a hundred at a time.
 priv const PARTS: u64 = 4
+priv const LIST_PARTS: u64 = 50
+/// Ticks between two parts of a list, once the first few are here.
+priv const PART_REST: u64 = 6
 /// Ticks without typing before a search is sent.
 priv const SETTLED: u64 = 8
 
@@ -78,12 +88,20 @@ pub fn State.thumb(s: State, song: u64) -> ui.ImageId {
 /// Something is on its way, or about to be asked for.
 pub fn Online.busy(o: Online) -> bool {
     if o.home.load == .Waiting || o.home.growing() || o.radio.growing() || o.radio.load == .Waiting || o.moods.load == .Waiting || o.found.load == .Waiting { return true }
+    if o.behind.growing() { return true }
     for p in o.opened { if p.load == .Waiting || p.growing() { return true } }
     for a in o.art { if a.request != 0 { return true } }
     o.dropped.len() > 0
 }
 
-priv fn Page.growing(p: Page) -> bool { p.load == .Ready && (p.more.len() > 0 || !p.token.is_empty()) }
+/// Its songs from number `from` on, and whether there are more to come. None when there is no list in it.
+fn Page.clone_rows(p: Page, from: u64) -> Option<(Vec<bitchord.catalog.Item>, bool)> {
+    if p.shelves.len() == 0 { return .None }
+    let all = p.shelves[p.shelves.len() - 1].items
+    .Some((all[std.num.min(from, all.len())..all.len()].to_vec(), p.growing()))
+}
+
+fn Page.growing(p: Page) -> bool { p.load == .Ready && (p.more.len() > 0 || !p.token.is_empty()) }
 
 pub fn Online.open(mut o: Online, item: bitchord.catalog.Item) {
     o.opened.push(Page { title: item.title.clone(), browse: item.browse.clone(), params: item.params.clone(), load: .Waiting })
@@ -91,7 +109,8 @@ pub fn Online.open(mut o: Online, item: bitchord.catalog.Item) {
 pub fn Online.back(mut o: Online) {
     let n = o.opened.len()
     if n == 0 { return }
-    forget(mut o.dropped, o.opened[n - 1])
+    if !o.source.is_empty() && o.opened[n - 1].browse == o.source { o.behind = std.mem.replace(mut o.opened[n - 1], Page {}) }
+    else { forget(mut o.dropped, o.opened[n - 1]) }
     o.opened.truncate(n - 1)
 }
 pub fn Online.leave(mut o: Online) { while o.opened.len() > 0 { o.back() } }
@@ -104,6 +123,13 @@ pub fn Online.search(mut o: Online, query: str) {
 }
 
 priv fn forget(mut dropped: Vec<u32>, p: Page) { if p.request != 0 { dropped.push(p.request) } }
+
+/// Another queue has taken the place of the playlist that was still coming.
+fn Online.let_go(mut o: Online) {
+    forget(mut o.dropped, o.behind)
+    o.behind = Page {}
+    o.source = ""
+}
 
 /// Asks for a page again after it failed.
 pub fn Online.retry(mut o: Online) {
@@ -126,10 +152,12 @@ pub fn Online.poll(mut o: Online, who: bitchord.account.Session) needs { bitchor
     turn(mut o.radio, who)
     if o.still >= SETTLED { turn(mut o.found, who) }
     for p in mut o.opened { turn(mut p, who) }
+    turn(mut o.behind, who)
 }
 
 priv fn turn(mut p: Page, who: bitchord.account.Session) needs { bitchord.net.Net } {
     if p.load != .Waiting && !p.growing() { return }
+    if p.rest > 0 { p.rest -= 1; return }
     let longer = p.load == .Ready && !p.token.is_empty()
     let further = p.load == .Ready && !longer
     // Asked for again at the next tick when too much is under way.
@@ -171,7 +199,8 @@ priv fn Page.grow(mut p: Page, body: [u8]) {
         let last = p.shelves.len() - 1
         for x in rest.items { p.shelves[last].items.push(x.clone()) }
     }
-    p.token = if p.parts >= PARTS || rest.items.len() == 0 { "" } else if p.taller { rest.shelves.clone() } else { rest.list.clone() }
+    if !p.taller && p.parts >= PARTS { p.rest = PART_REST }
+    p.token = if p.parts >= (if p.taller { PARTS } else { LIST_PARTS }) || rest.items.len() == 0 { "" } else if p.taller { rest.shelves.clone() } else { rest.list.clone() }
 }
 priv const HOME: str = "FEmusic_home"
 
@@ -209,7 +238,7 @@ priv fn wanted(s: State) -> Vec<str> {
         let i = (s.online.near_shelf + step) % n
         let all = p.shelves[i].items
         let whole = (p.shelves[i].list && !p.shelves[i].paged) || p.shelves[i].grid
-        let passed = if step == 0 && whole { s.online.near_part * all.len() / 100 } else { 0 }
+        let passed = if step == 0 && whole { std.num.min(s.online.near_item, all.len()) } else { 0 }
         let from = if whole { if passed > 4 { passed - 4 } else { 0 } } else { p.along[i] }
         for at in from..std.num.min(all.len(), from + if whole { 40 } else { CARDS_LOADED }) {
             if out.len() >= MAX_ART { return out }
@@ -228,14 +257,17 @@ fn look(mut s: State, scene: ui.Scene<Msg>) -> bool {
     for i in 0..s.page().shelves.len() {
         let .Some(r) = scene.rect_of(list.index(i)) else { continue }
         if r.y + r.h <= top.y || r.h <= 0.0 { continue }
-        near = (i, (std.f32.clamp((top.y - r.y) / r.h, 0.0, 1.0) * 100.0).to_u64())
+        let part = std.f32.clamp((top.y - r.y) / r.h, 0.0, 1.0)
+        near = (i, (part * s.page().shelves[i].items.len().to_f32()).to_u64() / NEAR_STEP * NEAR_STEP)
         break
     }
-    if near.0 == s.online.near_shelf && near.1 == s.online.near_part { return false }
+    if near.0 == s.online.near_shelf && near.1 == s.online.near_item { return false }
     s.online.near_shelf = near.0
-    s.online.near_part = near.1
+    s.online.near_item = near.1
     true
 }
+
+priv const NEAR_STEP: u64 = 8
 
 /// Cards of a shelf that are loaded: what the widest page shows, so moving along finds some ready.
 priv const CARDS_LOADED: u64 = 8

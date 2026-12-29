@@ -18,7 +18,8 @@ pub enum Reply { Waiting, Failed, Back { body: Vec<u8> } }
 
 pub service Net {
     /// Asks for `url`, posting `body` unless it is empty. 0 when too many are under way. `who` is a
-    /// `Session.save` to ask as, or "": it is only ever used with music.youtube.com.
+    /// `Session.save` to ask as, or "": it is only ever used with music.youtube.com, and
+    /// to ask YouTube for a song's sound.
     fn start(url: str, body: str, who: str) -> u32;
     /// What has become of a request. After anything but `Waiting` its number is no longer its own.
     fn check(id: u32) -> Reply;
@@ -76,8 +77,9 @@ pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
 /// The headers that make a request `who`'s, a line each. A cookie goes nowhere but where it came from,
 /// and the client follows no redirect that could take it further.
 priv fn signed(url: str, who: str, now: u64) -> str {
-    if who.is_empty() || !url.starts_with("${bitchord.catalog.ORIGIN}/") { return "" }
-    if bitchord.account.read(who) is .Some(s) { s.headers(now) } else { "" }
+    let player = url == bitchord.catalog.PLAYER
+    if who.is_empty() || (!player && !url.starts_with("${bitchord.catalog.ORIGIN}/")) { return "" }
+    if bitchord.account.read(who) is .Some(s) { if player { s.player_headers(now) } else { s.headers(now) } } else { "" }
 }
 
 /// The reply's body, or nothing. `head` has more headers, a line each.
@@ -116,6 +118,7 @@ test "net: posts a body, and takes only a good answer" {
 test "net: a cookie goes to YouTube Music and nowhere else" {
     let who = bitchord.account.Session { cookie: "SAPISID=a", user: "me" }.save()
     assert signed("https://music.youtube.com/youtubei/v1/browse", who, 9).starts_with("Cookie: SAPISID=a\nAuthorization: SAPISIDHASH 9_")
-    for url in ["https://music.youtube.com.evil.test/", "http://music.youtube.com/", "https://a.googlevideo.com/music.youtube.com/", "https://lrclib.net/", ""] { assert signed(url, who, 9) == "" }
+    assert signed(bitchord.catalog.PLAYER, who, 9).contains("X-Origin: https://www.youtube.com\n")
+    for url in ["https://www.youtube.com/youtubei/v1/other", "https://music.youtube.com.evil.test/", "http://music.youtube.com/", "https://a.googlevideo.com/music.youtube.com/", "https://lrclib.net/", ""] { assert signed(url, who, 9) == "" }
     assert signed("https://music.youtube.com/", "", 9) == "" && signed("https://music.youtube.com/", "nonsense", 9) == ""
 }

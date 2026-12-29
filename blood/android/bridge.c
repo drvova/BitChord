@@ -1,6 +1,7 @@
 // What only the activity can do, and the way in for java/. Android enters the app here, and the rest is Blood's own host: its
 // `ANativeActivity_onCreate` is compiled as `blood_host_on_create` (see package.blood), because Blood
 // lets the library export that name and no other of ours.
+#include <android/api-level.h>
 #include <android/native_activity.h>
 #include <jni.h>
 #include <stdbool.h>
@@ -54,6 +55,9 @@ static void poke(JNIEnv *env, jclass c) {
 }
 
 bool bitchord_is_tv(void) { return tv; }
+static bool with_java(bool (*what)(JNIEnv *, const char *), const char *text);
+#include "dac.h"
+
 // getPackageManager().hasSystemFeature("android.software.leanback")
 static bool leanback(JNIEnv *env) {
     if ((*env)->PushLocalFrame(env, 8) != 0) { (*env)->ExceptionClear(env); return false; }
@@ -78,9 +82,10 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     // The library exports nothing else, so Java is told where these are.
     const JNINativeMethod ways[] = {
         {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"queue", "()[B", (void *)queue}, {"picture", "()[B", (void *)picture},
-        {"poke", "()V", (void *)poke},
+        {"poke", "()V", (void *)poke}, {"pull", "(Ljava/nio/ByteBuffer;II)V", (void *)dac_pull}, {"lost", "()V", (void *)dac_lost},
     };
     (*env)->RegisterNatives(env, (*env)->GetObjectClass(env, a->clazz), ways, sizeof ways / sizeof *ways);
+    if (android_get_device_api_level() >= 34) bc_audio_exact_way(&java_dac);
     blood_host_on_create(a, saved, size);
 }
 

@@ -21,6 +21,9 @@ public final class MainActivity extends NativeActivity {
     static native byte[] queue();
     static native byte[] picture();
     static native void poke();
+    // In dac.h, for the DAC's own thread: the song's next frames, and that they get nowhere now.
+    static native void pull(java.nio.ByteBuffer into, int frames, int bits);
+    static native void lost();
 
     /** The one that is open, if any. */
     static MainActivity on;
@@ -66,6 +69,14 @@ public final class MainActivity extends NativeActivity {
             root.setSystemUiVisibility(light ? now | both : now & ~both);
         });
     }
+
+    /** For dac.h, on Android 14 and later. */
+    byte[] dac() {
+        String name = Dac.name(this);
+        return name == null ? null : name.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+    long openDac(int rate, int bits) { return Dac.open(this, rate, bits); }
+    void closeDac() { Dac.close(); }
 
     /** Back leaves the app as Home does: closing it would end the music. */
     @Override public void onBackPressed() {

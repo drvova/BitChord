@@ -1,28 +1,62 @@
 #!/bin/sh
 # Builds bitchord.apk, signed with a debug key it makes on first use.
 # Needs ANDROID_NDK_HOME (r27 or newer), and ANDROID_HOME with build-tools and a platform (35), and a JDK (17 or newer).
+# On first use it also fetches the libraries that reach a watch: libraries.txt.
 set -eu
 cd "$(dirname "$0")/.."
 : "${ANDROID_NDK_HOME:?set it to an Android NDK}" "${ANDROID_HOME:?set it to an Android SDK}"
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
 out=${1:-target/android}
-mkdir -p "$out/lib/arm64-v8a" "$out/res/mipmap-xxxhdpi" "$out/res/drawable-xhdpi" "$out/assets/fonts"
+mkdir -p "$out/lib/arm64-v8a" "$out/res/mipmap-xxxhdpi" "$out/res/drawable-xhdpi" "$out/res/values" "$out/assets/fonts"
 
 blood build bitchord.android --emit cdylib --target android-arm64 -o "$out/lib/arm64-v8a/libapp.so"
-
-# The little Java there is: java/, for what only Java can be.
-rm -rf "$out/classes"
-mkdir -p "$out/classes"
-javac -nowarn -source 17 -target 17 -classpath "$platform/android.jar" -d "$out/classes" android/java/com/music/bitchord/blood/*.java
-"$tools/d8" --release --min-api 28 --lib "$platform/android.jar" --output "$out" "$out"/classes/com/music/bitchord/blood/*.class
 
 # The Kotlin app's own icon and typefaces, so there is one copy of each.
 for cut in regular medium semibold bold; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$out/assets/fonts/"; done
 cp ../app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp "$out/res/mipmap-xxxhdpi/"
 cp ../tv/src/main/res/drawable-xhdpi/tv_banner.png "$out/res/drawable-xhdpi/"
+
+# Each library is checked against its sum, and opened up in a folder of its own.
+libraries=$out/libraries
+mkdir -p "$libraries"
+jars= rules= tables=
+# A Mac may only have the other one.
+intact() { if command -v sha256sum > /dev/null; then sha256sum -c --status; else shasum -a 256 -c --status; fi 2> /dev/null; }
+while read -r sum path; do
+    file=$libraries/${path##*/}
+    if ! echo "$sum  $file" | intact; then
+        curl -fsSL --retry 3 -o "$file" "https://dl.google.com/android/maven2/$path"
+        echo "$sum  $file" | intact || { echo "$path is not the file it was" >&2; exit 1; }
+    fi
+    case $file in
+    *.jar) jars="$jars $file" ;;
+    *)
+        dir=${file%.aar}
+        mkdir -p "$dir"
+        unzip -qo "$file" -d "$dir"
+        jars="$jars $dir/classes.jar"
+        [ ! -s "$dir/proguard.txt" ] || rules="$rules --pg-conf $dir/proguard.txt"
+        # Only what Play services itself looks up: a message for a phone where they are missing.
+        case $file in *play-services*)
+            if [ -d "$dir/res" ]; then "$tools/aapt2" compile --dir "$dir/res" -o "$dir/res.zip"; tables="$tables $dir/res.zip"; fi ;;
+        esac ;;
+    esac
+done < android/libraries.txt
+
+cp android/watch.xml "$out/res/values/"
 "$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
-"$tools/aapt2" link -I "$platform/android.jar" --manifest android/AndroidManifest.xml -A "$out/assets" -o "$out/unaligned.apk" "$out/res.zip"
+rm -rf "$out/gen" "$out/classes"
+mkdir -p "$out/gen" "$out/classes"
+"$tools/aapt2" link -I "$platform/android.jar" --manifest android/AndroidManifest.xml -A "$out/assets" \
+    --auto-add-overlay --java "$out/gen" --extra-packages com.google.android.gms.base:com.google.android.gms.common \
+    -o "$out/unaligned.apk" $tables "$out/res.zip"
+
+# The little Java there is: java/, for what only Java can be. Of the libraries only what it uses goes in.
+javac -nowarn -source 17 -target 17 -classpath "$platform/android.jar$(printf ':%s' $jars)" -d "$out/classes" \
+    android/java/com/music/bitchord/blood/*.java $(find "$out/gen" -name '*.java')
+java -cp "$tools/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 28 --lib "$platform/android.jar" \
+    --pg-conf android/rules.pro $rules --output "$out" $(find "$out/classes" -name '*.class') $jars
 # Stored, not compressed, and on a 16 KB boundary: Android maps the library straight from the APK.
 (cd "$out" && zip -q -0 unaligned.apk lib/arm64-v8a/libapp.so && zip -q unaligned.apk classes.dex)
 "$tools/zipalign" -f -P 16 4 "$out/unaligned.apk" "$out/bitchord.apk"

@@ -12,7 +12,7 @@ Package {
         Dep { name: "ui.android", source: .Blood, allow_ffi: true },
     ]
     ffi: Ffi {
-        symbols: ["blood_android_open", "blood_android_close", "blood_android_event", "blood_android_snapshot", "bitchord_android_beat", "bitchord_android_card", "bitchord_android_picture", "bitchord_is_tv"]
+        symbols: ["blood_android_open", "blood_android_close", "blood_android_event", "blood_android_snapshot", "bitchord_android_beat", "bitchord_android_card", "bitchord_android_queue", "bitchord_android_picture", "bitchord_is_tv"]
         common: Link {
             c_sources: [
                 "bridge.c",

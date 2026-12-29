@@ -63,10 +63,10 @@ pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { b
 
 /// What the shell can ask for while the app is out of sight, from a notification or a headset.
 @derive(Copy, Eq, Show)
-pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 }, Hush }
-/// The number a shell knows it by.
-pub fn order(number: u32, seconds: f64) -> Order {
-    match number { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: seconds }, 6 => .Hush, _ => .None }
+pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 }, Hush, Shuffle, Repeat, Jump { at: u64 } }
+/// The number a shell knows it by. `value` is the seconds to seek to, or the place in the queue to jump to.
+pub fn order(number: u32, value: f64) -> Order {
+    match number { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: value }, 6 => .Hush, 7 => .Shuffle, 8 => .Repeat, 9 => if value >= 0.0 { .Jump { at: value.to_u64() } } else { .None }, _ => .None }
 }
 
 /// Goes on with the music while nothing is drawn: the shell calls it a few times a second then, since
@@ -82,6 +82,9 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
         .Next => .Next
         .Back => .Back
         .Seek { to } => if p.state.now.duration > 0.0 { .Seek { to: (to / p.state.now.duration).to_f32() } } else { .Tick }
+        .Shuffle => .Shuffle
+        .Repeat => .Repeat
+        .Jump { at } => .Jump { at }
         .None => .Tick
     }
     let _ = update(mut p.state, move msg)
@@ -92,13 +95,31 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
 }
 
 /// What a notification says about the song: title, artist, seconds in, seconds in all, and whether it
-/// is playing (1), loading (2) and live (4), a line each. "" when there is none.
+/// is playing (1), loading (2) and live (4), with a shuffled queue (8) that repeats (16) or repeats the song
+/// (32) and has a next one (64), a line each. "" when there is none.
 pub fn Phone.card(p: Phone) -> str {
     let s = p.state
     let .Some(song) = s.song() else { return "" }
     let bits: u64 = (if s.now.playing { 1 } else { 0 }) + (if s.loading || s.now.waiting { 2 } else { 0 }) + (if s.now.live { 4 } else { 0 })
+        + (if s.queue.shuffled { 8 } else { 0 }) + (match s.queue.repeat { .Off => 0, .All => 16, .One => 32 }) + (if s.queue.next_at(true) is .Some(_) { 64 } else { 0 })
     "${s.songs[song].title.replace("\n", " ")}\n${s.songs[song].artist.replace("\n", " ")}\n${s.now.position.to_u64()}\n${s.now.duration.to_u64()}\n$bits"
 }
+
+/// The queue around the playing song, for a watch: the song before it, itself and up to `ahead` more. Each is
+/// a line of its place in the queue, title and artist, with tabs between them. The first line is the playing one's place.
+pub fn Phone.queue(p: Phone, ahead: u64) -> str {
+    let s = p.state
+    let q = s.queue
+    if q.at >= q.order.len() { return "" }
+    let out = "${q.at}"
+    let from = if q.at > 0 { q.at - 1 } else { 0 }
+    for i in from..std.num.min(q.at + ahead + 1, q.order.len()) {
+        let song = s.songs[q.order[i]]
+        out.push("\n$i\t${cell(song.title)}\t${cell(song.artist)}")
+    }
+    move out
+}
+priv fn cell(text: str) -> str { text.replace("\n", " ").replace("\t", " ") }
 
 /// The song's cover, still encoded, or nothing yet.
 pub fn Phone.picture(p: Phone) -> Vec<u8> needs { std.sys.Fs } {

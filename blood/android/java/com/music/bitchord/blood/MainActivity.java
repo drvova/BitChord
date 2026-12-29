@@ -12,11 +12,12 @@ import android.os.Looper;
  */
 public final class MainActivity extends NativeActivity {
     // `Order` in app/phone.blood.
-    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5, HUSH = 6;
+    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5, HUSH = 6, SHUFFLE = 7, REPEAT = 8, JUMP = 9;
 
     // In bridge.c. All of them belong on the main thread, like everything in the app.
-    static native void beat(int order, double seconds);
+    static native void beat(int order, double value);
     static native byte[] card();
+    static native byte[] queue();
     static native byte[] picture();
     static native void poke();
 
@@ -30,6 +31,7 @@ public final class MainActivity extends NativeActivity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         on = this;
+        Watch.open(this);
     }
 
     @Override protected void onResume() {
@@ -48,6 +50,7 @@ public final class MainActivity extends NativeActivity {
         handler.removeCallbacks(look);
         if (on == this) on = null;
         stopService(new Intent(this, PlaybackService.class));
+        Watch.show(this, null);
         super.onDestroy();
     }
 
@@ -56,9 +59,9 @@ public final class MainActivity extends NativeActivity {
         if (!moveTaskToBack(true)) super.onBackPressed();
     }
 
-    /** Carries out an order from the notification, a headset or the system. */
-    void order(int order, double seconds) {
-        beat(order, seconds);
+    /** Carries out an order from the notification, a headset, the watch or the system. */
+    void order(int order, double value) {
+        beat(order, value);
         // On screen but asleep, the window needs a nudge to show it.
         if (!away && hasWindowFocus()) poke();
         look();
@@ -71,10 +74,14 @@ public final class MainActivity extends NativeActivity {
         PlaybackService service = PlaybackService.on;
         if (service != null) service.show(card);
         else if (card != null && card.playing()) PlaybackService.start(this);
+        Watch.show(this, card);
         if (!away) handler.postDelayed(look, 500);
         // With nothing playing for long the service stops, and then this does.
         else if (service != null || PlaybackService.starting) handler.postDelayed(look, card != null && card.playing() ? 250 : 1000);
     }
+
+    /** Out of sight, and without the service that keeps the music going. */
+    boolean stranded() { return away && PlaybackService.on == null && !PlaybackService.starting; }
 
     /** What is playing: `Phone.card`. */
     static final class Card {
@@ -85,6 +92,10 @@ public final class MainActivity extends NativeActivity {
         boolean playing() { return (bits & 1) != 0; }
         boolean loading() { return (bits & 2) != 0; }
         boolean live() { return (bits & 4) != 0; }
+        boolean shuffled() { return (bits & 8) != 0; }
+        boolean repeats() { return (bits & 16) != 0; }
+        boolean repeatsSong() { return (bits & 32) != 0; }
+        boolean hasNext() { return (bits & 64) != 0; }
 
         static Card read() { return parse(card()); }
 

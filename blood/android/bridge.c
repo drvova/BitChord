@@ -23,6 +23,7 @@ extern uint64_t blood_android_open(const uint8_t *snapshot, size_t len);
 extern bool blood_android_close(uint64_t handle);
 extern void bitchord_android_beat(uint64_t handle, uint32_t order, double seconds);
 extern uint64_t bitchord_android_card(uint64_t handle, uint8_t *out, size_t len);
+extern uint64_t bitchord_android_queue(uint64_t handle, uint8_t *out, size_t len);
 extern uint64_t bitchord_android_picture(uint64_t handle, uint8_t *out, size_t len);
 
 uint64_t bitchord_opened(const uint8_t *snapshot, size_t len) { return app = blood_android_open(snapshot, len); }
@@ -44,6 +45,7 @@ static jbyteArray fetch(JNIEnv *env, uint64_t (*from)(uint64_t, uint8_t *, size_
     return out;
 }
 static jbyteArray card(JNIEnv *env, jclass c) { (void)c; return fetch(env, bitchord_android_card, 16 << 10); }
+static jbyteArray queue(JNIEnv *env, jclass c) { (void)c; return fetch(env, bitchord_android_queue, 64 << 10); }
 static jbyteArray picture(JNIEnv *env, jclass c) { (void)c; return fetch(env, bitchord_android_picture, 8 << 20); }
 // Has the window look at itself again: what it does when it gets the focus, which it has.
 static void poke(JNIEnv *env, jclass c) {
@@ -75,7 +77,8 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     tv = leanback(env);
     // The library exports nothing else, so Java is told where these are.
     const JNINativeMethod ways[] = {
-        {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"picture", "()[B", (void *)picture}, {"poke", "()V", (void *)poke},
+        {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"queue", "()[B", (void *)queue}, {"picture", "()[B", (void *)picture},
+        {"poke", "()V", (void *)poke},
     };
     (*env)->RegisterNatives(env, (*env)->GetObjectClass(env, a->clazz), ways, sizeof ways / sizeof *ways);
     blood_host_on_create(a, saved, size);

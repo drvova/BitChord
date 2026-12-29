@@ -37,6 +37,8 @@ still the full one, and nothing here changes it.
   same computer, so there is nothing to sign in to.
 - Android TV, with the same APK and a remote: the arrows go to the nearest control, OK presses it, and Back leads to the
   tabs, to Home and out. The arrow keys do the same on a desktop, where `BITCHORD_TV=1` shows the television's layout.
+- Wear OS, with the Kotlin app's own watch app: the song, its cover and colours, play, skip, seek, shuffle, repeat, the
+  queue and the phone's volume on the crown. The app has to be open on the phone.
 - Radio: the queue goes on with songs like the last one.
 - Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
 - Lyrics for online songs, from [LRCLIB](https://lrclib.net), which gets the song's title, artist and length.
@@ -60,7 +62,9 @@ still the full one, and nothing here changes it.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
 - Titles and artists from tags, and M4A, OGG or Opus files.
-- Wear OS.
+- Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
+  The watch's queue has no covers.
+- A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 
 ## Build
@@ -94,7 +98,14 @@ adb install target/android/bitchord.apk
 adb push song.mp3 /sdcard/Android/data/com.music.bitchord.blood/files/Music/   # after opening it once
 ```
 
-It installs next to the Kotlin app.
+It installs next to the Kotlin app. The first build fetches the libraries in `android/libraries.txt` from Google, and checks them.
+
+The watch app needs platform 36 as well, and has to be built after the phone's, because they share a key:
+
+```sh
+android/wear.sh
+adb -s <watch> install target/android/bitchord-watch.apk
+```
 
 **iOS** 17.4 or newer, on a Mac with Xcode and a checkout of Blood at the same version:
 

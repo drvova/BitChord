@@ -1,0 +1,8 @@
+41976c694586ef58b3e50fb858248fa7e39aa7dde70eaaa132fe75082eca39d4 com/google/android/gms/play-services-wearable/20.0.1/play-services-wearable-20.0.1.aar
+59a5c0c2da12311d75d965ce1f419498536b1a167fb28ff7dfc2dfd9cefa4157 com/google/android/gms/play-services-base/18.5.0/play-services-base-18.5.0.aar
+c6ed7236b1b3ce0296b508a5c0a09108fd52d83559d35cad2639505cd04ab255 com/google/android/gms/play-services-basement/18.9.0/play-services-basement-18.9.0.aar
+7f2aaa8f502068eaf54356ca92aec04271d6e7c416c52c45c0d23440fcbd1654 com/google/android/gms/play-services-tasks/18.2.0/play-services-tasks-18.2.0.aar
+21478735c79de8eb8b464a6bd51d866c9939171f974887471c9d197e37fd6bad androidx/core/core/1.10.1/core-1.10.1.aar
+57e8d93260d18d5b9007c9eed3c64ad159de90c8609ebfc74a347cbd514535a4 androidx/versionedparcelable/versionedparcelable/1.1.1/versionedparcelable-1.1.1.aar
+9c8d117b5c2bc120a1cdfeb857e05b495b16c36013570372a708f7827e3ac9f9 androidx/collection/collection/1.0.0/collection-1.0.0.jar
+60b10b5ef5769b79570172e015b8159405c92f034ba88b9391a977589c9deb4e androidx/annotation/annotation-jvm/1.6.0/annotation-jvm-1.6.0.jar

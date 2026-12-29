@@ -844,3 +844,35 @@ test "app: a remote reaches everything, moves a band only while holding it, and 
         assert p.state.tab == .Home
     } }
 }
+
+test "app: a watch sees the queue around the song, and its buttons work" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        let p = bitchord.app.Phone.new("/nowhere", "")
+        assert p.queue(5) == ""
+        for name in ["A - One.mp3", "B - Two\tb.mp3", "C - Three.mp3", "D - Four.mp3"] {
+            let .Some(song) = bitchord.library.song(name) else { assert false; return }
+            p.state.songs.push(song.clone())
+        }
+        p.state.queue.replace([0, 1, 2, 3], 1, 1)
+        p.opened = true
+        assert p.queue(1) == "1\n0\tOne\tA\n1\tTwo b\tB\n2\tThree\tC"
+        p.beat(bitchord.app.order(9, 3.0))
+        assert p.queue(5) == "3\n2\tThree\tC\n3\tFour\tD"
+        p.beat(bitchord.app.order(9, 40.0))
+        p.beat(bitchord.app.order(9, -1.0))
+        assert p.state.queue.at == 3
+        p.beat(bitchord.app.order(8, 0.0))
+        assert p.state.queue.repeat == .All && bits(p) & 0x78 == 0x50
+        p.beat(bitchord.app.order(8, 0.0))
+        assert bits(p) & 0x78 == 0x60
+        p.beat(bitchord.app.order(8, 0.0))
+        assert bits(p) & 0x78 == 0
+        p.beat(bitchord.app.order(7, 0.0))
+        assert p.state.queue.shuffled && bits(p) & 0x78 == 0x48
+    } }
+}
+priv fn bits(p: bitchord.app.Phone) -> u64 {
+    let last = ""
+    for line in p.card().split("\n") { last = line.clone() }
+    std.num.parse_u64(last) ?? 0
+}

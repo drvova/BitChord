@@ -9,6 +9,9 @@ priv const MUSIC: str = "/storage/emulated/0/Android/data/com.music.bitchord.blo
 priv const ABOVE: f32 = 36.0
 priv const UNDER: f32 = 18.0
 
+/// How much of the queue a watch gets.
+priv const AHEAD: u64 = 30
+
 /// Private to the app.
 priv const SETTINGS: str = "/data/data/com.music.bitchord.blood/files/settings"
 
@@ -78,6 +81,12 @@ priv fn give(from: [u8], mut out: [u8]) -> u64 {
 @export("bitchord_android_card")
 pub fn card(handle: u64, mut out: [u8]) -> u64 {
     give(std.bytes.of_str(std.hot.try_with_box_mut<App, str>(handle) { mut app => app.phone.card() } ?? ""), mut out)
+}
+
+/// The queue around it, for the watch: `Phone.queue`. How long it is.
+@export("bitchord_android_queue")
+pub fn queue(handle: u64, mut out: [u8]) -> u64 {
+    give(std.bytes.of_str(std.hot.try_with_box_mut<App, str>(handle) { mut app => app.phone.queue(AHEAD) } ?? ""), mut out)
 }
 
 /// Its cover, still encoded. How long that is, or 0.

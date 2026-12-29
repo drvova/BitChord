@@ -1,0 +1,12 @@
+/// What only the Apple Watch needs of the app. The rest of it is in ios/apple_watch.m, over what Wear OS uses too:
+/// `Phone.card`, `Phone.queue`, `Phone.row_cover` and `Order`.
+namespace bitchord.app
+
+/// Sets the volume, or that of the speaker the music is on, from outside of a frame. iOS lets no app set the phone's own.
+pub fn Phone.turn(mut p: Phone, to: f64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    if !p.opened { return }
+    let _ = update(mut p.state, .Volume { to: to.to_f32() })
+    // As in `beat`.
+    p.state.ticking = p.due
+    if !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }
+}

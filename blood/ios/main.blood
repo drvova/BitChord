@@ -79,6 +79,33 @@ pub fn picture(handle: u64, mut out: [u8]) -> u64 {
     give(cover, mut out)
 }
 
+/// The queue around it, for the Apple Watch: `Phone.queue`. How long it is.
+@export("bitchord_ios_queue")
+pub fn queue(handle: u64, mut out: [u8]) -> u64 {
+    give(std.bytes.of_str(std.hot.try_with_box_mut<App, str>(handle) { mut app => app.phone.queue(AHEAD) } ?? ""), mut out)
+}
+/// As many songs of it as the Wear OS app gets.
+priv const AHEAD: u64 = 30
+
+/// The cover of the song at `at` in the queue: `Phone.row_cover`.
+@export("bitchord_ios_cover")
+pub fn cover(handle: u64, at: u64, mut out: [u8]) -> u64 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let got = provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket } { app.phone.row_cover(at) } }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    give(got, mut out)
+}
+
+/// The volume as the player's slider shows it, from 0 to 1, and what the watch's crown makes of it.
+@export("bitchord_ios_volume")
+pub fn volume(handle: u64) -> f64 { std.hot.try_with_box_mut<App, f64>(handle) { mut app => app.phone.state.loudness().to_f64() } ?? 0.0 }
+@export("bitchord_ios_turn")
+pub fn turn(handle: u64, to: f64) {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return }
+    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket } { app.phone.turn(to) } }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+}
+
 /// Nothing: the settings are in a file of their own.
 @export("blood_ios_snapshot")
 pub fn snapshot(_handle: u64, mut _out: [u8]) -> u64 { 0 }
@@ -102,6 +129,10 @@ test "ios: typing replaces the search, and the keyboard follows the field" {
     assert keyboard == "[0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0]"
     // Leaving the page clears the search, and what a hidden field sends is ignored.
     assert typed == "qu" && searched(handle).is_empty()
+    // The Apple Watch's crown. Without a song there is no queue and no cover.
+    turn(handle, 0.25)
+    let raw: [u8; 64] = [0; 64]
+    assert volume(handle) == 0.25 && queue(handle, mut raw[..]) == 0 && cover(handle, 0, mut raw[..]) == 1 && raw[0] == 1
     assert close(handle)
     assert event(handle, ui.engine.EV_TICK, 0, 0, 0, 0, true, []) == 0
 }

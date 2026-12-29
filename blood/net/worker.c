@@ -29,25 +29,30 @@ enum { FREE, BUSY, DONE };
 
 typedef struct {
     atomic_int state;
-    char *url, *body;
-    size_t url_len, body_len;
+    char *url, *body, *who;
+    size_t url_len, body_len, who_len;
     uint8_t *reply;
     int64_t reply_len;  // -1 when the request failed
 } Slot;
 static Slot slots[SLOTS];
 
-extern int64_t bc_net_run(const uint8_t *url, size_t url_len, const uint8_t *body, size_t body_len, uint8_t *out, size_t out_len);
+extern int64_t bc_net_run(const uint8_t *url, size_t url_len, const uint8_t *body, size_t body_len, const uint8_t *who, size_t who_len, uint8_t *out, size_t out_len);
+
+static void let_go(Slot *s) {
+    free(s->url);
+    free(s->body);
+    free(s->who);
+}
 
 static void work(Slot *s) {
     uint8_t *out = malloc(MAX_REPLY);
-    int64_t n = out ? bc_net_run((const uint8_t *)s->url, s->url_len, (const uint8_t *)s->body, s->body_len, out, MAX_REPLY) : 0;
+    int64_t n = out ? bc_net_run((const uint8_t *)s->url, s->url_len, (const uint8_t *)s->body, s->body_len, (const uint8_t *)s->who, s->who_len, out, MAX_REPLY) : 0;
     // 0 is also what a trap in there comes back as.
     s->reply_len = n > 0 && n <= MAX_REPLY ? n : -1;
     uint8_t *fit = n > 0 ? realloc(out, (size_t)n) : NULL;
     if (n <= 0) free(out);
     s->reply = n > 0 ? (fit ? fit : out) : NULL;
-    free(s->url);
-    free(s->body);
+    let_go(s);
     atomic_store(&s->state, DONE);
 }
 #ifdef _WIN32
@@ -79,20 +84,21 @@ static char *copy(const uint8_t *p, size_t n) {
     return c;
 }
 
-// Asks for `url`, posting `body` unless it is empty. The request's number, or 0 when all are in use.
-uint32_t bc_net_start(const uint8_t *url, size_t url_len, const uint8_t *body, size_t body_len) {
+// Asks for `url`, posting `body` unless it is empty, as `who`, which may be empty. The request's number, or 0 when all are in use.
+uint32_t bc_net_start(const uint8_t *url, size_t url_len, const uint8_t *body, size_t body_len, const uint8_t *who, size_t who_len) {
     for (int i = 0; i < SLOTS; i++) {
         Slot *s = &slots[i];
         int want = FREE;
         if (!atomic_compare_exchange_strong(&s->state, &want, BUSY)) continue;
         s->url = copy(url, url_len);
         s->body = copy(body, body_len);
+        s->who = copy(who, who_len);
         s->url_len = url_len;
         s->body_len = body_len;
+        s->who_len = who_len;
         s->reply = NULL;
-        if (s->url && s->body && begin(s)) return (uint32_t)i + 1;
-        free(s->url);
-        free(s->body);
+        if (s->url && s->body && s->who && begin(s)) return (uint32_t)i + 1;
+        let_go(s);
         atomic_store(&s->state, FREE);
         return 0;
     }
@@ -120,6 +126,12 @@ void bc_net_take(uint32_t id, uint8_t *out, size_t len) {
 // android/bridge.c and ios/main.m.
 #if defined(__ANDROID__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
 extern bool bitchord_open_url(const char *url);
+extern bool bitchord_sign_in(void);
+#else
+// A desktop has no web page to show: the cookie is pasted there.
+static bool bitchord_sign_in(void) { return false; }
+#endif
+#if defined(__ANDROID__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
 #elif defined(_WIN32)
 static bool bitchord_open_url(const char *url) { return (INT_PTR)ShellExecuteA(NULL, "open", url, NULL, NULL, SW_SHOWNORMAL) > 32; }
 #else
@@ -145,4 +157,5 @@ bool bc_net_open(const uint8_t *url, size_t len) {
     free(c);
     return ok;
 }
+bool bc_net_sign_in(void) { return bitchord_sign_in(); }
 #endif

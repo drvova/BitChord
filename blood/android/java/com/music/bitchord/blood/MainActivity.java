@@ -1,0 +1,104 @@
+package com.music.bitchord.blood;
+
+import android.app.NativeActivity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+
+/**
+ * The app's window. Everything in it is Blood's; this is here because a window that is out of sight
+ * gets no frames, and the music has to go on: then it calls the app a few times a second instead.
+ */
+public final class MainActivity extends NativeActivity {
+    // `Order` in app/phone.blood.
+    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5;
+
+    // In bridge.c. All of them belong on the main thread, like everything in the app.
+    static native void beat(int order, double seconds);
+    static native byte[] card();
+    static native byte[] picture();
+    static native void poke();
+
+    /** The one that is open, if any. */
+    static MainActivity on;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable look = this::look;
+    private boolean away;
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        on = this;
+    }
+
+    @Override protected void onResume() {
+        away = false;
+        super.onResume();
+        look();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        away = true;
+        look();
+    }
+
+    @Override protected void onDestroy() {
+        handler.removeCallbacks(look);
+        if (on == this) on = null;
+        stopService(new Intent(this, PlaybackService.class));
+        super.onDestroy();
+    }
+
+    /** Back leaves the app as Home does: closing it would end the music. */
+    @Override public void onBackPressed() {
+        if (!moveTaskToBack(true)) super.onBackPressed();
+    }
+
+    /** Carries out an order from the notification, a headset or the system. */
+    void order(int order, double seconds) {
+        beat(order, seconds);
+        // On screen but asleep, the window needs a nudge to show it.
+        if (!away && hasWindowFocus()) poke();
+        look();
+    }
+
+    private void look() {
+        handler.removeCallbacks(look);
+        if (away) beat(NONE, 0);
+        Card card = Card.read();
+        PlaybackService service = PlaybackService.on;
+        if (service != null) service.show(card);
+        else if (card != null && card.playing()) PlaybackService.start(this);
+        if (!away) handler.postDelayed(look, 500);
+        // With nothing playing for long the service stops, and then this does.
+        else if (service != null || PlaybackService.starting) handler.postDelayed(look, card != null && card.playing() ? 250 : 1000);
+    }
+
+    /** What is playing: `Phone.card`. */
+    static final class Card {
+        String title, artist;
+        long position, duration;
+        int bits;
+
+        boolean playing() { return (bits & 1) != 0; }
+        boolean loading() { return (bits & 2) != 0; }
+        boolean live() { return (bits & 4) != 0; }
+
+        static Card read() { return parse(card()); }
+
+        static Card parse(byte[] raw) {
+            if (raw == null) return null;
+            String[] lines = new String(raw, java.nio.charset.StandardCharsets.UTF_8).split("\n", -1);
+            if (lines.length != 5) return null;
+            Card c = new Card();
+            c.title = lines[0];
+            c.artist = lines[1];
+            c.position = Long.parseLong(lines[2]) * 1000;
+            c.duration = Long.parseLong(lines[3]) * 1000;
+            c.bits = Integer.parseInt(lines[4]);
+            return c;
+        }
+    }
+}

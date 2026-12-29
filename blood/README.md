@@ -7,7 +7,7 @@ still the full one, and nothing here changes it.
 | Folder | What is in it |
 | --- | --- |
 | `core/` | Queue, LRC lyrics, equalizer maths, the crossfade planner, playlist edits, library search, and reading YouTube Music's pages. No I/O. |
-| `audio/` | The player: two decks, crossfades, a ten-band filter and a limiter, over [miniaudio](https://miniaud.io). Streams are decoded by [libopus](https://opus-codec.org). |
+| `audio/` | The player: two decks, crossfades, a ten-band filter and a limiter, over [miniaudio](https://miniaud.io). Streams are decoded by [libopus](https://opus-codec.org), and live broadcasts by [FAAD2](https://github.com/knik0/faad2). |
 | `net/` | Requests, each on a thread of its own, over Blood's HTTP client. |
 | `app/` | The state, what each action does, and every screen. |
 | `desktop/`, `android/`, `ios/` | What each system needs to start it. |
@@ -19,8 +19,16 @@ still the full one, and nothing here changes it.
 - Queue, shuffle, repeat, search and seeking, with a crossfade between songs.
 - Lyrics from an `.lrc` file next to the song, word by word when it has word times.
 - Seven equalizer sliders, with BitChord's presets.
-- Home, Explore and search from YouTube Music, signed out. A song there plays in the app, while it is still
+- Home, Explore and search from YouTube Music. A song there plays in the app, while it is still
   arriving, and the songs beside it follow.
+- Signing in to YouTube Music, for your liked songs, playlists, albums, artists, subscriptions and podcasts, and the
+  Radio tab. The phones show Google's own page; on a desktop you paste your browser's cookie. The session is kept in
+  a file only you can read and goes only to `music.youtube.com`. Signing out deletes it.
+- Radio: the queue goes on with songs like the last one.
+- Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
+- Lyrics for online songs, from [LRCLIB](https://lrclib.net), which gets the song's title, artist and length.
+- Live broadcasts.
+- Playing on when the app is out of sight, with the controls on the lock screen and, on Android, a notification.
 - Choosing the audio output, from the player.
 - Looks like the Kotlin app: its typefaces, icons, colours and sizes, the floating tab bar and mini player, and
   the full-screen player with colours taken from the cover. The cover comes from the song's MP3 or FLAC tag, or
@@ -29,15 +37,15 @@ still the full one, and nothing here changes it.
 
 ## What it does not do yet
 
-- YouTube Music signed in: your library there, the Radio tab (it needs an account) and downloads.
-- Online songs that only play for an account, or that need YouTube's proof that a browser asked, and live
-  broadcasts. YouTube also turns some networks away as bots, and then nothing online plays.
+- Songs that only play for an account, or that need YouTube's proof that a browser asked: playing and searching are
+  always signed out. YouTube also turns some networks away as bots, and then nothing online plays.
+- Live broadcasts that are encrypted or come in MP4 pieces.
+- More than the first few hundred songs of a long playlist.
+- Going on with a download while the app is out of sight and silent.
 - Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
 - Spotify import, Discord and Listen Together.
 - Automix. The planner is ported, but not the song analysis that feeds it, so songs get a plain crossfade.
 - Titles and artists from tags, and M4A, OGG or Opus files.
-- Android background playback. There is no media service or notification, so Android can stop the music once
-  the app is out of sight. On either phone, a hidden app stops choosing songs: at most the next one plays.
 - TV and Wear OS.
 
 ## Build
@@ -63,7 +71,7 @@ Keep the `fonts` folder beside the program. Without it, text is in the system's 
 
 Linux also needs [wgpu-native](https://github.com/gfx-rs/wgpu-native) where the C compiler finds it.
 
-**Android** 9 or newer, 64-bit ARM, with Vulkan. Set `ANDROID_NDK_HOME` and `ANDROID_HOME`:
+**Android** 9 or newer, 64-bit ARM, with Vulkan. Set `ANDROID_NDK_HOME` and `ANDROID_HOME`, and have a JDK, 17 or newer:
 
 ```sh
 android/build.sh
@@ -87,4 +95,5 @@ in the Files app.
 
 `android/android/`, `android/mac/` and the `android/ui_*.h` files are unchanged copies from Blood 0.0.26's
 `pkg/ui` (MIT), because its build only reads C files inside the package. Copy them again when Blood is
-updated. `ios/host.m` adds what Blood's iOS host leaves out; look at it again then too. `audio/vendor/miniaudio.h` is miniaudio 0.11.22 (public domain or MIT-0).
+updated. `ios/host.m` adds what Blood's iOS host leaves out; look at it again then too. `audio/vendor/miniaudio.h` is miniaudio 0.11.22 (public domain or MIT-0). `audio/vendor/faad`
+is FAAD2 2.11.1 without its DRM and SSR parts (GPL 2 or later). Code from FAAD2 is copyright (c) Nero AG, www.nero.com.

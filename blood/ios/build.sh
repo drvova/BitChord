@@ -20,11 +20,12 @@ xcrun --sdk "$sdk" clang -target "$triple" -std=gnu23 -fobjc-arc -O2 \
     -I "$out" -I "$BLOOD_SRC/pkg/ui" -I "$BLOOD_SRC/pkg/ui/ios" -I "$BLOOD_SRC/pkg/ui/mac" \
     -I audio/vendor/opus/include -I audio/vendor/opus/celt -I audio/vendor/opus/silk \
     -I audio/vendor/opus/silk/float -I audio/vendor/opus/src -I audio/vendor/opus \
-    ios/main.m ios/player.m ios/opus.m ios/net.m ios/host.m "$BLOOD_SRC/pkg/ui/mac/metal_mac.m" \
+    -I audio/vendor/faad/include -I audio/vendor/faad/libfaad \
+    ios/main.m ios/system.m ios/player.m ios/opus.m ios/faad.m ios/net.m ios/host.m "$BLOOD_SRC/pkg/ui/mac/metal_mac.m" \
     "$out/libbitchord.a" \
     -framework UIKit -framework Metal -framework QuartzCore -framework CoreText -framework CoreGraphics \
     -framework ImageIO -framework UniformTypeIdentifiers -framework CoreVideo -framework IOSurface \
-    -framework AVFoundation -framework AudioToolbox -framework CoreFoundation \
+    -framework AVFoundation -framework MediaPlayer -framework WebKit -framework AudioToolbox -framework CoreFoundation \
     -o "$app/BitChord"
 cp ios/Info.plist "$app/"
 for cut in regular medium semibold bold; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$app/fonts/"; done

@@ -23,9 +23,10 @@ priv fn silence(seconds: u32) -> Vec<u8> {
 
 /// A network where nothing answers.
 layer Offline: bitchord.net.Net {
-    fn start(_url: str, _body: str) -> u32 { 1 }
+    fn start(_url: str, _body: str, _who: str) -> u32 { 1 }
     fn check(_id: u32) -> bitchord.net.Reply { .Failed }
     fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
 }
 
 priv fn send(mut s: bitchord.app.State, move msg: bitchord.app.Msg) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
@@ -116,6 +117,7 @@ test "app: finds songs, plays through the queue by itself, and keeps up with see
         send(mut s, .Toggle)
         assert s.now.playing && s.now.position < 1.0
         provide { Tube(long_tone()?) } { online_songs(dir.path()) }
+        provide { Station(std.sys.Fs.read("audio/testdata/tone.webm")?, [std.sys.Fs.read("audio/testdata/live0.ts")?, std.sys.Fs.read("audio/testdata/live1.ts")?, std.sys.Fs.read("audio/testdata/live2.ts")?]) } { more_online(dir.path()) }
     } }
 }
 
@@ -218,9 +220,10 @@ test "app: the player opens on a song, turns its panels, and goes away" {
 
 /// Answers every page with `page`, and pictures never.
 layer Canned(move page: str): bitchord.net.Net {
-    fn start(_url: str, body: str) -> u32 { if body.is_empty() { 2 } else { 1 } }
+    fn start(_url: str, body: str, _who: str) -> u32 { if body.is_empty() { 2 } else { 1 } }
     fn check(id: u32) -> bitchord.net.Reply { if id == 1 { .Back { body: std.bytes.of_str(page) } } else { .Failed } }
     fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
 }
 
 test "app: home fills in, a card opens a page, and a failed page can be tried again" {
@@ -325,7 +328,7 @@ priv fn long_tone() -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
 
 /// YouTube, with one song for every number but "gone". `song` is what the sound's address leads to.
 layer Tube(move song: Vec<u8>): bitchord.net.Net {
-    fn start(url: str, body: str) -> u32 {
+    fn start(url: str, body: str, _who: str) -> u32 {
         if body.contains("gone") { return 2 }
         if !body.is_empty() { return 1 }
         if url.contains("&range=0-") { 3 } else if url.contains("&range=") { 4 } else { 5 }
@@ -341,6 +344,7 @@ layer Tube(move song: Vec<u8>): bitchord.net.Net {
         }
     }
     fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
 }
 
 /// The part of the playing test that is online.
@@ -400,4 +404,127 @@ priv fn online_songs(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitcho
     send(mut s, .Show { tab: .Library })
     send(mut s, .Play { song: 0 })
     assert !s.loading && s.now.playing && s.now.duration == 60.0
+}
+
+/// YouTube Music for somebody signed in, LRCLIB, and one live broadcast, "on air".
+layer Station(move song: Vec<u8>, move pieces: Vec<Vec<u8>>): bitchord.net.Net {
+    fn start(url: str, body: str, who: str) -> u32 {
+        let known = who.contains("SAPISID=good") || who.contains("SAPISID=late")
+        if url == "https://music.youtube.com/" { return if known { 10 } else { 11 } }
+        if url.contains("lrclib.net/api/get") { return 2 }
+        if url.contains("lrclib.net/api/search") { return 12 }
+        if url.contains("/next?") { return 13 }
+        if url.contains("/browse?") { return if !known || !body.contains("\"onBehalfOfUser\":\"me\"") { 2 } else if url.contains("ctoken=more") { 15 } else { 14 } }
+        if url.contains("/player?") { return if body.contains("on air") { 16 } else { 1 } }
+        if url.ends_with("/master") { return 17 }
+        if url.ends_with("/list") { return 18 }
+        for i in 0..3 { if url.ends_with("/piece$i") { return 20 + i.to_u32() } }
+        if url.contains("&range=") { 3 } else { 2 }
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let row = "{\"musicResponsiveListItemRenderer\":{\"playlistItemData\":{\"videoId\":\"NN\"},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"NN\"}]}}}]}}"
+        let next = "{\"playlistPanelVideoRenderer\":{\"videoId\":\"NN\",\"title\":{\"runs\":[{\"text\":\"Like NN\"}]}}}"
+        let text = match id {
+            1 => "{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"adaptiveFormats\":[{\"mimeType\":\"audio/webm; codecs=\\\"opus\\\"\",\"url\":\"https://a.googlevideo.com/v?x=1\",\"contentLength\":\"${song.len()}\"}]}}"
+            3 => return .Back { body: song.clone() }
+            10 => "<script>ytcfg.set({\"LOGGED_IN\":true,\"DATASYNC_ID\":\"me||\",\"VISITOR_DATA\":\"v\"})"
+            11 => "<script>ytcfg.set({\"LOGGED_IN\":false})"
+            12 => "[{\"duration\":6,\"syncedLyrics\":\"[00:01.00]La\"}]"
+            13 => "{\"contents\":[${next.replace("NN", "aaaaaaaaaaa")},${next.replace("NN", "bbbbbbbbbbb")}]}"
+            14 => "{\"musicPlaylistShelfRenderer\":{\"contents\":[${row.replace("NN", "aaaaaaaaaaa")},{\"continuationItemRenderer\":{\"continuationEndpoint\":{\"continuationCommand\":{\"token\":\"more\"}}}}]}}"
+            15 => "{\"continuationItems\":[${row.replace("NN", "ccccccccccc")}]}"
+            16 => "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{\"isLive\":true},\"streamingData\":{\"hlsManifestUrl\":\"https://m.googlevideo.com/master\"}}"
+            17 => "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"mp4a.40.2\"\n/list\n"
+            18 => "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:2,\n/piece0\n#EXTINF:2,\n/piece1\n#EXTINF:2,\n/piece2\n#EXT-X-ENDLIST"
+            _ => if id >= 20 { return .Back { body: pieces[id.to_u64() - 20].clone() } } else { return .Failed }
+        }
+        .Back { body: std.bytes.of_str(text) }
+    }
+    fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
+}
+
+priv fn ticks(mut s: bitchord.app.State, n: u64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } { for _ in 0..n { send(mut s, .Tick) } }
+priv fn there(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false } }
+
+/// The part of the playing test about accounts, lyrics, radio, downloads and broadcasts.
+priv fn more_online(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net } {
+    let settings = std.path.join(dir, "new/settings")
+    let secret = std.path.join(dir, "new/account")
+    let s = bitchord.app.State.new(dir, settings)
+    send(mut s, .Open)
+    let own = s.shown.len()
+
+    // A cookie nobody is signed in with is turned down, and nothing is kept.
+    send(mut s, .SignIn)
+    assert s.signing == .Paste
+    send(mut s, .Cookie { text: "SID=x" })
+    send(mut s, .UseCookie)
+    assert s.signing == .Paste
+    send(mut s, .Cookie { text: "SAPISID=bad" })
+    send(mut s, .UseCookie)
+    assert s.signing == .Asking && s.cookie.is_empty()
+    ticks(mut s, 4)
+    assert s.signing == .Idle && !s.who.on() && !s.note.is_empty() && !there(secret)
+
+    // A good one is kept, opens the library with all of a long list, and is there the next time.
+    send(mut s, .SignIn)
+    send(mut s, .Cookie { text: "Cookie: SAPISID=good" })
+    send(mut s, .UseCookie)
+    ticks(mut s, 4)
+    assert s.who.user == "me" && s.note.is_empty() && there(secret)
+    send(mut s, .Show { tab: .Library })
+    send(mut s, .Follow { item: bitchord.catalog.Item { title: "Liked Music", browse: "VLLM" } })
+    ticks(mut s, 6)
+    assert s.page().shelves.len() == 1 && s.page().shelves[0].items.len() == 2 && s.page().shelves[0].items[1].video == "ccccccccccc"
+    let later = bitchord.app.State.new("/nowhere", settings)
+    send(mut later, .Open)
+    assert later.who.user == "me"
+    // The shell's page leaves its answer in a file, which is read once.
+    let left = std.path.join(dir, "new/sign-in")
+    let wrote = try { std.sys.write_text(left, "SAPISID=late\n\nme\n1\nv")?; true } catch { std.sys.IoError { .. } => false }
+    assert wrote
+    s.signing = .Away
+    ticks(mut s, 6)
+    assert s.who.cookie == "SAPISID=late" && s.who.index == "1" && !there(left)
+    send(mut s, .SignOut)
+    assert !s.who.on() && !there(secret)
+
+    // One song brings songs like it, and its words.
+    send(mut s, .Show { tab: .Library })
+    let item = bitchord.catalog.Item { title: "Tone/1", subtitle: "Song • Maker • 0:06", video: "dQw4w9WgXcQ" }
+    send(mut s, .Follow { item: item.clone() })
+    ticks(mut s, 12)
+    assert !s.loading && s.queue.order.len() == 3 && s.lyrics.len() == 1 && title(s) == "Tone/1"
+    send(mut s, .Radio)
+    assert s.queue.order.len() == 1 && !s.radio
+    ticks(mut s, 4)
+    assert s.queue.order.len() == 1
+
+    // Downloaded, it is in the library with its words, plays without the network, and can go again.
+    let song = s.song() ?? 0
+    assert s.kept(song) == .No
+    send(mut s, .Download)
+    assert s.kept(song) is .Coming { .. }
+    ticks(mut s, 20)
+    let file = std.path.join(dir, "YouTube Music/Maker - Tone_1 [dQw4w9WgXcQ]")
+    assert s.kept(song) == .Yes && s.shown.len() == own + 1 && there("$file.webm") && there("$file.lrc") && s.problem is .None
+    send(mut s, .Rescan)
+    assert s.shown.len() == own + 1
+    send(mut s, .Follow { item: item.clone() })
+    assert !s.loading && s.now.playing && s.lyrics.len() == 1 && s.now.duration > 5.0
+    send(mut s, .Download)
+    assert s.shown.len() == own && !there("$file.webm") && !there("$file.lrc")
+
+    // A broadcast plays, says so, and can't be downloaded.
+    send(mut s, .Follow { item: bitchord.catalog.Item { title: "Live", video: "on air" } })
+    ticks(mut s, 16)
+    assert !s.loading && s.now.live && s.now.playing
+    send(mut s, .Download)
+    assert s.kept(s.song() ?? 0) == .No
+    wait(mut s, 5)
+    assert s.now.playing && s.now.live && s.now.position > 4.9 && !bitchord.audio.now().armed
+    wait(mut s, 2)
+    ticks(mut s, 2)
+    assert !s.now.playing
 }

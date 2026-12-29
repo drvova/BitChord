@@ -1,0 +1,101 @@
+/// Reads HLS playlists (RFC 8216), which is how a live broadcast comes: a master that lists the
+/// versions, and for each a list of short pieces that keeps growing.
+namespace bitchord.hls
+
+@derive(Eq, Show)
+pub struct Piece { pub number: u64, pub url: str }
+
+@derive(Eq, Show)
+pub struct Media {
+    pub pieces: Vec<Piece> = []
+    /// How long a piece is at most, in seconds: how often to look again.
+    pub target: u64 = 5
+    /// The broadcast is over, and these are the last pieces.
+    pub over: bool = false
+}
+
+/// The value of `name` in a tag's list of attributes, without its quotes.
+priv fn attribute(line: str, name: str) -> str {
+    let i: u64 = 0
+    while i < line.len() && line.byte(i) != ':' { i += 1 }
+    i += 1
+    while i < line.len() {
+        let from = i
+        while i < line.len() && line.byte(i) != '=' { i += 1 }
+        if i >= line.len() { break }
+        let key = line[from..i].trim()
+        i += 1
+        let value = ""
+        if i < line.len() && line.byte(i) == '"' {
+            let at = i + 1
+            i = at
+            while i < line.len() && line.byte(i) != '"' { i += 1 }
+            value = line[at..i].clone()
+            i += 1
+        } else {
+            let at = i
+            while i < line.len() && line.byte(i) != ',' { i += 1 }
+            value = line[at..i].clone()
+        }
+        if key == name { return value }
+        i += 1
+    }
+    ""
+}
+
+/// `to` as seen from the playlist at `base`.
+priv fn resolve(base: str, to: str) -> str {
+    if to.contains("://") { return to.clone() }
+    let from = base[0..base.find("?") ?? base.len()].clone()
+    let host = (from.find("://") ?? 0) + 3
+    while host < from.len() && from.byte(host) != '/' { host += 1 }
+    if to.starts_with("//") { return "https:$to" }
+    if to.starts_with("/") { return "${from[0..host]}$to" }
+    let end = from.len()
+    while end > host && from.byte(end - 1) != '/' { end -= 1 }
+    if end == host { "${from[0..host]}/$to" } else { "${from[0..end]}$to" }
+}
+
+/// The version to listen to: sound alone where there is one, and otherwise the lightest that has
+/// sound. A list of pieces is its own answer. "" when it isn't a playlist.
+pub fn choose(text: str, base: str) -> str {
+    if !text.trim().starts_with("#EXTM3U") { return "" }
+    if text.contains("#EXTINF:") { return base.clone() }
+    let alone = ""
+    let light = ""
+    let least: u64 = 0
+    let width: u64 = 0
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.starts_with("#EXT-X-MEDIA:") && attribute(line, "TYPE") == "AUDIO" {
+            let uri = attribute(line, "URI")
+            // Later ones are better, and one can be marked as the broadcast's own language.
+            if !uri.is_empty() && attribute(line, "DEFAULT") != "NO" { alone = resolve(base, uri) }
+        } else if line.starts_with("#EXT-X-STREAM-INF:") {
+            let codecs = attribute(line, "CODECS")
+            width = if codecs.is_empty() || codecs.contains("mp4a") { std.num.parse_u64(attribute(line, "BANDWIDTH")) ?? 1 } else { 0 }
+        } else if !line.is_empty() && !line.starts_with("#") {
+            if width > 0 && (light.is_empty() || width < least) { light = resolve(base, line); least = width }
+            width = 0
+        }
+    }
+    if alone.is_empty() { light } else { alone }
+}
+
+/// Reads a list of pieces. None when it isn't one, or its pieces are in a form BitChord can't read.
+pub fn media(text: str, base: str) -> Option<Media> {
+    if !text.trim().starts_with("#EXTM3U") { return .None }
+    let out = Media {}
+    let number: u64 = 0
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.starts_with("#EXT-X-MEDIA-SEQUENCE:") { number = std.num.parse_u64(line[22..line.len()].trim()) ?? 0 }
+        else if line.starts_with("#EXT-X-TARGETDURATION:") { out.target = std.num.max(std.num.parse_u64(line[22..line.len()].trim()) ?? 5, 1) }
+        else if line == "#EXT-X-ENDLIST" { out.over = true }
+        // Fragmented MP4, or a lock.
+        else if line.starts_with("#EXT-X-MAP:") { return .None }
+        else if line.starts_with("#EXT-X-KEY:") && attribute(line, "METHOD") != "NONE" { return .None }
+        else if !line.is_empty() && !line.starts_with("#") { out.pieces.push(Piece { number, url: resolve(base, line) }); number += 1 }
+    }
+    .Some(out)
+}

@@ -1,0 +1,132 @@
+/// Downloads: an online song as a file in the music folder, with its cover and its lyrics beside it.
+/// The sound is what would have played, so nothing is converted.
+namespace bitchord.app
+
+/// The folder in the music folder they go to.
+priv const FOLDER: str = "YouTube Music"
+
+priv struct Save {
+    /// The one under way; its `song` is only right while the library isn't read again.
+    feed: Feed = Feed {}
+    title: str = ""
+    artist: str = ""
+    art: str = ""
+    /// The cover, once the sound is here.
+    request: u32 = 0
+    tries: u64 = 0
+    cover: Vec<u8> = []
+    pictured: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum Kept {
+    No
+    /// It waits for another, or is under way, and this much of it is here, 0 to 1.
+    Coming { part: f32 }
+    Yes
+}
+
+/// Whether a song is, or is getting, on this device.
+pub fn State.kept(s: State, song: u64) -> Kept {
+    if !s.songs[song].from.is_empty() { return .Yes }
+    let video = s.songs[song].video
+    for x in s.songs { if x.from == video && !video.is_empty() { return .Yes } }
+    if s.saving.feed.on() && s.saving.feed.video == video { return .Coming { part: s.saving.feed.part() } }
+    for x in s.to_save { if x.video == video { return .Coming { part: 0.0 } } }
+    .No
+}
+
+/// Downloads a song, calls that off, or removes the file again.
+fn download(mut s: State, song: u64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    let one = s.songs[song].clone()
+    let video = number(one)
+    if video.is_empty() || s.now.live { return }
+    s.problem = .None
+    match s.kept(song) {
+        .No => s.to_save.push(one)
+        .Coming { .. } => {
+            if s.saving.feed.video == video { stop_saving(mut s) }
+            let left: Vec<bitchord.library.Song> = []
+            for x in s.to_save { if x.video != video { left.push(x.clone()) } }
+            s.to_save = left
+        }
+        .Yes => {
+            // From here on it is an online song again, in the queue too.
+            for i in 0..s.songs.len() {
+                if s.songs[i].from != video { continue }
+                for end in [".webm", ".jpg", ".lrc"] { remove("${stem(s.songs[i].path)}$end") }
+                s.songs[i] = bitchord.library.Song {
+                    path: "yt:$video", title: s.songs[i].title.clone(), artist: s.songs[i].artist.clone(), video: video.clone()
+                    art: if s.songs[i].art.is_empty() { "https://i.ytimg.com/vi/$video/hqdefault.jpg" } else { s.songs[i].art.clone() }
+                }
+            }
+            filter(mut s)
+        }
+    }
+}
+
+priv fn stop_saving(mut s: State) needs { bitchord.audio.Player } {
+    if s.saving.request != 0 { s.online.dropped.push(s.saving.request) }
+    s.saving.feed.drop(mut s.online.dropped)
+    s.saving = Save {}
+}
+
+/// A path without its ending.
+fn stem(path: str) -> str { let end = path.len(); while end > 0 && path.byte(end - 1) != '.' { end -= 1 }; if end == 0 { path.clone() } else { path[0..end - 1].clone() } }
+
+fn tend_saving(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if !s.saving.feed.on() {
+        if s.to_save.len() == 0 { return }
+        let next = s.to_save[0].clone()
+        s.to_save = s.to_save.slice(1, s.to_save.len()).clone()
+        s.saving = Save { feed: Feed.to_keep(next.video), title: next.title.clone(), artist: next.artist.clone(), art: next.art.clone() }
+    }
+    s.saving.feed.turn()
+    if !s.saving.feed.trouble.is_empty() {
+        s.problem = .Some("Can't download ${s.saving.title}: ${s.saving.feed.trouble}")
+        stop_saving(mut s)
+        return
+    }
+    if !s.saving.feed.whole() { return }
+    if !s.saving.pictured {
+        let url = bitchord.catalog.large(s.saving.art)
+        if url.is_empty() || s.saving.tries >= AHEAD_TRIES { s.saving.pictured = true }
+        else if s.saving.request == 0 { s.saving.request = bitchord.net.Net.start(url, "", ""); return }
+        else {
+            match bitchord.net.Net.check(s.saving.request) {
+                .Waiting => return
+                .Failed => s.saving.tries += 1
+                .Back { body } => { s.saving.cover = move body; s.saving.pictured = true }
+            }
+            s.saving.request = 0
+            return
+        }
+    }
+    let video = s.saving.feed.video.clone()
+    let name = std.path.join(std.path.join(s.music_dir, FOLDER), bitchord.library.file_name(s.saving.title, s.saving.artist, video))
+    let path = "$name.webm"
+    let done = try {
+        std.sys.Fs.make_dir_all(std.path.join(s.music_dir, FOLDER))?
+        if s.saving.cover.len() > 0 { std.sys.Fs.write_atomic("$name.jpg", s.saving.cover)? }
+        std.sys.Fs.write_atomic(path, s.saving.feed.bytes)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    if done {
+        s.songs.push(bitchord.library.Song { path, title: s.saving.title.clone(), artist: s.saving.artist.clone(), from: video })
+        filter(mut s)
+        keep_words(s)
+    } else {
+        remove("$name.jpg")
+        s.problem = .Some("Can't write to ${s.music_dir}")
+    }
+    stop_saving(mut s)
+}
+
+/// Writes the lyrics that were found beside the song they are for, if that is downloaded.
+fn keep_words(s: State) needs { std.sys.Fs } {
+    if s.found_for.is_empty() { return }
+    for x in s.songs {
+        if x.from != s.found_for { continue }
+        let _ = try { std.sys.Fs.write_atomic(bitchord.library.lyrics_path(x.path), std.bytes.of_str(s.found))?; true } catch { std.sys.IoError { .. } => false }
+    }
+}

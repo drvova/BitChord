@@ -44,6 +44,37 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
     requests
 }
 
+/// For `beat` while the window is out of sight. `order` counts as `Order` does.
+@export("bitchord_ios_beat")
+pub fn beat(handle: u64, order: u32, seconds: f64) {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return }
+    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads } {
+        app.phone.beat(match order { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: seconds }, _ => .None })
+    } }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+}
+
+priv fn give(from: [u8], mut out: [u8]) -> u64 {
+    if from.len > out.len { return 0 }
+    for i in 0..from.len { out[i] = from[i] }
+    from.len
+}
+
+/// What is playing, for the system's own controls: `Phone.card`. How long it is.
+@export("bitchord_ios_card")
+pub fn card(handle: u64, mut out: [u8]) -> u64 {
+    give(std.bytes.of_str(std.hot.try_with_box_mut<App, str>(handle) { mut app => app.phone.card() } ?? ""), mut out)
+}
+
+/// Its cover, still encoded. How long that is, or 0.
+@export("bitchord_ios_picture")
+pub fn picture(handle: u64, mut out: [u8]) -> u64 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let cover = provide { std.sys.Host } { app.phone.picture() }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    give(cover, mut out)
+}
+
 /// Nothing: the settings are in a file of their own.
 @export("blood_ios_snapshot")
 pub fn snapshot(_handle: u64, mut _out: [u8]) -> u64 { 0 }
@@ -57,10 +88,10 @@ test "ios: typing replaces the search, and the keyboard follows the field" {
     let typed = ""
     // Open the search page, touch its field, type, then touch the library's tab, which has no field.
     let events: Vec<(u32, i32, i32, str)> = [
-        (ui.engine.EV_RESIZE, 390, 760, ""), (ui.engine.EV_DOWN, 310, 714, ""), (ui.engine.EV_UP, 310, 714, ""),
+        (ui.engine.EV_RESIZE, 390, 760, ""), (ui.engine.EV_DOWN, 332, 714, ""), (ui.engine.EV_UP, 332, 714, ""),
         (ui.engine.EV_DOWN, 180, 84, ""), (ui.engine.EV_UP, 180, 84, ""),
         (ui.engine.EV_PREEDIT, 0, 0, "q"), (ui.engine.EV_COMMIT, 0, 0, "qu"), (ui.engine.EV_TICK, 390, 760, ""),
-        (ui.engine.EV_DOWN, 80, 714, ""), (ui.engine.EV_UP, 80, 714, ""), (ui.engine.EV_COMMIT, 0, 0, "late"),
+        (ui.engine.EV_DOWN, 262, 714, ""), (ui.engine.EV_UP, 262, 714, ""), (ui.engine.EV_COMMIT, 0, 0, "late"),
     ]
     for e in events { answers.push(event(handle, e.0, 0, e.1 * 16, e.2 * 16, 1_000_000_000, true, std.bytes.of_str(e.3)) & ui.ios.REQ_WANTS_KEYBOARD); if e.0 == ui.engine.EV_COMMIT && e.3 == "qu" { typed = searched(handle) } }
     let keyboard = "$answers"

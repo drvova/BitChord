@@ -1,0 +1,112 @@
+/// A YouTube Music sign-in: the browser's cookie, who it is for, and how a request is signed with it.
+/// Ported from `SessionScope` and `sapisidHash` in `Innertube.kt`. Only requests to
+/// music.youtube.com are ever signed.
+namespace bitchord.account
+
+pub struct Session {
+    /// "" when nobody is signed in.
+    pub cookie: str = ""
+    /// The brand channel in use, if it is one.
+    pub page_id: str = ""
+    /// The account, as `context.user.onBehalfOfUser`.
+    pub user: str = ""
+    /// Which of the cookie's accounts.
+    pub index: str = "0"
+    pub visitor: str = ""
+}
+
+pub fn Session.on(s: Session) -> bool { !s.cookie.is_empty() }
+
+/// The value of `name` in a cookie header, or "".
+priv fn crumb(cookie: str, name: str) -> str {
+    for part in cookie.split(";") {
+        let one = part.trim()
+        if one.starts_with("$name=") { return one[name.len() + 1..one.len()].clone() }
+    }
+    ""
+}
+
+/// What signs a request: `SAPISID`, by any of the three names it goes by.
+priv fn secret(cookie: str) -> str {
+    for name in ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"] {
+        let value = crumb(cookie, name)
+        if !value.is_empty() { return value }
+    }
+    ""
+}
+
+/// Fit for a header: visible ASCII and spaces.
+priv fn plain(s: str) -> bool {
+    for i in 0..s.len() { if s.byte(i) < 32 || s.byte(i) > 126 { return false } }
+    true
+}
+
+/// Reads five lines: the cookie, the channel, the account, its place in the cookie, and the visitor.
+/// All but the first can be left out. None when it could not sign anything.
+pub fn read(text: str) -> Option<Session> {
+    let lines: Vec<str> = []
+    for l in text.split("\n") { lines.push(l.trim().clone()) }
+    let cookie = lines[0].clone()
+    // As copied from a browser's list of headers.
+    if cookie.lower().starts_with("cookie:") { cookie = cookie[7..cookie.len()].trim().clone() }
+    let s = Session { cookie }
+    if lines.len() > 1 { s.page_id = lines[1].clone() }
+    if lines.len() > 2 { s.user = whom(lines[2]) }
+    if lines.len() > 3 && !lines[3].is_empty() { s.index = lines[3].clone() }
+    if lines.len() > 4 { s.visitor = lines[4].clone() }
+    if !plain("${s.cookie}${s.page_id}${s.user}${s.index}${s.visitor}") { return .None }
+    if secret(s.cookie).is_empty() { .None } else { .Some(s.clone()) }
+}
+
+/// What `read` reads.
+pub fn Session.save(s: Session) -> str { "${s.cookie}\n${s.page_id}\n${s.user}\n${s.index}\n${s.visitor}\n" }
+
+/// `normalizeDataSyncId`: "account||channel" is the channel, and "account||" the account.
+priv fn whom(raw: str) -> str {
+    let parts = raw.split("||")
+    if parts.len() > 1 && !parts[1].is_empty() { parts[1].clone() } else { parts[0].clone() }
+}
+
+/// The headers of a signed request, a line each, at `now` in seconds since 1970. "" when signed out.
+pub fn Session.headers(s: Session, now: u64) -> str {
+    if !s.on() { return "" }
+    let origin = bitchord.catalog.ORIGIN
+    let digest = std.crypto.sha1(std.bytes.of_str("$now ${secret(s.cookie)} $origin"))
+    let hash = ""
+    for b in digest { for d in [b >> 4, b & 15] { hash.push(HEX[d.to_u64()..d.to_u64() + 1]) } }
+    let out = "Cookie: ${s.cookie}\nAuthorization: SAPISIDHASH ${now}_$hash\nX-Origin: $origin\nX-Goog-AuthUser: ${s.index}\nX-YouTube-Client-Name: 67\nX-YouTube-Client-Version: ${bitchord.catalog.VERSION}\n"
+    if !s.page_id.is_empty() { out.push("X-Goog-PageId: ${s.page_id}\n") }
+    if !s.visitor.is_empty() { out.push("X-Goog-Visitor-Id: ${s.visitor}\n") }
+    out
+}
+priv const HEX: str = "0123456789abcdef"
+
+@derive(Copy, Eq, Show)
+pub enum Shell { In, Out, Unclear }
+
+/// Reads who YouTube Music's own page says is signed in. What the sign-in already knows stays.
+pub fn Session.check(mut s: Session, page: str) -> Shell {
+    let on = config(page, "LOGGED_IN")
+    if on.is_empty() { return .Unclear }
+    if on != "true" { return .Out }
+    if s.user.is_empty() {
+        s.page_id = config(page, "DELEGATED_SESSION_ID")
+        s.user = if s.page_id.is_empty() { whom(config(page, "DATASYNC_ID")) } else { s.page_id.clone() }
+        let index = config(page, "SESSION_INDEX")
+        if !index.is_empty() { s.index = index }
+    }
+    if s.visitor.is_empty() { s.visitor = config(page, "VISITOR_DATA") }
+    .In
+}
+
+/// The value of `key` in the page's settings, which are JSON inside a script.
+priv fn config(page: str, key: str) -> str {
+    let mark = "\"$key\":"
+    let at = page.find(mark) ?? return ""
+    at += mark.len()
+    while at < page.len() && (page.byte(at) == ' ' || page.byte(at) == '"') { at += 1 }
+    let end = at
+    while end < page.len() && page.byte(end) != '"' && page.byte(end) != ',' && page.byte(end) != '}' { end += 1 }
+    let value = page[at..end].trim().clone()
+    if value == "null" || !plain(value) { "" } else { value }
+}

@@ -23,6 +23,34 @@ pub fn Queue.replace(mut q: Queue, songs: [u64], start: u64, seed: u64) {
     if q.shuffled { q.shuffled = false; q.toggle_shuffle(seed) }
 }
 
+/// Puts songs at the end that are not in it yet.
+pub fn Queue.add(mut q: Queue, songs: [u64]) {
+    for x in songs {
+        let there = false
+        for y in q.source { if y == x { there = true } }
+        if !there { q.source.push(x); q.order.push(x) }
+    }
+}
+
+/// Takes `songs` out again, but not one that has played or is playing.
+pub fn Queue.trim(mut q: Queue, songs: [u64]) {
+    let gone: Vec<u64> = []
+    let order: Vec<u64> = []
+    for i in 0..q.order.len() {
+        let out = false
+        for x in songs { if i > q.at && q.order[i] == x { out = true } }
+        if out { gone.push(q.order[i]) } else { order.push(q.order[i]) }
+    }
+    let source: Vec<u64> = []
+    for x in q.source {
+        let out = false
+        for y in gone { if x == y { out = true } }
+        if !out { source.push(x) }
+    }
+    q.order = order
+    q.source = source
+}
+
 pub fn Queue.current(q: Queue) -> Option<u64> { if q.at < q.order.len() { .Some(q.order[q.at]) } else { .None } }
 
 /// Where the queue goes from here. `asked` is a press of Next, which leaves a repeated song.

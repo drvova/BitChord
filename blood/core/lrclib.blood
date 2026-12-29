@@ -1,0 +1,77 @@
+/// Lyrics from LRCLIB, a free database that needs no key. Ported from `LrcLib.kt`: an exact question
+/// first, and then a search for the version closest in length.
+namespace bitchord.lrclib
+
+pub const HOST: str = "https://lrclib.net/api"
+/// Says which program asks, as LRCLIB would like.
+pub const AGENT: str = "BitChord (https://github.com/bitchord)"
+
+pub fn exact(title: str, artist: str, seconds: f64) -> str {
+    "$HOST/get?track_name=${escaped(clean(title))}&artist_name=${escaped(clean(artist))}&duration=${seconds.to_u64()}"
+}
+pub fn search(title: str, artist: str) -> str {
+    "$HOST/search?track_name=${escaped(clean(title))}&artist_name=${escaped(clean(artist))}"
+}
+
+/// The synced lyrics in an answer to either question, or "".
+pub fn synced(body: [u8], seconds: f64) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "" }
+    let root = doc.root()
+    if !root.is_array() { return text(root) }
+    let best = ""
+    let off: f64 = 0.0
+    let it = root.elems()
+    while it.next(root) is .Some(hit) {
+        let words = text(hit)
+        if words.trim().is_empty() { continue }
+        let length = if hit.get("duration") is .Some(d) { d.as_f64() ?? 0.0 } else { 0.0 }
+        let away = std.f64.abs(length - seconds)
+        // Another recording's lyrics would run ahead or behind.
+        if away <= MOST_OFF && (best.is_empty() || away < off) { best = words; off = away }
+    }
+    best
+}
+priv const MOST_OFF: f64 = 15.0
+
+priv fn text(n: std.json.DocNode) -> str { if n.get("syncedLyrics") is .Some(x) { x.as_str() ?? "" } else { "" } }
+
+priv const NOISE: [str; 9] = ["from", "feat", "ft.", "official", "lyric", "video", "audio", "remaster", "music video"]
+
+/// A title without what YouTube adds to it: "(Official Video)", "[4K]", "| Label".
+pub fn clean(title: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    let from: u64 = 0
+    while i < title.len() {
+        let close = if title.byte(i) == '(' { ')' } else if title.byte(i) == '[' { ']' } else { i += 1; continue }
+        let end = i + 1
+        while end < title.len() && title.byte(end) != close { end += 1 }
+        if end == title.len() { break }
+        let inside = title[i + 1..end].lower()
+        let drop = close == ']'
+        for n in NOISE { if inside.starts_with(n) || (n != "from" && inside.contains(n)) { drop = true } }
+        if drop { out.push(title[from..i]); out.push(" "); from = end + 1 }
+        i = end + 1
+    }
+    out.push(title[from..title.len()])
+    out = out[0..out.find(" | ") ?? out.len()].clone()
+    let kept: Vec<str> = []
+    for w in out.split(" ") { if !w.is_empty() { kept.push(w.clone()) } }
+    let short = std.text.join(kept, " ")
+    if short.is_empty() { title.clone() } else { short }
+}
+
+/// Percent-encoded, for the part of an address after the "?".
+pub fn escaped(s: str) -> str {
+    let out = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let safe = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.' || b == '~'
+        if safe { out.push(s[i..i + 1]) } else {
+            out.push("%")
+            for d in [b >> 4, b & 15] { out.push(HEX[d.to_u64()..d.to_u64() + 1]) }
+        }
+    }
+    out
+}
+priv const HEX: str = "0123456789ABCDEF"

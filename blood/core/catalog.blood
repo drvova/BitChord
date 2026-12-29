@@ -29,16 +29,33 @@ pub struct Shelf {
 }
 
 pub const ORIGIN: str = "https://music.youtube.com"
-priv const CONTEXT: str = "\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"1.20260707.12.00\",\"hl\":\"en\",\"gl\":\"US\"}}"
+/// The web player's version.
+pub const VERSION: str = "1.20260707.12.00"
+
+/// Who asks: the web player, for `who` when somebody is signed in.
+priv fn context(who: bitchord.account.Session) -> str {
+    let visitor = if who.visitor.is_empty() { "" } else { ",\"visitorData\":${quoted(who.visitor)}" }
+    let user = if who.user.is_empty() { "" } else { ",\"user\":{\"lockedSafetyMode\":false,\"onBehalfOfUser\":${quoted(who.user)}}" }
+    "\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"$VERSION\",\"hl\":\"en\",\"gl\":\"US\"$visitor}$user}"
+}
 
 /// The address and the body to ask for a page with.
-pub fn page(browse: str, params: str) -> (str, str) {
+pub fn page(browse: str, params: str, who: bitchord.account.Session) -> (str, str) {
     let more = if params.is_empty() { "" } else { ",\"params\":${quoted(params)}" }
-    ("$ORIGIN/youtubei/v1/browse?prettyPrint=false", "{$CONTEXT,\"browseId\":${quoted(browse)}$more}")
+    ("$ORIGIN/youtubei/v1/browse?prettyPrint=false", "{${context(who)},\"browseId\":${quoted(browse)}$more}")
+}
+/// The same for what follows on a long page, by the token `rest` found.
+pub fn more(token: str, who: bitchord.account.Session) -> (str, str) {
+    let t = bitchord.lrclib.escaped(token)
+    ("$ORIGIN/youtubei/v1/browse?prettyPrint=false&ctoken=$t&continuation=$t&type=next", "{${context(who)},\"continuation\":${quoted(token)}}")
+}
+/// The same for the songs YouTube Music would play after `video`: its radio.
+pub fn radio(video: str, who: bitchord.account.Session) -> (str, str) {
+    ("$ORIGIN/youtubei/v1/next?prettyPrint=false", "{${context(who)},\"videoId\":${quoted(video)},\"playlistId\":${quoted("RDAMVM$video")},\"isAudioOnly\":true}")
 }
 /// Only songs: the filter behind the "Songs" chip.
 pub fn search(query: str) -> (str, str) {
-    ("$ORIGIN/youtubei/v1/search?prettyPrint=false", "{$CONTEXT,\"query\":${quoted(query)},\"params\":\"EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D\"}")
+    ("$ORIGIN/youtubei/v1/search?prettyPrint=false", "{${context(bitchord.account.Session {})},\"query\":${quoted(query)},\"params\":\"EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D\"}")
 }
 /// The song's own page, for a browser or the YouTube Music app.
 pub fn link(video: str) -> str { "$ORIGIN/watch?v=$video" }
@@ -55,6 +72,8 @@ pub fn player(video: str) -> (str, str) { (PLAYER, "{$PLAYER_CONTEXT,\"videoId\"
 pub enum Sound {
     /// A WebM file of Opus, `size` bytes long.
     Found { url: str, size: u64 }
+    /// A live broadcast: where its HLS playlist is.
+    Live { url: str }
     /// YouTube says this song can't be had.
     Refused { why: str }
     /// YouTube takes the listener's network for a bot's. That passes, or it doesn't.
@@ -79,6 +98,9 @@ pub fn sound(body: [u8]) -> Sound {
     }
     let best = ""
     let size: u64 = 0
+    // A broadcast's formats are only a window on it.
+    let live = text(root, ["streamingData", "hlsManifestUrl"])
+    if flag(root, ["videoDetails", "isLive"]) && from_youtube(live) { return .Live { url: live } }
     if root.get("streamingData") is .Some(data) { if data.get("adaptiveFormats") is .Some(all) {
         let it = all.elems()
         while it.next(all) is .Some(f) {
@@ -97,10 +119,10 @@ pub fn sound(body: [u8]) -> Sound {
 }
 
 /// Only YouTube's own servers are asked for sound.
-priv fn from_youtube(url: str) -> bool {
+pub fn from_youtube(url: str) -> bool {
     if !url.starts_with("https://") { return false }
     let end: u64 = 8
-    while end < url.len() && url.byte(end) != '/' { end += 1 }
+    while end < url.len() && url.byte(end) != '/' && url.byte(end) != '?' && url.byte(end) != '#' { end += 1 }
     url[8..end].ends_with(".googlevideo.com")
 }
 
@@ -129,6 +151,63 @@ pub fn read(body: [u8]) -> Option<Vec<Shelf>> {
     let out: Vec<Shelf> = []
     shelves(doc.root(), 0, mut out)
     .Some(out)
+}
+
+/// What there is on a page besides its shelves.
+pub struct Rest {
+    pub items: Vec<Item> = []
+    /// Brings more of the list, or "".
+    pub list: str = ""
+    /// Brings more shelves, or "".
+    pub shelves: str = ""
+}
+
+/// The items of a page, wherever they are, and what to ask for the rest of it with.
+pub fn rest(body: [u8]) -> Rest {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return Rest {} }
+    let r = Rest {}
+    let s = Shelf {}
+    gather(doc.root(), 0, mut s, mut r)
+    r.items = s.items.clone()
+    r
+}
+
+/// The songs in an answer to `radio`, the one it started from first.
+pub fn queue(body: [u8]) -> Vec<Item> { rest(body).items.clone() }
+
+priv fn gather(n: std.json.DocNode, depth: u64, mut s: Shelf, mut r: Rest) {
+    // Twice as deep: these sit further down than shelves do.
+    if depth > 2 * MAX_DEPTH { return }
+    if n.is_array() {
+        let it = n.elems()
+        while it.next(n) is .Some(x) { gather(x, depth + 1, mut s, mut r) }
+        return
+    }
+    let it = n.fields()
+    while it.next(n) is .Some(f) {
+        if f.key_eq("musicResponsiveListItemRenderer") { keep(mut s, row(f.value)) }
+        else if f.key_eq("musicTwoRowItemRenderer") { keep(mut s, card(f.value)) }
+        else if f.key_eq("musicMultiRowListItemRenderer") { keep(mut s, episode(f.value)) }
+        else if f.key_eq("playlistPanelVideoRenderer") { keep(mut s, queued(f.value)) }
+        // The same song as a video.
+        else if f.key_eq("counterpart") { continue }
+        else if f.key_eq("sectionListRenderer") || f.key_eq("sectionListContinuation") {
+            if f.value.get("contents") is .Some(all) { gather(all, depth + 1, mut s, mut r) }
+            if f.value.get("continuations") is .Some(all) { if all.at(0) is .Some(c) { r.shelves = text(c, ["nextContinuationData", "continuation"]) } }
+        }
+        else if f.key_eq("nextContinuationData") { if r.list.is_empty() { r.list = text(f.value, ["continuation"]) } }
+        else if f.key_eq("continuationCommand") { if r.list.is_empty() { r.list = text(f.value, ["token"]) } }
+        else { gather(f.value, depth + 1, mut s, mut r) }
+    }
+}
+
+/// A song in YouTube Music's own queue.
+priv fn queued(n: std.json.DocNode) -> Item {
+    Item {
+        title: runs(n, ["title"]), subtitle: runs(n, ["longBylineText"])
+        art: if n.get("thumbnail") is .Some(t) { picture(t, ["thumbnails"]) } else { "" }
+        video: text(n, ["videoId"])
+    }
 }
 
 priv const MAX_DEPTH: u64 = 24
@@ -176,7 +255,7 @@ priv fn keep(mut s: Shelf, move i: Item) { if !i.title.is_empty() && !(i.video.i
 priv const PICTURES: [str; 3] = ["musicThumbnailRenderer", "thumbnail", "thumbnails"]
 
 priv fn card(n: std.json.DocNode) -> Item {
-    Item {
+    let i = Item {
         title: runs(n, ["title"])
         subtitle: runs(n, ["subtitle"])
         art: if n.get("thumbnailRenderer") is .Some(t) { picture(t, PICTURES) } else { "" }
@@ -184,6 +263,10 @@ priv fn card(n: std.json.DocNode) -> Item {
         browse: text(n, ["navigationEndpoint", "browseEndpoint", "browseId"])
         params: text(n, ["navigationEndpoint", "browseEndpoint", "params"])
     }
+    // Some mixes start playing in the web player. Here they open, like the rest.
+    let list = text(n, ["navigationEndpoint", "watchPlaylistEndpoint", "playlistId"])
+    if i.video.is_empty() && i.browse.is_empty() && !list.is_empty() { i.browse = "VL$list" }
+    i
 }
 
 /// An episode of a podcast.
@@ -241,6 +324,11 @@ priv fn picture(n: std.json.DocNode, path: [str]) -> str {
 priv fn text(n: std.json.DocNode, path: [str]) -> str {
     if path.len == 0 { return n.as_str() ?? "" }
     if n.get(path[0]) is .Some(x) { text(x, path[1..path.len]) } else { "" }
+}
+
+priv fn flag(n: std.json.DocNode, path: [str]) -> bool {
+    if path.len == 0 { return n.as_bool() == .Some(true) }
+    if n.get(path[0]) is .Some(x) { flag(x, path[1..path.len]) } else { false }
 }
 
 /// The same for text that comes in pieces.

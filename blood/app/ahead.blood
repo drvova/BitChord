@@ -1,0 +1,96 @@
+/// What the playing song leads to: its lyrics from LRCLIB, and more songs like it for the end of the queue.
+namespace bitchord.app
+
+/// One question about a song at a time.
+priv struct Asked {
+    /// The song it is about, "" for none.
+    video: str = ""
+    request: u32 = 0
+    tries: u64 = 0
+    /// Lyrics: the exact question found nothing.
+    wide: bool = false
+    done: bool = false
+}
+
+/// Songs asked for ahead: `MAX_QUEUED_AUTOPLAY`, and when there are fewer than this left.
+priv const AHEAD: u64 = 10
+priv const LOW: u64 = 3
+priv const AHEAD_TRIES: u64 = 4
+
+/// The number on YouTube of a song, also when it is a downloaded one.
+fn number(s: bitchord.library.Song) -> str { if s.video.is_empty() { s.from.clone() } else { s.video.clone() } }
+
+priv fn turn_to(mut a: Asked, video: str, mut dropped: Vec<u32>) {
+    if a.video == video { return }
+    if a.request != 0 { dropped.push(a.request) }
+    a = Asked { video: video.clone() }
+}
+
+/// Finds the lyrics of an online song that is playing. Files that came from elsewhere are not asked
+/// about: what is in someone's own library stays there.
+fn tend_words(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
+    let .Some(song) = s.song() else { return }
+    turn_to(mut s.words, number(s.songs[song]), mut s.online.dropped)
+    // The length tells versions apart, so it waits for that.
+    if s.words.video.is_empty() || s.words.done || s.loading || s.now.live || s.now.duration <= 0.0 || s.lyrics.len() > 0 { return }
+    let one = s.songs[song]
+    if s.words.request == 0 {
+        s.words.request = bitchord.net.Net.start(if s.words.wide { bitchord.lrclib.search(one.title, one.artist) } else { bitchord.lrclib.exact(one.title, one.artist, s.now.duration) }, "", "")
+        return
+    }
+    let found = match bitchord.net.Net.check(s.words.request) {
+        .Waiting => return
+        .Failed => ""
+        .Back { body } => bitchord.lrclib.synced(body, s.now.duration)
+    }
+    s.words.request = 0
+    if found.is_empty() { if s.words.wide { s.words.done = true } else { s.words.wide = true }; return }
+    s.words.done = true
+    s.lyrics = bitchord.lyrics.parse(found)
+    s.found_for = s.words.video.clone()
+    s.found = found
+    keep_words(s)
+}
+
+/// Puts songs like the ones in it at the end of an online queue, before it runs out.
+fn tend_ahead(mut s: State) needs { bitchord.net.Net } {
+    let n = s.queue.order.len()
+    if !s.radio || n == 0 || s.queue.repeat != .Off || s.now.live { return }
+    if s.ahead.request == 0 {
+        if s.queue.at + 1 + LOW <= n { return }
+        // Like the last one, unless that has been tried.
+        let from = number(s.songs[s.queue.order[n - 1]])
+        turn_to(mut s.ahead, from, mut s.online.dropped)
+        if from.is_empty() || s.ahead.done { return }
+        let (url, body) = bitchord.catalog.radio(from, s.who)
+        s.ahead.request = bitchord.net.Net.start(url, body, s.who.save())
+        return
+    }
+    let songs: Vec<bitchord.catalog.Item> = []
+    match bitchord.net.Net.check(s.ahead.request) {
+        .Waiting => return
+        .Failed => ()
+        .Back { body } => songs = bitchord.catalog.queue(body)
+    }
+    s.ahead.request = 0
+    if songs.len() == 0 { s.ahead.tries += 1; s.ahead.done = s.ahead.tries >= AHEAD_TRIES; return }
+    s.ahead.done = true
+    // The queue may be another by now.
+    if number(s.songs[s.queue.order[n - 1]]) != s.ahead.video { return }
+    let more: Vec<u64> = []
+    for x in songs {
+        if more.len() >= AHEAD { break }
+        if x.video.is_empty() || x.video == s.ahead.video { continue }
+        let i = adopt(mut s, x)
+        let there = false
+        for y in s.queue.order { if y == i { there = true } }
+        if !there { more.push(i); s.suggested.push(i) }
+    }
+    s.queue.add(more)
+}
+
+fn forget_ahead(mut s: State) {
+    if s.ahead.request != 0 { s.online.dropped.push(s.ahead.request) }
+    s.ahead = Asked {}
+    s.suggested = []
+}

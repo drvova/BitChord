@@ -17,6 +17,10 @@ pub struct Page {
     pub along: Vec<u64> = []
     /// Pages whose shelves go under this one's: `HOME_SUPPLEMENT_BROWSE_IDS`.
     pub more: Vec<str> = []
+    /// What brings the next part of a long page, whether that is more shelves, and how many came.
+    priv token: str = ""
+    priv taller: bool = false
+    priv parts: u64 = 0
     /// The request that will bring it, or 0.
     priv request: u32 = 0
     priv tries: u64 = 0
@@ -32,6 +36,8 @@ priv struct Art {
 pub struct Online {
     pub home: Page = Page {}
     pub moods: Page = Page {}
+    /// The mixes made for a signed-in listener.
+    pub radio: Page = Page {}
     pub found: Page = Page {}
     /// Pages opened from others, the one on show last.
     pub opened: Vec<Page> = []
@@ -53,6 +59,8 @@ priv const ART_PX: u32 = 300
 priv const ART_AT_ONCE: u64 = 5
 /// YouTube turns away a request now and then that it answers a moment later.
 priv const TRIES: u64 = 8
+/// How far a long page is followed: some 500 songs, or a home page of a dozen shelves.
+priv const PARTS: u64 = 4
 /// Ticks without typing before a search is sent.
 priv const SETTLED: u64 = 8
 
@@ -69,11 +77,13 @@ pub fn State.thumb(s: State, song: u64) -> ui.ImageId {
 
 /// Something is on its way, or about to be asked for.
 pub fn Online.busy(o: Online) -> bool {
-    if o.home.load == .Waiting || (o.home.load == .Ready && o.home.more.len() > 0) || o.moods.load == .Waiting || o.found.load == .Waiting { return true }
-    for p in o.opened { if p.load == .Waiting { return true } }
+    if o.home.load == .Waiting || o.home.growing() || o.radio.growing() || o.radio.load == .Waiting || o.moods.load == .Waiting || o.found.load == .Waiting { return true }
+    for p in o.opened { if p.load == .Waiting || p.growing() { return true } }
     for a in o.art { if a.request != 0 { return true } }
     o.dropped.len() > 0
 }
+
+priv fn Page.growing(p: Page) -> bool { p.load == .Ready && (p.more.len() > 0 || !p.token.is_empty()) }
 
 pub fn Online.open(mut o: Online, item: bitchord.catalog.Item) {
     o.opened.push(Page { title: item.title.clone(), browse: item.browse.clone(), params: item.params.clone(), load: .Waiting })
@@ -99,38 +109,43 @@ priv fn forget(mut dropped: Vec<u32>, p: Page) { if p.request != 0 { dropped.pus
 pub fn Online.retry(mut o: Online) {
     again(mut o.home)
     again(mut o.moods)
+    again(mut o.radio)
     again(mut o.found)
     for p in mut o.opened { again(mut p) }
 }
 priv fn again(mut p: Page) { if p.load == .Failed { p.load = .Waiting } }
 
 /// Sends what is due and takes in what has come.
-pub fn Online.poll(mut o: Online) needs { bitchord.net.Net } {
+pub fn Online.poll(mut o: Online, who: bitchord.account.Session) needs { bitchord.net.Net } {
     o.still += 1
     let left: Vec<u32> = []
     for id in o.dropped { if bitchord.net.Net.check(id) is .Waiting { left.push(id) } }
     o.dropped = left
-    turn(mut o.home)
-    turn(mut o.moods)
-    if o.still >= SETTLED { turn(mut o.found) }
-    for p in mut o.opened { turn(mut p) }
+    turn(mut o.home, who)
+    turn(mut o.moods, who)
+    turn(mut o.radio, who)
+    if o.still >= SETTLED { turn(mut o.found, who) }
+    for p in mut o.opened { turn(mut p, who) }
 }
 
-priv fn turn(mut p: Page) needs { bitchord.net.Net } {
-    let further = p.load == .Ready && p.more.len() > 0
-    if p.load != .Waiting && !further { return }
+priv fn turn(mut p: Page, who: bitchord.account.Session) needs { bitchord.net.Net } {
+    if p.load != .Waiting && !p.growing() { return }
+    let longer = p.load == .Ready && !p.token.is_empty()
+    let further = p.load == .Ready && !longer
     // Asked for again at the next tick when too much is under way.
     if p.request == 0 {
-        let (url, body) = if further { bitchord.catalog.page(p.more[0], "") } else if p.browse.is_empty() { bitchord.catalog.search(p.query) } else { bitchord.catalog.page(p.browse, p.params) }
-        p.request = bitchord.net.Net.start(url, body)
+        // A search is the one thing asked for without saying who asks.
+        if p.browse.is_empty() { let (url, body) = bitchord.catalog.search(p.query); p.request = bitchord.net.Net.start(url, body, ""); return }
+        let (url, body) = if longer { bitchord.catalog.more(p.token, who) } else if further { bitchord.catalog.page(p.more[0], "", who) } else { bitchord.catalog.page(p.browse, p.params, who) }
+        p.request = bitchord.net.Net.start(url, body, who.save())
         return
     }
     match bitchord.net.Net.check(p.request) {
         .Waiting => return
         // Without it the page is only shorter.
         .Failed if p.tries + 1 < TRIES => { p.request = 0; p.tries += 1; return }
-        .Failed => if further { p.more = p.more.slice(1, p.more.len()).clone() } else { p.load = .Failed }
-        .Back { body } => if further { p.add(body); p.more = p.more.slice(1, p.more.len()).clone() } else { p.take(body) }
+        .Failed => if longer { p.token = "" } else if further { p.more = p.more.slice(1, p.more.len()).clone() } else { p.load = .Failed }
+        .Back { body } => if longer { p.grow(body) } else if further { p.add(body); p.more = p.more.slice(1, p.more.len()).clone() } else { p.take(body) }
     }
     p.request = 0
     p.tries = 0
@@ -142,7 +157,23 @@ pub fn Page.take(mut p: Page, body: [u8]) {
     p.along = std.Vec.filled<u64>(shelves.len(), 0)
     p.shelves = move shelves
     p.load = .Ready
+    if p.browse.is_empty() { return }
+    let rest = bitchord.catalog.rest(body)
+    p.taller = p.browse == HOME
+    p.token = if p.taller { rest.shelves.clone() } else { rest.list.clone() }
 }
+
+/// Adds the next part of a long page to its end.
+priv fn Page.grow(mut p: Page, body: [u8]) {
+    let rest = bitchord.catalog.rest(body)
+    p.parts += 1
+    if p.taller { p.add(body) } else if p.shelves.len() > 0 {
+        let last = p.shelves.len() - 1
+        for x in rest.items { p.shelves[last].items.push(x.clone()) }
+    }
+    p.token = if p.parts >= PARTS || rest.items.len() == 0 { "" } else if p.taller { rest.shelves.clone() } else { rest.list.clone() }
+}
+priv const HOME: str = "FEmusic_home"
 
 /// Puts the shelves in `body` under the ones there are. Moods have a tab of their own.
 pub fn Page.add(mut p: Page, body: [u8]) {
@@ -157,7 +188,7 @@ pub fn Page.add(mut p: Page, body: [u8]) {
 /// The page the state shows. On the tabs that have none it is the search's, which is empty there.
 pub fn State.page(s: State) -> view Page from { s } {
     if s.online.opened.len() > 0 { return s.online.opened[s.online.opened.len() - 1] }
-    match s.tab { .Home => s.online.home, .Explore => s.online.moods, _ => s.online.found }
+    match s.tab { .Home => s.online.home, .Explore => s.online.moods, .Radio => s.online.radio, _ => s.online.found }
 }
 
 /// The pictures the page needs, nearest the top first.
@@ -251,7 +282,7 @@ priv fn tend_art(mut s: State, host: u64) -> bool needs { ui.WindowHost, bitchor
             for j in at..last { s.online.art[j] = s.online.art[j + 1].clone() }
             s.online.art.truncate(last)
         }
-        let id = bitchord.net.Net.start(url, "")
+        let id = bitchord.net.Net.start(url, "", "")
         if id == 0 { break }
         s.online.art.push(Art { url: url.clone(), request: id })
         under_way += 1

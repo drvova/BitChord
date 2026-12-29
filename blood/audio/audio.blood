@@ -15,6 +15,15 @@ pub extern service Player {
     /// Puts a stream on the live deck or the waiting one: its length, -1 when it can't be played,
     /// or -2 when too little of it is here.
     fn load_stream(stream: u32, waiting: bool) -> f64 = "bc_audio_stream_load"
+    /// Makes ready for a live broadcast: its number, or 0.
+    fn live() -> u32 = "bc_audio_live"
+    /// Seconds of it that are here and not yet played, or -1.
+    fn live_here(live: u32) -> f64 = "bc_audio_live_here"
+    /// Takes in its next piece. False when there is nothing to play in it.
+    fn live_feed(live: u32, bytes: [u8]) -> bool = "bc_audio_live_feed"
+    fn live_over(live: u32) = "bc_audio_live_over"
+    /// Puts it on the live deck or the waiting one: 0, -1 when it is gone, or -2 when too little is here.
+    fn load_live(live: u32, waiting: bool) -> f64 = "bc_audio_live_load"
     fn mix(start: f64, length: f64, delay: f64, out: [f32], into: [f32]) -> bool = "bc_audio_mix"
     fn unmix() = "bc_audio_unmix"
     fn play(on: bool) = "bc_audio_play"
@@ -49,6 +58,8 @@ pub struct Now {
     pub armed: bool = false
     /// Playing, but the next part of the stream is not here yet.
     pub waiting: bool = false
+    /// A live broadcast, which has no length and no other place to go.
+    pub live: bool = false
 }
 
 pub fn now() -> Now needs { Player } {
@@ -58,6 +69,7 @@ pub fn now() -> Now needs { Player } {
     n.ended = bits & 2 != 0
     n.armed = bits & 4 != 0
     n.waiting = bits & 8 != 0
+    n.live = bits & 16 != 0
     n
 }
 

@@ -41,3 +41,20 @@ uint64_t blood_ui_gpu_fence(uint64_t host, uint64_t token) {
     (void)host; (void)token;
     return 0;
 }
+
+// What system.m needs of the surface. A window is asked for by the view it shows.
+#include "system.h"
+
+static BloodSurface *shown(UIView *view) {
+    if ([view isKindOfClass:BloodSurface.class]) return (BloodSurface *)view;
+    for (UIView *v in view.subviews) {
+        BloodSurface *s = shown(v);
+        if (s) return s;
+    }
+    return nil;
+}
+uint64_t bitchord_app(UIWindow *window) { return shown(window).handle; }
+void bitchord_poke(UIWindow *window) {
+    BloodSurface *s = shown(window);
+    if (s) [s send:Tick mods:0 a:fixed(s.size.width) b:fixed(s.size.height) text:nil];
+}

@@ -1,0 +1,240 @@
+package com.music.bitchord.blood;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.util.Log;
+
+/**
+ * Keeps the music going while the app is out of sight, and is what the lock screen, headsets and the
+ * notification talk to. It decides nothing: every button becomes an order to the app.
+ */
+public final class PlaybackService extends Service {
+    private static final String CHANNEL = "playback";
+    private static final int ID = 1;
+    /** How long a paused song keeps the notification. */
+    private static final long PATIENCE = 10 * 60 * 1000;
+
+    static PlaybackService on;
+    /** Asked for, and not here yet. */
+    static boolean starting;
+
+    private MediaSession session;
+    private AudioManager audio;
+    private AudioFocusRequest focus;
+    private PowerManager.WakeLock awake;
+    private WifiManager.WifiLock wifi;
+    private boolean focused, resume, noisy;
+    private String shown = "";
+    private Bitmap art;
+    /** The song `art` is for, and how often its cover has been looked for. */
+    private String artOf = "";
+    private int looks;
+    private long quiet;
+    /** What the system was last told of the position, and when. */
+    private int toldBits = -1;
+    private long told, toldAt;
+
+    static void start(Context c) {
+        if (starting) return;
+        try {
+            c.startForegroundService(new Intent(c, PlaybackService.class));
+            starting = true;
+        } catch (IllegalStateException e) {
+            // Out of sight already, and Android won't have it. The song plays until the app is stopped.
+            Log.w("BitChord", "no background playback", e);
+        }
+    }
+
+    private static void order(int order, double seconds) {
+        if (MainActivity.on != null) MainActivity.on.order(order, seconds);
+    }
+
+    private final BroadcastReceiver unplugged = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { order(MainActivity.PAUSE, 0); }
+    };
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public void onCreate() {
+        on = this;
+        starting = false;
+        getSystemService(NotificationManager.class).createNotificationChannel(
+            new NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW));
+        session = new MediaSession(this, "BitChord");
+        session.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { order(MainActivity.PLAY, 0); }
+            @Override public void onPause() { resume = false; order(MainActivity.PAUSE, 0); }
+            @Override public void onStop() { resume = false; order(MainActivity.PAUSE, 0); }
+            @Override public void onSkipToNext() { order(MainActivity.NEXT, 0); }
+            @Override public void onSkipToPrevious() { order(MainActivity.BACK, 0); }
+            @Override public void onSeekTo(long ms) { order(MainActivity.SEEK, ms / 1000.0); }
+        });
+        session.setSessionActivity(open());
+        session.setActive(true);
+        audio = getSystemService(AudioManager.class);
+        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setOnAudioFocusChangeListener(this::focusChanged).build();
+        awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BitChord:playback");
+        awake.setReferenceCounted(false);
+        wifi = getApplicationContext().getSystemService(WifiManager.class).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "BitChord:playback");
+        wifi.setReferenceCounted(false);
+        quiet = SystemClock.elapsedRealtime();
+        // Android wants this within seconds of the start, whatever has become of the song.
+        foreground(notification(MainActivity.Card.read()));
+        show(MainActivity.Card.read());
+    }
+
+    @Override public int onStartCommand(Intent i, int flags, int id) {
+        if (i != null && i.getAction() != null) order(Integer.parseInt(i.getAction()), 0);
+        return START_NOT_STICKY;
+    }
+
+    @Override public void onTaskRemoved(Intent i) { stopSelf(); }
+
+    @Override public void onDestroy() {
+        on = null;
+        starting = false;
+        hold(false);
+        audio.abandonAudioFocusRequest(focus);
+        session.release();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+    }
+
+    private void focusChanged(int change) {
+        if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            focused = true;
+            if (resume) order(MainActivity.PLAY, 0);
+            resume = false;
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            // A call gives it back; another player doesn't. A lower volume for a while is Android's own doing.
+            MainActivity.Card card = MainActivity.Card.read();
+            focused = false;
+            resume = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && card != null && card.playing();
+            order(MainActivity.PAUSE, 0);
+        }
+    }
+
+    /** What is held only while a song plays. */
+    private void hold(boolean playing) {
+        if (playing) { awake.acquire(PATIENCE); wifi.acquire(); } else { awake.release(); wifi.release(); }
+        if (playing == noisy) return;
+        noisy = playing;
+        if (playing) registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        else unregisterReceiver(unplugged);
+    }
+
+    /** Brings everything outside the app up to date. Called several times a second. */
+    void show(MainActivity.Card card) {
+        long now = SystemClock.elapsedRealtime();
+        boolean playing = card != null && card.playing();
+        if (playing) quiet = now;
+        if (card == null || now - quiet > PATIENCE) { stopSelf(); return; }
+        if (playing && !focused) {
+            focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            // During a call, say.
+            if (!focused) { order(MainActivity.PAUSE, 0); return; }
+        }
+        if (playing || noisy) hold(playing);
+        tell(card, now);
+        String song = card.title + "\n" + card.artist + "\n" + card.duration;
+        if (!song.equals(artOf)) { artOf = song; art = null; looks = 0; }
+        // From the network it takes a moment, and some songs have none.
+        if (art == null && looks < 40) {
+            looks++;
+            byte[] cover = MainActivity.picture();
+            if (cover != null) art = shrunk(cover);
+        }
+        String text = song + "\n" + playing + "\n" + (art != null);
+        if (text.equals(shown)) return;
+        shown = text;
+        MediaMetadata.Builder about = new MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, card.title).putString(MediaMetadata.METADATA_KEY_ARTIST, card.artist);
+        if (!card.live()) about.putLong(MediaMetadata.METADATA_KEY_DURATION, card.duration);
+        if (art != null) about.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+        session.setMetadata(about.build());
+        getSystemService(NotificationManager.class).notify(ID, notification(card));
+    }
+
+    /** The system counts on by itself, so it is told of a change and not of every second. */
+    private void tell(MainActivity.Card card, long now) {
+        boolean runs = card.playing() && !card.loading();
+        long expected = told + (runs ? now - toldAt : 0);
+        if (card.bits == toldBits && (card.live() || Math.abs(card.position - expected) < 1500)) return;
+        toldBits = card.bits;
+        told = card.position;
+        toldAt = now;
+        long can = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
+            | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | (card.live() ? 0 : PlaybackState.ACTION_SEEK_TO);
+        session.setPlaybackState(new PlaybackState.Builder().setActions(can)
+            .setState(!card.playing() ? PlaybackState.STATE_PAUSED : card.loading() ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_PLAYING,
+                card.live() ? PlaybackState.PLAYBACK_POSITION_UNKNOWN : card.position, 1f).build());
+    }
+
+    /** At most 640 pixels a side: it crosses to another process. */
+    private static Bitmap shrunk(byte[] cover) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(cover, 0, cover.length, o);
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = 1;
+        while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 640) o.inSampleSize *= 2;
+        return BitmapFactory.decodeByteArray(cover, 0, cover.length, o);
+    }
+
+    private void foreground(Notification n) {
+        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        else startForeground(ID, n);
+    }
+
+    private PendingIntent open() {
+        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private Notification.Action button(int icon, String label, int order) {
+        Intent i = new Intent(this, PlaybackService.class).setAction(Integer.toString(order));
+        return new Notification.Action.Builder(Icon.createWithResource(this, icon), label,
+            PendingIntent.getService(this, order, i, PendingIntent.FLAG_IMMUTABLE)).build();
+    }
+
+    private Notification notification(MainActivity.Card card) {
+        boolean playing = card != null && card.playing();
+        return new Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(card == null ? "BitChord" : card.title)
+            .setContentText(card == null ? "" : card.artist)
+            .setLargeIcon(art)
+            .setContentIntent(open())
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(playing)
+            .setShowWhen(false)
+            .addAction(button(android.R.drawable.ic_media_previous, "Previous", MainActivity.BACK))
+            .addAction(playing ? button(android.R.drawable.ic_media_pause, "Pause", MainActivity.PAUSE) : button(android.R.drawable.ic_media_play, "Play", MainActivity.PLAY))
+            .addAction(button(android.R.drawable.ic_media_next, "Next", MainActivity.NEXT))
+            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
+            .build();
+    }
+}

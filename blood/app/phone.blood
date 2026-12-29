@@ -9,6 +9,8 @@ pub struct Phone {
     pub opened: bool = false
     /// The app's own typefaces are bound.
     priv dressed: bool = false
+    /// The surface has a `Tick` coming.
+    priv due: bool = false
 }
 
 pub fn Phone.new(music_dir: str, settings: str) -> Phone {
@@ -38,9 +40,11 @@ pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { b
     }
     let changed = p.inbox.len() > 0
     let waiting = std.mem.replace(mut p.inbox, [])
+    for msg in waiting { if msg == .Tick { p.due = false } }
     let wake = false
     for msg in waiting { if update(mut p.state, msg.clone()) { wake = true } }
     if wake {
+        p.due = true
         ui.dispatch_with(mut scene, mut p, .Tick, Phone.draw) { mut _p, move _msg, move cmds => cmds.after(std.time.millis(TICK_MS), .Tick); move cmds }
     }
     // Without a message too: a phone that was just opened has icons to load.
@@ -51,10 +55,49 @@ pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { b
     if changed || more { scene.invalidate() }
 }
 
+/// What the shell can ask for while the app is out of sight, from a notification or a headset.
+@derive(Copy, Eq, Show)
+pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 } }
+
+/// Goes on with the music while nothing is drawn: the shell calls it a few times a second then, since
+/// a hidden surface gets no ticks. It loads what comes next, moves the queue along and carries out `order`.
+pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if !p.opened { return }
+    let msg: Msg = match order {
+        .Play => if p.state.now.playing { .Tick } else { .Toggle }
+        .Pause => if p.state.now.playing { .Toggle } else { .Tick }
+        .Next => .Next
+        .Back => .Back
+        .Seek { to } => if p.state.now.duration > 0.0 { .Seek { to: (to / p.state.now.duration).to_f32() } } else { .Tick }
+        .None => .Tick
+    }
+    let _ = update(mut p.state, move msg)
+    let _ = tend_poster(mut p.state)
+    // The surface's own ticks take over again when it is back.
+    p.state.ticking = p.due
+    if !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }
+}
+
+/// What a notification says about the song: title, artist, seconds in, seconds in all, and whether it
+/// is playing (1), loading (2) and live (4), a line each. "" when there is none.
+pub fn Phone.card(p: Phone) -> str {
+    let s = p.state
+    let .Some(song) = s.song() else { return "" }
+    let bits: u64 = (if s.now.playing { 1 } else { 0 }) + (if s.loading || s.now.waiting { 2 } else { 0 }) + (if s.now.live { 4 } else { 0 })
+    "${s.songs[song].title.replace("\n", " ")}\n${s.songs[song].artist.replace("\n", " ")}\n${s.now.position.to_u64()}\n${s.now.duration.to_u64()}\n$bits"
+}
+
+/// The song's cover, still encoded, or nothing yet.
+pub fn Phone.picture(p: Phone) -> Vec<u8> needs { std.sys.Fs } {
+    let .Some(song) = p.state.song() else { return [] }
+    if !p.state.songs[song].art.is_empty() { return p.state.poster.bytes.clone() }
+    if bitchord.cover.find(p.state.songs[song].path) is .Some(b) { b.clone() } else { [] }
+}
+
 /// Looks at the frame just shown. Call it after the surface's own `frame_with`.
 pub fn Phone.look(mut p: Phone, mut scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) needs { ui.WindowHost } {
     if p.state.look(scene, fb, host) { p.inbox.push(.Paint); scene.invalidate() }
 }
 
-/// Bytes of keyboard session to ask the host for: some while the search field is in use.
+/// Bytes of keyboard session to ask the host for: some while a field is in use.
 pub fn typing(scene: ui.Scene<Msg>) -> u32 { if scene.focused() == search_id() { 256 } else { 0 } }

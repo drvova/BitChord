@@ -144,7 +144,10 @@ pub fn in_folder(dir: str) -> Option<str> needs { std.sys.Fs } {
 /// The song's cover, still encoded: its own, or its folder's.
 pub fn find(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
     if embedded(path) is .Some(own) { return .Some(own.clone()) }
-    let .Some(file) = in_folder(std.path.parent(path) ?? ".") else { return .None }
+    // A download's is beside it, with the same name.
+    let own = "${bitchord.app.stem(path)}.jpg"
+    let beside = try { std.sys.Fs.exists(own)? } catch { std.sys.IoError { .. } => false }
+    let .Some(file) = (if beside { std.Option<str>.Some(own) } else { in_folder(std.path.parent(path) ?? ".") }) else { return .None }
     try {
         let bytes = std.sys.Fs.read_regular_bounded(file, MAX_IMAGE)?
         .Some(std.bytes.Bytes.into_vec(move bytes))

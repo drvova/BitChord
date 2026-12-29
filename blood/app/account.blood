@@ -1,0 +1,113 @@
+/// Signing in to YouTube Music. On a phone the shell shows Google's own page and leaves what came of
+/// it in a file; on a desktop the cookie is pasted from a browser. Either way YouTube Music's home
+/// page then says whether it is good and whose it is, before it is used for anything else.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum Signing {
+    Idle
+    /// Google's page is on show, in the shell.
+    Away
+    /// The sheet to paste a cookie into is.
+    Paste
+    /// YouTube Music is being asked who it is.
+    Asking
+}
+
+/// What a signed-in library has, and the pages that show it: `LibraryFeed`.
+pub const SHELVES: [(str, str, Icon); 6] = [
+    ("Liked Music", "VLLM", .RowLiked), ("Playlists", "FEmusic_liked_playlists", .RowQueue), ("Albums", "FEmusic_liked_albums", .RowDisc)
+    ("Artists", "FEmusic_library_corpus_track_artists", .RowPerson), ("Subscriptions", "FEmusic_library_corpus_artists", .RowPerson)
+    ("Podcasts", "FEmusic_library_non_music_audio_list", .RowMic)
+]
+
+priv const ASKS: u64 = 4
+
+priv fn beside(s: State, name: str) -> str { if s.settings.is_empty() { "" } else { std.path.join(std.path.parent(s.settings) ?? ".", name) } }
+
+/// Takes up the sign-in kept from last time.
+fn State.remember(mut s: State) needs { std.sys.Fs } {
+    if bitchord.account.read(read(beside(s, "account"))) is .Some(who) { s.who = who.clone() }
+}
+
+fn sign_in(mut s: State) needs { bitchord.net.Net } {
+    s.note = ""
+    s.signing = if bitchord.net.Net.sign_in() { .Away } else { .Paste }
+}
+
+/// Tries the cookie in `text`, if it can be one.
+fn try_cookie(mut s: State, text: str) -> bool {
+    let .Some(who) = bitchord.account.read(text) else { s.note = "That isn't the cookie of a signed-in YouTube Music"; return false }
+    s.asking = who.clone()
+    s.asks = 0
+    s.note = ""
+    s.signing = .Asking
+    true
+}
+
+fn sign_out(mut s: State) needs { std.sys.Fs } {
+    remove(beside(s, "account"))
+    take_up(mut s, bitchord.account.Session {})
+}
+
+/// Another account sees other pages.
+priv fn take_up(mut s: State, who: bitchord.account.Session) {
+    s.who = who.clone()
+    s.online.leave()
+    let gone = [s.online.home.request, s.online.radio.request]
+    for id in gone { if id != 0 { s.online.dropped.push(id) } }
+    s.online.home = Page {}
+    s.online.radio = Page {}
+    ask_for_tab(mut s)
+}
+
+/// Goes on with a sign-in that is under way.
+fn tend_account(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
+    if s.signing == .Away {
+        let left = beside(s, "sign-in")
+        let there = try { std.sys.Fs.exists(left)? } catch { std.sys.IoError { .. } => false }
+        if !there { return }
+        let text = read(left)
+        remove(left)
+        s.signing = .Idle
+        // Empty when the page was closed.
+        if !text.trim().is_empty() { let _ = try_cookie(mut s, text) }
+        return
+    }
+    if s.signing != .Asking { return }
+    if s.asked == 0 { s.asked = bitchord.net.Net.start("${bitchord.catalog.ORIGIN}/", "", s.asking.save()); return }
+    let page = match bitchord.net.Net.check(s.asked) {
+        .Waiting => return
+        .Failed => ""
+        .Back { body } => std.text.from_utf8_lossy(body)
+    }
+    s.asked = 0
+    let answer = s.asking.check(page)
+    if answer == .Unclear && s.asks + 1 < ASKS { s.asks += 1; return }
+    s.signing = .Idle
+    if answer != .In {
+        s.note = if answer == .Out { "YouTube Music didn't accept this sign-in" } else { UNREACHABLE }
+        return
+    }
+    let who = std.mem.replace(mut s.asking, bitchord.account.Session {})
+    if !write_private(beside(s, "account"), who.save()) { s.note = "Signed in until the app closes" }
+    take_up(mut s, who)
+}
+
+/// Writes a file only the user can read.
+priv fn write_private(path: str, text: str) -> bool needs { std.sys.Fs } {
+    if path.is_empty() { return false }
+    remove(path)
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(path) ?? ".")?
+        let file = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), .CreateNew, 384)?
+        defer std.sys.Fs.close_quiet(move file)
+        std.sys.Fs.write_all(file, std.bytes.of_str(text))?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+fn remove(path: str) needs { std.sys.Fs } {
+    if path.is_empty() { return }
+    let _ = try { std.sys.Fs.remove(path)?; true } catch { std.sys.IoError { .. } => false }
+}

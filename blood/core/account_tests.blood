@@ -1,0 +1,28 @@
+namespace bitchord.account_tests
+
+test "account: a request is signed the way Google asks, and only when somebody is signed in" {
+    let .Some(s) = bitchord.account.read("Cookie: SID=a; __Secure-3PAPISID=abc/DEF_1; SAPISID=abc/DEF_1; x=y=z\nchannel\naccount||channel\n2\nvis") else { assert false; return }
+    assert s.user == "channel" && s.index == "2"
+    // `printf '1700000000 abc/DEF_1 https://music.youtube.com' | sha1sum`
+    let h = s.headers(1700000000)
+    assert h.contains("\nAuthorization: SAPISIDHASH 1700000000_4ce919da04226a70b57fb978f8f99ae11ced5ea9\n")
+    assert h.starts_with("Cookie: SID=a; ") && h.contains("X-Goog-AuthUser: 2\n") && h.contains("X-Goog-PageId: channel\n") && h.contains("X-Goog-Visitor-Id: vis\n")
+    let .Some(again) = bitchord.account.read(s.save()) else { assert false; return }
+    assert again.headers(5) == s.headers(5)
+    assert bitchord.account.Session {}.headers(5) == ""
+}
+
+test "account: what can't sign a request, or could add a header of its own, is not a sign-in" {
+    for bad in ["", "SID=a; HSID=b", "SAPISID=", "SAPISID=a\u{7}b", "SAPISID=a\nx\u{0}y", "XSAPISID=a"] { assert bitchord.account.read(bad) is .None }
+    assert bitchord.account.read("__Secure-1PAPISID=z") is .Some(_)
+}
+
+test "account: YouTube Music's page says who it is, or that it is nobody" {
+    let .Some(s) = bitchord.account.read("SAPISID=a") else { assert false; return }
+    assert s.check("<html>") == .Unclear && s.check("{\"LOGGED_IN\":false,\"DATASYNC_ID\":\"9||\"}") == .Out && s.user == ""
+    assert s.check("{\"LOGGED_IN\": true, \"DATASYNC_ID\":\"9||\",\"SESSION_INDEX\":\"1\",\"VISITOR_DATA\":\"v%3D\",\"DELEGATED_SESSION_ID\":null}") == .In
+    assert s.user == "9" && s.index == "1" && s.visitor == "v%3D" && s.page_id == ""
+    // What the sign-in page already chose is kept.
+    let .Some(brand) = bitchord.account.read("SAPISID=a\n77\n77") else { assert false; return }
+    assert brand.check("{\"LOGGED_IN\":true,\"DATASYNC_ID\":\"9||\"}") == .In && brand.user == "77" && brand.page_id == "77"
+}

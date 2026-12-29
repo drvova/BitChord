@@ -15,7 +15,7 @@ pub const FACES: [(u8, str, u8); 4] = [
 ]
 
 /// The window holds 256 pictures. This leaves room for the icons, the player, the bars and `MAX_ART`.
-priv const MAX_COVERS: u64 = 128
+priv const MAX_COVERS: u64 = 112
 /// The largest a small cover is drawn, in points.
 pub const THUMB: f32 = 54.0
 priv const HERO_PX: u32 = 1080

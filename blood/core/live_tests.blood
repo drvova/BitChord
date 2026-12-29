@@ -1,0 +1,51 @@
+namespace bitchord.live_tests
+
+test "hls: picks sound alone, or else the lightest version that has sound" {
+    let base = "https://manifest.googlevideo.com/api/a/master.m3u8?x=1"
+    let media = "#EXTM3U\n#EXT-X-MEDIA:URI=\"https://r.googlevideo.com/233\",TYPE=AUDIO,GROUP-ID=\"233\",NAME=\"Default, low\",DEFAULT=YES\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"234\",URI=\"../234.m3u8\",DEFAULT=YES\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"dub\",DEFAULT=NO\n#EXT-X-STREAM-INF:BANDWIDTH=9\nv"
+    assert bitchord.hls.choose(media, base) == "https://manifest.googlevideo.com/api/a/../234.m3u8"
+    let mixed = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900,CODECS=\"avc1.4d,mp4a.40.2\"\n/big\n#EXT-X-STREAM-INF:BANDWIDTH=10,CODECS=\"avc1.4d\"\n/mute\n#EXT-X-STREAM-INF:BANDWIDTH=300,CODECS=\"avc1.4d,mp4a.40.5\"\n/small\n"
+    assert bitchord.hls.choose(mixed, base) == "https://manifest.googlevideo.com/small"
+    assert bitchord.hls.choose("<html>", base) == "" && bitchord.hls.choose("#EXTM3U\n", base) == ""
+}
+
+test "hls: numbers the pieces, sees the end, and turns down what it can't read" {
+    let .Some(m) = bitchord.hls.media("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:41\n#EXTINF:5.0,\na.ts\n#EXTINF:5.0,\nhttps://x.test/b.ts\r\n#EXT-X-ENDLIST", "https://h.test/l/i.m3u8") else { assert false; return }
+    assert m.target == 6 && m.over && m.pieces.len() == 2 && m.pieces[0].number == 41 && m.pieces[0].url == "https://h.test/l/a.ts" && m.pieces[1].url == "https://x.test/b.ts"
+    assert bitchord.hls.media("#EXTM3U\n#EXT-X-MAP:URI=\"i\"", "") is .None && bitchord.hls.media("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"", "") is .None
+    assert bitchord.hls.media("no", "") is .None
+}
+
+test "lrclib: asks without what YouTube adds, and takes the version of the same length" {
+    assert bitchord.lrclib.clean("Never Gonna Give You Up (Official Video) (4K Remaster) [HD] | Label") == "Never Gonna Give You Up"
+    assert bitchord.lrclib.clean("Song (Live at Wembley)") == "Song (Live at Wembley)" && bitchord.lrclib.clean("[Intro]") == "[Intro]" && bitchord.lrclib.clean("a (b") == "a (b"
+    assert bitchord.lrclib.exact("Él & yo", "A/B", 213.9) == "https://lrclib.net/api/get?track_name=%C3%89l%20%26%20yo&artist_name=A%2FB&duration=213"
+    assert bitchord.lrclib.synced(std.bytes.of_str("{\"syncedLyrics\":\"[00:01.00]a\"}"), 1.0) == "[00:01.00]a"
+    let hits = "[{\"duration\":100,\"syncedLyrics\":\"far\"},{\"duration\":210.0,\"syncedLyrics\":\"near\"},{\"duration\":213,\"syncedLyrics\":null},{\"duration\":219,\"syncedLyrics\":\"less\"}]"
+    assert bitchord.lrclib.synced(std.bytes.of_str(hits), 212.0) == "near" && bitchord.lrclib.synced(std.bytes.of_str(hits), 500.0) == ""
+    assert bitchord.lrclib.synced(std.bytes.of_str("{\"code\":404}"), 1.0) == "" && bitchord.lrclib.synced([], 1.0) == ""
+}
+
+test "library: a downloaded song's name leads back to it, whatever it is called" {
+    let name = bitchord.library.file_name("AC/DC: \"Live?\"", "..Some One", "dQw4w9WgXcQ")
+    assert name == "Some One - AC_DC_ _Live__ [dQw4w9WgXcQ]"
+    let .Some(s) = bitchord.library.song("/m/$name.webm") else { assert false; return }
+    assert s.from == "dQw4w9WgXcQ" && s.title == "AC_DC_ _Live__" && s.artist == "Some One" && s.video == ""
+    let .Some(other) = bitchord.library.song("/m/A - B [not an id !!].mp3") else { assert false; return }
+    assert other.from == "" && other.title == "B [not an id !!]"
+    assert bitchord.library.file_name("x".repeat(400), "", "dQw4w9WgXcQ").len() < 200
+}
+
+test "catalog: a radio, the rest of a long page, and a mix that would start playing" {
+    let song = "{\"playlistPanelVideoRenderer\":{\"videoId\":\"one\",\"title\":{\"runs\":[{\"text\":\"One\"}]},\"longBylineText\":{\"runs\":[{\"text\":\"Her\"},{\"text\":\" • \"},{\"text\":\"Album\"}]}}}"
+    let other = song.replace("one", "two")
+    let q = bitchord.catalog.queue(std.bytes.of_str("{\"a\":[$song,{\"playlistPanelVideoWrapperRenderer\":{\"primaryRenderer\":$other,\"counterpart\":[$song]}}]}"))
+    assert q.len() == 2 && q[1].video == "two" && bitchord.catalog.artist(q[0]) == "Her"
+    let r = bitchord.catalog.rest(std.bytes.of_str("{\"continuationItems\":[{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"Mix\"}]},\"navigationEndpoint\":{\"watchPlaylistEndpoint\":{\"playlistId\":\"RD1\"}}}},{\"continuationItemRenderer\":{\"continuationEndpoint\":{\"continuationCommand\":{\"token\":\"t=\"}}}}]}"))
+    assert r.items.len() == 1 && r.items[0].browse == "VLRD1" && r.list == "t=" && r.shelves == ""
+    let home = bitchord.catalog.rest(std.bytes.of_str("{\"sectionListRenderer\":{\"contents\":[],\"continuations\":[{\"nextContinuationData\":{\"continuation\":\"s\"}}]}}"))
+    assert home.list == "" && home.shelves == "s"
+    let live = "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{\"isLive\":true},\"streamingData\":{\"hlsManifestUrl\":\"https://manifest.googlevideo.com/x\"}}"
+    assert bitchord.catalog.sound(std.bytes.of_str(live)) == .Live { url: "https://manifest.googlevideo.com/x" }
+    assert !bitchord.catalog.from_youtube("https://evil.test?.googlevideo.com") && !bitchord.catalog.from_youtube("https://evil.test#.googlevideo.com/")
+}

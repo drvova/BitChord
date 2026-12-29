@@ -1,5 +1,5 @@
 /// `bitchord.audio`: playback over miniaudio (vendored, public domain or MIT-0), and
-/// streams over libopus (vendored, BSD).
+/// streams over libopus (vendored, BSD) and FAAD2 (vendored, GPL).
 Package {
     name: "bitchord.audio"
     caps: []
@@ -7,11 +7,11 @@ Package {
     deps: [Dep { name: "bitchord.core" }]
     ffi: Ffi {
         symbols: ["bc_audio_*"]
-        // Android reads `common` alone. On iOS both files compile to nothing by themselves: the audio
-        // session needs Objective-C, so `ios/player.m` and `ios/opus.m` include them.
+        // Android reads `common` alone. On iOS the three files compile to nothing by themselves: the audio
+        // session needs Objective-C, so `ios/player.m` and those beside it include them.
         common: Link {
-            c_sources: ["player.c", "opus.c"]
-            include_dirs: ["vendor/opus/include", "vendor/opus/celt", "vendor/opus/silk", "vendor/opus/silk/float", "vendor/opus/src", "vendor/opus"]
+            c_sources: ["player.c", "opus.c", "faad.c"]
+            include_dirs: ["vendor/opus/include", "vendor/opus/celt", "vendor/opus/silk", "vendor/opus/silk/float", "vendor/opus/src", "vendor/opus", "vendor/faad/include", "vendor/faad/libfaad"]
             c_flags: ["-std=c23", "-O2"]
         }
         macos: Link { frameworks: ["CoreFoundation", "CoreAudio", "AudioToolbox"] }

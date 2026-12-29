@@ -1,4 +1,5 @@
 #import "BloodViewController.h"
+#include "system.h"
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property(nonatomic) UIWindow *window;
@@ -17,6 +18,7 @@
     self.window.backgroundColor = UIColor.blackColor;
     self.window.rootViewController = [[BloodViewController alloc] initWithSnapshotURL:unused];
     [self.window makeKeyAndVisible];
+    bitchord_watch(self.window);
     return YES;
 }
 @end

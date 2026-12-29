@@ -1,20 +1,66 @@
-// What only the activity can do. Android enters the app here, and the rest is Blood's own host: its
+// What only the activity can do, and the way in for java/. Android enters the app here, and the rest is Blood's own host: its
 // `ANativeActivity_onCreate` is compiled as `blood_host_on_create` (see package.blood), because Blood
 // lets the library export that name and no other of ours.
 #include <android/native_activity.h>
 #include <jni.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
 #undef ANativeActivity_onCreate
+#undef blood_android_open
+#undef blood_android_close
 
 static JavaVM *vm;
 static jobject activity;
+static ANativeActivity *window;
+static uint64_t app;
+
+// In main.blood. The host's own calls to the first two are renamed to the two under them, which is
+// how the app's handle gets known here.
+extern uint64_t blood_android_open(const uint8_t *snapshot, size_t len);
+extern bool blood_android_close(uint64_t handle);
+extern void bitchord_android_beat(uint64_t handle, uint32_t order, double seconds);
+extern uint64_t bitchord_android_card(uint64_t handle, uint8_t *out, size_t len);
+extern uint64_t bitchord_android_picture(uint64_t handle, uint8_t *out, size_t len);
+
+uint64_t bitchord_opened(const uint8_t *snapshot, size_t len) { return app = blood_android_open(snapshot, len); }
+bool bitchord_closed(uint64_t handle) {
+    if (handle == app) app = 0;
+    return blood_android_close(handle);
+}
+
+static void beat(JNIEnv *env, jclass c, jint order, jdouble seconds) {
+    (void)env; (void)c;
+    if (app) bitchord_android_beat(app, (uint32_t)order, seconds);
+}
+static jbyteArray fetch(JNIEnv *env, uint64_t (*from)(uint64_t, uint8_t *, size_t), size_t room) {
+    uint8_t *b = app ? malloc(room) : NULL;
+    uint64_t n = b ? from(app, b, room) : 0;
+    jbyteArray out = n && n <= room ? (*env)->NewByteArray(env, (jsize)n) : NULL;
+    if (out) (*env)->SetByteArrayRegion(env, out, 0, (jsize)n, (const jbyte *)b);
+    free(b);
+    return out;
+}
+static jbyteArray card(JNIEnv *env, jclass c) { (void)c; return fetch(env, bitchord_android_card, 16 << 10); }
+static jbyteArray picture(JNIEnv *env, jclass c) { (void)c; return fetch(env, bitchord_android_picture, 8 << 20); }
+// Has the window look at itself again: what it does when it gets the focus, which it has.
+static void poke(JNIEnv *env, jclass c) {
+    (void)env; (void)c;
+    if (window && window->callbacks->onWindowFocusChanged) window->callbacks->onWindowFocusChanged(window, 1);
+}
 
 __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActivity *a, void *saved, size_t size) {
     vm = a->vm;
     JNIEnv *env = a->env;
     if (activity) (*env)->DeleteGlobalRef(env, activity);
     activity = (*env)->NewGlobalRef(env, a->clazz);
+    window = a;
+    // The library exports nothing else, so Java is told where these are.
+    const JNINativeMethod ways[] = {
+        {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"picture", "()[B", (void *)picture}, {"poke", "()V", (void *)poke},
+    };
+    (*env)->RegisterNatives(env, (*env)->GetObjectClass(env, a->clazz), ways, sizeof ways / sizeof *ways);
     blood_host_on_create(a, saved, size);
 }
 
@@ -39,7 +85,26 @@ static bool view(JNIEnv *env, const char *url) {
     return !(*env)->ExceptionCheck(env);
 }
 
-bool bitchord_open_url(const char *url) {
+// startActivity(new Intent().setClassName(this, "….LoginActivity"))
+static bool login(JNIEnv *env, const char *unused) {
+    (void)unused;
+    jclass intent_class = (*env)->FindClass(env, "android/content/Intent");
+    jclass activity_class = (*env)->GetObjectClass(env, activity);
+    if (!intent_class || !activity_class) return false;
+    jmethodID make = (*env)->GetMethodID(env, intent_class, "<init>", "()V");
+    jmethodID name = (*env)->GetMethodID(env, intent_class, "setClassName", "(Landroid/content/Context;Ljava/lang/String;)Landroid/content/Intent;");
+    jmethodID start = (*env)->GetMethodID(env, activity_class, "startActivity", "(Landroid/content/Intent;)V");
+    if (!make || !name || !start) return false;
+    jobject intent = (*env)->NewObject(env, intent_class, make);
+    jstring page = (*env)->NewStringUTF(env, "com.music.bitchord.blood.LoginActivity");
+    if (!intent || !page) return false;
+    (*env)->CallObjectMethod(env, intent, name, activity, page);
+    if ((*env)->ExceptionCheck(env)) return false;
+    (*env)->CallVoidMethod(env, activity, start, intent);
+    return !(*env)->ExceptionCheck(env);
+}
+
+static bool with_java(bool (*what)(JNIEnv *, const char *), const char *text) {
     if (!vm || !activity) return false;
     JNIEnv *env = NULL;
     bool attached = false;
@@ -49,7 +114,7 @@ bool bitchord_open_url(const char *url) {
     }
     bool ok = false;
     if ((*env)->PushLocalFrame(env, 16) == 0) {
-        ok = view(env, url);
+        ok = what(env, text);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
         (*env)->PopLocalFrame(env, NULL);
     } else {
@@ -58,3 +123,6 @@ bool bitchord_open_url(const char *url) {
     if (attached) (*vm)->DetachCurrentThread(vm);
     return ok;
 }
+
+bool bitchord_open_url(const char *url) { return with_java(view, url); }
+bool bitchord_sign_in(void) { return with_java(login, ""); }

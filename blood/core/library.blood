@@ -9,10 +9,12 @@ pub struct Song {
     /// For a song from YouTube Music, its number there and where its picture is; its `path` is only a name.
     pub video: str = ""
     pub art: str = ""
+    /// For a file that was downloaded from YouTube Music, its number there.
+    pub from: str = ""
 }
 
 /// The formats the player decodes.
-priv const PLAYABLE: [str; 3] = [".mp3", ".flac", ".wav"]
+priv const PLAYABLE: [str; 4] = [".mp3", ".flac", ".wav", ".webm"]
 
 priv fn extension(name: str) -> Option<str> {
     let at = name.len()
@@ -35,17 +37,44 @@ pub fn song(path: str) -> Option<Song> {
     if path.byte(from) == '.' { return .None }
     let parts: Vec<str> = []
     let stem = path[from..path.len() - ext.len()].clone()
+    let video = tail_id(stem)
+    if !video.is_empty() { stem = stem[0..stem.len() - ID - 3].clone() }
     for p in stem.split(" - ") {
         let text = p.trim()
         if !text.is_empty() { parts.push(text.clone()) }
     }
     if parts.len() > 1 && is_number(parts[0]) { parts = parts.slice(1, parts.len()) }
     if parts.len() == 0 { return .None }
-    if parts.len() == 1 { return .Some(Song { path: path.clone(), title: parts[0].clone(), artist: "" }) }
+    if parts.len() == 1 { return .Some(Song { path: path.clone(), title: parts[0].clone(), artist: "", from: video }) }
     let artist = parts[0].clone()
-    .Some(Song { path: path.clone(), title: std.text.join(parts.slice(1, parts.len()), " - "), artist })
+    .Some(Song { path: path.clone(), title: std.text.join(parts.slice(1, parts.len()), " - "), artist, from: video })
 }
 
+/// How long a song's number on YouTube is.
+priv const ID: u64 = 11
+
+/// The number in "Artist - Title [dQw4w9WgXcQ]", or "".
+priv fn tail_id(stem: str) -> str {
+    let n = stem.len()
+    if n < ID + 4 || stem.byte(n - 1) != ']' || stem.byte(n - ID - 2) != '[' || stem.byte(n - ID - 3) != ' ' { return "" }
+    let id = stem[n - ID - 1..n - 1].clone()
+    for i in 0..ID {
+        let b = id.byte(i)
+        if !((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_') { return "" }
+    }
+    id
+}
+
+/// The file name to download a song to, without its ending. `song` reads it back.
+pub fn file_name(title: str, artist: str, video: str) -> str {
+    let name = if artist.is_empty() { title.clone() } else { "$artist - $title" }
+    let out = name
+    // What some file system won't have in a name.
+    for bad in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t", "\u{0}"] { out = out.replace(bad, "_") }
+    while out.starts_with(".") { out = out[1..out.len()].clone() }
+    // Most file systems stop at 255 bytes.
+    "${out[0..out.floor_char_boundary(std.num.min(out.len(), 180))].trim()} [$video]"
+}
 priv fn is_number(s: str) -> bool {
     for i in 0..s.len() { if s.byte(i) < '0' || s.byte(i) > '9' { return false } }
     s.len() > 0 && s.len() <= 3

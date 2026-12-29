@@ -2,7 +2,7 @@
 namespace bitchord.app
 
 @derive(Copy, Eq, Show)
-pub enum Tab { Home, Explore, Library, Search, Equalizer }
+pub enum Tab { Home, Explore, Radio, Library, Search, Equalizer }
 
 /// What the open player shows.
 @derive(Copy, Eq, Show)
@@ -55,6 +55,17 @@ pub enum Msg {
     /// Shows where the sound can come out, or puts that away.
     Outputs
     UseOutput { index: u32 }
+    SignIn
+    SignOut
+    /// What is in the field for a cookie.
+    Cookie { text: str }
+    UseCookie
+    /// Puts the sign-in sheet away.
+    Unsign
+    /// Downloads the current song, calls that off, or removes the file.
+    Download
+    /// Songs like the last one at the end of the queue, or not.
+    Radio
     /// A touch that is only there to be stopped.
     Nothing
 }
@@ -98,6 +109,27 @@ pub struct State {
     /// Songs passed over in a row.
     priv skipped: u64 = 0
     priv poster: Poster = Poster {}
+    /// Who is signed in, if anybody.
+    pub who: bitchord.account.Session = bitchord.account.Session {}
+    pub signing: Signing = .Idle
+    /// The cookie being pasted.
+    pub cookie: str = ""
+    /// What came of a sign-in, when there is something to say.
+    pub note: str = ""
+    /// The one being tried, the request that asks about it, and how often that has been sent.
+    priv asking: bitchord.account.Session = bitchord.account.Session {}
+    priv asked: u32 = 0
+    priv asks: u64 = 0
+    /// An online queue goes on with songs like the ones in it.
+    pub radio: bool = true
+    priv ahead: Asked = Asked {}
+    priv suggested: Vec<u64> = []
+    priv words: Asked = Asked {}
+    /// The lyrics found last, as they came, and the song they are for.
+    priv found: str = ""
+    priv found_for: str = ""
+    priv saving: Save = Save {}
+    priv to_save: Vec<bitchord.library.Song> = []
     /// A `Tick` is on its way.
     priv ticking: bool = false
     /// A `Paint` is on its way.
@@ -115,7 +147,7 @@ pub fn State.save(s: State) -> str {
     let out = "1 ${if s.eq_on { "1" } else { "0" }} ${if s.blend { "1" } else { "0" }}"
     // Half decibels above the bottom of the range: whole numbers, never negative.
     for b in s.bands { out.push(" ${((b + bitchord.eq.MANUAL_RANGE_DB) * 2.0).to_u64()}") }
-    out
+    "$out ${if s.radio { "1" } else { "0" }}"
 }
 
 /// Puts back what `save` wrote. Anything else is left alone.
@@ -125,7 +157,10 @@ pub fn State.restore(mut s: State, saved: str) {
         let x = std.num.parse_u64(part) ?? std.u64.MAX
         if x <= 48 { n.push(x) }
     }
-    if n.len() != 3 + s.bands.len || n[0] != 1 { return }
+    // The last one is newer than the rest.
+    let all = 3 + s.bands.len
+    if (n.len() != all && n.len() != all + 1) || n[0] != 1 { return }
+    if n.len() > all { s.radio = n[all] == 1 }
     s.eq_on = n[1] == 1
     s.blend = n[2] == 1
     for i in 0..s.bands.len { s.bands[i] = n[3 + i].to_f32() / 2.0 - bitchord.eq.MANUAL_RANGE_DB }
@@ -153,7 +188,12 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             s.live.turn()
             s.coming.turn()
             tick(mut s)
-            s.online.poll()
+            tend_words(mut s)
+            tend_ahead(mut s)
+            tend_saving(mut s)
+            tend_account(mut s)
+            let who = s.who.clone()
+            s.online.poll(who)
         }
         .Show { tab } => show(mut s, tab)
         .Follow { item } => if item.video.is_empty() { s.online.open(item) } else { play_online(mut s, item) }
@@ -162,10 +202,26 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         }
         .Leave => s.online.back()
         .Nothing => ()
+        .SignIn => sign_in(mut s)
+        .SignOut => sign_out(mut s)
+        .Unsign => { s.signing = .Idle; s.cookie = "" }
+        .Cookie { text } => {
+            s.cookie = move text
+            s.note = ""
+        }
+        .UseCookie => { let whole = s.cookie.clone(); if try_cookie(mut s, whole) { s.cookie = "" } }
+        .Download => if s.song() is .Some(song) { download(mut s, song) }
+        .Radio => {
+            s.radio = !s.radio
+            if !s.radio { let out = s.suggested.clone(); s.queue.trim(out); forget_ahead(mut s) }
+            forget_next(mut s)
+            keep(s)
+        }
         .Along { shelf, to } => {
             let n = s.online.opened.len()
             if n > 0 { move_along(mut s.online.opened[n - 1], shelf, to) }
             else if s.tab == .Home { move_along(mut s.online.home, shelf, to) }
+            else if s.tab == .Radio { move_along(mut s.online.radio, shelf, to) }
             else { move_along(mut s.online.found, shelf, to) }
         }
         .Retry => s.online.retry()
@@ -179,7 +235,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Fold => { s.open = false; s.sheet = false }
         .Turn { panel } => s.panel = if s.panel == panel { .Cover } else { panel }
         .PlayAll { shuffled } => if s.shown.len() > 0 {
-            s.queue.replace(s.shown, if shuffled { s.seed * 7919 % s.shown.len() } else { 0 }, s.seed)
+            forget_ahead(mut s); s.queue.replace(s.shown, if shuffled { s.seed * 7919 % s.shown.len() } else { 0 }, s.seed)
             if s.queue.shuffled != shuffled { s.queue.toggle_shuffle(s.seed) }
             start(mut s)
         }
@@ -199,13 +255,13 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Play { song } => {
             let at: u64 = 0
             for i in 0..s.shown.len() { if s.shown[i] == song { at = i } }
-            s.queue.replace(s.shown, at, s.seed)
+            forget_ahead(mut s); s.queue.replace(s.shown, at, s.seed)
             start(mut s)
         }
         .Jump { at } => if at < s.queue.order.len() { s.queue.at = at; start(mut s) }
         .Toggle => {
             if s.song() is .None {
-                if s.shown.len() > 0 { s.queue.replace(s.shown, 0, s.seed); start(mut s) }
+                if s.shown.len() > 0 { forget_ahead(mut s); s.queue.replace(s.shown, 0, s.seed); start(mut s) }
             } else if s.loading { s.now.playing = !s.now.playing }
             else if s.now.ended || (s.live.on() && !s.live.loaded) { start(mut s) } else {
                 if s.live.on() && !s.live.trouble.is_empty() { s.live.revive(); s.problem = .None }
@@ -240,7 +296,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.restore(read(s.settings)); equalise(s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.restore(read(s.settings)); s.remember(); equalise(s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -248,7 +304,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy()) && !s.ticking
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -269,8 +325,14 @@ priv fn show(mut s: State, tab: Tab) {
     s.sheet = false
     s.online.leave()
     if tab != .Search && !s.query.is_empty() { s.query = ""; s.online.search(""); filter(mut s) }
-    if tab == .Home && s.online.home.load == .Unasked { s.online.home = Page { browse: "FEmusic_home", more: ["FEmusic_new_releases", "FEmusic_explore"], load: .Waiting } }
-    if tab == .Explore && s.online.moods.load == .Unasked { s.online.moods = Page { browse: "FEmusic_moods_and_genres", load: .Waiting } }
+    ask_for_tab(mut s)
+}
+
+/// Asks for the page of the tab on show, the first time.
+fn ask_for_tab(mut s: State) {
+    if s.tab == .Home && s.online.home.load == .Unasked { s.online.home = Page { browse: "FEmusic_home", more: ["FEmusic_new_releases", "FEmusic_explore"], load: .Waiting } }
+    if s.tab == .Explore && s.online.moods.load == .Unasked { s.online.moods = Page { browse: "FEmusic_moods_and_genres", load: .Waiting } }
+    if s.tab == .Radio && s.who.on() && s.online.radio.load == .Unasked { s.online.radio = Page { browse: "FEmusic_mixed_for_you", load: .Waiting } }
 }
 
 priv fn move_along(mut p: Page, shelf: u64, to: u64) {
@@ -337,7 +399,8 @@ priv fn tick(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
         s.now = bitchord.audio.now()
         return
     }
-    if s.next is .None && s.now.playing && s.now.duration - s.now.position < PREPARE_SEC { prepare_next(mut s) }
+    // A broadcast ends when it ends.
+    if s.next is .None && s.now.playing && !s.now.live && s.now.duration - s.now.position < PREPARE_SEC { prepare_next(mut s) }
 }
 
 /// Opens the next song on the waiting deck and arms the handover the planner asks for.
@@ -397,7 +460,7 @@ priv fn arrive(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
 }
 
 /// The text of a file that may well not be there, and then "".
-priv fn read(path: str) -> str needs { std.sys.Fs } {
+fn read(path: str) -> str needs { std.sys.Fs } {
     try { std.sys.Fs.read_text(path)? } catch {
         std.sys.IoError { .. } => ""
         std.Malformed { .. } => ""
@@ -421,9 +484,11 @@ priv fn read_lyrics(mut s: State) needs { std.sys.Fs } {
     s.lyrics = bitchord.lyrics.parse(read(bitchord.library.lyrics_path(s.songs[song].path)))
 }
 
-priv fn filter(mut s: State) {
+fn filter(mut s: State) {
     let shown: Vec<u64> = []
     for i in 0..s.songs.len() { if s.songs[i].video.is_empty() && bitchord.library.matches(s.songs[i], s.query) { shown.push(i) } }
+    let songs = s.songs
+    shown.sort_by_key(|i| "${songs[i].artist}\n${songs[i].title}")
     s.shown = shown
 }
 
@@ -438,6 +503,7 @@ priv fn rescan(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     s.now = bitchord.audio.now()
     s.lyrics = []
     s.songs = []
+    forget_ahead(mut s)
     s.open = false
     s.gallery.clear()
     walk(s.music_dir, 0, mut s.songs)

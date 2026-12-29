@@ -1,0 +1,226 @@
+// What the app is to the rest of the phone: the music on the lock screen and with the screen off, and
+// Google's sign-in page. The Android counterparts are in android/java.
+#include "system.h"
+#import <AVFoundation/AVFoundation.h>
+#import <MediaPlayer/MediaPlayer.h>
+#import <WebKit/WebKit.h>
+
+// In main.blood.
+extern void bitchord_ios_beat(uint64_t handle, uint32_t order, double seconds);
+extern uint64_t bitchord_ios_card(uint64_t handle, uint8_t *out, size_t len);
+extern uint64_t bitchord_ios_picture(uint64_t handle, uint8_t *out, size_t len);
+
+// `Order` in app/phone.blood.
+enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK };
+
+@interface BitChordSystem : NSObject
+@property(nonatomic, weak) UIWindow *window;
+@property(nonatomic) NSTimer *timer;
+@property(nonatomic) BOOL away, resume;
+@property(nonatomic) NSString *song;
+@property(nonatomic) MPMediaItemArtwork *art;
+@property(nonatomic) int looks, bits;
+@property(nonatomic) double told, toldAt;
+@property(nonatomic) BOOL toldArt;
+@end
+
+@implementation BitChordSystem
+- (instancetype)initWithWindow:(UIWindow *)window {
+    if (!(self = [super init])) return nil;
+    _window = window;
+    _bits = -1;
+    NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+    [nc addObserver:self selector:@selector(leave) name:UIApplicationWillResignActiveNotification object:nil];
+    [nc addObserver:self selector:@selector(back) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [nc addObserver:self selector:@selector(interrupted:) name:AVAudioSessionInterruptionNotification object:nil];
+    [nc addObserver:self selector:@selector(rerouted:) name:AVAudioSessionRouteChangeNotification object:nil];
+    MPRemoteCommandCenter *c = MPRemoteCommandCenter.sharedCommandCenter;
+    __weak BitChordSystem *me = self;
+    [c.playCommand addTargetWithHandler:^(MPRemoteCommandEvent *e) { (void)e; return [me order:PLAY at:0]; }];
+    [c.pauseCommand addTargetWithHandler:^(MPRemoteCommandEvent *e) { (void)e; return [me order:PAUSE at:0]; }];
+    [c.togglePlayPauseCommand addTargetWithHandler:^(MPRemoteCommandEvent *e) { (void)e; return [me order:me.bits & 1 ? PAUSE : PLAY at:0]; }];
+    [c.nextTrackCommand addTargetWithHandler:^(MPRemoteCommandEvent *e) { (void)e; return [me order:NEXT at:0]; }];
+    [c.previousTrackCommand addTargetWithHandler:^(MPRemoteCommandEvent *e) { (void)e; return [me order:BACK at:0]; }];
+    [c.changePlaybackPositionCommand addTargetWithHandler:^(MPRemoteCommandEvent *e) {
+        return [me order:SEEK at:((MPChangePlaybackPositionCommandEvent *)e).positionTime];
+    }];
+    [self every:.5];
+    return self;
+}
+
+- (void)every:(NSTimeInterval)seconds {
+    [_timer invalidate];
+    __weak BitChordSystem *me = self;
+    _timer = [NSTimer timerWithTimeInterval:seconds repeats:YES block:^(NSTimer *t) { (void)t; [me look]; }];
+    [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
+}
+
+// Out of sight there are no frames, so this calls the app in their place. iOS lets it for as long as
+// something plays.
+- (void)leave { _away = YES; [self every:.25]; }
+- (void)back { _away = NO; [self every:.5]; }
+
+- (MPRemoteCommandHandlerStatus)order:(uint32_t)order at:(double)seconds {
+    uint64_t app = bitchord_app(_window);
+    if (!app) return MPRemoteCommandHandlerStatusCommandFailed;
+    bitchord_ios_beat(app, order, seconds);
+    if (!_away) bitchord_poke(_window);
+    [self look];
+    return MPRemoteCommandHandlerStatusSuccess;
+}
+
+// These two come on other threads.
+- (void)interrupted:(NSNotification *)n {
+    NSUInteger type = [n.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue];
+    NSUInteger options = [n.userInfo[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (type == AVAudioSessionInterruptionTypeBegan) {
+            self.resume = (self.bits & 1) == 1 && self.bits >= 0;
+            [self order:PAUSE at:0];
+        } else {
+            if (self.resume && (options & AVAudioSessionInterruptionOptionShouldResume)) {
+                [AVAudioSession.sharedInstance setActive:YES error:nil];
+                [self order:PLAY at:0];
+            }
+            self.resume = NO;
+        }
+    });
+}
+- (void)rerouted:(NSNotification *)n {
+    NSUInteger why = [n.userInfo[AVAudioSessionRouteChangeReasonKey] unsignedIntegerValue];
+    // Unplugged: the room needn't hear the rest.
+    if (why == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) dispatch_async(dispatch_get_main_queue(), ^{ [self order:PAUSE at:0]; });
+}
+
+- (void)look {
+    uint64_t app = bitchord_app(_window);
+    if (!app) return;
+    if (_away) bitchord_ios_beat(app, NONE, 0);
+    // `Phone.card`: title, artist, position, duration and bits, a line each.
+    uint8_t raw[16 << 10];
+    uint64_t n = bitchord_ios_card(app, raw, sizeof raw);
+    NSString *text = [[NSString alloc] initWithBytes:raw length:n encoding:NSUTF8StringEncoding];
+    NSArray<NSString *> *lines = [text componentsSeparatedByString:@"\n"];
+    MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+    if (lines.count != 5) {
+        if (_song) center.nowPlayingInfo = nil;
+        _song = nil;
+        _bits = -1;
+        return;
+    }
+    double position = lines[2].doubleValue, now = CACurrentMediaTime();
+    int bits = lines[4].intValue;
+    BOOL live = (bits & 4) != 0, runs = (bits & 1) && !(bits & 2);
+    NSString *song = [@[lines[0], lines[1], lines[3]] componentsJoinedByString:@"\n"];
+    BOOL same = [song isEqualToString:_song];
+    if (!same) { _song = song; _art = nil; _looks = 0; }
+    // From the network it takes a moment, and some songs have none.
+    if (!_art && _looks < 40) { _looks++; _art = [self cover:app]; }
+    double expected = _told + (runs ? now - _toldAt : 0);
+    // The system counts on by itself, so it is told of a change and not of every second.
+    if (same && bits == _bits && _toldArt == (_art != nil) && (live || fabs(position - expected) < 1.5)) return;
+    _bits = bits;
+    _told = position;
+    _toldAt = now;
+    _toldArt = _art != nil;
+    NSMutableDictionary *info = [@{
+        MPMediaItemPropertyTitle: lines[0], MPMediaItemPropertyArtist: lines[1],
+        MPNowPlayingInfoPropertyPlaybackRate: @(runs ? 1.0 : 0.0), MPNowPlayingInfoPropertyIsLiveStream: @(live),
+    } mutableCopy];
+    if (!live) {
+        info[MPMediaItemPropertyPlaybackDuration] = @(lines[3].doubleValue);
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(position);
+    }
+    if (_art) info[MPMediaItemPropertyArtwork] = _art;
+    center.nowPlayingInfo = info;
+    MPRemoteCommandCenter.sharedCommandCenter.changePlaybackPositionCommand.enabled = !live;
+}
+
+- (MPMediaItemArtwork *)cover:(uint64_t)app {
+    NSMutableData *data = [NSMutableData dataWithLength:8 << 20];
+    data.length = bitchord_ios_picture(app, data.mutableBytes, data.length);
+    UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
+    return image ? [[MPMediaItemArtwork alloc] initWithBoundsSize:image.size requestHandler:^(CGSize size) { (void)size; return image; }] : nil;
+}
+@end
+
+static BitChordSystem *system_;
+void bitchord_watch(UIWindow *window) { system_ = [[BitChordSystem alloc] initWithWindow:window]; }
+
+// Google's own sign-in page. The password goes to Google and is never seen here. What is taken is
+// YouTube Music's cookie, and only when the button is pressed, since an account with several channels
+// still has one to choose. It is left in a file for the app, app/account.blood.
+@interface BitChordLogin : UIViewController <WKNavigationDelegate>
+@property(nonatomic) WKWebView *web;
+@property(nonatomic) BOOL left;
+@end
+
+@implementation BitChordLogin
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"YouTube Music";
+    WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    // Nobody is signed in here from last time, and nothing stays afterwards.
+    config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
+    _web = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
+    _web.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _web.navigationDelegate = self;
+    [self.view addSubview:_web];
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Use this account" style:UIBarButtonItemStyleDone target:self action:@selector(take)];
+    self.navigationItem.rightBarButtonItem.enabled = NO;
+    NSString *start = @"https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&prompt=select_account&continue=https%3A%2F%2Fmusic.youtube.com%2F";
+    [_web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:start]]];
+}
+
+- (BOOL)there { return [_web.URL.scheme isEqualToString:@"https"] && [_web.URL.host isEqualToString:@"music.youtube.com"]; }
+- (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)navigation {
+    (void)web; (void)navigation;
+    self.navigationItem.rightBarButtonItem.enabled = self.there;
+}
+
+- (void)take {
+    if (!self.there) return;
+    NSString *probe = @"(function(){try{var g=function(k){var v=window.ytcfg.get(k);return v==null?'':String(v)};"
+        "return window.ytcfg.get('LOGGED_IN')?[g('DELEGATED_SESSION_ID'),g('DATASYNC_ID'),g('SESSION_INDEX'),g('VISITOR_DATA')]:null}catch(e){return null}})()";
+    [_web evaluateJavaScript:probe completionHandler:^(id answer, NSError *error) {
+        (void)error;
+        if (![answer isKindOfClass:NSArray.class] || [answer count] != 4) return;
+        [self.web.configuration.websiteDataStore.httpCookieStore getAllCookies:^(NSArray<NSHTTPCookie *> *all) {
+            // Those a browser would send to https://music.youtube.com/.
+            NSMutableArray<NSString *> *cookies = [NSMutableArray new];
+            for (NSHTTPCookie *c in all) {
+                BOOL ours = [c.domain isEqualToString:@".youtube.com"] || [c.domain isEqualToString:@"music.youtube.com"] || [c.domain isEqualToString:@".music.youtube.com"];
+                if (ours && [c.path isEqualToString:@"/"]) [cookies addObject:[NSString stringWithFormat:@"%@=%@", c.name, c.value]];
+            }
+            NSString *page = answer[0], *user = page.length ? page : answer[1];
+            [self leave:[@[[cookies componentsJoinedByString:@"; "], page, user, answer[2], answer[3]] componentsJoinedByString:@"\n"]];
+            [self dismissViewControllerAnimated:YES completion:nil];
+        }];
+    }];
+}
+- (void)cancel { [self dismissViewControllerAnimated:YES completion:nil]; }
+
+- (void)leave:(NSString *)text {
+    _left = YES;
+    NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/sign-in"];
+    [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    // Whole or not at all: the app may be looking.
+    [[text dataUsingEncoding:NSUTF8StringEncoding] writeToFile:path options:NSDataWritingAtomic | NSDataWritingFileProtectionComplete error:nil];
+}
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    // An empty file says that nothing came of it.
+    if (!_left) [self leave:@""];
+    if (system_.window) bitchord_poke(system_.window);
+}
+@end
+
+bool bitchord_sign_in(void) {
+    UIViewController *root = system_.window.rootViewController;
+    if (!root || root.presentedViewController) return false;
+    UINavigationController *page = [[UINavigationController alloc] initWithRootViewController:[BitChordLogin new]];
+    // Not while the app is in the middle of the event that asked for it.
+    dispatch_async(dispatch_get_main_queue(), ^{ [root presentViewController:page animated:YES completion:nil]; });
+    return true;
+}

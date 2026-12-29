@@ -31,7 +31,7 @@ fn smb(url: str, who: str) -> Vec<u8> needs { std.sys.Net, std.sys.Dns, std.sys.
     }
     []
 }
-priv fn asked(url: str, place: bitchord.smb.Place, user: bitchord.smb.Who, part: str) -> Vec<u8> needs { bitchord.smb.Wire } {
+fn asked(url: str, place: bitchord.smb.Place, user: bitchord.smb.Who, part: str) -> Vec<u8> needs { bitchord.smb.Wire } {
     let out = std.bytes.Bytes.new()
     try {
         let talk = bitchord.smb.open(place, user)?

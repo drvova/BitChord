@@ -1,0 +1,96 @@
+/// A file share in the library, with a made-up one to ask.
+namespace bitchord.app_tests
+
+/// A share with two songs, one of them in a folder that is named to be asked for by itself. It wants a name.
+layer Box(at: str, move song: Vec<u8>): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, _body: str, who: str) -> u32 {
+        let parts = who.split("\n")
+        if parts[0] != "Dav" && parts[0] != "Smb" { return 9 }
+        note(at, "asked", "${noted(at, "asked")}$url\n")
+        if parts[0] == "Dav" { return if url == "http://10.0.0.5/" { 5 } else { 9 } }
+        if parts.len() != 4 || parts[0] != "Smb" || parts[1] != "smb://nas:4450" { return 9 }
+        if parts[2] != std.enc.base64_str(std.bytes.of_str("HOME\\me:p:w"), .Standard) { return 4 }
+        if url == "smb://nas:4450/My%20Music/" { return 1 }
+        if url == "smb://nas:4450/My%20Music/Ann/" { return 2 }
+        if url.ends_with("/Shut/") { return 3 }
+        if !url.ends_with("Far%20%26%20away.wav") { return 6 }
+        10 + (std.num.parse_u64(parts[3][0..parts[3].find("-") ?? 0]) ?? 0).to_u32() / (4 << 20)
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let at = "smb://nas:4450/My%20Music/"
+        if id < 10 {
+            return .Back { body: std.bytes.of_str(match id {
+                1 => "+${song.len()} ${at}Bob%20-%20Gone.wav\n5 ${at}notes.txt\n9 smb://nas:4450/Other/x.wav\n- ${at}Shut/\n- ${at}Ann/\n"
+                2 => "+${song.len()} ${at}Ann/Far%20%26%20away.wav\n"
+                3 => "!The server doesn't let you into that share"
+                4 => "!The server doesn't take that name and password"
+                5 => "<D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>/Web.wav</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>7</D:getcontentlength></D:prop></D:propstat></D:response></D:multistatus>"
+                6 => "!That folder isn't on the share"
+                _ => return .Failed
+            }) }
+        }
+        let from = (id.to_u64() - 10) * (4 << 20)
+        let out = std.bytes.of_str("+")
+        out.append_cloned(song.slice(from, std.num.min(from + (4 << 20), song.len())))
+        .Back { body: out }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+priv fn join(mut s: bitchord.app.State, part: bitchord.app.Part, address: str, user: str, password: str) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    send(mut s, .Pick { part })
+    send(mut s, .MenuName { text: address.clone() })
+    send(mut s, .MenuMore { at: 1, text: user.clone() })
+    send(mut s, .MenuMore { at: 2, text: password.clone() })
+    send(mut s, .JoinServer)
+    for _ in 0..12 { send(mut s, .Tick) }
+}
+
+test "app: a file share is asked once for what it refuses, and stands beside a WebDAV server" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-smb")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        let song = silence(300)
+        provide { bitchord.audio.Player, Alone, Box(at.clone(), song.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            for no in ["nas", "https://nas/x", "smb://nas"] {
+                join(mut s, .Share, no, "me", "x")
+                assert s.toast.contains("smb://") && s.server_line(true) == "Off" && noted(at, "asked") == ""
+            }
+            // A wrong password locks a name when it is tried again and again.
+            join(mut s, .Share, "nas:4450/My Music", "HOME\\me", "no")
+            assert s.toast.contains("name and password") && noted(at, "asked") == "smb://nas:4450/My%20Music/\n" && s.server_line(true) == "0 songs"
+
+            join(mut s, .Share, "\\\\nas:4450\\My Music", "HOME\\me", "p:w")
+            assert s.server_line(true) == "2 songs" && s.server_line(false) == "Off" && s.songs.len() == 2
+            join(mut s, .Server, "http://10.0.0.5", "", "")
+            assert s.server_line(true) == "2 songs" && s.server_line(false) == "1 song" && s.songs.len() == 3
+            assert !read_text(at, "kept/settings").contains("p:w") && read_text(at, "kept/smb").contains("p:w")
+
+            send(mut s, .Rescan)
+            let far: u64 = 9
+            for i in 0..s.songs.len() { if s.songs[i].title == "Far & away" { far = i } }
+            assert s.songs[far].artist == "Ann" || s.songs[far].artist == ""
+            send(mut s, .Play { song: far })
+            assert s.loading
+            for _ in 0..20 { if s.loading { send(mut s, .Tick) } }
+            assert !s.loading && s.now.playing && std.f64.abs(s.now.duration - 300.0) < 0.1 && std.sys.Fs.read(s.songs[far].path)? == song
+            note(at, "asked", "")
+            for i in 0..s.songs.len() { if s.songs[i].title == "Gone" { send(mut s, .Play { song: i }) } }
+            for _ in 0..12 { send(mut s, .Tick) }
+            assert (s.problem ?? "").contains("doesn't send it") && noted(at, "asked").split("Gone").len() == 2
+
+            // Letting go of one leaves the other alone, also after the app was closed.
+            let kept = s.songs[far].path.clone()
+            send(mut s, .LeaveServer)
+            let again = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut again, .Open)
+            assert again.server_line(true) == "2 songs" && again.server_line(false) == "Off" && again.songs.len() == 2 && std.sys.Fs.exists(kept)?
+            send(mut again, .LeaveShare)
+            assert again.songs.len() == 0 && read_text(at, "kept/smb") == "" && read_text(at, "kept/smb-songs") == "" && !std.sys.Fs.exists(kept)?
+        }
+    }
+}

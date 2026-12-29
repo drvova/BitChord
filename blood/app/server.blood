@@ -1,12 +1,13 @@
-/// The songs of a WebDAV server among those of the library: `WebDavRepository.kt`. A song is brought here whole
+/// The songs of a WebDAV server and of a file share among those of the library: `WebDavRepository.kt`, `SmbRepository.kt`. A song is brought here whole
 /// before it plays, and the ones brought last are kept, so it goes for every format and plays again without the server.
 namespace bitchord.app
 
+/// A folder on a server: its address, who asks for it, and what the library has from there.
+struct Shelf { address: str, user: str, password: str, files: Vec<bitchord.dav.Entry> = [] }
+
 struct Server {
-    /// The folder's address, "" for none, and who asks for it.
-    address: str = ""
-    user: str = ""
-    password: str = ""
+    /// At most one over WebDAV and one over SMB.
+    shelves: Vec<Shelf> = []
     /// Folders still to look into, and what was found so far.
     folders: Vec<str> = []
     looked: u64 = 0
@@ -14,8 +15,6 @@ struct Server {
     looking: bool = false
     request: u32 = 0
     tries: u64 = 0
-    /// What the library has from there.
-    files: Vec<bitchord.dav.Entry> = []
     /// The song on its way here: its address, size, and what has come of it.
     url: str = ""
     path: str = ""
@@ -36,8 +35,24 @@ priv const FAR_TRIES: u64 = 3
 priv const FAR_KEPT: u64 = 1 << 30
 
 fn Server.busy(f: Server) -> bool { f.looking || !f.url.is_empty() }
-pub fn State.server_line(s: State) -> str {
-    if s.server.address.is_empty() { "Off" } else if s.server.looking { "${s.server.found.len()} songs so far" } else if s.server.files.len() == 1 { "1 song" } else { "${s.server.files.len()} songs" }
+/// Whether an address is that of a share.
+priv fn shared(url: str) -> bool { url.starts_with("smb://") }
+/// The place of the server among the shelves, or that of the share.
+fn Server.on(f: Server, share: bool) -> Option<u64> { for i in 0..f.shelves.len() { if shared(f.shelves[i].address) == share { return .Some(i) } }; .None }
+/// Who asks for what is at `url`, without the list of songs.
+priv fn Server.of(f: Server, url: str) -> Shelf {
+    let .Some(i) = f.on(shared(url)) else { return Shelf { address: "", user: "", password: "" } }
+    Shelf { address: f.shelves[i].address.clone(), user: f.shelves[i].user.clone(), password: f.shelves[i].password.clone() }
+}
+pub fn State.server_line(s: State, share: bool) -> str {
+    let .Some(i) = s.server.on(share) else { return "Off" }
+    let n: u64 = 0
+    if s.server.looking && s.server.folders.contains(s.server.shelves[i].address) {
+        for f in s.server.found { if shared(f.url) == share { n += 1 } }
+        return "$n songs so far"
+    }
+    n = s.server.shelves[i].files.len()
+    if n == 1 { "1 song" } else { "$n songs" }
 }
 /// How much of the song that is waited for is here, 0 to 1.
 pub fn State.server_part(s: State) -> f32 { if s.server.size == 0 { 0.0 } else { s.server.bytes.len().to_f32() / s.server.size.to_f32() } }
@@ -48,15 +63,23 @@ priv fn kept_at(s: State, url: str) -> str {
 }
 priv fn here(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.stat(path)?.kind == .File } catch { std.sys.IoError { .. } => false } }
 
+/// Where who it is is kept, and with "-songs" behind it what was there the last time.
+priv fn shelf_file(s: State, share: bool) -> str { beside(s, if share { "smb" } else { "webdav" }) }
+
 /// Reads who it is and what was there the last time.
 fn read_server(mut s: State) needs { std.sys.Fs } {
     if s.settings.is_empty() { return }
-    let saved = read(beside(s, "webdav")).split("\n")
-    if saved.len() < 3 || saved[0].is_empty() { return }
-    s.server = Server { address: saved[0].clone(), user: saved[1].clone(), password: saved[2].clone() }
-    for line in read(beside(s, "webdav-songs")).split("\n") {
-        let at = line.find(" ") ?? 0
-        if at > 0 { s.server.files.push(bitchord.dav.Entry { url: line[at + 1..line.len()].clone(), folder: false, size: std.num.parse_u64(line[0..at]) ?? 0 }) }
+    s.server = Server {}
+    for share in [false, true] {
+        let at = shelf_file(s, share)
+        let saved = read(at).split("\n")
+        if saved.len() < 3 || saved[0].is_empty() || shared(saved[0]) != share { continue }
+        let shelf = Shelf { address: saved[0].clone(), user: saved[1].clone(), password: saved[2].clone() }
+        for line in read("$at-songs").split("\n") {
+            let at = line.find(" ") ?? 0
+            if at > 0 { shelf.files.push(bitchord.dav.Entry { url: line[at + 1..line.len()].clone(), folder: false, size: std.num.parse_u64(line[0..at]) ?? 0 }) }
+        }
+        s.server.shelves.push(shelf)
     }
 }
 /// Puts the songs from there with the others.
@@ -64,46 +87,67 @@ fn add_far(mut s: State) needs { std.sys.Fs } {
     if s.settings.is_empty() { return }
     let known: std.Map<str, bool> = std.Map.new()
     for x in s.songs { if !x.far.is_empty() { known.insert(x.far.clone(), true) } }
-    for f in s.server.files {
-        if known.get(f.url) ?? false { continue }
-        if bitchord.dav.song(f.url, s.server.address) is .Some(found) {
-            let one = found.clone()
-            one.path = kept_at(s, f.url)
-            s.songs.push(one)
+    for shelf in s.server.shelves {
+        for f in shelf.files {
+            if known.get(f.url) ?? false { continue }
+            if bitchord.dav.song(f.url, shelf.address) is .Some(found) {
+                let one = found.clone()
+                one.path = kept_at(s, f.url)
+                s.songs.push(one)
+            }
         }
     }
 }
 
+/// Takes what was typed. The sheet for a share needs no "smb://", and the other one takes a share as well.
 fn join_server(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
-    let address = bitchord.dav.address(s.menu.field(0))
+    let share = s.menu.part is .Share
+    let typed = s.menu.field(0).trim().clone()
+    if share && !typed.contains("://") && !typed.starts_with("\\") { typed = "smb://$typed" }
+    let address = bitchord.smb.address(typed)
+    if address.is_empty() && !share && !shared(typed.lower()) { address = bitchord.dav.address(typed) }
     let user = s.menu.field(1).trim().clone()
     let password = s.menu.field(2)
-    if address.is_empty() || user.contains("\n") || password.contains("\n") || user.contains(":") { s.say("Write it as https://server/folder"); return }
-    leave_server(mut s)
-    s.server = Server { address, user, password }
-    let _ = write_private(beside(s, "webdav"), "${s.server.address}\n${s.server.user}\n${s.server.password}\n")
-    look_there(mut s)
+    if address.is_empty() || user.contains("\n") || password.contains("\n") || user.contains(":") { s.say(if share { "Write it as smb://server/share/folder" } else { "Write it as https://server/folder" }); return }
+    share = shared(address)
+    leave_server(mut s, share)
+    let _ = write_private(shelf_file(s, share), "$address\n$user\n$password\n")
+    s.server.shelves.push(Shelf { address: address.clone(), user, password })
+    look_in(mut s, address)
 }
-fn leave_server(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
-    if s.server.address.is_empty() { return }
+fn leave_server(mut s: State, share: bool) needs { bitchord.audio.Player, std.sys.Fs } {
+    let .Some(gone) = s.server.on(share) else { return }
     for r in [s.server.request, s.server.fetching] { if r != 0 { s.online.dropped.push(r) } }
-    s.server = Server {}
-    remove(beside(s, "webdav"))
-    remove(beside(s, "webdav-songs"))
-    let _ = try { std.sys.Fs.remove_tree(beside(s, "server"))?; true } catch { std.sys.IoError { .. } => false }
+    let looking = s.server.looking
+    let was = s.server.folders.clone()
+    let stays: Vec<Shelf> = []
+    for i in 0..s.server.shelves.len() {
+        if i != gone { stays.push(s.server.shelves[i].clone()); continue }
+        for f in s.server.shelves[i].files { remove(kept_at(s, f.url)) }
+    }
+    s.server = Server { shelves: stays }
+    remove(shelf_file(s, share))
+    remove("${shelf_file(s, share)}-songs")
+    if s.server.shelves.len() == 0 { let _ = try { std.sys.Fs.remove_tree(beside(s, "server"))?; true } catch { std.sys.IoError { .. } => false } }
     rescan(mut s)
+    // The other one was being looked through, and is from the start.
+    if s.server.on(!share) is .Some(i) { let other = s.server.shelves[i].address.clone(); if looking && was.contains(other) { look_in(mut s, other) } }
 }
 /// Looks through the folders there again.
 fn look_there(mut s: State) {
-    if s.server.address.is_empty() || s.server.looking { return }
-    s.server.folders = [s.server.address.clone()]
-    s.server.looked = 0
-    s.server.found = []
-    s.server.tries = 0
-    s.server.looking = true
+    if s.server.looking { return }
+    for i in 0..s.server.shelves.len() { let one = s.server.shelves[i].address.clone(); look_in(mut s, one) }
 }
-
-priv fn Server.origin(f: Server) -> str { bitchord.dav.origin(f.address) }
+priv fn look_in(mut s: State, address: str) {
+    if !s.server.looking {
+        s.server.folders = []
+        s.server.looked = 0
+        s.server.found = []
+        s.server.tries = 0
+        s.server.looking = true
+    }
+    s.server.folders.push(address.clone())
+}
 
 fn tend_server(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
     if s.server.looking { look_on(mut s) }
@@ -131,40 +175,57 @@ fn arrived(mut s: State, song: u64) -> bool needs { std.sys.Fs } {
 priv fn look_on(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     if s.server.request == 0 {
         if s.server.looked >= s.server.folders.len() || s.server.found.len() >= MOST_FILES { looked(mut s); return }
-        s.server.request = bitchord.net.Net.start(s.server.folders[s.server.looked], "", bitchord.net.folder(s.server.origin(), s.server.user, s.server.password))
+        let of = s.server.folders[s.server.looked].clone()
+        let shelf = s.server.of(of)
+        let origin = bitchord.dav.origin(shelf.address)
+        s.server.request = bitchord.net.Net.start(of, "", if shared(of) { bitchord.net.share(origin, shelf.user, shelf.password) } else { bitchord.net.folder(origin, shelf.user, shelf.password) })
         return
     }
     let body = match bitchord.net.Net.check(s.server.request) { .Waiting => return, .Failed => [], .Back { body } => body }
     s.server.request = 0
-    if body.len() == 0 {
+    let of = s.server.folders[s.server.looked].clone()
+    let share = shared(of)
+    // A share says why not, and then asking again only makes it lock the name.
+    let why = if share && body.len() > 0 && body[0] == '!' { std.text.from_utf8_slice(body.view_of()[1..body.len()]) ?? "" } else { "" }
+    if body.len() == 0 || !why.is_empty() {
         s.server.tries += 1
-        if s.server.tries < FAR_TRIES { return }
+        if why.is_empty() && s.server.tries < FAR_TRIES { return }
         s.server.tries = 0
-        // One folder may be closed to this user; when it is the first, there is nothing.
-        if s.server.looked == 0 { s.server.looking = false; s.say("The server doesn't answer, or doesn't let you in"); return }
+        // One folder may be closed to this user; when it is the first, there is nothing, and what was there stays.
+        if s.server.of(of).address == of { s.server.folders[s.server.looked] = ""; s.say(if why.is_empty() { "The server doesn't answer, or doesn't let you in" } else { why }) }
         s.server.looked += 1
         return
     }
-    let of = s.server.folders[s.server.looked].clone()
     s.server.looked += 1
     s.server.tries = 0
-    for e in bitchord.dav.listing(body, of) {
+    let root = s.server.of(of).address
+    for e in if share { bitchord.smb.entries(std.text.from_utf8_slice(body.view_of()[1..body.len()]) ?? "", of) } else { bitchord.dav.listing(body, of) } {
         if e.folder { if s.server.folders.len() < MOST_FOLDERS { s.server.folders.push(e.url.clone()) } }
-        else if e.size > 0 && bitchord.dav.song(e.url, s.server.address) is .Some(_) { s.server.found.push(e.clone()) }
+        else if e.size > 0 && bitchord.dav.song(e.url, root) is .Some(_) { s.server.found.push(e.clone()) }
     }
 }
 priv fn looked(mut s: State) needs { std.sys.Fs } {
     s.server.looking = false
-    s.server.files = s.server.found.clone()
+    let n: u64 = 0
+    let any = false
+    for i in 0..s.server.shelves.len() {
+        if !s.server.folders.contains(s.server.shelves[i].address) { continue }
+        any = true
+        let share = shared(s.server.shelves[i].address)
+        let files: Vec<bitchord.dav.Entry> = []
+        let all = ""
+        for f in s.server.found { if shared(f.url) == share { files.push(f.clone()); all.push("${f.size} ${f.url}\n") } }
+        n += files.len()
+        s.server.shelves[i].files = files
+        let _ = write_private("${shelf_file(s, share)}-songs", all)
+    }
     s.server.found = []
     s.server.folders = []
-    let all = ""
-    for f in s.server.files { all.push("${f.size} ${f.url}\n") }
-    let _ = write_private(beside(s, "webdav-songs"), all)
+    if !any { return }
     // Those that are gone stay until the library is read again: the queue holds places in the list.
     add_far(mut s)
     filter(mut s)
-    s.say("Found ${s.server_line()} on the server")
+    s.say("Found ${if n == 1 { "1 song" } else { "$n songs" }} on the server")
 }
 
 /// Whether a song can be opened now. One from the server that isn't here yet is sent for.
@@ -179,7 +240,7 @@ fn fetched(mut s: State, song: u64) -> bool needs { std.sys.Fs } {
     s.server.failed = 0
     s.server.lost = ""
     s.server.size = 0
-    for f in s.server.files { if f.url == far { s.server.size = f.size } }
+    if s.server.on(shared(far)) is .Some(i) { for f in s.server.shelves[i].files { if f.url == far { s.server.size = f.size } } }
     s.server.path = s.songs[song].path.clone()
     if s.server.size == 0 || s.server.size > MOST_KEPT { s.server.lost = far; s.server.url = ""; return false }
     s.server.url = far
@@ -189,11 +250,17 @@ priv fn bring_on(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     let at = s.server.bytes.len()
     let to = std.num.min(at + FAR_PART, s.server.size)
     if s.server.fetching == 0 {
-        s.server.fetching = bitchord.net.Net.start(s.server.url, "", bitchord.net.part(s.server.origin(), s.server.user, s.server.password, at, to - 1))
+        let shelf = s.server.of(s.server.url)
+        let origin = bitchord.dav.origin(shelf.address)
+        s.server.fetching = bitchord.net.Net.start(s.server.url, "", if shared(s.server.url) { bitchord.net.share_part(origin, shelf.user, shelf.password, at, to - 1) } else { bitchord.net.part(origin, shelf.user, shelf.password, at, to - 1) })
         return
     }
     let body = match bitchord.net.Net.check(s.server.fetching) { .Waiting => return, .Failed => [], .Back { body } => body }
     s.server.fetching = 0
+    if shared(s.server.url) && body.len() > 0 {
+        // One that says why not won't say anything else the next time.
+        if body[0] == '+' { body = body.slice(1, body.len()) } else { body = []; s.server.failed = FAR_TRIES }
+    }
     // One that doesn't do parts sends it all.
     if body.len() == to - at || (at == 0 && body.len() == s.server.size) {
         s.server.bytes.append_cloned(body)

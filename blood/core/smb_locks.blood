@@ -79,15 +79,16 @@ fn rc4(key: [u8], data: [u8]) -> Vec<u8> {
     out
 }
 
-/// SMB 3 makes a key for each purpose out of the login's: SP 800-108 with HMAC-SHA256, in counter mode.
-fn derived(key: [u8], label: str, context: [u8]) -> [u8; 16] {
+/// SMB 3 makes a key for each purpose out of the login's: SP 800-108 with HMAC-SHA256, in counter mode. `n` is 16 or 32.
+fn derived(key: [u8], label: str, context: [u8], n: u64) -> Vec<u8> {
     let x = std.bytes.Bytes.new()
     x.push_u32_be(1)
     x.push_str(label)
     x.push_bytes([0u8, 0])
     x.push_bytes(context)
-    x.push_u32_be(128)
-    sixteen(std.crypto.hmac_sha256(key, x))
+    x.push_u32_be((n * 8).to_u32())
+    let all = std.crypto.hmac_sha256(key, x)
+    all[0..n].to_vec()
 }
 
 /// AES with a key of 128 bits, one block at a time. It looks things up by secret bytes, which another program on the same

@@ -30,6 +30,7 @@ pub enum Part {
     LastFm
     Proxy
     Server
+    Share
     /// Whether to really forget what was listened to.
     Forget
 }

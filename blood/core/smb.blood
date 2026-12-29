@@ -21,6 +21,7 @@ pub enum Why {
     /// What came makes no sense, or somebody changed it on the way.
     Odd
     Stranger
+    NoGuest
     Unnamed
     NoShare
     NoFolder
@@ -33,6 +34,7 @@ pub fn Why.words(w: Why) -> str {
         .Lost => ""
         .Odd => "The server's answers make no sense"
         .Stranger => "The server doesn't take that name and password"
+        .NoGuest => "The server lets no guests in: it wants a name and a password"
         .Unnamed => "The server doesn't know that name. Leave it empty to come as a guest"
         .NoShare => "The server has no share by that name"
         .NoFolder => "That folder isn't on the share"
@@ -274,7 +276,7 @@ priv const DIALECTS: [u16; 5] = [0x202, 0x210, 0x300, 0x302, 0x311]
 priv const CAN: u32 = 0x44
 
 /// The keys for encrypting, one each way.
-priv struct Seal { gcm: bool, out: [u8; 16], back: [u8; 16], sealer: Aes, opener: Aes }
+priv struct Seal { gcm: bool, out: Vec<u8>, back: Vec<u8>, sealer: Aes, opener: Aes }
 
 pub struct Talk {
     priv dialect: u64 = 0
@@ -285,7 +287,7 @@ pub struct Talk {
     priv mode: u64 = 0
     priv time: u64 = 0
     priv most: u64 = 65536
-    /// How 3.1.1 encrypts here: 1 for CCM, 2 for GCM.
+    /// How 3.1.1 encrypts here: 1 for CCM, 2 for GCM, 4 for GCM with twice the key.
     priv cipher: u64 = 0
     /// What was said until the login, summed up, so that both sides know they heard the same.
     priv heard: Vec<u8> = []
@@ -408,7 +410,10 @@ pub fn open(place: Place, who: Who) -> Talk needs { Wire } fails { Why } {
         // Some servers let a guest in by that name, and some only one without any.
         let heard = t.heard.clone()
         let known = try { t.login(Who { name: "Guest" }, false)?; true } catch { Why.Stranger => false, _ => ? }
-        if !known { t.heard = heard; t.session = 0; t.login(Who {}, true)? }
+        if known { t.join(place)?; return t }
+        t.heard = heard
+        t.session = 0
+        let _ = try { t.login(Who {}, true)?; true } catch { Why.Stranger => fail .NoGuest, _ => ? }
     } else { t.login(who, false)? }
     t.join(place)?
     t
@@ -428,7 +433,7 @@ priv fn Talk.negotiate(mut t: Talk) needs { Wire } fails { Why } {
     b.push_u16_le(0)
     for d in DIALECTS { b.push_u16_le(d) }
     b.push_u16_le(0)
-    // SHA-512 over what is said, with some salt; and GCM or else CCM.
+    // SHA-512 over what is said, with some salt; and the ciphers, the best first.
     b.push_u16_le(1)
     b.push_u16_le(38)
     b.push_u32_le(0)
@@ -436,9 +441,9 @@ priv fn Talk.negotiate(mut t: Talk) needs { Wire } fails { Why } {
     b.push_bytes(dice(32)?)
     b.push_u16_le(0)
     b.push_u16_le(2)
-    b.push_u16_le(6)
+    b.push_u16_le(8)
     b.push_u32_le(0)
-    for x in [2u16, 2, 1] { b.push_u16_le(x) }
+    for x in [3u16, 2, 4, 1] { b.push_u16_le(x) }
     let (says, got) = t.ask(NEGOTIATE, b, 0)?
     if says != 0 || got.len() < 128 { fail .Odd }
     t.dialect = two(got, 68)?
@@ -460,7 +465,7 @@ priv fn Talk.negotiate(mut t: Talk) needs { Wire } fails { Why } {
         let x = cut(got, at + 8, n)?
         match two(got, at)? {
             1 => { if two(x, 0)? != 1 || two(x, 4)? != 1 { fail .Odd }; sums = true }
-            2 => { if two(x, 0)? != 1 { fail .Odd }; t.cipher = two(x, 2)?; if t.cipher > 2 { fail .Odd } }
+            2 => { if two(x, 0)? != 1 { fail .Odd }; t.cipher = two(x, 2)?; if t.cipher > 4 || t.cipher == 3 { fail .Odd } }
             _ => ()
         }
         at += (8 + n + 7) / 8 * 8
@@ -478,19 +483,20 @@ priv fn Talk.login(mut t: Talk, who: Who, nobody: bool) needs { Wire } fails { W
     if says != 0 { fail refused(says) }
     // 1 for a guest, 2 for nobody, 4 to encrypt from here on.
     let is = two(got, 66)?
-    let known = is & 3 == 0
+    // Samba doesn't say 2.
+    let known = is & 3 == 0 && !nobody
     if !known && !who.name.is_empty() && who.name != "Guest" { fail .Unnamed }
-    if known && nobody { fail .Odd }
     let sign = r.key
     if t.dialect >= 0x300 {
         let new = t.dialect == 0x311
         let (a, b, c) = if new { (t.heard.clone(), t.heard.clone(), t.heard.clone()) } else { (std.bytes.of_str("SmbSign\0"), std.bytes.of_str("ServerIn \0"), std.bytes.of_str("ServerOut\0")) }
-        sign = derived(r.key, if new { "SMBSigningKey" } else { "SMB2AESCMAC" }, a)
+        sign = sixteen(derived(r.key, if new { "SMBSigningKey" } else { "SMB2AESCMAC" }, a, 16))
         t.signer = .Some(Aes.new(sign))
         if t.cipher != 0 {
-            let out = derived(r.key, if new { "SMBC2SCipherKey" } else { "SMB2AESCCM" }, b)
-            let back = derived(r.key, if new { "SMBS2CCipherKey" } else { "SMB2AESCCM" }, c)
-            t.seal = .Some(Seal { gcm: t.cipher == 2, out, back, sealer: Aes.new(out), opener: Aes.new(back) })
+            let size: u64 = if t.cipher == 4 { 32 } else { 16 }
+            let out = derived(r.key, if new { "SMBC2SCipherKey" } else { "SMB2AESCCM" }, b, size)
+            let back = derived(r.key, if new { "SMBS2CCipherKey" } else { "SMB2AESCCM" }, c, size)
+            t.seal = .Some(Seal { gcm: t.cipher != 1, sealer: Aes.new(sixteen(out)), opener: Aes.new(sixteen(back)), out, back })
         }
     }
     // Nobody shares a secret with a guest, so nothing can be signed for one.
@@ -663,7 +669,7 @@ priv fn Talk.list(mut t: Talk, path: [str]) -> Vec<Found> needs { Wire } fails {
 }
 /// The most things that are looked at in one folder, and how deep folders go.
 priv const MOST: u64 = 100000
-priv const DEEP: u64 = 32
+priv const DEEP: u64 = 16
 
 /// The songs in the folder at `url` and in those inside of it, a line each. When that takes long, the folders that are
 /// left are named, to be asked for by themselves.

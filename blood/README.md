@@ -24,6 +24,12 @@ still the full one, and nothing here changes it.
 - Automix: the playing song and the next are studied on the device for their beat, key, energy and ends, and mixed the
   way the planner picks, with bass swaps, filters, echoes and the next song at this one's tempo, which it then
   leaves again in small steps. The queue names the mix. Songs that can't be studied in time get a crossfade.
+- The Kotlin app's two models hear the ending of the playing song and the opening of the next: one finds the beats, the other
+  where somebody sings, so that two voices are kept apart in a mix. It takes a few seconds of work and some 260 MB of memory for each
+  part, off to the side, and what they found is kept, for about 150 songs. Until they are done, on a device that is too warm, and where the models
+  or ONNX Runtime are missing, a mix is planned from what the app measures itself, and then two songs can sing at once.
+  They run on Linux. For Android they are in the app, but no phone has run them yet. The code for a Mac, Windows and iPhones has not
+  been run, and an iPhone app gets them only when it is built with ONNX Runtime.
 - Or a crossfade of up to 12 seconds, when Automix is off.
 - Songs made equally loud, by what YouTube measured or a file's ReplayGain tag. Speeds from half to double at the same
   pitch, and silences left out. A party has neither.
@@ -135,7 +141,7 @@ still the full one, and nothing here changes it.
 - Going on with a download while the app is out of sight and silent.
 - Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
-- Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
+- Automix's models on Macs with an Intel processor and on Windows for ARM: the build has no ONNX Runtime for those.
 - Installing the watch app from the phone the first time. That takes a computer.
 - Adding up what all your devices listened to, as the Kotlin app does over Google Drive. Here a backup is one device's, and
   joins another only when you restore it there. The two apps don't read each other's backups.
@@ -191,6 +197,10 @@ an HTTP address to put in front of every request instead, for testing: `http://1
 
 Keep the `fonts` folder beside the program. Without it, text is in the system's typeface.
 
+Automix's models go into `models` beside it, and ONNX Runtime, which the build fetches from its makers and checks, next to the program.
+The app does without them if they aren't there; `BITCHORD_NO_ONNXRUNTIME=1` builds it so. `BITCHORD_ONNXRUNTIME` and
+`BITCHORD_MODELS` name another library and folder when it runs. `blood test` tries the real models only with both set.
+
 Linux also needs [wgpu-native](https://github.com/gfx-rs/wgpu-native) where the C compiler finds it.
 
 **Android** 9 or newer, 64-bit ARM, with Vulkan. Set `ANDROID_NDK_HOME` and `ANDROID_HOME`, and have a JDK, 17 or newer:
@@ -221,7 +231,8 @@ BLOOD_SRC=~/src/blood ios/build.sh sim
 xcrun simctl install booted target/ios-sim-arm64/BitChord.app
 ```
 
-`ios/build.sh device` builds for a phone; the script says how to sign it. Copy songs into BitChord's folder
+`ONNXRUNTIME_XCFRAMEWORK`, set to the unpacked `onnxruntime.xcframework` of the NuGet package Microsoft.ML.OnnxRuntime 1.28.0, puts Automix's
+models in, about 32 MB and the runtime. `ios/build.sh device` builds for a phone; the script says how to sign it. Copy songs into BitChord's folder
 in the Files app.
 
 ## Copied code
@@ -232,4 +243,6 @@ updated. `ios/host.m` adds what Blood's iOS host leaves out; look at it again th
 is stb_vorbis 1.22 (public domain or MIT), with a few lines, marked BitChord, that keep damaged files from crashing it.
 `audio/vendor/faad`
 is FAAD2 2.11.1 without its DRM and SSR parts (GPL 2 or later). Code from FAAD2 is copyright (c) Nero AG, www.nero.com.
-`audio/study.h` is Orchard's song analysis in C, and stays under the AGPL 3 or later.
+`audio/study.h`, `audio/hear.h` and `core/heard.blood` are Orchard's song analysis, in C and in Blood, and stay under the AGPL 3 or later.
+The apps come with [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.0 (MIT, Microsoft), for Android the Kotlin app's own cut of it, and
+with the Kotlin app's two models. `../native/onnxruntime` says how that cut is made.

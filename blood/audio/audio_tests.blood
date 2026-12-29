@@ -119,8 +119,8 @@ priv fn clicks(bpm: f64, first: f64, seconds: f64, hz: f64) -> Vec<u8> {
 }
 
 priv fn studied(path: str) -> bitchord.mix.Study needs { bitchord.audio.Player, std.sys.Clock } {
-    assert bitchord.audio.Player.study(std.bytes.of_str(path), 0)
-    assert !bitchord.audio.Player.study(std.bytes.of_str(path), 0) // One at a time.
+    assert bitchord.audio.Player.study(std.bytes.of_str(path), 0, 0)
+    assert !bitchord.audio.Player.study(std.bytes.of_str(path), 0, 0) // One at a time.
     for _ in 0..2000 {
         if bitchord.audio.studied() is .Some(s) { return s }
         std.time.sleep(std.time.millis(5))

@@ -7,6 +7,9 @@
 // iOS's audio session is Objective-C: `ios/player.m` includes this file, and alone it is empty.
 typedef int bc_audio_in_player_m;
 #else
+#ifdef __linux__
+#define _GNU_SOURCE  // for what `onnx.h` asks of the system
+#endif
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
 #define MA_NO_ENGINE
@@ -827,9 +830,17 @@ uint32_t bc_audio_state(double *position, double *duration, uint32_t *handovers)
     return bits;
 }
 
+#ifdef __SSE2__
+#include <xmmintrin.h>
+#endif
+#include "onnx.h"
+#include "hear.h"
+
 // Studying a song takes a second or a few, so it has a thread of its own, for one song at a time.
 static struct {
     atomic_int state;  // 0 is free, 1 at work, 2 done
+    uint32_t part;     // 0 measures all of it; the models hear its opening, 1, or its ending, 2
+    atomic_bool drop;
     ma_decoder *decoder;
     Packed *packed;
     Stream *stream;
@@ -837,7 +848,24 @@ static struct {
     size_t len;
 } study;
 
-static void study_work(void) {
+static uint32_t study_next(void *unused, float *out, uint32_t n) {
+    (void)unused;
+    ma_uint64 got = 0;
+    if (study.stream) got = stream_read(study.stream, out, n);
+    else if (study.packed) got = packed_read(study.packed, out, n);
+    else ma_decoder_read_pcm_frames(study.decoder, out, n, &got);
+    return (uint32_t)got;
+}
+static void study_close(void) {
+    if (study.decoder) { ma_decoder_uninit(study.decoder); free(study.decoder); }
+    packed_free(study.packed);
+    stream_free(study.stream);
+    study.decoder = NULL;
+    study.packed = NULL;
+    study.stream = NULL;
+}
+
+static double *study_measure(size_t *len) {
     // Four samples become one, after what the slower rate has no room for is taken out.
     enum { TAPS = 48, BLOCK = 4096 };
     float taps[TAPS], *in = malloc((BLOCK + TAPS) * 2 * sizeof *in), *mono = NULL;
@@ -852,17 +880,14 @@ static void study_work(void) {
     if (in) memset(in, 0, TAPS * 2 * sizeof *in);
     bool whole = false;
     while (in && n < most) {
-        ma_uint64 got = 0;
-        if (study.stream) got = stream_read(study.stream, in + TAPS * 2, BLOCK);
-        else if (study.packed) got = packed_read(study.packed, in + TAPS * 2, BLOCK);
-        else ma_decoder_read_pcm_frames(study.decoder, in + TAPS * 2, BLOCK, &got);
+        uint32_t got = study_next(NULL, in + TAPS * 2, BLOCK);
         if (n + BLOCK / 4 > cap) {
             cap = cap ? cap * 2 : (size_t)240 * STUDY_RATE;
             float *more = realloc(mono, cap * sizeof *mono);
             if (!more) { n = 0; break; }
             mono = more;
         }
-        for (ma_uint64 at = 0; at + 4 <= got; at += 4) {
+        for (uint32_t at = 0; at + 4 <= got; at += 4) {
             float sum = 0;
             const float *p = in + (at + 4) * 2;
             for (int i = 0; i < TAPS; i++) sum += (p[i * 2] + p[i * 2 + 1]) * taps[i];
@@ -871,23 +896,62 @@ static void study_work(void) {
         if (got < BLOCK) { whole = !study.stream || !study.stream->stalled; break; }
         memmove(in, in + BLOCK * 2, TAPS * 2 * sizeof *in);
     }
-    study.found = n >= STUDY_RATE ? study_run(mono, n, whole, &study.len) : NULL;
+    double *found = n >= STUDY_RATE ? study_run(mono, n, whole, len) : NULL;
     free(in);
     free(mono);
-    if (study.decoder) { ma_decoder_uninit(study.decoder); free(study.decoder); }
-    packed_free(study.packed);
-    stream_free(study.stream);
-    study.decoder = NULL;
-    study.packed = NULL;
-    study.stream = NULL;
+    return found;
+}
+
+// The models' part. A song too short for an opening and an ending of its own is heard whole, once.
+static double *study_hear(size_t *len) {
+    if (!hear_pretend.on && !ort_ready()) return NULL;
+    step_back();
+    ma_uint64 frames = 0;
+    if (study.stream) frames = (ma_uint64)(study.stream->seconds * RATE);
+    else if (study.packed) frames = study.packed->frames;
+    else ma_decoder_get_length_in_pcm_frames(study.decoder, &frames);
+    const uint64_t all = frames * HEAR_UP / HEAR_DOWN;
+    if (all < HEAR_LEAST || all > (uint64_t)STUDY_MOST * HEAR_RATE) return NULL;
+    uint64_t head = HEAR_HEADS * HEAR_SPAN - (HEAR_HEADS - 1) * HEAR_OVERLAP, tail = HEAR_TAILS * HEAR_SPAN - (HEAR_TAILS - 1) * HEAR_OVERLAP;
+    if (head > all) head = all;
+    tail = tail > all ? 0 : all - tail;
+    const bool both = tail <= head;
+    uint64_t from = study.part == 2 && !both ? tail * HEAR_DOWN / HEAR_UP : 0, to = both || study.part == 2 ? all : head;
+    if (from && study.stream) stream_seek(study.stream, from);
+    else if (from && study.packed) packed_seek(study.packed, from);
+    else if (from && ma_decoder_seek_to_pcm_frame(study.decoder, from) != MA_SUCCESS) return NULL;
+    const double start = (double)from / RATE;
+    Piece p = { .room = (size_t)(to - (from ? tail : 0)) };
+    p.s = malloc(p.room * 2 * sizeof *p.s);
+    double *found = NULL;
+    if (p.s && piece_read(&p, study_next, NULL, &study.drop) && p.n >= HEAR_LEAST) {
+        const bool stalled = study.stream && study.stream->stalled;
+        study_close();
+        // Of a song that is still arriving there may be less: enough to come in on, but not all of the opening.
+        int parts = stalled ? HEARD_SOME : both ? HEARD_HEAD | HEARD_TAIL : study.part == 2 ? HEARD_TAIL : HEARD_HEAD;
+        found = hear_run(&p, start, (double)frames / RATE, parts, (double)head / HEAR_RATE, (double)tail / HEAR_RATE, &study.drop, len);
+    }
+    free(p.s);
+    return found;
+}
+
+static void study_work(void) {
+#ifdef __SSE2__
+    // Numbers next to nothing, as filters have them in silence, count as nothing: they'd take twenty times as long.
+    _mm_setcsr(_mm_getcsr() | 0x8040);
+#endif
+    study.found = study.part ? study_hear(&study.len) : study_measure(&study.len);
+    study_close();
     atomic_store(&study.state, 2);
 }
 static ma_thread_result MA_THREADCALL study_thread(void *data) { (void)data; study_work(); return (ma_thread_result)0; }
 
 // Starts studying a file, or, with no path, what is here of a stream. False when it can't, or when
-// another is under way.
-bool bc_audio_study(const uint8_t *path, size_t len, uint32_t stream) {
-    if (!g.ready || atomic_load(&study.state)) return false;
+// another is under way. `part` is for `study.part`.
+bool bc_audio_study(const uint8_t *path, size_t len, uint32_t stream, uint32_t part) {
+    if (!g.ready || part > 2 || atomic_load(&study.state)) return false;
+    study.part = part;
+    atomic_store(&study.drop, false);
     if (len) {
         study.stream = open_webm(path, len);
         if (!study.stream) study.packed = open_packed(path, len);
@@ -901,12 +965,7 @@ bool bc_audio_study(const uint8_t *path, size_t len, uint32_t stream) {
     atomic_store(&study.state, 1);
     ma_thread t;
     if (ma_thread_create(&t, ma_thread_priority_low, 0, study_thread, NULL, NULL) != MA_SUCCESS) {
-        if (study.decoder) { ma_decoder_uninit(study.decoder); free(study.decoder); }
-        packed_free(study.packed);
-        stream_free(study.stream);
-        study.decoder = NULL;
-        study.packed = NULL;
-        study.stream = NULL;
+        study_close();
         atomic_store(&study.state, 0);
         return false;
     }
@@ -931,6 +990,19 @@ void bc_audio_study_take(double *out, size_t len) {
     free(study.found);
     study.found = NULL;
     atomic_store(&study.state, 0);
+}
+
+// Has the models leave the song they are hearing. It is done soon after, with nothing.
+void bc_audio_study_drop(void) { atomic_store(&study.drop, true); }
+
+// Whether the models can hear a song: 0 when they or their library aren't there, as far as is known, 1 when they can, and 2
+// when the device is too warm just now.
+uint32_t bc_audio_hears(void) { return hear_pretend.on ? 1 : atomic_load(&ort.gone) ? 0 : too_warm() ? 2 : 1; }
+void bc_audio_hear_pretend(double bpm, double first, double voice) {
+    hear_pretend.on = bpm > 0;
+    hear_pretend.bpm = bpm;
+    hear_pretend.first = first;
+    hear_pretend.voice = voice;
 }
 
 // Renders without a device, for tests: `n` is samples, two to a frame.

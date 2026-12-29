@@ -124,6 +124,15 @@ static bool login(JNIEnv *env, const char *unused) {
     return !(*env)->ExceptionCheck(env);
 }
 
+// MainActivity.bars("1") for a white page
+static bool bars(JNIEnv *env, const char *light) {
+    jclass here = (*env)->GetObjectClass(env, activity);
+    jmethodID way = here ? (*env)->GetMethodID(env, here, "bars", "(Z)V") : NULL;
+    if (!way) return false;
+    (*env)->CallVoidMethod(env, activity, way, (jboolean)(light[0] == '1'));
+    return !(*env)->ExceptionCheck(env);
+}
+
 static bool with_java(bool (*what)(JNIEnv *, const char *), const char *text) {
     if (!vm || !activity) return false;
     JNIEnv *env = NULL;
@@ -146,3 +155,4 @@ static bool with_java(bool (*what)(JNIEnv *, const char *), const char *text) {
 
 bool bitchord_open_url(const char *url) { return with_java(view, url); }
 bool bitchord_sign_in(void) { return with_java(login, ""); }
+void bitchord_bars(bool light) { with_java(bars, light ? "1" : "0"); }

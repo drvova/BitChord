@@ -89,6 +89,8 @@ pub enum Msg {
     /// Writes likes, playlists, history and settings to a file in the music folder, or reads that again.
     Backup
     Restore
+    /// Black on white, or white on black.
+    Theme
     /// Has the lyrics translated, or not, with "".
     Tongue { to: str }
     /// Opens a list to pick from.
@@ -180,6 +182,8 @@ pub struct State {
     priv clock: i64 = 0
     /// What YouTube says of songs' loudness, in hundredths of a dB over its level.
     priv loud: Vec<(str, i64)> = []
+    /// Pages are black on white.
+    pub light: bool = false
     /// The language the lyrics are translated to, "" for none.
     pub tongue: str = ""
     pub meanings: Meaning = Meaning {}
@@ -345,6 +349,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Show { tab } => show(mut s, tab)
         .History { days } => open_history(mut s, days)
         .Tongue { to } => { s.tongue = move to; close_menu(mut s); keep(s) }
+        .Theme => { s.light = !s.light; keep(s) }
         .KeepHistory => { s.keeps = !s.keeps; keep(s) }
         .ForgetHistory => { close_menu(mut s); forget_history(mut s); s.say("Forgotten") }
         .Brainz { on } => { if on { let token = s.menu.text.clone(); join_brainz(mut s, token) } else { leave_brainz(mut s); s.say("Disconnected from ListenBrainz") }; close_menu(mut s) }
@@ -530,7 +535,7 @@ priv fn wake(mut s: State) -> bool {
 /// Loads the next few pictures into the window `host`. True asks for a `Paint` right away.
 pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net } {
     let poster = tend_poster(mut s)
-    let covers = s.gallery.tend(s.songs, s.song(), s.poster.bytes, host) || poster
+    let covers = s.gallery.tend(s.songs, s.song(), s.poster.bytes, s.bright(), host) || poster
     let art = tend_art(mut s, host)
     let more = (covers || art) && !s.painting
     if more { s.painting = true }

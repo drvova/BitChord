@@ -44,9 +44,14 @@ pub struct Stage {
     pub beside: ui.ImageId = ui.ImageId { raw: 0 }
 }
 
+priv struct Drawn { px: Vec<u8>, w: u64, h: u64 }
+
 pub struct Gallery {
     priv scale: f32 = 0.0
     priv icons: Vec<ui.ImageId> = []
+    /// How they were drawn, white on nothing, and whether they are black now, for a white page.
+    priv drawn: Vec<Drawn> = []
+    priv dark: bool = false
     priv covers: Vec<Cover> = []
     /// Which cover each song has, for as many songs as have been looked at.
     priv of_song: Vec<u64> = []
@@ -120,7 +125,7 @@ priv fn fingerprint(b: [u8]) -> u64 {
 
 /// Does the next bit of picture work. `poster` is the current song's cover when it is an online one,
 /// or empty while it is on its way. True when there is more; call it again soon.
-pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: Option<u64>, poster: Vec<u8>, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
+pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: Option<u64>, poster: Vec<u8>, bright: bool, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
     if host == 0 { return false }
     for id in g.trash { if !id.is_none() { let _ = ui.WindowHost.release_image(host, id.raw.to_u64()) } }
     g.trash = []
@@ -130,7 +135,13 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
     if scale != g.scale {
         for id in g.icons { g.trash.push(id) }
         g.icons = []
-        for i in ICONS { g.icons.push(draw_icon(i, scale, host)) }
+        g.drawn = []
+        g.dark = false
+        for i in ICONS {
+            let d = draw_icon(i, scale)
+            g.icons.push(ui.ImageId { raw: ui.WindowHost.image(host, 0, d.px, d.w, d.h).to_u32() })
+            g.drawn.push(move d)
+        }
         // No surface to draw on yet, as on a phone before its first layout.
         if g.icons[0].is_none() { g.icons = []; return true }
         g.clear()
@@ -139,6 +150,7 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
         return true
     }
 
+    if g.dark != bright { g.ink(bright, host); return true }
     let small = std.f32.ceil(THUMB * scale).to_u32()
     if current is .Some(song) && (songs[song].path != g.stage.path || (!g.stage.posted && poster.len() > 0)) {
         g.drop_stage()
@@ -163,11 +175,21 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
     true
 }
 
-priv fn draw_icon(i: Icon, scale: f32, host: u64) -> ui.ImageId needs { ui.WindowHost } {
+/// Turns the icons black, or white again. There is no room for both.
+priv fn Gallery.ink(mut g: Gallery, dark: bool, host: u64) needs { ui.WindowHost } {
+    for at in 0..g.drawn.len() {
+        let px = g.drawn[at].px.clone()
+        if dark { for i in 0..px.len() { if i % 4 != 3 { px[i] = 255 - px[i] } } }
+        if !g.icons[at].is_none() { let _ = ui.WindowHost.image(host, g.icons[at].raw.to_u64(), px, g.drawn[at].w, g.drawn[at].h) }
+    }
+    g.dark = dark
+}
+
+priv fn draw_icon(i: Icon, scale: f32) -> Drawn {
     let side = std.f32.round(i.pt() * scale).to_u64()
     let doc = i.svg()
-    let drawn = try { svg.render(std.bytes.of_str(doc), side, side)? } catch { _ => return ui.ImageId.none() }
-    ui.ImageId { raw: ui.WindowHost.image(host, 0, drawn.pixels, drawn.width, drawn.height).to_u32() }
+    let drawn = try { svg.render(std.bytes.of_str(doc), side, side)? } catch { _ => return Drawn { px: Vec.filled(4, 0), w: 1, h: 1 } }
+    Drawn { px: move drawn.pixels, w: drawn.width, h: drawn.height }
 }
 
 priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, host: u64) -> Stage needs { ui.WindowHost, std.sys.Fs } {

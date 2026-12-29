@@ -99,12 +99,14 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
 
 /// What a notification says about the song: title, artist, seconds in, seconds in all, and whether it
 /// is playing (1), loading (2) and live (4), with a shuffled queue (8) that repeats (16) or repeats the song
-/// (32) and has a next one (64), and liked (128), a line each. "" when there is none.
+/// (32) and has a next one (64), and liked (128), and from there on how fast it plays,
+/// in hundredths, a line each. "" when there is none.
 pub fn Phone.card(p: Phone) -> str {
     let s = p.state
     let .Some(song) = s.song() else { return "" }
     let bits: u64 = (if s.now.playing { 1 } else { 0 }) + (if s.loading || s.now.waiting { 2 } else { 0 }) + (if s.now.live { 4 } else { 0 })
         + (if s.queue.shuffled { 8 } else { 0 }) + (match s.queue.repeat { .Off => 0, .All => 16, .One => 32 }) + (if s.queue.next_at(true) is .Some(_) { 64 } else { 0 }) + (if s.liked(song) { 128 } else { 0 })
+        + std.f64.round((if s.together || s.now.live { 1.0 } else { s.speed }) * 100.0).to_u64() * 256
     "${s.songs[song].title.replace("\n", " ")}\n${s.songs[song].artist.replace("\n", " ")}\n${s.now.position.to_u64()}\n${s.now.duration.to_u64()}\n$bits"
 }
 

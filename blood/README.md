@@ -36,6 +36,7 @@ still the full one, and nothing here changes it.
   switch turns it off. With a token from [ListenBrainz](https://listenbrainz.org) your plays go there too, and wait
   while there is no network.
 - A backup of likes, playlists, history and settings in one file in the music folder.
+- A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
 - Seven equalizer sliders, with BitChord's presets.
 - Home, Explore and search from YouTube Music. A song there plays in the app, while it is still
   arriving, and the songs beside it follow.
@@ -76,7 +77,7 @@ still the full one, and nothing here changes it.
 - Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
-- ALAC in M4A files, and tags in WAV files. The light theme.
+- ALAC in M4A files, and tags in WAV files.
 - Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
   The watch's queue has no covers.
 - Last.fm, and backups to Google Drive: both need keys that belong to the Kotlin app. Telling YouTube what you played.

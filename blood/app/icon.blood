@@ -11,11 +11,11 @@ pub enum Icon {
     Before, Leave, Speaker, Headphones
     Save, Saved, Radio, RadioOn, RowLiked, RowQueue, RowDisc, RowPerson, RowMic, RowOut, RowTogether, RowDiscord, Add, Bin
     Star, StarFill, More, PlayNext, PlayLast, AddTo, TakeOut, Up, Down, Pencil
-    Clock, Speed, Wifi, Cell, Settings, Level, Fade, Silence
+    Clock, Speed, Wifi, Cell, Settings, Level, Fade, Silence, Sun
 }
 
 /// Every icon, in the order the gallery keeps them.
-pub const ICONS: [Icon; 70] = [
+pub const ICONS: [Icon; 71] = [
     .TabHome, .TabExplore, .TabRadio, .TabLibrary, .TabSearch
     .Play, .Pause, .Back, .Next, .MiniPlay, .MiniPause, .MiniNext, .RoundPlay
     .Lyrics, .LyricsOn, .Output, .Queue, .QueueOn
@@ -24,7 +24,7 @@ pub const ICONS: [Icon; 70] = [
     .Before, .Leave, .Speaker, .Headphones
     .Save, .Saved, .Radio, .RadioOn, .RowLiked, .RowQueue, .RowDisc, .RowPerson, .RowMic, .RowOut, .RowTogether, .RowDiscord, .Add, .Bin
     .Star, .StarFill, .More, .PlayNext, .PlayLast, .AddTo, .TakeOut, .Up, .Down, .Pencil
-    .Clock, .Speed, .Wifi, .Cell, .Settings, .Level, .Fade, .Silence
+    .Clock, .Speed, .Wifi, .Cell, .Settings, .Level, .Fade, .Silence, .Sun
 ]
 
 /// How large an icon is drawn, in points. Each is rasterised for that size and never stretched.
@@ -37,7 +37,7 @@ pub fn Icon.pt(i: Icon) -> f32 {
         .MiniNext => 25.0
         .RoundPlay => 34.0
         .Lyrics | .LyricsOn | .Output | .Queue | .QueueOn => 26.0
-        .Shuffle | .ShuffleOn | .Repeat | .RepeatOn | .RepeatOne | .Mix | .MixOn | .RowTune | .Again | .Save | .Saved | .Radio | .RadioOn | .RowLiked | .RowQueue | .RowDisc | .RowPerson | .RowMic | .RowOut | .RowTogether | .RowDiscord | .Add | .Bin | .Star | .StarFill | .More | .PlayNext | .PlayLast | .AddTo | .TakeOut | .Up | .Down | .Pencil | .Clock | .Speed | .Wifi | .Cell | .Settings | .Level | .Fade | .Silence => 24.0
+        .Shuffle | .ShuffleOn | .Repeat | .RepeatOn | .RepeatOne | .Mix | .MixOn | .RowTune | .Again | .Save | .Saved | .Radio | .RadioOn | .RowLiked | .RowQueue | .RowDisc | .RowPerson | .RowMic | .RowOut | .RowTogether | .RowDiscord | .Add | .Bin | .Star | .StarFill | .More | .PlayNext | .PlayLast | .AddTo | .TakeOut | .Up | .Down | .Pencil | .Clock | .Speed | .Wifi | .Cell | .Settings | .Level | .Fade | .Silence | .Sun => 24.0
         .Note => 96.0
         .Check => 22.0
         .Quiet | .Loud | .Bars | .Paused | .Chevron | .Before => 20.0
@@ -183,6 +183,7 @@ pub fn Icon.svg(i: Icon) -> str {
         .Level => ("0 0 24 24", line("M4 10V14M8 7V17M12 4.500V19.500M16 7V17M20 10V14", "2", WHITE))
         .Fade => ("0 0 24 24", line("M3.5 17.500C11 17.500 13 6.500 20.500 6.500M3.5 6.500C11 6.500 13 17.500 20.5 17.5", "1.9", WHITE))
         .Silence => ("0 0 24 24", line("M4 9V15M7.500 6V18M10.700 12H13.300M16.500 6V18M20 9V15", "2", WHITE))
+        .Sun => ("0 0 24 24", line("M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8ZM12 2.500V4.500M12 19.500V21.500M2.500 12H4.500M19.500 12H21.500M5.300 5.300L6.700 6.700M17.300 17.300L18.700 18.700M5.300 18.700L6.700 17.300M17.300 6.700L18.700 5.3", "1.9", WHITE))
         .Note => ("0 0 24 24", cut(NOTE, WHITE))
     }
     "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"$view\">$body</svg>"

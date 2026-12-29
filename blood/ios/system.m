@@ -10,6 +10,7 @@
 // In main.blood.
 extern void bitchord_ios_beat(uint64_t handle, uint32_t order, double seconds);
 extern uint64_t bitchord_ios_card(uint64_t handle, uint8_t *out, size_t len);
+extern bool bitchord_ios_bright(uint64_t handle);
 extern uint64_t bitchord_ios_picture(uint64_t handle, uint8_t *out, size_t len);
 
 // `Order` in app/phone.blood.
@@ -108,6 +109,9 @@ static atomic_bool expensive;
     bool metered = atomic_load(&expensive);
     if (metered != _metered) { _metered = metered; bitchord_ios_beat(app, METERED, metered); }
     if (_away) bitchord_ios_beat(app, NONE, 0);
+    // The clock in black over a white page.
+    UIUserInterfaceStyle style = bitchord_ios_bright(app) ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark;
+    if (_window.overrideUserInterfaceStyle != style) _window.overrideUserInterfaceStyle = style;
     // `Phone.card`: title, artist, position, duration and bits, a line each.
     uint8_t raw[16 << 10];
     uint64_t n = bitchord_ios_card(app, raw, sizeof raw);
@@ -122,13 +126,14 @@ static atomic_bool expensive;
     }
     double position = lines[2].doubleValue, now = CACurrentMediaTime();
     int bits = lines[4].intValue;
+    double speed = bits >> 8 ? (bits >> 8) / 100.0 : 1.0;
     BOOL live = (bits & 4) != 0, runs = (bits & 1) && !(bits & 2);
     NSString *song = [@[lines[0], lines[1], lines[3]] componentsJoinedByString:@"\n"];
     BOOL same = [song isEqualToString:_song];
     if (!same) { _song = song; _art = nil; _looks = 0; }
     // From the network it takes a moment, and some songs have none.
     if (!_art && _looks < 40) { _looks++; _art = [self cover:app]; }
-    double expected = _told + (runs ? now - _toldAt : 0);
+    double expected = _told + (runs ? (now - _toldAt) * speed : 0);
     // The system counts on by itself, so it is told of a change and not of every second.
     if (same && bits == _bits && _toldArt == (_art != nil) && (live || fabs(position - expected) < 1.5)) return;
     _bits = bits;
@@ -137,7 +142,7 @@ static atomic_bool expensive;
     _toldArt = _art != nil;
     NSMutableDictionary *info = [@{
         MPMediaItemPropertyTitle: lines[0], MPMediaItemPropertyArtist: lines[1],
-        MPNowPlayingInfoPropertyPlaybackRate: @(runs ? 1.0 : 0.0), MPNowPlayingInfoPropertyIsLiveStream: @(live),
+        MPNowPlayingInfoPropertyPlaybackRate: @(runs ? speed : 0.0), MPNowPlayingInfoPropertyIsLiveStream: @(live),
     } mutableCopy];
     if (!live) {
         info[MPMediaItemPropertyPlaybackDuration] = @(lines[3].doubleValue);

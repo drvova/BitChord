@@ -74,7 +74,7 @@ final class Watch {
             if (art == null && looks < 40) { looks++; paint(MainActivity.picture()); }
             text += "\n" + song + "\n" + card.bits + "\n" + (art != null);
         }
-        long expected = told + (runs ? now - toldAt : 0);
+        long expected = told + (runs ? (long) ((now - toldAt) * card.speed()) : 0);
         if (text.equals(said) && (card == null || card.live() || Math.abs(card.position - expected) < 1500)) return;
         said = text;
         told = card == null ? 0 : card.position;
@@ -95,7 +95,7 @@ final class Watch {
             m.putBoolean("advancing", runs);
             m.putLong("position_ms", card.position);
             m.putLong("duration_ms", card.live() ? 0 : card.duration);
-            m.putFloat("speed", 1f);
+            m.putFloat("speed", card.speed());
             // Back also returns to the start of the first song.
             m.putBoolean("has_previous", true);
             m.putBoolean("has_next", card.hasNext());

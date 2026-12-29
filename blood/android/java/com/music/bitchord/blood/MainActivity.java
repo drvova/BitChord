@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 
 /**
  * The app's window. Everything in it is Blood's; this is here because a window that is out of sight
@@ -52,6 +53,17 @@ public final class MainActivity extends NativeActivity {
         stopService(new Intent(this, PlaybackService.class));
         Watch.show(this, null);
         super.onDestroy();
+    }
+
+    /** Black signs in the system's bars over a white page, and white ones over a dark one. Called from bridge.c. */
+    @SuppressWarnings("deprecation") // What replaced it needs Android 11.
+    void bars(boolean light) {
+        runOnUiThread(() -> {
+            int both = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            View root = getWindow().getDecorView();
+            int now = root.getSystemUiVisibility();
+            root.setSystemUiVisibility(light ? now | both : now & ~both);
+        });
     }
 
     /** Back leaves the app as Home does: closing it would end the music. */
@@ -107,6 +119,8 @@ public final class MainActivity extends NativeActivity {
         boolean shuffled() { return (bits & 8) != 0; }
         boolean repeats() { return (bits & 16) != 0; }
         boolean repeatsSong() { return (bits & 32) != 0; }
+        /** How many seconds of it go by in one. */
+        float speed() { return bits >> 8 == 0 ? 1f : (bits >> 8) / 100f; }
         boolean liked() { return (bits & 128) != 0; }
         boolean hasNext() { return (bits & 64) != 0; }
 

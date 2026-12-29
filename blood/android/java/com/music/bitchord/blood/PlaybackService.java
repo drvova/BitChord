@@ -182,7 +182,7 @@ public final class PlaybackService extends Service {
     /** The system counts on by itself, so it is told of a change and not of every second. */
     private void tell(MainActivity.Card card, long now) {
         boolean runs = card.playing() && !card.loading();
-        long expected = told + (runs ? now - toldAt : 0);
+        long expected = told + (runs ? (long) ((now - toldAt) * card.speed()) : 0);
         if (card.bits == toldBits && (card.live() || Math.abs(card.position - expected) < 1500)) return;
         toldBits = card.bits;
         told = card.position;
@@ -191,7 +191,7 @@ public final class PlaybackService extends Service {
             | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | (card.live() ? 0 : PlaybackState.ACTION_SEEK_TO);
         session.setPlaybackState(new PlaybackState.Builder().setActions(can)
             .setState(!card.playing() ? PlaybackState.STATE_PAUSED : card.loading() ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_PLAYING,
-                card.live() ? PlaybackState.PLAYBACK_POSITION_UNKNOWN : card.position, 1f).build());
+                card.live() ? PlaybackState.PLAYBACK_POSITION_UNKNOWN : card.position, card.speed()).build());
     }
 
     /** At most 640 pixels a side: it crosses to another process. */

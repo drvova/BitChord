@@ -35,14 +35,14 @@ priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
         v.button_box("away", "", .Fill, .Fill, clear, .CloseMenu)
         v.describe_label("Close")
         v.col("foot", ui.Box { h: .Fill, align: .Center, justify: .End }) { mut v =>
-            let drawer = v.style(ui.Style { bg: .Some(raised()), radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }) })
+            let drawer = v.style(ui.Style { bg: .Some(raised(s)), radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }) })
             v.col("drawer", ui.Box { w: .Fixed { pt: width }, style: drawer, pad: ui.Insets { left: 20.0, top: 10.0, right: 20.0, bottom: 14.0 + s.under, specified: true } }) { mut v =>
                 v.on_click(.Nothing)
                 v.row("handle", ui.Box { h: .Fixed { pt: 5.0 }, justify: .Center }) { mut v =>
-                    v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(white(0.3)) }) })
+                    v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.3)) }) })
                 }
                 menu_head(s, mut v, width - 40.0)
-                if rows.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: ROW }, align: .Center }) { mut v => words(mut v, "text", "Nothing here", 16.0, REGULAR, muted()) } }
+                if rows.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: ROW }, align: .Center }) { mut v => words(mut v, "text", "Nothing here", 16.0, REGULAR, muted(s)) } }
                 // As much of it as fits, and the rest scrolls.
                 let tall = std.num.min(rows.len().to_f32() * ROW, std.f32.floor((height - s.above - s.under - 130.0) / ROW) * ROW)
                 v.scroll("rows", ui.Box { h: .Fixed { pt: tall } }) { mut v =>
@@ -58,7 +58,7 @@ priv const ROW: f32 = 50.0
 priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 72.0 }, gap: 14.0, align: .Center }) { mut v =>
         let pictured = s.menu.part == .Song && s.menu.song is .Some(_)
-        if pictured { if s.menu.song is .Some(i) { art(mut v, if s.song() == .Some(i) { s.gallery.stage.thumb } else { s.thumb(i) }, 48.0, 8.0) } }
+        if pictured { if s.menu.song is .Some(i) { art(s, mut v, if s.song() == .Some(i) { s.gallery.stage.thumb } else { s.thumb(i) }, 48.0, 8.0) } }
         let room = width - if pictured { 62.0 } else { 0.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
             let (title, under) = match s.menu.part {
@@ -71,8 +71,8 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Fade => ("Crossfade", "While Automix is off")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
             }
-            one_line(mut v, "title", title, 17.0, SEMIBOLD, white(1.0), room)
-            if !under.is_empty() { one_line(mut v, "under", under, 14.0, REGULAR, muted(), room) }
+            one_line(mut v, "title", title, 17.0, SEMIBOLD, white(s, 1.0), room)
+            if !under.is_empty() { one_line(mut v, "under", under, 14.0, REGULAR, muted(s), room) }
         }
     }
 }
@@ -162,14 +162,14 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
 }
 
 priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32) {
-    let style = v.style(edged(s, ui.Style { radius: 12.0, hover_bg: .Some(white(0.06)), pressed_bg: .Some(white(if s.tv { 0.16 } else { 0.10 })) }))
+    let style = v.style(edged(s, ui.Style { radius: 12.0, hover_bg: .Some(white(s, 0.06)), pressed_bg: .Some(white(s, if s.tv { 0.16 } else { 0.10 })) }))
     v.row_ix(i, ui.Box { h: .Fixed { pt: ROW }, gap: 16.0, align: .Center, style, pad: sides(6.0, 0.0) }) { mut v =>
         v.on_click(c.msg.clone())
         v.describe_label("${c.label} ${c.detail}")
         v.row("glyph", ui.Box { w: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, c.glyph, 0.92) }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
-            one_line(mut v, "label", c.label, 16.0, REGULAR, white(1.0), width - 56.0)
-            if !c.detail.is_empty() { words(mut v, "detail", c.detail, 12.0, REGULAR, muted()) }
+            one_line(mut v, "label", c.label, 16.0, REGULAR, white(s, 1.0), width - 56.0)
+            if !c.detail.is_empty() { words(mut v, "detail", c.detail, 12.0, REGULAR, muted(s)) }
         }
     }
 }
@@ -181,13 +181,13 @@ priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
         arrows(mut v)
         v.on_click(.Nothing)
         let width = std.num.min(full - 2.0 * GUTTER, 520.0)
-        let box = v.style(ui.Style { bg: .Some(raised()), radius: 24.0 })
+        let box = v.style(ui.Style { bg: .Some(raised(s)), radius: 24.0 })
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
             v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
-                v.row("title", ui.Box {}) { mut v => words(mut v, "text", if fresh { "New playlist" } else { "Rename playlist" }, 20.0, SEMIBOLD, white(1.0)); v.describe_heading() }
+                v.row("title", ui.Box {}) { mut v => words(mut v, "text", if fresh { "New playlist" } else { "Rename playlist" }, 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
                 pill(s, mut v, "close", "Cancel", 84.0, .CloseMenu)
             }
-            let field = v.style(ui.Style { bg: .Some(outline()), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted() } else { white(1.0) }), caret_ink: .Some(white(1.0)) })
+            let field = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
             v.field("text", "Name", s.menu.text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .MenuName { text } }
             if !fresh { pill(s, mut v, "go", "Rename", width - 40.0, .RenameList); return }
             pill(s, mut v, "go", if s.who.on() { "Keep on this device" } else { "Create" }, width - 40.0, .MakeList { online: false })
@@ -205,13 +205,13 @@ priv fn token_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
         arrows(mut v)
         v.on_click(.Nothing)
         let width = std.num.min(full - 2.0 * GUTTER, 520.0)
-        v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: v.style(ui.Style { bg: .Some(raised()), radius: 24.0 }), pad: ui.Insets.all(20.0) }) { mut v =>
+        v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: v.style(ui.Style { bg: .Some(raised(s)), radius: 24.0 }), pad: ui.Insets.all(20.0) }) { mut v =>
             v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
-                v.row("title", ui.Box {}) { mut v => words(mut v, "text", "ListenBrainz", 20.0, SEMIBOLD, white(1.0)); v.describe_heading() }
+                v.row("title", ui.Box {}) { mut v => words(mut v, "text", "ListenBrainz", 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
                 pill(s, mut v, "close", "Cancel", 84.0, .CloseMenu)
             }
-            words(mut v, "how", "Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.", 14.0, REGULAR, muted())
-            let field = v.style(ui.Style { bg: .Some(outline()), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted() } else { white(1.0) }), caret_ink: .Some(white(1.0)) })
+            words(mut v, "how", "Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.", 14.0, REGULAR, muted(s))
+            let field = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
             v.field("text", "User token", s.menu.text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .MenuName { text } }
             pill(s, mut v, "go", "Connect", width - 40.0, .Brainz { on: true })
         }
@@ -225,10 +225,10 @@ priv fn said(s: State, mut v: ui.View<Msg>, full: f32) {
         // Over the menu it is at the top, clear of what can be chosen.
         if s.menu.on { gap(mut v, "drop", s.above + 12.0) }
         let width = std.num.min(full - 38.0, 440.0)
-        let box = v.style(ui.Style { radius: 14.0, bg: .Some(ui.Color.srgb(40, 40, 40, 1.0)), border: .Some(white(0.10)), border_w: 0.5 })
+        let box = v.style(ui.Style { radius: 14.0, bg: .Some(if s.bright() { ui.Color.srgb(255, 255, 255, 1.0) } else { ui.Color.srgb(40, 40, 40, 1.0) }), border: .Some(white(s, 0.10)), border_w: 0.5 })
         v.row("line", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 46.0 }, align: .Center, justify: .Center, style: box, pad: sides(16.0, 0.0) }) { mut v =>
             v.describe_label(s.toast)
-            one_line(mut v, "text", s.toast, 14.0, MEDIUM, white(1.0), width - 32.0)
+            one_line(mut v, "text", s.toast, 14.0, MEDIUM, white(s, 1.0), width - 32.0)
         }
         if !s.menu.on { gap(mut v, "lift", if s.open { 84.0 + s.under } else { clearance(s) }) }
     }

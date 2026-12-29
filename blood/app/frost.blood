@@ -21,6 +21,9 @@ priv const MARGIN: u64 = 4
 priv const SATURATION: f32 = 1.5
 priv const TINT: f32 = 18.0 / 255.0
 priv const TINT_SHARE: f32 = 0.4
+/// The same on a white page: `Color(0xFFF7F7F9)`.
+priv const BRIGHT: f32 = 247.0 / 255.0
+priv const BRIGHT_SHARE: f32 = 0.6
 
 /// A colour as it is stored, from the amount of light.
 priv fn stored(x: f32) -> f32 { std.f32.pow(std.f32.clamp(x, 0.0, 1.0), 1.0 / 2.2) }
@@ -84,7 +87,8 @@ priv fn smear(px: Vec<f32>, w: u64, h: u64, across: bool) -> Vec<f32> {
 }
 
 /// What is under `bar` in a frame, frosted and tinted: opaque pixels, `CELL` points each.
-pub fn frosted(fb: ui.engine.FrameBuffers, g: Gallery, bar: ui.Rect) -> image.Image {
+pub fn frosted(fb: ui.engine.FrameBuffers, g: Gallery, bar: ui.Rect, bright: bool) -> image.Image {
+    let (tint, much) = if bright { (BRIGHT, BRIGHT_SHARE) } else { (TINT, TINT_SHARE) }
     let w = std.f32.ceil(bar.w / CELL).to_u64()
     let h = std.f32.ceil(bar.h / CELL).to_u64()
     let kw = w + 2 * MARGIN
@@ -126,7 +130,7 @@ pub fn frosted(fb: ui.engine.FrameBuffers, g: Gallery, bar: ui.Rect) -> image.Im
             let gray = px[at] * 0.213 + px[at + 1] * 0.715 + px[at + 2] * 0.072
             for i in 0..3 {
                 let vivid = std.f32.clamp(gray + (px[at + i] - gray) * SATURATION, 0.0, 1.0)
-                out.push(std.f32.round((vivid * (1.0 - TINT_SHARE) + TINT * TINT_SHARE) * 255.0).to_u8())
+                out.push(std.f32.round((vivid * (1.0 - much) + tint * much) * 255.0).to_u8())
             }
             out.push(255)
         }
@@ -141,7 +145,7 @@ priv fn frost(mut s: State, scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, ho
     for i in 0..2 {
         let .Some(r) = scene.rect_of(bar_id(i)) else { continue }
         if r.w < CELL || r.h < CELL { continue }
-        let p = frosted(fb, s.gallery, r)
+        let p = frosted(fb, s.gallery, r, s.bright())
         let print = fingerprint(p.pixels) ^ r.w.to_u64()
         let pane = s.panes[i]
         if pane.print == print && !pane.picture.is_none() { continue }

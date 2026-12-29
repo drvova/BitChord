@@ -16,11 +16,17 @@ priv const AHEAD: u64 = 30
 priv const SETTINGS: str = "/data/data/com.music.bitchord.blood/files/settings"
 
 /// In bridge.c.
-priv extern service Device { fn is_tv() -> bool = "bitchord_is_tv" }
+priv extern service Device {
+    fn is_tv() -> bool = "bitchord_is_tv"
+    /// Has the clock and the gesture bar drawn in black, for a white page.
+    fn bars(light: bool) = "bitchord_bars"
+}
 
 priv struct App {
     surface: ui.android.Surface<bitchord.app.Msg>
     phone: bitchord.app.Phone
+    /// What the system's bars were last told.
+    bright: bool = false
 }
 
 @export("blood_android_open")
@@ -51,6 +57,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         // So there is a folder to copy songs into. Without it the library is just empty.
         if !app.phone.opened { let _ = try { std.sys.Fs.make_dir_all(MUSIC)?; true } catch { std.sys.IoError { .. } => false } }
         app.phone.handle(mut app.surface.inner.window, handle)
+        if app.bright != app.phone.state.bright() { app.bright = app.phone.state.bright(); provide { Device } { Device.bars(app.bright) } }
         if kind == ui.engine.EV_TICK || kind == ui.engine.EV_RESIZE {
             app.surface.frame_with(app.phone, handle, bitchord.app.Phone.draw)
             app.phone.look(mut app.surface.inner.window, app.surface.inner.shell.core.fb, handle)

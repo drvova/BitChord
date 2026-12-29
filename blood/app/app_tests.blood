@@ -310,7 +310,7 @@ test "app: the glass over a page takes the colours under it, softly, and not its
     let green = ui.Color.srgb(0, 255, 0, 1.0)
     fb.quads.push(ui.engine.quad(ui.Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 }, ui.Rect.zero(), ui.engine.QUAD_RECT, 0, 0.0, 0.0, red, ui.Color.clear(), 0.0, 0.0, 0.0, 1.0))
     fb.quads.push(ui.engine.quad(ui.Rect { x: 0.0, y: 0.0, w: 400.0, h: 100.0 }, ui.Rect.zero(), ui.engine.QUAD_RECT, ui.engine.QUAD_OVERLAY, 0.0, 0.0, green, ui.Color.clear(), 0.0, 0.0, 0.0, 1.0))
-    let p = bitchord.app.frosted(fb, g, ui.Rect { x: 20.0, y: 20.0, w: 160.0, h: 40.0 })
+    let p = bitchord.app.frosted(fb, g, ui.Rect { x: 20.0, y: 20.0, w: 160.0, h: 40.0 }, false)
     assert p.w == 40 && p.h == 10 && p.pixels.len() == 1600
     let row = 5 * 40 * 4
     // Red on the left, the tint alone on the right, and in between on the edge at x = 100.
@@ -1251,15 +1251,25 @@ test "app: lyrics are translated while they are looked at, and a watch can like 
         assert drawn(s, (360.0, 640.0)).rect_of(ui.key("root")) is .Some(_)
         let again = bitchord.app.State.new(dir.path(), at)
         send(mut again, .Open)
-        assert again.tongue == "de"
+        assert again.tongue == "de" && !again.bright()
+        send(mut again, .Theme)
+        assert again.bright()
+        again.open = true
+        assert !again.bright()
+        let dark = bitchord.app.State.new(dir.path(), at)
+        send(mut dark, .Open)
+        assert dark.bright()
+        dark.tv = true
+        assert !dark.bright()
         send(mut s, .Tongue { to: "" })
         ticks(mut s, 1)
         assert s.meaning(0) == ""
         let p = bitchord.app.phone_with(move s)
         let before = bits(p)
         p.beat(bitchord.app.order(11, 0.0))
-        assert before < 128 && bits(p) >= 128
+        assert before >> 8 == 100 && bits(p) == before + 128
+        p.beat(bitchord.app.order(2, 0.0))
         p.beat(bitchord.app.order(11, 0.0))
-        assert bits(p) < 128
+        assert bits(p) & 128 == 0
     } }
 }

@@ -66,6 +66,10 @@ pub fn card(handle: u64, mut out: [u8]) -> u64 {
     give(std.bytes.of_str(std.hot.try_with_box_mut<App, str>(handle) { mut app => app.phone.card() } ?? ""), mut out)
 }
 
+/// Whether the page is white, for the clock over it.
+@export("bitchord_ios_bright")
+pub fn bright(handle: u64) -> bool { std.hot.try_with_box_mut<App, bool>(handle) { mut app => app.phone.state.bright() } ?? false }
+
 /// Its cover, still encoded. How long that is, or 0.
 @export("bitchord_ios_picture")
 pub fn picture(handle: u64, mut out: [u8]) -> u64 {

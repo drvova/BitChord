@@ -2,6 +2,7 @@
 /// own remote or by somebody else's app. `cast.blood` calls this for the one that plays.
 namespace bitchord.app
 
+@derive(Copy)
 struct Receiver {
     /// It plays, or did.
     up: bool = false

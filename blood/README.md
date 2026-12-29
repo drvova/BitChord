@@ -51,7 +51,8 @@ still the full one, and nothing here changes it.
   wants that much in hand. Pausing it, setting its volume or closing it from elsewhere is noticed here. It shows
   "BitChord" and not the song's name or cover, and the sound goes there uncompressed. Its certificate can't be checked,
   as each makes its own, so only addresses at home are called. Linux needs OpenSSL 3 or 1.1 for it. So far it has only
-  met a stand-in for a Chromecast, not a real one, and the Mac and iPhone side hasn't run at all.
+  met a stand-in for a Chromecast, not a real one, and that on Linux. Android's TLS part met it outside of a phone, and
+  what the Mac and iPhone have of their own hasn't run at all.
 - A proxy, HTTP or SOCKS5, with a login where it wants one. Everything goes through it or not at all, except Google's
   sign-in page on the phones, which is the system's browser, and speakers at home.
 - A look for a newer version once a day, among this repository's releases with a tag like `blood-v0.2`. It opens the page.

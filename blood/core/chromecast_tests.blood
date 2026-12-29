@@ -151,6 +151,6 @@ test "chromecast: nonsense does no harm" {
         }
         let t = playing()
         t.hear(a, 3)
-        let _ = answered(b)
+        assert t.inbox.len() <= a.len() && answered(b).len() < 2
     }
 }

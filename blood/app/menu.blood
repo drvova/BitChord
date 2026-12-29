@@ -19,11 +19,11 @@ fn pace_name(x: f64) -> str {
 }
 fn fade_name(n: u64) -> str { if n == 0 { "Off, songs join without a gap" } else { "$n seconds" } }
 
-/// The field for a playlist's name.
-pub fn name_id() -> ui.Id { ui.key("root").child("name").child("card").child("text") }
+/// The field for a playlist's name, or number `at` of a form.
+pub fn name_id(at: u64) -> ui.Id { ui.key("root").child("name").child("card").child(FIELDS[at]) }
 
 priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
-    if s.menu.part == .Token { token_sheet(s, mut v, full); return }
+    if form_of(s) is .Some(form) { form_sheet(s, mut v, full, form); return }
     if s.menu.part is .Name { fresh } { name_sheet(s, mut v, full, fresh); return }
     let rows = menu_rows(s)
     let width = std.num.min(full, 640.0)
@@ -82,7 +82,7 @@ priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg }
 priv fn menu_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
     match s.menu.part {
-        .Name { .. } | .Token => ()
+        .Name { .. } | .Token | .LastFm | .Proxy => ()
         .Tongue => {
             out.push(Choice { glyph: if s.tongue.is_empty() { .Check } else { .Leave }, label: "Off", msg: .Tongue { to: "" } })
             for t in bitchord.translate.TONGUES { out.push(Choice { glyph: if s.tongue == t.0 { .Check } else { .Lyrics }, label: t.1.clone(), msg: .Tongue { to: t.0.clone() } }) }
@@ -138,6 +138,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                 out.push(Choice { glyph: .Clock, label: "Sleep timer", detail: if s.sleep == .Off { "" } else { s.sleep_line() }, msg: .Pick { part: .Sleep } })
                 if !s.now.live && !s.room.on() { out.push(Choice { glyph: .Speed, label: "Playback speed", detail: if s.speed == 1.0 { "" } else { pace_name(s.speed) }, msg: .Pick { part: .Speed } }) }
             }
+            if playing { out.push(Choice { glyph: if s.sing { .Check } else { .RowMic }, label: "Take the voice out", msg: .Sing }) }
             if playing && s.lyrics.len() > 0 { out.push(Choice { glyph: .Lyrics, label: "Translate lyrics", detail: bitchord.translate.name(s.tongue), msg: .Pick { part: .Tongue } }) }
             out.push(Choice { glyph: .AddTo, label: "Add to playlist", msg: .MenuPart { part: .Lists } })
             if s.menu.from is .Page { shelf, at } { if s.editable() && shelf < s.page().shelves.len() && at < s.page().shelves[shelf].items.len() {
@@ -198,7 +199,17 @@ priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
     }
 }
 
-priv fn token_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
+/// What is asked for in fields, before something is connected.
+priv struct Form { title: str, how: str, hints: Vec<str>, go: str, msg: Msg }
+priv fn form_of(s: State) -> Option<Form> {
+    match s.menu.part {
+        .Token => .Some(Form { title: "ListenBrainz", how: "Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.", hints: ["User token"], go: "Connect", msg: .Brainz { on: true } })
+        .LastFm => .Some(Form { title: "Last.fm", how: "Last.fm wants a key for every app. Make one for free at last.fm/api/account/create, and then say yes in the browser. Songs you play go to your public list there.", hints: ["API key", "Shared secret"], go: "Connect", msg: .JoinFm { libre: false } })
+        .Proxy => .Some(Form { title: "Proxy", how: "Everything the app asks for goes through it, and nothing around it. An address like socks5://name:password@host:1080, or http://host:8080. Empty for none.", hints: ["Address"], go: "Use it", msg: .UseProxy })
+        _ => .None
+    }
+}
+priv fn form_sheet(s: State, mut v: ui.View<Msg>, full: f32, form: Form) {
     let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.7)), overlay: true })
     v.col("name", ui.Box { h: .Fill, align: .Center, justify: .Center, style: shade }) { mut v =>
         v.key(.Escape, ui.Mods {}, .CloseMenu)
@@ -207,16 +218,25 @@ priv fn token_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
         let width = std.num.min(full - 2.0 * GUTTER, 520.0)
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: v.style(ui.Style { bg: .Some(raised(s)), radius: 24.0 }), pad: ui.Insets.all(20.0) }) { mut v =>
             v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
-                v.row("title", ui.Box {}) { mut v => words(mut v, "text", "ListenBrainz", 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
+                v.row("title", ui.Box {}) { mut v => words(mut v, "text", form.title, 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
                 pill(s, mut v, "close", "Cancel", 84.0, .CloseMenu)
             }
-            words(mut v, "how", "Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.", 14.0, REGULAR, muted(s))
-            let field = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
-            v.field("text", "User token", s.menu.text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .MenuName { text } }
-            pill(s, mut v, "go", "Connect", width - 40.0, .Brainz { on: true })
+            words(mut v, "how", form.how, 14.0, REGULAR, muted(s))
+            for i in 0..form.hints.len() {
+                let text = s.menu.field(i)
+                let look = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
+                let spec = ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: look }
+                match i {
+                    0 => v.field(FIELDS[0], form.hints[0], text, spec) { move text => .MenuName { text } }
+                    1 => v.field(FIELDS[1], form.hints[1], text, spec) { move text => .MenuMore { at: 1, text } }
+                    _ => v.field(FIELDS[2], form.hints[2], text, spec) { move text => .MenuMore { at: 2, text } }
+                }
+            }
+            pill(s, mut v, "go", form.go, width - 40.0, form.msg.clone())
         }
     }
 }
+priv const FIELDS: [str; 3] = ["text", "second", "third"]
 
 /// `QueueActionNotice`: a line over the bars for a moment.
 priv fn said(s: State, mut v: ui.View<Msg>, full: f32) {

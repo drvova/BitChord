@@ -25,8 +25,10 @@ pub enum Part {
     Fade
     /// What the lyrics are translated to.
     Tongue
-    /// ListenBrainz's token.
+    /// ListenBrainz's token, Last.fm's keys, and the proxy's address.
     Token
+    LastFm
+    Proxy
     /// Whether to really forget what was listened to.
     Forget
 }
@@ -37,9 +39,11 @@ pub struct Menu {
     /// None when it is about the open playlist.
     pub song: Option<u64> = .None
     pub from: From = .Library
-    /// The name being typed.
+    /// The name being typed, or the first field of a form, and those after it.
     pub text: str = ""
+    pub more: Vec<str> = []
 }
+pub fn Menu.field(m: Menu, at: u64) -> str { if at == 0 { m.text.clone() } else if at <= m.more.len() { m.more[at - 1].clone() } else { "" } }
 
 /// A change on its way to the account.
 priv struct Edit {

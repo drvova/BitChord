@@ -29,6 +29,23 @@ priv fn wav(hz: f64, seconds: f64, level: f64) -> Vec<u8> {
     std.bytes.Bytes.into_vec(move b)
 }
 
+/// A 16-bit stereo WAV with a tone of 0.2 for each of `left` and `right`.
+priv fn sides(left: [f64], right: [f64], seconds: f64) -> Vec<u8> {
+    let out = wav(0.0, seconds, 0.0)
+    for i in 0..(seconds * RATE.to_f64()).to_u64() {
+        for side in 0..2 {
+            let v: f64 = 0.0
+            for hz in if side == 0 { left } else { right } { v += std.f64.sin(2.0 * std.f64.PI * hz * i.to_f64() / RATE.to_f64()) * 0.2 * 32767.0 }
+            let whole = v.to_i64()
+            let u = (if whole < 0 { whole + 65536 } else { whole }).to_u64()
+            let at = 44 + i * 4 + side * 2
+            out[at] = (u & 255).to_u8()
+            out[at + 1] = (u >> 8 & 255).to_u8()
+        }
+    }
+    out
+}
+
 /// How much of `hz` the next `seconds` hold, as an amplitude.
 priv fn heard(hz: f64, seconds: f64) -> f64 needs { bitchord.audio.Player } {
     let frames = (seconds * RATE.to_f64()).to_u64()
@@ -199,6 +216,35 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         bitchord.audio.Player.render(mut short)
         assert bitchord.audio.now().ended && beats(short, 1000.0).len() == 9
         bitchord.audio.Player.pace(1.0, false)
+
+        // A voice in the middle goes, and what is on one side stays, and so does the bass.
+        let sung = std.path.join(dir.path(), "sung.wav")
+        std.sys.Fs.write(sung, sides([60.0, 1000.0, 2500.0], [60.0, 1000.0, 3500.0], 12.0))?
+        assert bitchord.audio.load(false, sung, 0.0) is .Some(_)
+        bitchord.audio.Player.play(true)
+        let _ = heard(1000.0, 0.5)
+        assert std.f64.abs(heard(1000.0, 0.5) - 0.2) < 0.01
+        bitchord.audio.Player.shape(1.0, false)
+        let _ = heard(1000.0, 0.5)
+        let alone: Vec<f32> = Vec.filled(RATE * 2, 0.0f32)
+        bitchord.audio.Player.render(mut alone)
+        assert tone(alone, 1000.0) < 0.01 && std.f64.abs(tone(alone, 2500.0) - 0.2) < 0.01
+        assert std.f64.abs(tone(alone, 60.0) - 0.2) < 0.01 && tone(alone, 3500.0) < 0.01
+        // What is said to be heard is what is heard: 2048 frames behind.
+        assert std.f64.abs(bitchord.audio.now().position - (2.5 - 2048.0 / 48000.0)) < 0.001
+        // Turned down to nothing it changes nothing.
+        bitchord.audio.Player.shape(0.001, false)
+        let _ = heard(1000.0, 0.5)
+        assert std.f64.abs(heard(1000.0, 1.0) - 0.2) < 0.005
+        // Wider: what is on one side gets louder there, and what is in the middle stays there.
+        bitchord.audio.Player.shape(0.0, true)
+        let _ = heard(1000.0, 0.5)
+        let wide: Vec<f32> = Vec.filled(RATE * 2, 0.0f32)
+        bitchord.audio.Player.render(mut wide)
+        assert tone(wide, 2500.0) > 0.25 && tone(wide, 1000.0) < 0.23
+        bitchord.audio.Player.shape(0.0, false)
+        let _ = heard(1000.0, 0.5)
+        assert std.f64.abs(heard(2500.0, 0.5) - 0.2) < 0.005
 
         // Two songs are studied, and mixed on one beat: the next at the tempo of this one, and then its own.
         let first = std.path.join(dir.path(), "c.wav")

@@ -1,0 +1,144 @@
+/// More places lyrics come from, asked before LRCLIB: LyricsPlus, which knows when each word is sung, and
+/// KuGou, which knows many songs LRCLIB doesn't. `LyricsPlus.kt` and `KuGou.kt`. Both answers become LRC.
+namespace bitchord.words
+
+pub const PLUS: str = "https://lyricsplus.binimum.org/v2/lyrics/get"
+pub const KUGOU: str = "https://lyrics.kugou.com"
+
+/// The first of the artists: what the song is known by.
+priv fn first(artist: str) -> str {
+    let end = artist.len()
+    for x in [", ", " & ", " feat", " x "] { end = std.num.min(end, artist.find(x) ?? end) }
+    artist[0..end].clone()
+}
+priv fn seek(s: str) -> str { bitchord.lrclib.escaped(bitchord.lrclib.clean(s)) }
+
+pub fn plus(title: str, artist: str, seconds: f64) -> str { "$PLUS?title=${seek(title)}&artist=${seek(first(artist))}&duration=${seconds.to_u64()}" }
+pub fn kugou(title: str, artist: str, seconds: f64) -> str {
+    "$KUGOU/search?ver=1&man=yes&client=pc&keyword=${seek("${bitchord.lrclib.clean(title)} - ${first(artist)}")}&duration=${(seconds * 1000.0).to_u64()}"
+}
+
+/// "[01:02.345]", between any two signs.
+priv fn stamp(ms: u64, open: str, close: str) -> str {
+    let s = ms / 1000 % 60
+    let f = ms % 1000
+    "$open${if ms < 600000 { "0" } else { "" }}${ms / 60000}:${if s < 10 { "0" } else { "" }}$s.${if f < 10 { "00" } else if f < 100 { "0" } else { "" }}$f$close"
+}
+priv fn whole(n: std.json.DocNode, key: str) -> u64 { if n.get(key) is .Some(x) { std.f64.max(x.as_f64() ?? 0.0, 0.0).to_u64() } else { 0 } }
+priv fn text(n: std.json.DocNode, key: str) -> str { if n.get(key) is .Some(x) { (x.as_str() ?? "").replace("\n", " ") } else { "" } }
+
+/// What LyricsPlus said, with a stamp for each word where it knows them. "" for nothing.
+pub fn read_plus(body: [u8]) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "" }
+    let .Some(lines) = doc.root().get("lyrics") else { return "" }
+    if !lines.is_array() { return "" }
+    let out = ""
+    let last: u64 = 0
+    let sung = false
+    let it = lines.elems()
+    while it.next(lines) is .Some(line) {
+        let words = text(line, "text").trim().clone()
+        let at = whole(line, "time")
+        if words.is_empty() { continue }
+        sung = true
+        // A long wait shows as one.
+        if last > 0 && at >= last + bitchord.lyrics.MIN_GAP_MS { out.push(stamp(last, "[", "]")); out.push("\n") }
+        out.push(stamp(at, "[", "]"))
+        let end = at + whole(line, "duration")
+        let timed = ""
+        if line.get("syllabus") is .Some(parts) { if parts.is_array() {
+            let fresh = true
+            let part = parts.elems()
+            while part.next(parts) is .Some(p) {
+                let piece = text(p, "text")
+                if piece.trim().is_empty() { continue }
+                // Syllables without a space between them are one word.
+                if fresh { timed.push(stamp(whole(p, "time"), "<", ">")) }
+                timed.push(piece)
+                fresh = piece.ends_with(" ")
+                end = std.num.max(end, whole(p, "time") + whole(p, "duration"))
+            }
+        } }
+        if timed.is_empty() { out.push(words) } else { out.push(timed); out.push(stamp(end, "<", ">")) }
+        out.push("\n")
+        last = end
+    }
+    if sung { out } else { "" }
+}
+
+/// Where KuGou has the words of the song nearest in length, or "".
+pub fn found(body: [u8], seconds: f64) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "" }
+    let .Some(all) = doc.root().get("candidates") else { return "" }
+    if !all.is_array() { return "" }
+    let best = ""
+    let off = MOST_OFF
+    let it = all.elems()
+    while it.next(all) is .Some(x) {
+        let away = std.f64.abs(long(x) - seconds)
+        let id = text(x, "id")
+        let key = text(x, "accesskey")
+        if id.is_empty() || key.is_empty() || away >= off { continue }
+        off = away
+        best = "$KUGOU/download?fmt=lrc&charset=utf8&client=pc&ver=1&id=${bitchord.lrclib.escaped(id)}&accesskey=${bitchord.lrclib.escaped(key)}"
+    }
+    best
+}
+/// It is asked in milliseconds, and answers in seconds.
+priv fn long(x: std.json.DocNode) -> f64 { let n = whole(x, "duration").to_f64(); if n > 10000.0 { n / 1000.0 } else { n } }
+/// `DURATION_TOLERANCE_SECONDS`.
+priv const MOST_OFF: f64 = 8.0
+
+/// The words in what KuGou sent, without who wrote and arranged them, or "".
+pub fn read_kugou(body: [u8]) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "" }
+    let raw = try { std.enc.base64_decode_vec(std.bytes.of_str(text(doc.root(), "content")), .Standard)? } catch { std.Malformed { .. } => return "" }
+    let lines: Vec<str> = []
+    for l in (std.text.from_utf8_slice(raw) ?? "").lines() {
+        let line = l.trim()
+        if line.starts_with("[0") || line.starts_with("[1") { lines.push(line.clone()) }
+    }
+    // Those stand at both ends, as "label: name", and nowhere deep in the song.
+    let from: u64 = 0
+    let to = lines.len()
+    for i in 0..std.num.min(31, lines.len()) { if credit(lines[i]) { from = i + 1 } }
+    for i in 0..std.num.min(31, lines.len()) { if lines.len() - 1 - i >= from && credit(lines[lines.len() - 1 - i]) { to = lines.len() - 1 - i } }
+    let out = ""
+    let sung = false
+    for i in from..to {
+        let words = after(lines[i])
+        // What it says of a song without any.
+        if words.contains("纯音乐") && words.contains("欣赏") { continue }
+        if !words.is_empty() { sung = true }
+        out.push(lines[i])
+        out.push("\n")
+    }
+    if sung { out } else { "" }
+}
+priv fn after(line: str) -> str { let at = (line.find("]") ?? 0) + 1; line[at..line.len()].trim().clone() }
+priv fn credit(line: str) -> bool {
+    let words = after(line)
+    let at = words.find("：") ?? words.find(":") ?? 0
+    at > 0 && at + 3 < words.len() + 2 && !words.ends_with(":") && !words.ends_with("：")
+}
+
+test "words: LyricsPlus becomes stamps for each word" {
+    let body = "{\"lyrics\":[{\"time\":5000,\"duration\":1500,\"text\":\"one twofold\",\"syllabus\":[{\"time\":5000,\"duration\":400,\"text\":\"one \"},{\"time\":5400,\"duration\":300,\"text\":\"two\"},{\"time\":5700,\"duration\":800,\"text\":\"fold\"}]},{\"time\":65012,\"duration\":900,\"text\":\"plain\",\"syllabus\":[]}]}"
+    let lrc = read_plus(std.bytes.of_str(body))
+    assert lrc == "[00:05.000]<00:05.000>one <00:05.400>twofold<00:06.500>\n[00:06.500]\n[01:05.012]plain\n"
+    let lines = bitchord.lyrics.parse(lrc)
+    assert lines.len() == 4 && lines[0].text.is_empty() && lines[1].text == "one twofold" && lines[2].text.is_empty()
+    assert lines[1].words == [bitchord.lyrics.Word { start_ms: 5000, end_ms: 5400, text: "one" }, bitchord.lyrics.Word { start_ms: 5400, end_ms: 6500, text: "twofold" }]
+    for no in ["", "{}", "{\"lyrics\":[]}", "{\"lyrics\":{}}", "{\"error\":\"none\"}"] { assert read_plus(std.bytes.of_str(no)) == "" }
+    assert plus("Song (Official Video)", "A & B", 61.9) == "$PLUS?title=Song&artist=A&duration=61"
+}
+
+test "words: KuGou's nearest, without its credits" {
+    let list = "{\"candidates\":[{\"id\":\"1\",\"accesskey\":\"A\",\"duration\":100},{\"id\":\"2\",\"accesskey\":\"B/\",\"duration\":62},{\"id\":\"3\",\"accesskey\":\"C\",\"duration\":66000}]}"
+    assert found(std.bytes.of_str(list), 61.0) == "$KUGOU/download?fmt=lrc&charset=utf8&client=pc&ver=1&id=2&accesskey=B%2F"
+    assert found(std.bytes.of_str(list), 300.0) == "" && found([], 61.0) == ""
+    assert wrapped("\u{feff}[id:$0]\r\n[00:00.10]A - B\r\n[00:01.00]作词：X\r\n[00:10.00]la la\r\n[00:12.00]lo: lo\r\n[00:14.00]li li\r\n") == "[00:14.00]li li\n"
+    assert wrapped("[00:01.00]Written by: X\n[00:10.00]la la\n[00:14.00]li li\n") == "[00:10.00]la la\n[00:14.00]li li\n"
+    assert wrapped("[00:01.00]纯音乐，请欣赏\n") == ""
+}
+priv fn wrapped(lrc: str) -> str { let raw = std.bytes.of_str(lrc); read_kugou(std.bytes.of_str("{\"content\":\"${std.enc.base64_str(raw, .Standard)}\"}")) }

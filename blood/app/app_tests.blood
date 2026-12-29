@@ -1273,3 +1273,83 @@ test "app: lyrics are translated while they are looked at, and a watch can like 
         assert bits(p) & 128 == 0
     } }
 }
+
+/// Last.fm: says yes to "tok" once "yes" is noted, and takes what it is told.
+layer FmSite(move dir: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, who: str) -> u32 {
+        if url != "https://libre.fm/2.0/" { return 1 }
+        assert who.is_empty() && body.contains("&api_sig=")
+        if body.contains("method=auth.getToken") { return 2 }
+        if body.contains("method=auth.getSession") { assert body.contains("token=tok"); return if noted(dir, "yes").is_empty() { 3 } else { 4 } }
+        assert body.contains("sk=key")
+        note(dir, "told", "${noted(dir, "told")}$body\n")
+        5
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        match id {
+            2 => .Back { body: std.bytes.of_str("{\"token\":\"tok\"}") }
+            3 => .Back { body: std.bytes.of_str("{\"error\":14,\"message\":\"no\"}") }
+            4 => .Back { body: std.bytes.of_str("{\"session\":{\"name\":\"tester\",\"key\":\"key\"}}") }
+            5 => .Back { body: std.bytes.of_str("{\"scrobbles\":{}}") }
+            _ => .Failed
+        }
+    }
+    fn through(proxy: str) { note(dir, "proxy", proxy) }
+    fn open(url: str) -> bool { note(dir, "opened", url); true }
+    fn sign_in() -> bool { false }
+}
+
+test "app: Libre.fm is asked, told of plays, and left; and a proxy is taken when it can be read" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-fm")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        provide { bitchord.audio.Player, Alone, FmSite(at.clone()) } {
+            for n in ["A - One", "B - Two"] { std.sys.Fs.write(std.path.join(at, "$n.wav"), silence(200))? }
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            send(mut s, .JoinFm { libre: false })
+            assert s.fm.keys.key == "" && s.toast.contains("32")
+            send(mut s, .JoinFm { libre: true })
+            send(mut s, .Tick)
+            send(mut s, .Tick)
+            assert noted(at, "opened").contains("libre.fm/api/auth/?api_key=") && noted(at, "opened").ends_with("&token=tok")
+            assert s.fm.line(true) == "Say yes in the browser" && s.fm.line(false) == "Off" && s.fm.session == ""
+            note(at, "yes", "1")
+            s.fm.after = 0
+            send(mut s, .Tick)
+            send(mut s, .Tick)
+            assert s.fm.line(true) == "tester"
+            // Heard long enough: told of now, and as a play once it is over.
+            send(mut s, .Play { song: 0 })
+            for _ in 0..4 { send(mut s, .Tick) }
+            assert noted(at, "told").contains("method=track.updateNowPlaying") && !noted(at, "told").contains("track.scrobble")
+            s.history.heard = 150000
+            send(mut s, .Tick)
+            assert s.fm.owing == 1
+            send(mut s, .Next)
+            for _ in 0..6 { send(mut s, .Tick) }
+            assert s.fm.owing == 0 && noted(at, "told").contains("method=track.scrobble") && noted(at, "told").contains("artist%5B0%5D=A&")
+            let again = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut again, .Open)
+            assert again.fm.owner == "tester" && again.fm.keys.libre
+            send(mut s, .LeaveFm)
+            assert s.fm.session == "" && read_text(at, "kept/lastfm") == ""
+
+            send(mut s, .Pick { part: .Proxy })
+            send(mut s, .MenuName { text: "nowhere" })
+            send(mut s, .UseProxy)
+            assert s.proxy == "" && noted(at, "proxy") == ""
+            send(mut s, .Pick { part: .Proxy })
+            send(mut s, .MenuName { text: "socks5://me:pw@10.0.0.9:1080" })
+            send(mut s, .UseProxy)
+            assert noted(at, "proxy") == "socks5://me:pw@10.0.0.9:1080" && s.proxy_line() == "10.0.0.9:1080" && !s.save().contains("10.0.0.9")
+            let third = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut third, .Open)
+            assert third.proxy_line() == "10.0.0.9:1080"
+            send(mut s, .Widen)
+            assert s.save().contains(" wide=1")
+        }
+    }
+}

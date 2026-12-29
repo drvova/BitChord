@@ -26,6 +26,7 @@ enum { RATE = 48000, CHUNK = 256, SLOTS = 10, CURVE = 65 };
 #include "packed.h"
 #include "mixer.h"
 #include "study.h"
+#include "voice.h"
 
 // A file, one of the kinds in `packed.h`, a stream or a broadcast.
 typedef struct {
@@ -202,7 +203,7 @@ static void next_chunk(float *out, uint32_t n) {
     }
 }
 
-static void pace_flush(void) { stretch_start(&pace, g.speed, 0); g.quiet = 0; }
+static void pace_flush(void) { stretch_start(&pace, g.speed, 0); g.quiet = 0; voice_clear(); }
 
 static void paced(float *out, uint32_t n) {
     double to = g.deck[g.live].live ? 1 : g.speed;
@@ -278,6 +279,8 @@ static void render(float *out, uint32_t frames) {
         // The last of a song is still in `pace` when the song is over.
         if (g.playing || (g.ended && stretching(&pace) && pace.at < (double)pace_end)) {
             paced(out, n);
+            voice_run(out, n);
+            room_run(out, n);
             equalise(out, n);
         } else {
             memset(out, 0, n * 2 * sizeof(float));
@@ -730,6 +733,15 @@ void bc_audio_pace(double speed, bool skip) {
     ma_mutex_unlock(&g.lock);
 }
 
+// How much of the singing is taken out, from 0 to 1, and whether the sound is made wider.
+void bc_audio_shape(float cut, bool wide) {
+    if (!g.ready || !(cut >= 0) || cut > 1) return;
+    ma_mutex_lock(&g.lock);
+    voice_set(cut);
+    room.on = wide;
+    ma_mutex_unlock(&g.lock);
+}
+
 // Where the live song is, how long it is, and how many handovers there have been. Bit 0 is
 // playing, bit 1 is ended, bit 2 is a handover armed, bit 3 is waiting for more to arrive, bit 4
 // is a live broadcast.
@@ -741,6 +753,7 @@ uint32_t bc_audio_state(double *position, double *duration, uint32_t *handovers)
     Deck *d = &g.deck[g.live];
     // What has been read and is not heard yet.
     double held = stretching(&pace) ? (double)(pace.base + pace.have) - pace.at : 0;
+    held += voice_behind() * pace.rate;
     *position = (double)d->at > held ? ((double)d->at - held) / RATE : 0;
     *duration = (double)d->frames / RATE;
     *handovers = g.handovers;

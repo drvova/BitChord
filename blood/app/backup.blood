@@ -51,7 +51,7 @@ fn read_backup(mut s: State) -> bool needs { std.sys.Fs } {
     }
     plays.sort_by_key(|p| p.at)
     // What was still to be told of can't be found among the others any more.
-    if plays.len() != mine.len() { s.history.owing = 0; s.history.counted = false }
+    if plays.len() != mine.len() { s.history.owing = 0; s.fm.owing = 0; s.history.counted = false }
     s.history.plays = plays
     keep_history(s)
     s.say("Restored")

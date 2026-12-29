@@ -27,6 +27,9 @@ still the full one, and nothing here changes it.
 - Or a crossfade of up to 12 seconds, when Automix is off.
 - Songs made equally loud, by what YouTube measured or a file's ReplayGain tag. Speeds from half to double at the same
   pitch, and silences left out. A party has neither.
+- Spatial sound for headphones, as the Kotlin app makes it. And taking the voice out: not with the Kotlin app's model, but by
+  turning down what both sides have in common between the bass and the hiss. It works where the voice is in the middle
+  of the mix, takes other things there with it, and does nothing for a song in mono.
 - A sleep timer, in the menu of the playing song: after some minutes, with a fade, or when the song is over.
 - Smaller streams to save data, set apart for Wi-Fi and mobile data on the phones.
 - Lyrics from an `.lrc` file next to the song, word by word when it has word times.
@@ -34,7 +37,10 @@ still the full one, and nothing here changes it.
   an address Google doesn't promise to keep.
 - What you listened to: songs, artists and hours for a week, a month, a year or in all. It stays on the device, and a
   switch turns it off. With a token from [ListenBrainz](https://listenbrainz.org) your plays go there too, and wait
-  while there is no network.
+  while there is no network. The same goes for Libre.fm, and for Last.fm with a key you make there: say yes in the browser.
+- A proxy, HTTP or SOCKS5, with a login where it wants one. Everything goes through it or not at all, except Google's
+  sign-in page on the phones, which is the system's browser.
+- A look for a newer version once a day, among this repository's releases with a tag like `blood-v0.2`. It opens the page.
 - A backup of likes, playlists, history and settings in one file in the music folder.
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
 - Seven equalizer sliders, with BitChord's presets.
@@ -57,7 +63,8 @@ still the full one, and nothing here changes it.
   queue and the phone's volume on the crown. The app has to be open on the phone.
 - Radio: the queue goes on with songs like the last one.
 - Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
-- Lyrics for online songs, from [LRCLIB](https://lrclib.net), which gets the song's title, artist and length.
+- Lyrics for online songs, from LyricsPlus, which knows many songs word by word, then [LRCLIB](https://lrclib.net), then
+  KuGou. Each gets the song's title, artist and length.
 - Live broadcasts, also in MP4 pieces and encrypted with AES-128.
 - Playlists of up to 5000 songs, which load as you scroll and as they play.
 - A song YouTube Music refuses is asked for once more as you, when you are signed in.
@@ -80,9 +87,8 @@ still the full one, and nothing here changes it.
 - ALAC in M4A files, and tags in WAV files.
 - Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
   The watch's queue has no covers.
-- Last.fm, and backups to Google Drive: both need keys that belong to the Kotlin app. Telling YouTube what you played.
-- Songs from Tidal, JioSaavn and the like, bit-perfect USB, spatial sound, casting, files over SMB and WebDAV, a proxy,
-  moving covers, taking the voice out of a song, widgets, and updating the app from inside.
+- Backups to Google Drive, which need a key that belongs to the Kotlin app. Telling YouTube what you played.
+- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting, files over SMB and WebDAV, moving covers, and widgets.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 

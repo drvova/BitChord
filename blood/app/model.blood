@@ -86,6 +86,17 @@ pub enum Msg {
     ForgetHistory
     /// Connects to ListenBrainz with the token that was typed, or leaves it.
     Brainz { on: bool }
+    /// Asks Last.fm, with the keys that were typed, or Libre.fm whether the app may tell it, or leaves it.
+    JoinFm { libre: bool }
+    LeaveFm
+    /// Has everything go through the proxy that was typed.
+    UseProxy
+    /// Looks for a newer version now, or shows it; and whether that is looked for every day.
+    Update
+    KeepUpdates
+    /// Takes the singing out of what is heard, and makes that wider.
+    Sing
+    Widen
     /// Writes likes, playlists, history and settings to a file in the music folder, or reads that again.
     Backup
     Restore
@@ -104,6 +115,8 @@ pub enum Msg {
     CloseMenu
     /// What is in its field for a name.
     MenuName { text: str }
+    /// What is in one of the fields after the first.
+    MenuMore { at: u64, text: str }
     /// Likes a song, or stops liking it.
     Like { song: u64 }
     PlayNext { song: u64 }
@@ -185,6 +198,13 @@ pub struct State {
     /// Pages are black on white.
     pub light: bool = false
     /// The language the lyrics are translated to, "" for none.
+    fm: Fm = Fm {}
+    /// The way out, "" for a straight one.
+    pub proxy: str = ""
+    fresh: Fresh = Fresh {}
+    pub updates: bool = true
+    pub sing: bool = false
+    pub wide: bool = false
     pub tongue: str = ""
     pub meanings: Meaning = Meaning {}
     /// Plays are written down.
@@ -344,6 +364,8 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_tags(mut s)
             tend_sleep(mut s, bitchord.net.Line.now())
             tend_history(mut s, bitchord.net.Line.now(), bitchord.net.Line.date())
+            tend_fm(mut s, bitchord.net.Line.now())
+            tend_fresh(mut s, bitchord.net.Line.date())
             if s.together != s.room.on() { set_pace(mut s) }
         }
         .Show { tab } => show(mut s, tab)
@@ -353,8 +375,19 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .KeepHistory => { s.keeps = !s.keeps; keep(s) }
         .ForgetHistory => { close_menu(mut s); forget_history(mut s); s.say("Forgotten") }
         .Brainz { on } => { if on { let token = s.menu.text.clone(); join_brainz(mut s, token) } else { leave_brainz(mut s); s.say("Disconnected from ListenBrainz") }; close_menu(mut s) }
+        .JoinFm { libre } => {
+            let keys = if libre { bitchord.lastfm.libre() } else { bitchord.lastfm.Keys { key: s.menu.field(0).trim().lower(), secret: s.menu.field(1).trim().lower() } }
+            join_fm(mut s, keys)
+            close_menu(mut s)
+        }
+        .LeaveFm => { let was = s.fm.keys.site(); leave_fm(mut s); s.say("Disconnected from $was") }
+        .UseProxy => { let to = s.menu.text.clone(); set_proxy(mut s, to); close_menu(mut s) }
+        .Update => if s.fresh.version.is_empty() { s.fresh.wanted = true } else if !bitchord.net.Net.open(s.fresh.page) { s.problem = .Some("No app here opens it") }
+        .KeepUpdates => { s.updates = !s.updates; keep(s) }
+        .Sing => { s.sing = !s.sing; close_menu(mut s); shape(s) }
+        .Widen => { s.wide = !s.wide; shape(s); keep(s) }
         .Backup => write_backup(mut s)
-        .Restore => { if read_backup(mut s) { equalise(s); set_pace(mut s); forget_next(mut s); keep(s) } }
+        .Restore => { if read_backup(mut s) { equalise(s); shape(s); set_pace(mut s); forget_next(mut s); keep(s) } }
         .Follow { item } => if item.browse.starts_with(ARTIST) { let text = item.title.clone(); show(mut s, .Search); let _ = update(mut s, .Search { text }) } else if !is_song(item) { s.online.open(item) } else { play_online(mut s, item) }
         .Elsewhere => if s.song() is .Some(song) {
             if !s.songs[song].video.is_empty() && !bitchord.net.Net.open(bitchord.catalog.link(s.songs[song].video)) { s.problem = .Some("No app here opens it") }
@@ -397,6 +430,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         }
         .CloseMenu => close_menu(mut s)
         .MenuName { text } => s.menu.text = move text
+        .MenuMore { at, text } => { while s.menu.more.len() < at { s.menu.more.push("") }; if at > 0 { s.menu.more[at - 1] = move text } }
         .Like { song } => like(mut s, song)
         .PlayNext { song } => { close_menu(mut s); enqueue(mut s, song, true) }
         .Enqueue { song } => { close_menu(mut s); enqueue(mut s, song, false) }
@@ -465,7 +499,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         }
         .SleepAfter => { close_menu(mut s); set_sleep(mut s, .End); s.say("Music stops after this song") }
         .SleepOff => { close_menu(mut s); set_sleep(mut s, .Off); s.say("Sleep timer is off") }
-        .Pick { part } => { let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from } }
+        .Pick { part } => { let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from, text: if part == .Proxy { s.proxy.clone() } else { "" } } }
         .Paint => s.painting = false
         .Search { text } => {
             if text == s.query { return false }
@@ -519,7 +553,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); equalise(s); set_pace(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); read_fm(mut s); read_proxy(mut s); equalise(s); shape(s); set_pace(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -527,7 +561,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.fm.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }

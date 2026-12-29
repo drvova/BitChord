@@ -1,0 +1,135 @@
+/// The way out through a proxy, `docs/PROXY.md`: HTTP's CONNECT or SOCKS5, with a login where it wants one.
+/// Names are looked up by the proxy. What can't go through it doesn't go at all.
+namespace bitchord.net
+
+@derive(Eq, Show)
+pub struct Route { pub socks: bool, pub host: str, pub port: u64, pub user: str = "", pub password: str = "" }
+
+/// Reads "http://name:password@host:port" or the same with "socks5". None when that's no way to go.
+pub fn route(text: str) -> Option<Route> {
+    let s = text.trim().clone()
+    let socks = s.starts_with("socks5://") || s.starts_with("socks5h://") || s.starts_with("socks://")
+    if s.contains("://") {
+        if !socks && !s.starts_with("http://") { return .None }
+        s = s[(s.find("://") ?? 0) + 3..s.len()].clone()
+    }
+    if s.ends_with("/") { s = s[0..s.len() - 1].clone() }
+    let who = ""
+    // A password may have an "@" in it, and a host can't.
+    let rest = s.clone()
+    while rest.contains("@") {
+        let at = rest.find("@") ?? 0
+        if !who.is_empty() { who.push("@") }
+        who.push(rest[0..at])
+        rest = rest[at + 1..rest.len()].clone()
+    }
+    let colon = rest.find(":") ?? return .None
+    let host = rest[0..colon].clone()
+    let port = std.num.parse_u64(rest[colon + 1..rest.len()]) ?? 0
+    if host.is_empty() || port == 0 || port > 65535 { return .None }
+    for i in 0..host.len() { let b = host.byte(i); if b <= ' ' || b == '/' || b == '[' || b == ']' || b >= 127 { return .None } }
+    let split = who.find(":") ?? who.len()
+    let user = plain(who[0..split])
+    let password = if split < who.len() { plain(who[split + 1..who.len()]) } else { "" }
+    if user.len() > 255 || password.len() > 255 { return .None }
+    .Some(Route { socks, host, port, user, password })
+}
+priv fn plain(s: str) -> str { let out = ""; std.enc.push_percent_decode_lossy(mut out, s); out }
+
+/// The hosts that were asked for. Each gets an address of its own, that is only good for `Through`, which
+/// finds the name again by it.
+layer Unlooked(names: std.sync.Shared<std.sync.Mutex<Vec<str>>>): http.HostLookup {
+    fn resolve(host: str) -> Vec<str> fails { http.FetchError } {
+        let n = std.sync.Shared.with_mutex<Vec<str>, u64>(names, |mut all: Vec<str>| { all.push(host.clone()); all.len() })
+        ["198.18.${n / 250}.${n % 250}"]
+    }
+}
+
+/// How long a proxy may take to let one through.
+priv const THROUGH_NS: u64 = 20_000_000_000
+
+layer Through(names: std.sync.Shared<std.sync.Mutex<Vec<str>>>, move to: Route, move at: Vec<str>): std.sys.Net needs { std.sys.Net, std.sys.Clock } {
+    fn connect(addr: std.sys.SocketAddr, timeout: Option<std.os.Timespec>) -> std.os.Fd fails { std.sys.IoError } {
+        let host = ""
+        if addr.ip() is std.sys.IpAddr.V4(ip) {
+            let bits = ip.bits()
+            let n = ((bits >> 8 & 255) * 250 + (bits & 255)).to_u64()
+            host = std.sync.Shared.with_mutex<Vec<str>, str>(names, |mut all: Vec<str>| { if n >= 1 && n <= all.len() { all[n - 1].clone() } else { "" } })
+        }
+        if host.is_empty() { fail std.sys.io(std.sys.IoKind.Invalid, "proxy") }
+        for one in at {
+            let .Some(http.Ip.V4 { addr: ip }) = http.parse_ip(one) else { continue }
+            let fd = std.sys.Net.connect(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(ip), to.port.to_u16()), timeout)?
+            let went = try { ask(fd, to, host, addr.port())? } catch { std.sys.IoError { .. } => false }
+            if went { return move fd }
+            std.sys.Net.close_quiet(move fd)
+            break
+        }
+        fail std.sys.io(std.sys.IoKind.Invalid, "proxy")
+    }
+    ..
+}
+
+priv const NAMED: [u8] = [5, 2, 0, 2]
+priv const PLAIN: [u8] = [5, 1, 0]
+/// Has the proxy on `fd` go on to `host`. False when it won't.
+priv fn ask(fd: std.os.Fd, to: Route, host: str, port: u16) -> bool needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    let until = std.sys.Clock.now() + THROUGH_NS
+    let said = std.bytes.Bytes.new()
+    if !to.socks {
+        said.push_str("CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n")
+        if !to.user.is_empty() { said.push_str("Proxy-Authorization: Basic ${std.enc.base64_str(std.bytes.of_str("${to.user}:${to.password}"), .Standard)}\r\n") }
+        said.push_str("\r\n")
+        std.sys.Net.send(fd, said)?
+        let head = ""
+        // One at a time: after the empty line it is the other side that speaks.
+        while head.len() < 16384 && !head.ends_with("\r\n\r\n") { head.push(std.text.from_utf8_slice(some(fd, 1, until)?) ?? "?") }
+        return head.starts_with("HTTP/1.") && head.len() > 12 && head[8..10] == " 2"
+    }
+    let named = !to.user.is_empty()
+    std.sys.Net.send(fd, if named { NAMED } else { PLAIN })?
+    let way = some(fd, 2, until)?
+    if way[0] != 5 { return false }
+    if way[1] == 2 && named {
+        said.push_byte(1)
+        said.push_byte(to.user.len().to_u8())
+        said.push_str(to.user)
+        said.push_byte(to.password.len().to_u8())
+        said.push_str(to.password)
+        std.sys.Net.send(fd, said)?
+        if some(fd, 2, until)?[1] != 0 { return false }
+        said = std.bytes.Bytes.new()
+    } else if way[1] != 0 { return false }
+    if host.len() > 255 { return false }
+    for b in [5u8, 1, 0, 3, host.len().to_u8()] { said.push_byte(b) }
+    said.push_str(host)
+    said.push_byte((port >> 8).to_u8())
+    said.push_byte((port & 255).to_u8())
+    std.sys.Net.send(fd, said)?
+    let back = some(fd, 4, until)?
+    if back[0] != 5 || back[1] != 0 { return false }
+    // Where it goes from, which nobody needs.
+    let rest: u64 = match back[3] { 1 => 4, 4 => 16, 3 => some(fd, 1, until)?[0].to_u64(), _ => return false }
+    let _ = some(fd, rest + 2, until)?
+    true
+}
+/// The next `n` bytes.
+priv fn some(fd: std.os.Fd, n: u64, until: u64) -> Vec<u8> needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    let got = std.bytes.Bytes.new()
+    while got.len() < n {
+        if std.sys.Net.readable(fd)? == 0 {
+            if std.sys.Clock.now() >= until { fail std.sys.io(std.sys.IoKind.TimedOut, "proxy") }
+            std.sys.Clock.sleep(std.time.millis(2))
+            continue
+        }
+        if std.sys.Net.recv_upto(fd, mut got, n - got.len())? == 0 { fail std.sys.io(std.sys.IoKind.Invalid, "proxy") }
+    }
+    std.bytes.Bytes.into_vec(move got)
+}
+
+test "net: a proxy's address" {
+    assert route("socks5://me:a:b@c@Proxy.home:1080/") == .Some(Route { socks: true, host: "Proxy.home", port: 1080, user: "me", password: "a:b@c" })
+    assert route(" 10.0.0.2:8080 ") == .Some(Route { socks: false, host: "10.0.0.2", port: 8080 })
+    assert route("http://a%40b:c@x:1") == .Some(Route { socks: false, host: "x", port: 1, user: "a@b", password: "c" })
+    for no in ["", "x", "x:0", "x:70000", ":80", "https://x:80", "ftp://x:21", "x y:80", "http://x/y:80"] { assert route(no) is .None }
+}

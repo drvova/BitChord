@@ -22,7 +22,7 @@ pub const NAPS: [u64; 6] = [5, 15, 30, 45, 60, 90]
 priv fn bit(on: bool) -> str { if on { "1" } else { "0" } }
 /// The settings that came after the first ones, each by its name.
 fn State.save_more(s: State) -> str {
-    " speed=${(s.speed * 100.0).to_u64()} skip=${bit(s.skip)} fade=${s.fade} level=${bit(s.level)} lean=${bit(s.lean)} lean-mobile=${bit(s.lean_mobile)} history=${bit(s.keeps)} light=${bit(s.light)}${if s.tongue.is_empty() { "" } else { " tongue=${s.tongue}" }}"
+    " speed=${(s.speed * 100.0).to_u64()} skip=${bit(s.skip)} fade=${s.fade} level=${bit(s.level)} lean=${bit(s.lean)} lean-mobile=${bit(s.lean_mobile)} history=${bit(s.keeps)} light=${bit(s.light)} wide=${bit(s.wide)} updates=${bit(s.updates)}${if s.tongue.is_empty() { "" } else { " tongue=${s.tongue}" }}"
 }
 fn State.restore_more(mut s: State, saved: str) {
     for part in saved.trim().split(" ") {
@@ -37,6 +37,8 @@ fn State.restore_more(mut s: State, saved: str) {
             "level" => s.level = n == 1
             "lean" => s.lean = n == 1
             "light" => s.light = n == 1
+            "wide" => s.wide = n == 1
+            "updates" => s.updates = n == 1
             "history" => s.keeps = n == 1
             "lean-mobile" => s.lean_mobile = n == 1
             _ => ()
@@ -53,6 +55,9 @@ fn set_pace(mut s: State) needs { bitchord.audio.Player } {
     s.together = !alone
     bitchord.audio.Player.pace(if alone { s.speed } else { 1.0 }, s.skip && alone)
 }
+
+/// Takes the voice out, and makes the sound wider, as those are set.
+fn shape(s: State) needs { bitchord.audio.Player } { bitchord.audio.Player.shape(if s.sing { 1.0 } else { 0.0 }, s.wide) }
 
 /// Levels a song that was just put on a deck.
 fn set_level(s: State, waiting: bool, song: u64) needs { bitchord.audio.Player } { bitchord.audio.Player.level(waiting, s.gain_of(song)) }

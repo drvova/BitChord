@@ -1,0 +1,101 @@
+/// Last.fm and Libre.fm, which keep a list of what one listens to: `LastFM.kt`. Last.fm wants each program to
+/// have a key, and there is none in here, so one brings one's own; Libre.fm takes anything.
+namespace bitchord.lastfm
+
+@derive(Eq, Show)
+pub struct Keys { pub libre: bool = false, pub key: str = "", pub secret: str = "" }
+
+/// Libre.fm wants a key of 32 characters and doesn't look at it.
+pub fn libre() -> Keys { Keys { libre: true, key: "bitchordbitchordbitchordbitchord", secret: "bitchordbitchordbitchordbitchord" } }
+/// The two are 32 hexadecimal digits each.
+pub fn good(k: Keys) -> bool { k.libre || (hex(k.key) && hex(k.secret)) }
+priv fn hex(s: str) -> bool {
+    if s.len() != 32 { return false }
+    for i in 0..32 { let b = s.byte(i); if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f')) { return false } }
+    true
+}
+
+pub fn Keys.site(k: Keys) -> str { if k.libre { "Libre.fm" } else { "Last.fm" } }
+fn Keys.address(k: Keys) -> str { if k.libre { "https://libre.fm/2.0/" } else { "https://ws.audioscrobbler.com/2.0/" } }
+/// Where one says that this app may.
+pub fn Keys.door(k: Keys, token: str) -> str {
+    "${if k.libre { "https://libre.fm/api/auth/" } else { "https://www.last.fm/api/auth/" }}?api_key=${k.key}&token=${bitchord.lrclib.escaped(token)}"
+}
+
+/// A question: its address, and what is posted there. It is signed with everything that is in it, in order.
+fn ask(k: Keys, method: str, session: str, move more: Vec<(str, str)>) -> (str, str) {
+    more.push(("method", method.clone()))
+    more.push(("api_key", k.key.clone()))
+    if !session.is_empty() { more.push(("sk", session.clone())) }
+    more.sort_by_key(|x| x.0.clone())
+    let all = ""
+    let body = ""
+    for x in more {
+        all.push(x.0)
+        all.push(x.1)
+        body.push("${bitchord.lrclib.escaped(x.0)}=${bitchord.lrclib.escaped(x.1)}&")
+    }
+    all.push(k.secret)
+    let sum = ""
+    for b in std.crypto.md5(std.bytes.of_str(all)) { sum.push(HEX[(b >> 4).to_u64()..(b >> 4).to_u64() + 1]); sum.push(HEX[(b & 15).to_u64()..(b & 15).to_u64() + 1]) }
+    (k.address(), "${body}api_sig=$sum&format=json")
+}
+priv const HEX: str = "0123456789abcdef"
+
+pub fn token(k: Keys) -> (str, str) { ask(k, "auth.getToken", "", []) }
+pub fn session(k: Keys, token: str) -> (str, str) { ask(k, "auth.getSession", "", [("token", token.clone())]) }
+/// What plays now, `length` seconds long.
+pub fn playing(k: Keys, session: str, p: bitchord.history.Play, length: u64) -> (str, str) {
+    ask(k, "track.updateNowPlaying", session, [("artist", p.artist.clone()), ("track", p.title.clone()), ("duration", "$length")])
+}
+/// Its limit in one request.
+pub const BATCH: u64 = 50
+pub fn scrobble(k: Keys, session: str, all: [bitchord.history.Play]) -> (str, str) {
+    let more: Vec<(str, str)> = []
+    for i in 0..all.len {
+        more.push(("artist[$i]", all[i].artist.clone()))
+        more.push(("track[$i]", all[i].title.clone()))
+        more.push(("timestamp[$i]", "${all[i].at}"))
+    }
+    ask(k, "track.scrobble", session, move more)
+}
+
+@derive(Copy, Eq, Show)
+pub enum Verdict {
+    Taken
+    /// Nobody has said yet that this app may.
+    Unasked
+    /// It isn't let in, or not any more.
+    Stranger
+    /// It won't ever take these.
+    Spoiled
+    Later
+}
+pub fn verdict(body: [u8]) -> Verdict {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .Later }
+    let .Some(x) = doc.root().get("error") else { return .Taken }
+    match x.as_i64() ?? 0 { 14 => .Unasked, 4 | 9 | 10 | 13 | 15 | 26 => .Stranger, 8 | 11 | 16 | 29 => .Later, _ => .Spoiled }
+}
+pub fn read_token(body: [u8]) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "" }
+    if doc.root().get("token") is .Some(x) { (x.as_str() ?? "").clone() } else { "" }
+}
+/// Whose session it is, and its key.
+pub fn read_session(body: [u8]) -> Option<(str, str)> {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .None }
+    let .Some(s) = doc.root().get("session") else { return .None }
+    let name = if s.get("name") is .Some(x) { (x.as_str() ?? "").clone() } else { "" }
+    let key = if s.get("key") is .Some(x) { (x.as_str() ?? "").clone() } else { "" }
+    if key.is_empty() || key.contains("\n") || name.contains("\n") { .None } else { .Some((name, key)) }
+}
+
+test "last.fm: signs what it asks" {
+    let k = Keys { key: "0123456789abcdef0123456789abcdef", secret: "ffffffffffffffffffffffffffffffff" }
+    assert good(k) && good(libre()) && !good(Keys { key: "x", secret: k.secret.clone() }) && !good(Keys {})
+    // md5("api_key" key "methodauth.getSessiontokenabc" secret), by another program.
+    assert session(k, "abc") == ("https://ws.audioscrobbler.com/2.0/", "api_key=${k.key}&method=auth.getSession&token=abc&api_sig=1d023d28ed50783766d1b8757cee3026&format=json")
+    let plays = [bitchord.history.Play { at: 7, heard: 100, title: "A & b", artist: "Ü" }]
+    assert scrobble(k, "s", plays).1 == "api_key=${k.key}&artist%5B0%5D=%C3%9C&method=track.scrobble&sk=s&timestamp%5B0%5D=7&track%5B0%5D=A%20%26%20b&api_sig=8cd61f9d29401276eaaacf944c04611b&format=json"
+    assert verdict(std.bytes.of_str("{\"error\":14,\"message\":\"x\"}")) == .Unasked && verdict(std.bytes.of_str("{\"scrobbles\":{}}")) == .Taken && verdict([]) == .Later
+    assert read_session(std.bytes.of_str("{\"session\":{\"subscriber\":0,\"name\":\"me\",\"key\":\"abc\"}}")) == .Some(("me", "abc")) && read_session([]) is .None
+}

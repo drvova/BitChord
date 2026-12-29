@@ -8,11 +8,16 @@ pub extern service Worker {
     /// -2 while waiting, -1 when it failed, and otherwise the length of the reply.
     fn size(id: u32) -> i64 = "bc_net_size"
     fn take(id: u32, mut out: [u8]) = "bc_net_take"
+    /// What goes out from now on goes through this proxy, or through none with "".
+    fn route(text: [u8]) = "bc_net_route"
     /// Opens a web address outside the app.
     fn open(url: [u8]) -> bool = "bc_net_open"
     /// Shows Google's sign-in page, where there is a way to. False where there is not.
     fn sign_in() -> bool = "bc_net_sign_in"
 }
+
+/// For the threads.
+priv extern service Way { fn way(mut out: [u8]) -> u64 = "bc_net_way" }
 
 pub enum Reply { Waiting, Failed, Back { body: Vec<u8> } }
 
@@ -23,6 +28,8 @@ pub service Net {
     fn start(url: str, body: str, who: str) -> u32;
     /// What has become of a request. After anything but `Waiting` its number is no longer its own.
     fn check(id: u32) -> Reply;
+    /// What goes out from now on goes through this proxy, which `route` can read, or through none with "".
+    fn through(_proxy: str) {}
     /// Opens a web address outside the app.
     fn open(url: str) -> bool;
     /// Shows Google's sign-in page. What comes of it is left in a file, "sign-in" beside the settings.
@@ -31,6 +38,7 @@ pub service Net {
 }
 
 pub layer Threads: Net needs { Worker } {
+    fn through(proxy: str) { Worker.route(std.bytes.of_str(proxy)) }
     fn start(url: str, body: str, who: str) -> u32 { Worker.start(std.bytes.of_str(url), std.bytes.of_str(body), std.bytes.of_str(who)) }
     fn check(id: u32) -> Reply {
         let n = Worker.size(id)
@@ -58,6 +66,7 @@ layer OwnRoots(move file: str): std.sys.TlsRoots needs { std.sys.Fs } {
 pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
     let address = std.text.from_utf8_slice(url) ?? ""
     let head = signed(address, std.text.from_utf8_slice(who) ?? "", (provide { std.sys.Clock.Live } { std.sys.Clock.wall() }.ns / 1_000_000_000).to_u64())
+    let by = provide { Way } { proxy() }
     let reply = provide { std.sys.Host } {
         // For testing where only a proxy gets out: the relay is asked for "<relay>/<address>".
         let relay = std.sys.Env.var("BITCHORD_RELAY") ?? ""
@@ -67,15 +76,32 @@ pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
         if party { relay = "" }
         let near = party || !relay.is_empty()
         let config = http.ClientFetchConfig { allow_http: near, allow_private_ips: near }
-        if roots.is_empty() {
-            provide { http.DnsLookup, http.ClientFetch(config) } { fetch(if relay.is_empty() { address } else { "$relay/$address" }, body, head) }
-        } else {
-            provide { OwnRoots(move roots), http.DnsLookup, http.ClientFetch(config) } { fetch(address, body, head) }
-        }
+        let to = if relay.is_empty() { address.clone() } else { "$relay/$address" }
+        if roots.is_empty() { out_there(to, body, head, config, by) } else { provide { OwnRoots(move roots) } { out_there(to, body, head, config, by) } }
     }
     if reply.len() == 0 || reply.len() > out.len { return 0 }
     for i in 0..reply.len() { out[i] = reply[i] }
     reply.len().to_i64()
+}
+
+/// What `Worker.route` was told.
+fn proxy() -> str needs { Way } {
+    let out = std.Vec.filled<u8>(2048, 0)
+    let n = Way.way(mut out)
+    std.text.from_utf8_slice(out[0..n]) ?? "?"
+}
+priv fn out_there(url: str, body: [u8], head: str, config: http.ClientFetchConfig, by: str) -> Vec<u8>
+    needs { std.sys.Net, std.sys.Dns, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } {
+    provide { http.DnsLookup } {
+        if by.is_empty() { return provide { http.ClientFetch(config) } { fetch(url, body, head) } }
+        let .Some(to) = route(by) else { return [] }
+        let at = try { http.HostLookup.resolve(to.host)? } catch { _ => return [] }
+        let names: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+        let far = http.ClientFetchConfig { allow_http: config.allow_http, allow_private_ips: true }
+        let back = provide { Unlooked(names), Through(names, to, at), http.ClientFetch(far) } { fetch(url, body, head) }
+        std.sync.Shared.release_mutex(move names)
+        back
+    }
 }
 
 /// Asks with a token, which goes to `origin` and nowhere else.
@@ -117,11 +143,15 @@ priv fn of_music(url: str) -> bool {
     false
 }
 
+priv fn form(body: str) -> bool { !body.is_empty() && !body.starts_with("{") && !body.starts_with("[") }
+
 /// The reply's body, or nothing. `head` has more headers, a line each.
 pub fn fetch(url: str, body: [u8], head: str) -> Vec<u8> needs { http.Client } {
     try {
         let ask = if body.len == 0 { http.ClientRequest.get(url) } else {
-            http.ClientRequest.post(url).with_json_body(std.text.from_utf8_slice(body) ?? "")
+            let text = std.text.from_utf8_slice(body) ?? ""
+            // Last.fm is asked as by a form, and everybody else in JSON.
+            if form(text) { http.ClientRequest.post(url).with_text_body(text).with_header("Content-Type", "application/x-www-form-urlencoded")? } else { http.ClientRequest.post(url).with_json_body(text) }
         }
         // The sound's servers compare who asks with who was given the link.
         let sound = url.contains("youtube.com/youtubei/v1/player?") || url.contains(".googlevideo.com/")
@@ -134,7 +164,7 @@ pub fn fetch(url: str, body: [u8], head: str) -> Vec<u8> needs { http.Client } {
             if at > 0 { dressed = (move dressed).with_header(line[0..at].clone(), line[at + 2..line.len()].clone())? }
         }
         let r = http.Client.execute(dressed)?
-        if r.status == 200 || head.starts_with(PARTY) || head.starts_with(TOKEN) { r.body.clone() } else { [] }
+        if r.status == 200 || head.starts_with(PARTY) || head.starts_with(TOKEN) || (body.len > 0 && form(std.text.from_utf8_slice(body) ?? "")) { r.body.clone() } else { [] }
     } catch { _ => [] }
 }
 

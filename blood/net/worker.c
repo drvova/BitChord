@@ -45,6 +45,23 @@ static Slot slots[SLOTS];
 
 extern int64_t bc_net_run(const uint8_t *url, size_t url_len, const uint8_t *body, size_t body_len, const uint8_t *who, size_t who_len, uint8_t *out, size_t out_len);
 
+// The proxy everything goes through, as it was written, or nothing.
+static struct { atomic_flag lock; size_t len; uint8_t text[2048]; } way = {.lock = ATOMIC_FLAG_INIT};
+void bc_net_route(const uint8_t *text, size_t len) {
+    while (atomic_flag_test_and_set_explicit(&way.lock, memory_order_acquire)) {}
+    // One that is too long is no way out, rather than none.
+    way.len = len <= sizeof way.text ? len : 1;
+    if (len) memcpy(way.text, len <= sizeof way.text ? text : (const uint8_t *)"?", way.len);
+    atomic_flag_clear_explicit(&way.lock, memory_order_release);
+}
+uint64_t bc_net_way(uint8_t *out, size_t len) {
+    while (atomic_flag_test_and_set_explicit(&way.lock, memory_order_acquire)) {}
+    size_t n = way.len <= len ? way.len : 0;
+    if (n) memcpy(out, way.text, n);
+    atomic_flag_clear_explicit(&way.lock, memory_order_release);
+    return n;
+}
+
 static void let_go(Slot *s) {
     free(s->url);
     free(s->body);

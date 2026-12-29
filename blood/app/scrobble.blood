@@ -1,0 +1,207 @@
+/// Last.fm or Libre.fm told of what was played, as `history.blood` does with ListenBrainz: `ScrobbleManager.kt`.
+/// And the look for a newer version, `AppUpdateChecker.kt`.
+namespace bitchord.app
+
+struct Fm {
+    keys: bitchord.lastfm.Keys = bitchord.lastfm.Keys {}
+    /// Theirs, "" until one said that this app may, and whose it is.
+    session: str = ""
+    owner: str = ""
+    /// What is said yes to in the browser, and until when that is asked about, by `Line.now`.
+    token: str = ""
+    until: i64 = 0
+    /// How many of the newest plays it wasn't told of.
+    owing: u64 = 0
+    request: u32 = 0
+    asked: FmAsk = .Nothing
+    after: i64 = 0
+    pause: i64 = 0
+    told: bool = false
+}
+@derive(Copy, Eq, Show)
+priv enum FmAsk { Nothing, Token, Session, Playing, Plays { n: u64 } }
+
+/// On the way to being let in: the clock has to go on for that.
+fn Fm.busy(f: Fm) -> bool { f.request != 0 || (f.session.is_empty() && !f.keys.key.is_empty()) }
+pub fn Fm.line(f: Fm, libre: bool) -> str {
+    if f.keys.key.is_empty() || f.keys.libre != libre { "Off" } else if f.session.is_empty() { "Say yes in the browser" } else { f.owner.clone() }
+}
+
+fn read_fm(mut s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let saved = read(beside(s, "lastfm")).split("\n")
+    if saved.len() < 6 || saved[3].is_empty() { return }
+    s.fm = Fm { keys: bitchord.lastfm.Keys { libre: saved[0] == "libre", key: saved[1].clone(), secret: saved[2].clone() }, session: saved[3].clone(), owner: saved[4].clone(), owing: std.num.min(std.num.parse_u64(saved[5]) ?? 0, s.history.plays.len()) }
+}
+fn keep_fm(s: State) needs { std.sys.Fs } {
+    if s.fm.session.is_empty() { remove(beside(s, "lastfm")); return }
+    let _ = write_private(beside(s, "lastfm"), "${if s.fm.keys.libre { "libre" } else { "last" }}\n${s.fm.keys.key}\n${s.fm.keys.secret}\n${s.fm.session}\n${s.fm.owner}\n${s.fm.owing}\n")
+}
+
+fn join_fm(mut s: State, move keys: bitchord.lastfm.Keys) needs { std.sys.Fs } {
+    if !bitchord.lastfm.good(keys) { s.say("A key has 32 letters and digits, and so has a secret"); return }
+    leave_fm(mut s)
+    s.fm = Fm { keys, asked: .Token }
+}
+fn leave_fm(mut s: State) needs { std.sys.Fs } {
+    if s.fm.request != 0 { s.online.dropped.push(s.fm.request) }
+    s.fm = Fm {}
+    keep_fm(s)
+}
+
+priv const ALLOWED_MS: i64 = 600_000
+priv const LOOK_MS: i64 = 3000
+fn tend_fm(mut s: State, now: i64) needs { bitchord.net.Net, std.sys.Fs } {
+    if s.fm.keys.key.is_empty() { return }
+    let k = s.fm.keys.clone()
+    if s.fm.request == 0 {
+        if now < s.fm.after { return }
+        let n = std.num.min(s.fm.owing, bitchord.lastfm.BATCH)
+        // A play is told when it is over, like there.
+        let ready = if s.history.counted && n > 0 { n - 1 } else { n }
+        let (url, body) = if s.fm.asked == .Token { bitchord.lastfm.token(k) }
+            else if s.fm.session.is_empty() {
+                if now > s.fm.until { leave_fm(mut s); s.say("${k.site()} heard no yes"); return }
+                s.fm.asked = .Session
+                bitchord.lastfm.session(k, s.fm.token)
+            } else if ready > 0 {
+                let from = s.history.plays.len() - s.fm.owing
+                s.fm.asked = .Plays { n: ready }
+                bitchord.lastfm.scrobble(k, s.fm.session, s.history.plays[from..from + ready])
+            } else if !s.fm.told && s.keeps && s.now.playing && !s.loading && !s.now.live && s.now.duration > COUNT_FROM {
+                let .Some(song) = s.song() else { return }
+                s.fm.told = true
+                s.fm.asked = .Playing
+                bitchord.lastfm.playing(k, s.fm.session, s.play_of(song), s.now.duration.to_u64())
+            } else { return }
+        s.fm.request = bitchord.net.Net.start(url, body, "")
+        return
+    }
+    let answer = match bitchord.net.Net.check(s.fm.request) { .Waiting => return, .Failed => [], .Back { body } => body }
+    s.fm.request = 0
+    let asked = s.fm.asked
+    let said: bitchord.lastfm.Verdict = if answer.len() == 0 { .Later } else { bitchord.lastfm.verdict(answer) }
+    match asked {
+        .Token => {
+            s.fm.token = bitchord.lastfm.read_token(answer)
+            s.fm.asked = .Nothing
+            if s.fm.token.is_empty() || !bitchord.net.Net.open(k.door(s.fm.token)) {
+                leave_fm(mut s)
+                s.say(if answer.len() == 0 { "${k.site()} doesn't answer" } else { "${k.site()} doesn't take that key" })
+                return
+            }
+            s.fm.until = now + ALLOWED_MS
+            s.fm.after = now + LOOK_MS
+        }
+        .Session => {
+            s.fm.after = now + LOOK_MS
+            if bitchord.lastfm.read_session(answer) is .Some(who) {
+                s.fm.owner = who.0.clone()
+                s.fm.session = who.1.clone()
+                s.fm.after = 0
+                keep_fm(s)
+                s.say("Connected to ${k.site()} as ${s.fm.owner}")
+            } else if said == .Stranger || said == .Spoiled { leave_fm(mut s); s.say("${k.site()} said no") }
+        }
+        _ => match said {
+            .Stranger => { leave_fm(mut s); s.say("${k.site()} doesn't let the app in any more") }
+            .Later | .Unasked => if asked != .Playing {
+                s.fm.pause = std.num.min(std.num.max(s.fm.pause * 2, RETRY_MS), 60 * RETRY_MS)
+                s.fm.after = now + s.fm.pause
+            }
+            _ => {
+                s.fm.pause = 0
+                if asked is .Plays { n } { s.fm.owing -= std.num.min(n, s.fm.owing); keep_fm(s) }
+            }
+        }
+    }
+}
+
+// A newer version.
+
+/// This one. `android/AndroidManifest.xml` and `ios/Info.plist` say it too.
+pub const VERSION: str = "0.1"
+/// Releases of this app have a tag "blood-v0.2" there. The other ones are of the Kotlin app.
+priv const RELEASES: str = "https://api.github.com/repos/drvova/bitchord/releases?per_page=30"
+priv const TAG: str = "blood-v"
+
+struct Fresh {
+    request: u32 = 0
+    /// By `Line.date`, when it was last looked for, and whether somebody waits for the answer.
+    looked: i64 = 0
+    wanted: bool = false
+    /// The newer version, "" for none, and its page.
+    version: str = ""
+    page: str = ""
+}
+/// Whether "1.10" is newer than "1.9".
+fn newer(a: str, b: str) -> bool {
+    let x = a.split(".")
+    let y = b.split(".")
+    for i in 0..std.num.max(x.len(), y.len()) {
+        let m = if i < x.len() { std.num.parse_u64(x[i]) ?? 0 } else { 0 }
+        let n = if i < y.len() { std.num.parse_u64(y[i]) ?? 0 } else { 0 }
+        if m != n { return m > n }
+    }
+    false
+}
+/// The newest release of this app in the list, and its page.
+fn newest(body: [u8]) -> (str, str) {
+    let best = ("", "")
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return ("", "") }
+    let all = doc.root()
+    if !all.is_array() { return best }
+    let it = all.elems()
+    while it.next(all) is .Some(x) {
+        let tag = if x.get("tag_name") is .Some(t) { t.as_str() ?? "" } else { "" }
+        let page = if x.get("html_url") is .Some(p) { p.as_str() ?? "" } else { "" }
+        let rough = (if x.get("draft") is .Some(d) { d.as_bool() ?? false } else { false }) || (if x.get("prerelease") is .Some(d) { d.as_bool() ?? false } else { false })
+        if rough || !tag.starts_with(TAG) || !page.starts_with("https://github.com/") { continue }
+        let version = tag[TAG.len()..tag.len()].clone()
+        if newer(version, best.0) { best = (version, page.clone()) }
+    }
+    best
+}
+fn tend_fresh(mut s: State, wall: i64) needs { bitchord.net.Net } {
+    if s.fresh.request == 0 {
+        if !s.fresh.wanted && (!s.updates || wall - s.fresh.looked < DAY) { return }
+        s.fresh.looked = wall
+        s.fresh.request = bitchord.net.Net.start(RELEASES, "", "")
+        if s.fresh.request == 0 && s.fresh.wanted { s.fresh.looked = 0 }
+        return
+    }
+    let answer = match bitchord.net.Net.check(s.fresh.request) { .Waiting => return, .Failed => [], .Back { body } => body }
+    s.fresh.request = 0
+    let (version, page) = newest(answer)
+    if newer(version, VERSION) {
+        if s.fresh.version != version { s.say("BitChord $version is out: see the settings") }
+        s.fresh.version = version
+        s.fresh.page = page
+    } else if s.fresh.wanted { s.say(if answer.len() == 0 { "GitHub doesn't answer" } else { "This is the newest version" }) }
+    s.fresh.wanted = false
+}
+
+// The proxy.
+
+/// Kept apart from the other settings, for the password that may be in it.
+fn read_proxy(mut s: State) needs { std.sys.Fs, bitchord.net.Net } {
+    if s.settings.is_empty() { return }
+    s.proxy = read(beside(s, "proxy")).trim().clone()
+    bitchord.net.Net.through(s.proxy)
+}
+fn set_proxy(mut s: State, to: str) needs { std.sys.Fs, bitchord.net.Net } {
+    let text = to.trim().clone()
+    if !text.is_empty() && bitchord.net.route(text) is .None { s.say("Write it as socks5://host:port or http://host:port"); return }
+    s.proxy = text
+    bitchord.net.Net.through(s.proxy)
+    if s.proxy.is_empty() { remove(beside(s, "proxy")) } else { let _ = write_private(beside(s, "proxy"), s.proxy) }
+    s.say(if s.proxy.is_empty() { "No proxy" } else { "Everything goes through the proxy" })
+}
+/// The proxy without its login.
+pub fn State.proxy_line(s: State) -> str { if bitchord.net.route(s.proxy) is .Some(r) { "${r.host}:${r.port}" } else { "Off" } }
+
+test "app: which release is newer" {
+    assert newer("0.2", "0.1") && newer("1.10", "1.9.9") && !newer("0.1", "0.1.0") && !newer("", "0.1")
+    let list = "[{\"tag_name\":\"v2.0\",\"html_url\":\"https://github.com/a\"},{\"tag_name\":\"blood-v0.3\",\"html_url\":\"https://github.com/b\",\"draft\":false},{\"tag_name\":\"blood-v0.4\",\"html_url\":\"https://github.com/c\",\"prerelease\":true},{\"tag_name\":\"blood-v0.2\",\"html_url\":\"https://github.com/d\"},{\"tag_name\":\"blood-v9\",\"html_url\":\"https://evil.test/\"}]"
+    assert newest(std.bytes.of_str(list)) == ("0.3", "https://github.com/b") && newest([]) == ("", "")
+}

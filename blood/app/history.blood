@@ -77,6 +77,7 @@ fn tend_history(mut s: State, now: i64, wall: i64) needs { bitchord.net.Net, std
             s.history.plays.push(play)
             s.history.counted = true
             if !s.history.token.is_empty() { s.history.owing += 1 }
+            if !s.fm.session.is_empty() { s.fm.owing += 1; keep_fm(s) }
             keep_history(s)
             keep_token(s)
         }
@@ -96,8 +97,9 @@ priv fn finish_play(mut s: State) needs { std.sys.Fs } {
     s.history.heard = 0
     s.history.position = 0.0
     s.history.told = false
+    s.fm.told = false
 }
-priv fn State.play_of(s: State, song: u64) -> bitchord.history.Play {
+fn State.play_of(s: State, song: u64) -> bitchord.history.Play {
     let row = row_of(s, song)
     bitchord.history.Play { at: s.history.began, heard: s.history.heard / 1000, title: row.title.clone(), artist: row.subtitle.clone(), video: row.video.clone(), file: row.browse.clone() }
 }
@@ -218,6 +220,8 @@ fn forget_history(mut s: State) needs { std.sys.Fs } {
     s.history.plays = []
     s.history.counted = false
     s.history.owing = 0
+    s.fm.owing = 0
     remove(beside(s, "history"))
     keep_token(s)
+    keep_fm(s)
 }

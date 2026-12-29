@@ -71,14 +71,26 @@ pub fn talk(url: [u8], token: [u8], call: u32) {
     let head = [("Authorization", "Bearer ${std.text.from_utf8_slice(token) ?? ""}")]
     // A server of one's own may be at home and have no certificate; `party.server` let that through.
     let config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true }
+    let by = provide { Way } { proxy() }
     provide { std.sys.Host } { provide { Post, http.DnsLookup } {
         let roots = std.sys.Env.var("BITCHORD_ROOTS") ?? ""
         let _ = try {
-            if roots.is_empty() { hold(http.WsConn.connect(address, head, .None, config)?, call)? }
-            else { provide { OwnRoots(move roots) } { hold(http.WsConn.connect(address, head, .None, config)?, call)? } }
+            if roots.is_empty() { call_up(address, head, config, by, call)? } else { provide { OwnRoots(move roots) } { call_up(address, head, config, by, call)? } }
             true
         } catch { _ => false }
     } }
+}
+
+/// Through the proxy, where there is one: see route.blood.
+priv fn call_up(address: str, head: [(str, str)], config: http.WsDialConfig, by: str, call: u32)
+    needs { Post, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { http.WsConnError, http.FetchError } {
+    if by.is_empty() { hold(http.WsConn.connect(address, head, .None, config)?, call)?; return }
+    let .Some(to) = route(by) else { return }
+    let at = http.HostLookup.resolve(to.host)?
+    let names: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+    let went = provide { Unlooked(names), Through(names, to, at) } { try { hold(http.WsConn.connect(address, head, .None, config)?, call)?; true } catch { _ => false } }
+    std.sync.Shared.release_mutex(move names)
+    let _ = went
 }
 
 priv fn hold(move line: http.WsConn, call: u32) needs { Post, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError } {

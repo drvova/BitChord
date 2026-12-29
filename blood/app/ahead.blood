@@ -41,7 +41,7 @@ priv fn ask_words(one: bitchord.library.Song, asked: Asked, seconds: f64) -> str
 /// about: what is in someone's own library stays there.
 fn tend_words(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     let .Some(song) = s.song() else { return }
-    turn_to(mut s.words, number(s.songs[song]), mut s.online.dropped)
+    turn_to(mut s.words, if of_addon(s.songs[song].far) { s.songs[song].far.clone() } else { number(s.songs[song]) }, mut s.online.dropped)
     // The length tells versions apart, so it waits for that.
     if s.words.video.is_empty() || s.words.done || s.loading || s.now.live || s.now.duration <= 0.0 || s.lyrics.len() > 0 { return }
     let one = s.songs[song]

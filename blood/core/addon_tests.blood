@@ -1,0 +1,113 @@
+namespace bitchord.addon_tests
+
+priv fn root(typed: str) -> str { let (p, why) = bitchord.addon.place(typed); if p is .Some(x) { x.root.clone() } else { why } }
+priv fn tries(typed: str) -> Vec<str> { let (p, _) = bitchord.addon.place(typed); if p is .Some(x) { x.tries.clone() } else { [] } }
+
+test "addon: an address is read however it is typed, and two of the same are equal" {
+    assert root(" https://Music.Example.com:443/Key123/manifest.json ") == "https://music.example.com/Key123"
+    assert root("https://music.example.com/Key123//") == "https://music.example.com/Key123" && root("http://192.168.1.5:80") == "http://192.168.1.5"
+    assert tries("https://a.test/k/") == ["https://a.test/k/manifest.json", "https://a.test/k", "https://a.test/k/search?q=music"]
+    assert tries("https://a.test/k/manifest.json") == ["https://a.test/k/manifest.json", "https://a.test/k/search?q=music"]
+    assert tries("https://a.test/k/other.json?key=1#x") == ["https://a.test/k/other.json?key=1", "https://a.test/k/manifest.json?key=1", "https://a.test/k/search?key=1&q=music"]
+    // What the Kotlin app shares.
+    let blob = std.enc.base64_str(std.bytes.of_str("{\"url\":\"https://a.test/k?>\"}"), .Url)
+    for x in [blob.replace("=", ""), "bitchord://addon#$blob", "bitchord-dev://addon?a=$blob", "{\"baseUrl\":\"https://a.test/k?>\"}"] { assert root(x) == "https://a.test/k?%3E" }
+    for x in ["", "music", "addon.example.com", "ftp://a.test/", "https://", "https:///x", "https://me:pw@a.test/", "https://a.test:0/", "https://a.test:99999/", "https://a b/", "https://[::1", "https://a.test\n/x", "file:///etc/passwd", "eyJ1cmwiOiJmdHA6Ly94In0"] { assert root(x) == bitchord.addon.NO_ADDRESS }
+}
+
+test "addon: only a server at home goes without TLS" {
+    for x in ["http://localhost:8080", "http://127.0.0.1/a", "http://10.1.2.3", "http://172.16.0.1", "http://172.31.0.1", "http://192.168.0.9:80/x", "http://100.64.0.1", "http://nas.local/", "http://[::1]:90/", "http://[fd00::1]/", "https://anything.example.com/"] { assert bitchord.addon.allowed(x) }
+    for x in ["http://example.com", "http://8.8.8.8", "http://172.32.0.1", "http://169.254.169.254/latest", "http://[fe80::1]/", "http://[2001:db8::1]/", "http://192.168.1.5.evil.test/", "http://localhost.evil.test/", "http://010.0.0.1/", "http://10.1/", "http://100.128.0.1", "http://.local/", "ftp://10.0.0.1", ""] { assert !bitchord.addon.allowed(x) }
+    assert root("http://example.com/x") == bitchord.addon.PLAIN
+}
+
+test "addon: an address is shown without what may be a key" {
+    assert bitchord.addon.masked("https://a.test/secret/x") == "https://a.test/•••" && bitchord.addon.masked("https://a.test?key=secret") == "https://a.test/•••" && bitchord.addon.masked("http://10.0.0.1:80") == "http://10.0.0.1:80" && bitchord.addon.masked("x") == ""
+}
+
+priv const MANIFEST: str = "{\"id\":\"x.y\",\"name\":\"My  music\",\"version\":\"1\",\"resources\":[\"search\",{\"name\":\"stream\"}],\"allowDownloads\":\"0\",\"settings\":[{\"key\":\"quality\",\"options\":[{\"value\":\"HI_RES\",\"label\":\"Hi-Res\"},{\"value\":320},{\"value\":\"low\"}]},{\"key\":\"region\",\"default\":\"D E\"},{\"key\":\"atmos\",\"default\":1,\"options\":[{\"value\":1},{\"value\":\"off\"}]},{\"key\":\"n\",\"default\":7},{\"key\":\"none\"},{\"default\":3}]}"
+
+test "addon: says what it is, and what isn't one is told apart" {
+    let bitchord.addon.Index.Yes { name, settings, downloads } = bitchord.addon.index(std.bytes.of_str(MANIFEST)) else { assert false; return }
+    assert name == "My  music" && !downloads && settings.len() == 5 && settings[0].options[1] == (bitchord.addon.Choice { value: "320", label: "320" })
+    let a = bitchord.addon.Addon { address: "https://a.test/k?t=1", settings: settings.clone() }
+    assert bitchord.addon.ask_search(a, " a&b é ", false) == "https://a.test/k/search?t=1&region=D%20E&atmos=off&n=7&quality=HI_RES&q=a%26b%20%C3%A9"
+    a.quality = "320"
+    assert bitchord.addon.ask_stream(a, bitchord.addon.piece("a/../b?"), false) == "https://a.test/k/stream/a%2F..%2Fb%3F?t=1&region=D%20E&atmos=off&n=7&quality=320"
+    assert bitchord.addon.ask_stream(a, "1", true).ends_with("quality=low")
+    assert bitchord.addon.ask_search(bitchord.addon.Addon { address: "https://a.test" }, "x", false) == "https://a.test/search?quality=LOSSLESS&q=x"
+    assert bitchord.addon.piece("..") == "%2E%2E" && bitchord.addon.piece(".") == "%2E"
+    for (text, says) in [
+        ("<html>", "did not return JSON"), ("", "did not return JSON"), ("[1]", "is a list"), ("{}", "it is empty"), ("{\"a\":1,\"b\":2}", "it holds a, b"),
+        ("{\"id\":\"x\",\"name\":\"y\",\"resources\":[\"catalog\"]}", "declares catalog"), ("{\"resources\":[\"search\"]}", "could not be read"),
+        ("{\"id\":\"x\",\"name\":\"y\",\"bitchordAuth\":true}", "Android app"), ("{\"id\":\"x\",\"name\":\"y\",\"checkValidLossless\":1}", "lossless output"), ("{\"category:a\":[]}", "modules"),
+    ] {
+        let said = match bitchord.addon.index(std.bytes.of_str(text)) { .Yes { .. } => "yes", .Unfit { why } => why.clone(), .No { why } => why.clone() }
+        assert said.contains(says)
+    }
+    // One without a manifest answers a search.
+    assert bitchord.addon.index(std.bytes.of_str("{\"tracks\":[]}")) is .Yes { .. }
+}
+
+test "addon: rows that can't be used are left out, and links that mustn't be asked" {
+    let text = "{\"tracks\":[{\"id\":5,\"title\":\"One\",\"artist\":\"A\",\"duration\":240.0,\"artworkURL\":\"\",\"albumArtworkURL\":\"https://x.test/a b.jpg\",\"streamURL\":\"http://evil.test/x\"},{\"id\":\"\",\"title\":\"x\"},{\"title\":\"x\"},{\"id\":\"b\"},7,null,{\"id\":\"a/b\",\"title\":\"Two\\nx\",\"duration\":\"61\",\"streamURL\":\"https://x.test/f?q=1\"},{\"id\":\"c\",\"title\":\"Three\",\"duration\":-4}]}"
+    let .Some(all) = bitchord.addon.tracks(std.bytes.of_str(text), 9) else { assert false; return }
+    assert all.len() == 3 && all[0] == (bitchord.addon.Track { id: "5", title: "One", artist: "A", seconds: 240, art: "https://x.test/a%20b.jpg" })
+    assert all[1].id == "a%2Fb" && all[1].title == "Two x" && all[1].seconds == 61 && all[1].url == "https://x.test/f?q=1" && all[2].seconds == 0
+    assert (bitchord.addon.tracks(std.bytes.of_str(text), 1) ?? []).len() == 1 && bitchord.addon.tracks(std.bytes.of_str("{\"tracks\":[{"), 9) is .None
+    assert (bitchord.addon.tracks(std.bytes.of_str("{\"tracks\":3}"), 9) ?? []).len() == 0
+}
+
+test "addon: a song's place is taken only when it can be played from" {
+    assert bitchord.addon.sound(std.bytes.of_str("{\"url\":\"https://x.test/1.flac?e=2\",\"format\":\"flac\",\"encrypted\":false}")) == .Found { url: "https://x.test/1.flac?e=2" }
+    assert bitchord.addon.sound(std.bytes.of_str("{\"url\":\"http://192.168.1.2/1\",\"manifest\":\"none\",\"encrypted\":\"none\"}")) is .Found { .. }
+    for (text, says) in [
+        ("{\"error\":\"Not here\"}", "Not here"), ("{}", "doesn't have it"), ("{\"url\":", "can't be read"), ("{\"url\":\"https://x.test/1\",\"encrypted\":\"widevine\"}", "locked"), ("{\"url\":\"https://x.test/1\",\"encrypted\":true}", "locked"),
+        ("{\"url\":\"https://x.test/1\",\"manifest\":\"dash\"}", "pieces"), ("{\"url\":\"https://x.test/1.m3u8?a\"}", "pieces"), ("{\"url\":\"https://x.test/1\",\"format\":\"hls\"}", "pieces"), ("{\"url\":\"https://x.test/1\",\"manifest\":\"none\",\"format\":\"hls\"}", "pieces"),
+        ("{\"url\":\"https://x.test/1\",\"codec\":\"eac3_joc\"}", "Dolby"), ("{\"url\":\"http://x.test/1\"}", "plain HTTP"), ("{\"url\":\"file:///etc/passwd\"}", "plain HTTP"),
+    ] {
+        let bitchord.addon.Sound.No { why } = bitchord.addon.sound(std.bytes.of_str(text)) else { assert false; return }
+        assert why.contains(says)
+    }
+    let pad = "............"
+    assert bitchord.addon.ending(std.bytes.of_str("fLaC$pad")) == "flac" && bitchord.addon.ending(std.bytes.of_str("ID3$pad")) == "mp3" && bitchord.addon.ending(std.bytes.of_str("....ftyp$pad")) == "m4a" && bitchord.addon.ending(std.bytes.of_str("<!DOCTYPE html>")) == "" && bitchord.addon.ending([255, 0xf1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) == ""
+}
+
+test "addon: how asking went comes over on one line" {
+    let x = bitchord.addon.Said { status: 429, wait: 3, whole: 9, why: "" }
+    let raw = std.bytes.of_str("${bitchord.addon.say(x)}body\nmore")
+    let y = bitchord.addon.said(raw)
+    assert y.status == 429 && y.wait == 3 && y.whole == 9 && raw.view_of()[y.from..raw.len()] == std.bytes.of_str("body\nmore") && bitchord.addon.trouble(y).contains("rate limiting")
+    assert bitchord.addon.trouble(bitchord.addon.said([])).contains("Nothing answered") && bitchord.addon.trouble(bitchord.addon.Said { status: 206 }) == ""
+    assert bitchord.addon.trouble(bitchord.addon.Said { status: 401 }).contains("key") && bitchord.addon.trouble(bitchord.addon.Said { status: 401, sealed: true }) == bitchord.addon.SEALED
+}
+
+priv fn like(a: (str, str, u64), b: (str, str, u64)) -> Option<i64> {
+    bitchord.alike.score(bitchord.alike.Listing { title: a.0.clone(), artist: a.1.clone(), seconds: a.2 }, bitchord.alike.Listing { title: b.0.clone(), artist: b.1.clone(), seconds: b.2 })
+}
+test "alike: the same recording is known under other wrapping, and another take isn't it" {
+    let song = ("Paniyon Sa (From \"Satyamev Jayate\")", "Atif Aslam", 233u64)
+    assert like(song, ("Paniyon Sa", "Atif Aslam, Tulsi Kumar", 235)) == .Some(150)
+    for x in ["Paniyon Sa (Remix)", "Paniyon Sa - Live at Wembley", "Paniyon Sa Karaoke", "Paniyon Sa [Slowed + Reverb]", "Something Else"] {
+        assert like(song, (x.clone(), "Atif Aslam", 233)) == .None
+    }
+    // Somebody else's needs the same length to the second, or it is a cover.
+    assert like(song, ("Paniyon Sa", "Neeraj Shridhar", 234)) == .Some(110) && like(song, ("Paniyon Sa", "Neeraj Shridhar", 238)) == .None && like(song, ("Paniyon Sa", "Neeraj Shridhar", 0)) == .None
+    assert like(("Song (Live)", "A B", 100), ("Song", "A B", 100)) == .None && like(("Song (Radio Edit)", "Ann", 100), ("Song", "Ann", 100)) is .Some(_)
+    assert like(("Şımarık", "Tarkan", 190), ("Simarik", "TARKAN", 190)) == .Some(165) && like(("Ann - One", "Ann", 90), ("One | Official Video", "Ann", 90)) is .Some(_)
+    // A long intro is let through for the same singer, and an hour isn't.
+    assert like(("One Song", "Ann", 200), ("One Song", "Ann", 280)) == .Some(125) && like(("One Song", "Ann", 200), ("One Song", "Ann", 3600)) == .None && like(("One Song", "", 200), ("One Song", "Ann", 280)) is .Some(_)
+    assert like(("Jack & Jill feat. Bo", "Ann", 0), ("Jack and Jill", "Ann", 0)) is .Some(_) && like(("Up", "Ann", 9), ("Upside", "Ann", 9)) == .None
+    assert bitchord.alike.score(bitchord.alike.Listing { title: "One", artist: "Ann", seconds: 9 }, bitchord.alike.Listing { title: "One", artist: "Ann", seconds: 9, album: "One (Instrumental Edition)" }) == .None
+    assert bitchord.alike.shares("Queen", "Queen & David Bowie") && !bitchord.alike.shares("Queen", "Queensrÿche") && !bitchord.alike.shares("", "Queen")
+    assert bitchord.alike.queries(bitchord.alike.Listing { title: "Paniyon Sa (From \"X\") [Live]", artist: "Atif Aslam, Tulsi Kumar" }) == ["paniyon sa live atif aslam", "paniyon sa live"]
+}
+test "alike: nothing takes a song's place unless its length and its singer agree" {
+    let want = bitchord.alike.Listing { title: "One", artist: "Ann", seconds: 200 }
+    for (artist, seconds, yes) in [("Ann", 202u64, true), ("Ann", 198, true), ("Ann", 203, false), ("Ann", 0, false), ("Bob", 200, false), ("", 200, false)] {
+        assert (bitchord.alike.stands_in(want, bitchord.alike.Listing { title: "One", artist: artist.clone(), seconds }) is .Some(_)) == yes
+    }
+    assert bitchord.alike.stands_in(bitchord.alike.Listing { title: "One", artist: "Ann" }, bitchord.alike.Listing { title: "One", artist: "Ann" }) == .None
+    // Nothing that is typed or answered trips it.
+    for x in ["", "(", ")", "((", "[)", " - ", "feat", "- - -", "()()", "(feat. x", "é", "日本語（ライブ）", "\u{0}"] { let _ = bitchord.alike.parts(x, x); let _ = bitchord.alike.score(want, bitchord.alike.Listing { title: x.clone(), artist: x.clone() }) }
+}

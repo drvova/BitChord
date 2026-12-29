@@ -1,0 +1,153 @@
+/// Asking the servers of `core/addon.blood`, and those they send one on to: every step of the way is looked at, so
+/// that none leads out of the house without TLS, and how it went comes back before what was said.
+namespace bitchord.net
+
+/// Asks an addon. The answer starts with a line for `bitchord.addon.said`.
+pub fn addon(ms: u64) -> str { "$ADDON\nask\n$ms\n" }
+/// The same for a part of a song.
+pub fn addon_part(from: u64, to: u64, ms: u64) -> str { "$ADDON\npart\n$ms\n$from-$to" }
+/// A picture, and nothing before it.
+pub fn addon_picture() -> str { "$ADDON\npicture\n10000\n" }
+priv const ADDON: str = "Addon"
+/// The most an addon may say, `BoundedReads.kt`.
+priv const ADDON_MOST: u64 = 4 << 20
+priv const HOPS: u64 = 3
+
+fn of_addon(who: str) -> bool { who.starts_with("$ADDON\n") }
+
+/// Names of the house lead into the house, or nowhere.
+layer AtHome: http.HostLookup needs { http.HostLookup } {
+    fn resolve(host: str) -> Vec<str> fails { http.FetchError } {
+        let out: Vec<str> = []
+        for x in http.HostLookup.resolve(host)? { if bitchord.addon.at_home(x) { out.push(x.clone()) } }
+        if out.len() == 0 { fail http.FetchError.NoAddress { host: host.clone() } }
+        out
+    }
+}
+
+fn ask_addon(url: str, who: str, by: str) -> Vec<u8>
+    needs { std.sys.Net, std.sys.Dns, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } {
+    let parts = who.split("\n")
+    if parts.len() != 4 || url.is_empty() { return [] }
+    let until = std.sys.Clock.now() + (std.num.parse_u64(parts[2]) ?? 0) * 1_000_000
+    let at = url.clone()
+    let last: (bitchord.addon.Said, Vec<u8>) = (bitchord.addon.Said { why: "The addon sent BitChord from place to place" }, [])
+    provide { http.DnsLookup, http.tls.Live } {
+        for hop in 0..HOPS + 1 {
+            if !bitchord.addon.allowed(at) { last = (bitchord.addon.Said { why: if hop == 0 { bitchord.addon.PLAIN } else { "The addon leads out of your network without HTTPS" } }, []); break }
+            let (said, body, on) = if !by.is_empty() {
+                let .Some(to) = route(by) else { return [] }
+                let door = try { http.HostLookup.resolve(to.host)? } catch { _ => return [] }
+                let names: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+                let back = provide { Unlooked(names), Through(names, to, door) } { one_hop(at, parts[1], parts[3], until) }
+                std.sync.Shared.release_mutex(move names)
+                back
+            } else if at.starts_with("https://") { one_hop(at, parts[1], parts[3], until) } else { provide { AtHome } { one_hop(at, parts[1], parts[3], until) } }
+            if on.is_empty() { last = (said, body); break }
+            at = on
+        }
+    }
+    let (said, body) = last
+    if parts[1] == "picture" { return if said.status == 200 { body } else { [] } }
+    let out = std.bytes.of_str(bitchord.addon.say(said))
+    out.append_cloned(body)
+    out
+}
+
+/// One question and its answer, or where that says to go instead.
+priv fn one_hop(url: str, how: str, range: str, until: u64) -> (bitchord.addon.Said, Vec<u8>, str)
+    needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup } {
+    let ms = left(until) / 1_000_000
+    if ms == 0 { return (bitchord.addon.Said { why: SLOW }, [], "") }
+    let dash = range.find("-") ?? 0
+    let from = std.num.parse_u64(range[0..dash]) ?? 0
+    let most = if how == "part" { (std.num.parse_u64(range[dash + 1..range.len()]) ?? 0) + 1 - from } else { ADDON_MOST }
+    let ask = try {
+        let x = http.ClientRequest.get(url).with_header("User-Agent", "BitChord")?.with_header("Accept-Encoding", "identity")?
+        x = (move x).with_header("Accept", if how == "ask" { "application/json" } else { "*/*" })?
+        if how == "part" { x = (move x).with_header("Range", "bytes=$range")? }
+        (move x).with_timeout(http.ClientTimeout { connect_ms: std.num.min(ms, 10_000), headers_ms: ms, total_ms: ms, idle_ms: std.num.min(ms, 20_000) })
+    } catch { _ => return (bitchord.addon.Said { why: bitchord.addon.NO_ADDRESS }, [], "") }
+    let line = try { http.HttpStream.open(ask, http.StreamConfig { allow_http: true, allow_private_ips: true, read_chunk_bytes: 65536, max_head_bytes: 65536 })? } catch { e => return (bitchord.addon.Said { why: why_not(e) }, [], "") }
+    let status = http.HttpStream.status(line).to_u64()
+    let said = bitchord.addon.Said { status, wait: wait_of(http.HttpStream.header(line, "Retry-After") ?? "") }
+    if status >= 300 && status < 400 && status != 304 {
+        let to = http.HttpStream.header(line, "Location") ?? ""
+        http.HttpStream.close(move line)
+        let on = try { http.url_text(http.resolve_location(http.parse_url(url)?, to)?) } catch { _ => "" }
+        if to.is_empty() || on.is_empty() { return (bitchord.addon.Said { why: "The addon sent BitChord on without saying where to" }, [], "") }
+        return (said, [], on)
+    }
+    said.sealed = status == 401 && (http.HttpStream.header(line, "WWW-Authenticate") ?? "").trim().lower().starts_with("bitchord")
+    let good = status == 200 || (how == "part" && status == 206)
+    if !good { http.HttpStream.close(move line); return (said, [], "") }
+    // One that doesn't do parts sends all of it from the start.
+    let skip: u64 = 0
+    if how == "part" {
+        if status == 206 {
+            let (start, whole) = span(http.HttpStream.header(line, "Content-Range") ?? "")
+            if start != from { http.HttpStream.close(move line); return (bitchord.addon.Said { why: "The addon sent another part of the song" }, [], "") }
+            said.whole = whole
+        } else {
+            skip = from
+            if http.HttpStream.framing(line) is .Sized { len } { said.whole = len }
+        }
+    }
+    let got = std.bytes.Bytes.new()
+    let over = false
+    let why = try {
+        while http.HttpStream.next_chunk(mut line)? is .Some(some) {
+            if skip >= some.len() { skip -= some.len(); continue }
+            let fresh = some.view_of()[skip..some.len()]
+            skip = 0
+            let room = most - got.len()
+            if fresh.len() > room { got.push_bytes(fresh[0..room]); over = true; break }
+            got.push_bytes(fresh)
+        }
+        ""
+    } catch { e => why_not(e) }
+    http.HttpStream.close(move line)
+    if !why.is_empty() { return (bitchord.addon.Said { why }, [], "") }
+    if over && how != "part" { return (bitchord.addon.Said { why: "The addon sent far too much" }, [], "") }
+    if got.len() == 0 && how == "ask" { return (bitchord.addon.Said { why: "The addon answered with nothing" }, [], "") }
+    (said, std.bytes.Bytes.into_vec(move got), "")
+}
+priv const SLOW: str = "The addon took too long to answer"
+/// Never says which address it was.
+priv fn why_not(e: http.ClientError) -> str {
+    if e is http.ClientError.Request { kind, .. } {
+        if kind is http.RequestError.Timeout { .. } { return SLOW }
+        if kind is http.RequestError.Tls { kind: what, .. } { for x in [http.TlsErrorKind.BadCert, .UnknownCa, .HostnameMismatch, .Expired] { if x == what { return "The addon's certificate isn't one to trust" } } }
+    }
+    if e is http.ClientError.Response { .. } { return "The addon's answer broke off" }
+    "Nothing answered at that address"
+}
+/// "bytes 5-9/20" as 5 and 20, and 0 for a size that isn't said.
+priv fn span(s: str) -> (u64, u64) {
+    if !s.starts_with("bytes ") { return (std.u64.MAX, 0) }
+    let slash = s.find("/") ?? s.len()
+    let dash = s.find("-") ?? s.len()
+    if dash > slash || slash == s.len() { return (std.u64.MAX, 0) }
+    (std.num.parse_u64(s[6..dash]) ?? std.u64.MAX, std.num.parse_u64(s[slash + 1..s.len()]) ?? 0)
+}
+/// The seconds to wait, said as such or as a date, or -1.
+priv fn wait_of(s: str) -> i64 needs { std.sys.Clock } {
+    let t = s.trim()
+    if t.is_empty() { return -1 }
+    let n = std.num.parse_f64(t) ?? -1.0
+    if n >= 0.0 && n < 1000000.0 { return std.f64.ceil(n).to_i64() }
+    let .Some(day) = http.parse_date(t) else { return -1 }
+    std.num.max((day.ns - std.sys.Clock.wall().ns) / 1_000_000_000, 0)
+}
+
+test "net: takes a part's place and a wait apart" {
+    assert span("bytes 5-9/20") == (5, 20) && span("bytes 0-1/*") == (0, 0)
+    for x in ["", "bytes", "bytes */20", "5-9/20", "bytes 5-9"] { assert span(x).0 == std.u64.MAX }
+}
+
+test "net: asks no addon outside the house without TLS" {
+    provide { std.sys.Host } {
+        let said = bitchord.addon.said(ask_addon("http://198.51.100.7/KEY/search", addon(1), ""))
+        assert said.status == 0 && said.why == bitchord.addon.PLAIN
+    }
+}

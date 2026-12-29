@@ -250,6 +250,7 @@ priv fn wanted(s: State) -> Vec<str> {
             if !all[at].art.is_empty() && !has(out, all[at].art) { out.push(all[at].art.clone()) }
         }
     }
+    addon_pictures(s, mut out)
     out
 }
 /// Notes what is on screen, for the pictures to load first. True when that changed.
@@ -318,7 +319,7 @@ priv fn tend_art(mut s: State, host: u64) -> bool needs { ui.WindowHost, bitchor
             for j in at..last { s.online.art[j] = s.online.art[j + 1].clone() }
             s.online.art.truncate(last)
         }
-        let id = bitchord.net.Net.start(url, "", "")
+        let id = ask_picture(s, url)
         if id == 0 { break }
         s.online.art.push(Art { url: url.clone(), request: id })
         under_way += 1

@@ -71,6 +71,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Exact => ("Turn on bit-perfect USB?", "It plays at full volume: turn the DAC down first")
                 .Fade => ("Crossfade", "While Automix is off")
                 .Drive { what } => drive_head(s, what)
+                .Addon { what } => addon_head(s, what)
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
             }
             one_line(mut v, "title", title, 17.0, SEMIBOLD, white(s, 1.0), room)
@@ -86,6 +87,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
     match s.menu.part {
         .Name { .. } | .Token | .LastFm | .Proxy | .Server | .Share => ()
         .Drive { what } => return drive_rows(s, what)
+        .Addon { what } => return addon_menu(s, what)
         .Tongue => {
             out.push(Choice { glyph: if s.tongue.is_empty() { .Check } else { .Leave }, label: "Off", msg: .Tongue { to: "" } })
             for t in bitchord.translate.TONGUES { out.push(Choice { glyph: if s.tongue == t.0 { .Check } else { .Lyrics }, label: t.1.clone(), msg: .Tongue { to: t.0.clone() } }) }
@@ -164,6 +166,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                     out.push(Choice { glyph, label, msg: .Save { song } })
                 }
             }
+            addon_choices(s, song, mut out)
         }
     }
     out
@@ -216,6 +219,7 @@ priv fn form_of(s: State) -> Option<Form> {
         .Server => .Some(Form { title: "Music on a server", how: "A folder on a server that speaks WebDAV, as Nextcloud and most network drives do. Its songs join your library, and each comes here before it plays. Without https only for a server at home.", hints: ["https://server/folder", "Name", "Password"], go: "Connect", msg: .JoinServer })
         .Share => .Some(Form { title: "Music on a file share", how: "A shared folder of a Windows PC or a network drive at home. Its songs join your library, and each comes here before it plays. Leave the name empty to come as a guest.", hints: ["smb://server/share/folder", "Name", "Password"], go: "Connect", msg: .JoinServer })
         .Drive { what } => drive_form(s, what)
+        .Addon { what } => addon_form(s, what)
         _ => .None
     }
 }

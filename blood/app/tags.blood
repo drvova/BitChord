@@ -125,7 +125,7 @@ fn tend_tags(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     if s.tagged >= s.songs.len() { return }
     let end = std.num.min(s.tagged + EACH, s.songs.len())
     for i in s.tagged..end {
-        if !s.songs[i].video.is_empty() || !s.songs[i].from.is_empty() { continue }
+        if !s.songs[i].video.is_empty() || !s.songs[i].from.is_empty() || of_addon(s.songs[i].far) { continue }
         tag(mut s.songs[i])
         if s.songs[i].gain is .Some(_) && s.song() == .Some(i) { set_level(s, false, i) }
     }

@@ -1,0 +1,210 @@
+/// Whether two listings are the same recording, before one is played in place of the other: `TrackMatcher.kt`. Titles
+/// are compared without what services wrap around them, but another take of a song is another song. Unlike there,
+/// Japanese in two scripts isn't recognised as the same, which only makes this find less.
+namespace bitchord.alike
+
+@derive(Eq, Show)
+pub struct Listing { pub title: str, pub artist: str = "", pub album: str = "", pub seconds: u64 = 0 }
+
+/// A title in parts: its words, the ones that make it another take, and all else that was on the wrapping.
+@derive(Eq, Show)
+pub struct Parts { pub words: Vec<str> = [], pub takes: Vec<str> = [], pub rest: Vec<str> = [] }
+
+priv const TAKES: [str; 60] = ["remix", "remixes", "rmx", "refix", "flip", "bootleg", "mashup", "medley", "live", "concert", "unplugged", "acoustic", "instrumental", "karaoke", "vocals", "vocal", "acapella", "acappella", "backing", "stems", "stem", "cover", "demo", "reprise", "remake", "rework", "extended", "edit", "version", "mix", "dub", "vip", "session", "sessions", "sped", "slowed", "reverb", "nightcore", "lofi", "orchestral", "symphonic", "part", "pt", "chapter", "カバー", "カラオケ", "リミックス", "ライブ", "アコースティック", "インスト", "バージョン", "歌ってみた", "踊ってみた", "弾いてみた", "翻唱", "现场", "混音", "커버", "라이브", "리믹스"]
+/// Those that can end a title without a bracket and mean that.
+priv const LAST_TAKES: [str; 7] = ["instrumental", "karaoke", "acapella", "acappella", "remix", "rmx", "nightcore"]
+priv const SAME: [str; 14] = ["albumversion", "originalversion", "originalmix", "singleversion", "radioversion", "radioedit", "stereoversion", "monoversion", "studioversion", "fullversion", "standardversion", "explicitversion", "deluxeversion", "originaltrack"]
+priv const LABELS: [str; 15] = ["song", "songs", "video", "audio", "lyrics", "lyric", "lyrical", "official", "full", "hd", "hq", "4k", "mp3", "ost", "soundtrack"]
+priv const WRAPPING: [str; 36] = ["official", "video", "audio", "lyrics", "lyric", "lyrical", "visualizer", "song", "songs", "full", "music", "the", "and", "from", "feat", "ft", "featuring", "with", "new", "latest", "free", "download", "remaster", "remastered", "explicit", "clean", "bonus", "track", "deluxe", "original", "album", "single", "hd", "hq", "4k", "mp3"]
+/// An album of these has nobody singing on it, whether its songs say so or not.
+priv const SILENT: [str; 7] = ["instrumental", "karaoke", "acapella", "acappella", "backing", "stems", "stem"]
+priv const EDITIONS: [str; 11] = ["album", "deluxe", "edition", "expanded", "remaster", "remastered", "version", "explicit", "clean", "bonus", "anniversary"]
+
+/// Letters of `U+00C0` to `U+017F` without their accents, a dot where there is nothing to take off.
+priv const BARE: str = "aaaaaa.ceeeeiiii.nooooo.ouuuuy..aaaaaa.ceeeeiiii.nooooo.ouuuuy.yaaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiii..jjkkkllllllllllnnnnnnnnnoooooo..rrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs"
+
+/// Small letters without accents, and the marks of other scripts as ASCII has them.
+priv fn plain(s: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b >= 0xc3 && b <= 0xc5 && i + 1 < s.len() {
+            let at = (b.to_u64() - 0xc3) * 64 + (s.byte(i + 1) & 63).to_u64()
+            if at < BARE.len() && BARE.byte(at) != '.' { out.push(BARE[at..at + 1]) } else { out.push(s[i..i + 2]) }
+            i += 2
+            continue
+        }
+        // An accent by itself.
+        if (b == 0xcc || (b == 0xcd && i + 1 < s.len() && s.byte(i + 1) < 0xb0)) && i + 1 < s.len() { i += 2; continue }
+        if b < 128 { out.push(s[i..i + 1]); i += 1; continue }
+        let end = i + 1
+        while end < s.len() && s.byte(end) & 192 == 128 { end += 1 }
+        out.push(match s[i..end] {
+            "（" | "【" | "「" | "『" => "(", "）" | "】" | "」" | "』" => ")"
+            "–" | "—" | "−" | "‐" | "‑" => "-", "’" | "‘" | "“" | "”" | "…" | "™" | "®" => "", "・" | "　" | "\u{a0}" | "〜" | "～" => " "
+            x => x
+        })
+        i = end
+    }
+    out.lower().replace("&", " and ")
+}
+/// The words in it: letters, digits and all beyond ASCII.
+priv fn words(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let one = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') { one.push(s[i..i + 1]); continue }
+        if b >= 128 {
+            if b & 192 == 128 { continue }
+            let end = i + 1
+            while end < s.len() && s.byte(end) & 192 == 128 { end += 1 }
+            one.push(s[i..end])
+            continue
+        }
+        if (b == ' ' || b == '.' || b == '~' || b == '\t' || b == '/') && !one.is_empty() { out.push(one); one = "" }
+    }
+    if !one.is_empty() { out.push(one) }
+    out
+}
+priv fn in_list(all: [str], x: str) -> bool { for a in all { if a == x { return true } }; false }
+priv fn add(mut to: Vec<str>, x: str) { if !to.contains(x) { to.push(x.clone()) } }
+
+/// Files what was in a bracket or behind a dash.
+priv fn file(s: str, mut p: Parts) {
+    let all = words(s)
+    if in_list(SAME, std.text.join(all, "")) { return }
+    let any = false
+    for w in all { if in_list(TAKES, w) { any = true; add(mut p.takes, w) } }
+    if any { return }
+    for w in all { if w.len() > 2 && !in_list(WRAPPING, w) { add(mut p.rest, w) } }
+}
+/// Cuts off who else sings on it.
+priv fn alone(s: str) -> str {
+    for w in ["feat", "ft", "featuring", "with"] {
+        let from: u64 = 0
+        while s[from..s.len()].contains(w) {
+            let i = s[from..s.len()].find(w) ?? 0
+            let at = from + i
+            let end = at + w.len()
+            let ends = end == s.len() || s.byte(end) == ' ' || s.byte(end) == '.'
+            // "With or Without You" starts so.
+            if at > 0 && s.byte(at - 1) == ' ' && ends { return s[0..at].clone() }
+            from = end
+        }
+    }
+    s.clone()
+}
+
+pub fn parts(title: str, artist: str) -> Parts {
+    let p = Parts {}
+    let s = plain(title).replace("[", "(").replace("]", ")")
+    loop {
+        // The innermost first. One that isn't shut takes the rest along.
+        let open = s.len()
+        for i in 0..s.len() { if s.byte(i) == '(' { open = i }; if s.byte(i) == ')' && open < s.len() { break } }
+        if open == s.len() { break }
+        let shut = open + (s[open..s.len()].find(")") ?? s.len() - open)
+        let inside = s[open + 1..shut].clone()
+        let who = inside.trim()
+        if !(who.starts_with("feat") || who.starts_with("ft") || who.starts_with("with ") || who.starts_with("part. ")) { file(inside, mut p) }
+        s = "${s[0..open]} ${if shut < s.len() { s[shut + 1..s.len()] } else { "" }}"
+    }
+    s = s.replace(" | ", " - ").replace(" -- ", " - ")
+    for _ in 0..3 {
+        if !s.contains(" - ") { break }
+        let at = s.find(" - ") ?? 0
+        let head = s[0..at].clone()
+        let tail = s[at + 3..s.len()].clone()
+        let named = words(plain(artist))
+        let is_artist = words(head).len() > 0
+        for w in words(head) { if !named.contains(w) { is_artist = false } }
+        if is_artist { s = tail } else { file(tail, mut p); s = head }
+    }
+    for w in words(alone(s)) { if w != "and" { p.words.push(w.clone()) } }
+    while p.words.len() > 1 {
+        let last = p.words[p.words.len() - 1].clone()
+        if in_list(LAST_TAKES, last) { add(mut p.takes, last) } else if !in_list(LABELS, last) { break }
+        p.words.truncate(p.words.len() - 1)
+    }
+    p.takes.sort_by_key(|x| x.clone())
+    p
+}
+
+/// Who is credited, a list of words each.
+priv fn names(artist: str) -> Vec<Vec<str>> {
+    let s = " ${plain(artist)} "
+    for sep in [",", ";", "/", "|", "·", "•", " and ", " x ", " vs ", " vs. ", " feat ", " feat. ", " ft ", " ft. ", " featuring ", " with "] { s = s.replace(sep, " \n ") }
+    let out: Vec<Vec<str>> = []
+    for one in s.split("\n") {
+        let long: Vec<str> = []
+        for w in words(one) { if w.len() > 1 { long.push(w.clone()) } }
+        if long.len() > 0 { out.push(long) }
+    }
+    out
+}
+/// Whether `a` has the words of `b` one after the other.
+priv fn runs(a: Vec<str>, b: Vec<str>) -> bool {
+    if b.len() > a.len() { return false }
+    for at in 0..a.len() - b.len() + 1 {
+        let same = true
+        for i in 0..b.len() { if a[at + i] != b[i] { same = false } }
+        if same { return true }
+    }
+    false
+}
+/// Whether both name one of the same people.
+pub fn shares(a: str, b: str) -> bool {
+    let have = names(b)
+    for x in names(a) { for y in have { if runs(x, y) || runs(y, x) { return true } } }
+    false
+}
+
+/// How sure it is that `got` is the recording `want` is, or none when it isn't.
+pub fn score(want: Listing, got: Listing) -> Option<i64> {
+    let a = parts(want.title, want.artist)
+    let b = parts(got.title, got.artist)
+    let x = std.text.join(a.words, "")
+    let y = std.text.join(b.words, "")
+    if x.is_empty() || y.is_empty() { return .None }
+    if x != y && (x.len() <= 3 || y.len() <= 3 || !(x.contains(y) || y.contains(x))) { return .None }
+    // An album of remixes has them without saying so on each.
+    let takes = b.takes.clone()
+    for t in parts(got.album, "").takes { if a.takes.contains(t) || in_list(SILENT, t) { add(mut takes, t) } }
+    takes.sort_by_key(|t| t.clone())
+    if takes != a.takes { return .None }
+    let sum: i64 = 100
+    let known = want.seconds > 0 && got.seconds > 0
+    let apart = if want.seconds > got.seconds { want.seconds - got.seconds } else { got.seconds - want.seconds }
+    let nobody = names(want.artist).len() == 0 || names(got.artist).len() == 0
+    let shared = !nobody && shares(want.artist, got.artist)
+    if known { if apart <= 3 { sum += 40 } else if apart <= 30 { sum += 15 } else if apart > 90 || !(shared || nobody) { return .None } }
+    if shared { sum += if names(want.artist) == names(got.artist) { 25 } else { 10 } }
+    else if !nobody { if !known || apart > 2 { return .None }; sum -= 30 }
+    let album = edition(want.album)
+    if !album.is_empty() && album == edition(got.album) { sum += 35 }
+    for w in a.rest { if b.rest.contains(w) { sum += 20; break } }
+    .Some(sum)
+}
+
+/// An album's name without which edition of it that is.
+priv fn edition(s: str) -> str { let out = ""; for w in parts(s, "").words { if !in_list(EDITIONS, w) { out.push(w) } }; out }
+
+/// Whether `got` can be played in place of `want` without anybody being asked: both say how long they are and agree
+/// within two seconds, and somebody is credited on both.
+pub fn stands_in(want: Listing, got: Listing) -> Option<i64> {
+    let apart = if want.seconds > got.seconds { want.seconds - got.seconds } else { got.seconds - want.seconds }
+    if want.seconds == 0 || got.seconds == 0 || apart > 2 || !shares(want.artist, got.artist) { return .None }
+    score(want, got)
+}
+
+/// What to look for it with.
+pub fn queries(want: Listing) -> Vec<str> {
+    let p = parts(want.title, want.artist)
+    let title = std.text.join(p.words, " ")
+    for t in p.takes { title.push(" $t") }
+    if p.words.len() == 0 { return [] }
+    let first = names(want.artist)
+    if first.len() == 0 { [title] } else { ["$title ${std.text.join(first[0], " ")}", title] }
+}

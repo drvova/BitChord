@@ -43,6 +43,16 @@ still the full one, and nothing here changes it.
   here whole before it plays, the next one while there is time. The last gigabyte stays on the device. Without https
   only for a server at home. The password is in a file of its own beside the settings, readable to nobody else, and
   in no backup.
+- Addons: music servers you add yourself, by pasting an address under Settings, Addons. BitChord comes with none and
+  suggests none. They are searched beside YouTube Music, each with its own rows or the reason it has none, and their songs
+  play, queue, go in playlists and download (into the folder "Addons") from there; the player names the addon. Whoever runs
+  one sees what you search and play. They can be ordered, switched off, renamed and removed, and asked for another quality.
+  A song comes here whole before it plays, up to 256 MB. When YouTube Music refuses a song, addons are asked for it, and
+  only a recording with the same title and singer whose length is known to be within two seconds takes its place. Outside
+  your own network an address must be HTTPS, also where an addon sends BitChord on to. An address can hold a key: it is
+  kept in a file only you can read, masked on screen, and in no backup. Not opened: streams in pieces (HLS, DASH),
+  encrypted ones, Dolby Atmos, addons that want proof from the phone's hardware, and lists of modules that run their
+  own code. Tried against a stand-in server, not with anyone's real addon.
 - Music on a file share of a Windows PC or a network drive, over SMB 2 or 3, next to WebDAV and in the same way:
   `smb://server/share/folder`, or `\\server\share\folder`, with a port after the server if it has its own. As a guest, or
   with a name (`DOMAIN\name` where there is a domain) and a password, which itself is never sent. With a name everything is
@@ -142,7 +152,8 @@ still the full one, and nothing here changes it.
 - Bit-perfect sound on Windows, macOS and iPhones, and on phones that have to have their USB port taken over for it.
 - Moving covers from Apple Music, Spotify and Tidal. The Kotlin app gets those with a token taken from their web players.
   Nor do the ones there are move on an album's page, or give the player its colours.
-- Songs from Tidal, JioSaavn and the like.
+- Songs from JioSaavn and Tidal. JioSaavn has only a private API whose links must be decrypted first, and Tidal needs a token
+  taken from its own players.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 

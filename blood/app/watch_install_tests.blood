@@ -1,0 +1,65 @@
+/// Installing on a watch, with the shell's side played by the test.
+namespace bitchord.app_tests
+
+priv fn type_watch_code(mut p: bitchord.app.Phone, code: str) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } { send(mut p.state, .MenuName { text: code.clone() }); send(mut p.state, .InstallWatch { to: .Go }) }
+
+test "app: a watch without the app is found, paired by its code and gets it, and says what goes wrong" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-fit")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        at_time(at, 1000)
+        provide { bitchord.audio.Player, Clocked(at.clone()), Offline } {
+            assert bitchord.audio.Player.open(false) == 1
+            let p = bitchord.app.Phone.new(at, std.path.join(at, "own/settings"))
+            p.opened = true
+            // Nothing happens in a build without the watch app.
+            send(mut p.state, .InstallWatch { to: .Open })
+            assert heard(mut p, "") == "" && !p.state.menu.on
+            assert heard(mut p, "install\tcan") == ""
+            send(mut p.state, .InstallWatch { to: .Open })
+            assert heard(mut p, "") == "install look"
+            assert p.state.menu.part == .WatchCode && p.state.install_says().starts_with("Looking")
+            // Nothing is sent before there is a watch and six digits, and only the ones that were typed.
+            type_watch_code(mut p, "123456")
+            assert heard(mut p, "install\thint\tslow") == "" && p.state.install_says().contains("same Wi-Fi")
+            assert heard(mut p, "install\tfound\tadb-A-1\t192.168.1.7:40001") == "" && p.state.install_says().contains("192.168.1.7:40001")
+            for bad in ["", "12345", "1234567", "12345x"] { type_watch_code(mut p, bad); assert heard(mut p, "") == "" && p.state.toast.contains("six digits") }
+            type_watch_code(mut p, "123 456")
+            assert heard(mut p, "") == "install go adb-A-1 123456" && p.state.install_says() == "Pairing…" && p.state.menu.text == ""
+            assert heard(mut p, "install\tfailed\tcode\t") == "" && p.state.install_says().contains("code wasn't right")
+            // With two of them it is the one that was chosen.
+            assert heard(mut p, "install\tfound\tadb-A-1\t192.168.1.7:40001\tadb-B-2\t192.168.1.8:40002") == ""
+            type_watch_code(mut p, "000111")
+            assert heard(mut p, "") == "" && p.state.menu.part == .WhichWatch
+            send(mut p.state, .InstallWatch { to: .On { at: 1 } })
+            assert heard(mut p, "") == "install go adb-B-2 000111"
+            // It goes on when nobody looks.
+            send(mut p.state, .CloseMenu)
+            assert heard(mut p, "install\tsending\t42") == "" && p.state.install_line() == "42%"
+            send(mut p.state, .InstallWatch { to: .Open })
+            assert heard(mut p, "") == "" && p.state.install_says().contains("42%")
+            assert heard(mut p, "install\tdone") == "" && p.state.install_says().starts_with("Installed")
+            send(mut p.state, .InstallWatch { to: .Go })
+            assert !p.state.menu.on
+            // Stopped in the middle.
+            send(mut p.state, .InstallWatch { to: .Open })
+            assert heard(mut p, "install\tfound\tadb-A-1\t192.168.1.7:40001") == "install look"
+            type_watch_code(mut p, "222333")
+            assert heard(mut p, "install\tsending\t10") == "install go adb-A-1 222333"
+            send(mut p.state, .InstallWatch { to: .Stop })
+            assert heard(mut p, "") == "install stop" && p.state.install_says().starts_with("Stopped")
+            // News that was on its way still.
+            assert heard(mut p, "install\tsending\t11 \ninstall\tdone") == "" && p.state.install_line() == ""
+            for x in [("space", "enough space"), ("key", "somebody else signed"), ("late", "timed out"), ("far", "can't be reached"), ("none", "No watch was found"), ("nowifi", "isn't on Wi-Fi"), ("lost", "broke off"), ("nowatch", "isn't a Wear OS watch"), ("refused\tINSTALL_FAILED_X", "INSTALL_FAILED_X"), ("what", "unexpected")] {
+                send(mut p.state, .InstallWatch { to: .Open })
+                let _ = heard(mut p, "install\tfailed\t${x.0}")
+                assert p.state.install_says().contains(x.1)
+            }
+            // Looking ends with the page, and why it didn't work can still be read.
+            let _ = heard(mut p, "install\tfailed\tspace")
+            send(mut p.state, .CloseMenu)
+            assert heard(mut p, "") == "install stop" && p.state.install_says().contains("enough space")
+        }
+    }
+}

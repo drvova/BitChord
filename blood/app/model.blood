@@ -118,6 +118,8 @@ pub enum Msg {
     Covers { mobile: bool }
     /// The backups in Google Drive: `drive.blood`.
     Drive { to: Ride }
+    /// The watch app on a watch that hasn't got it: `watch_install.blood`.
+    InstallWatch { to: InstallAsk }
     /// Black on white, or white on black.
     Theme
     /// Has the lyrics translated, or not, with "".
@@ -223,6 +225,7 @@ pub struct State {
     exact: Exact = Exact {}
     pub film: Film = Film {}
     drive: Drive = Drive {}
+    fitting: WatchInstall = WatchInstall {}
     /// The way out, "" for a straight one.
     pub proxy: str = ""
     fresh: Fresh = Fresh {}
@@ -396,6 +399,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_cast(mut s, bitchord.net.Line.now())
             tend_film(mut s, bitchord.net.Line.now())
             tend_drive(mut s, bitchord.net.Line.now(), bitchord.net.Line.date())
+            tend_install(mut s)
             tend_fresh(mut s, bitchord.net.Line.date())
             if s.together != s.room.on() { set_pace(mut s) }
         }
@@ -426,6 +430,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Backup => write_backup(mut s)
         .Restore => { if read_backup(mut s) { restored(mut s) } }
         .Drive { to } => ride(mut s, move to)
+        .InstallWatch { to } => ask_install(mut s, to)
         .Follow { item } => if item.browse.starts_with(ARTIST) { let text = item.title.clone(); show(mut s, .Search); let _ = update(mut s, .Search { text }) } else if !is_song(item) { s.online.open(item) } else { play_online(mut s, item) }
         .Elsewhere => if s.song() is .Some(song) {
             if !s.songs[song].video.is_empty() && !bitchord.net.Net.open(bitchord.catalog.link(s.songs[song].video)) { s.problem = .Some("No app here opens it") }
@@ -606,7 +611,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.drive.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
+    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.drive.busy() || s.fitting.busy() || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }

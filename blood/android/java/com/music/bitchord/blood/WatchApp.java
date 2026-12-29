@@ -32,7 +32,7 @@ import java.util.concurrent.TimeoutException;
  * no debugging over Wi-Fi. The app there hands what it gets to Android's installer. wear.sh puts the watch app in here.
  */
 final class WatchApp {
-    private static final String APK = "wear/BitChordWear.apk", SUM = "wear/BitChordWear.sha256";
+    static final String APK = "wear/BitChordWear.apk", SUM = "wear/BitChordWear.sha256";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** Not the one the watch's player is told things on: this takes minutes. */
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();

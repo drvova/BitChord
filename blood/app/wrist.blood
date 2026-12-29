@@ -398,6 +398,7 @@ fn State.news(mut s: State, line: str, now: i64) needs { bitchord.audio.Player, 
         // It may only be a moment. When it isn't, the watch doesn't answer.
         "far" => if !s.wrist.on { s.wrist.name = "" }
         "app" => if at.len() > 2 { s.wrist.fresher = number_at(at, 1) == 1; s.wrist.app = at[2].clone() }
+        "install" => install_news(mut s, at)
         "start" => to_wrist(mut s)
         "back" => from_wrist(mut s, number_at(at, 1) == 1)
         "lost" => if s.wrist.on { watch_lost(mut s, "The watch is out of reach") }

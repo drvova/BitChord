@@ -21,10 +21,10 @@ xcrun --sdk "$sdk" clang -target "$triple" -std=gnu23 -fobjc-arc -O2 \
     -I audio/vendor/opus/include -I audio/vendor/opus/celt -I audio/vendor/opus/silk \
     -I audio/vendor/opus/silk/float -I audio/vendor/opus/src -I audio/vendor/opus \
     -I audio/vendor/faad/include -I audio/vendor/faad/libfaad \
-    ios/main.m ios/system.m ios/player.m ios/opus.m ios/faad.m ios/net.m ios/host.m "$BLOOD_SRC/pkg/ui/mac/metal_mac.m" \
+    ios/main.m ios/system.m ios/player.m ios/opus.m ios/faad.m ios/film.m ios/net.m ios/host.m "$BLOOD_SRC/pkg/ui/mac/metal_mac.m" \
     "$out/libbitchord.a" \
     -framework UIKit -framework Metal -framework QuartzCore -framework CoreText -framework CoreGraphics \
-    -framework ImageIO -framework UniformTypeIdentifiers -framework CoreVideo -framework IOSurface \
+    -framework ImageIO -framework UniformTypeIdentifiers -framework CoreVideo -framework CoreMedia -framework IOSurface \
     -framework AVFoundation -framework MediaPlayer -framework WebKit -framework Network -framework AudioToolbox -framework CoreFoundation \
     -o "$app/BitChord"
 cp ios/Info.plist "$app/"

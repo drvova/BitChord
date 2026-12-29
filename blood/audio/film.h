@@ -67,7 +67,7 @@ typedef struct {
 } FilmYuv;
 
 // How many bytes of each plane `film_square` may read.
-static size_t film_reach(uint32_t from, uint32_t count, uint32_t top, uint32_t rows, size_t row, size_t step) {
+static inline size_t film_reach(uint32_t from, uint32_t count, uint32_t top, uint32_t rows, size_t row, size_t step) {
     return ((size_t)top + rows - 1) * row + ((size_t)from + count - 1) * step + 1;
 }
 

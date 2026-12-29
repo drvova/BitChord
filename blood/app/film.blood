@@ -30,6 +30,7 @@ struct Film {
     path: str = ""
     /// The decoder has it.
     rolls: bool = false
+    drawn: bool = false
     picture: ui.ImageId = ui.ImageId { raw: 0 }
     px: Vec<u8> = []
     /// How much of the cover it hides.
@@ -58,7 +59,7 @@ pub fn State.nap(s: State) -> i64 { s.film.nap }
 
 /// Lets go of what there is for the song before.
 fn drop_film(mut s: State) needs { bitchord.audio.Player } {
-    if s.film.rolls { bitchord.audio.Player.film_close(); s.film.rolls = false }
+    stop_film(mut s)
     if s.film.request != 0 { s.online.dropped.push(s.film.request); s.film.request = 0 }
     s.film.song = ""
     s.film.step = .Look
@@ -72,8 +73,12 @@ fn drop_film(mut s: State) needs { bitchord.audio.Player } {
     take_down(mut s)
 }
 priv fn take_down(mut s: State) { if !s.film.picture.is_none() { s.gallery.release(s.film.picture) }; s.film.picture = ui.ImageId.none(); s.film.seen = 0.0 }
-/// Out of sight the decoder is given back. The last picture stays until there is a new one.
-fn rest_film(mut s: State) needs { bitchord.audio.Player } { if s.film.rolls { bitchord.audio.Player.film_close(); s.film.rolls = false } }
+/// Out of sight the decoder is given back, unless the window was still drawn since the last time. The last picture stays.
+fn rest_film(mut s: State) needs { bitchord.audio.Player } {
+    if s.film.drawn { s.film.drawn = false; return }
+    stop_film(mut s)
+}
+priv fn stop_film(mut s: State) needs { bitchord.audio.Player } { if s.film.rolls { bitchord.audio.Player.film_close(); s.film.rolls = false } }
 /// Nothing is asked for, or shown, any more for this song.
 priv fn give_up_film(mut s: State) needs { bitchord.audio.Player } {
     let song = s.film.song.clone()
@@ -92,7 +97,7 @@ fn film_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
             switch_row(s, mut v, "mobile", "Play animated cover over cellular", .Cell, s.film.mobile, .Covers { mobile: true })
         }
     } }
-    footer(s, mut v, "covers footer", if s.film.here { "Plays the looping video a few songs have instead of a still sleeve, from a list that people keep by hand." } else { "This computer has no ffmpeg program, so covers stand still." })
+    footer(s, mut v, "covers footer", if s.film.here { "Plays the looping video a few songs have instead of a still sleeve, from a list that people keep by hand." } else { "Covers stand still on this computer. Moving ones take Linux or a Mac with the ffmpeg program installed." })
 }
 
 fn switch_covers(mut s: State, mobile: bool) needs { bitchord.audio.Player } {
@@ -192,12 +197,13 @@ priv fn film_room(s: State, more: u64) needs { std.sys.Fs } {
 fn roll_film(mut s: State, host: u64) -> bool needs { bitchord.audio.Player, ui.WindowHost } {
     if host == 0 || s.film.path.is_empty() { return false }
     // The player was put away.
-    if !s.open || !film_allowed(s) { rest_film(mut s); take_down(mut s); return false }
+    if !s.open || !film_allowed(s) { stop_film(mut s); take_down(mut s); return false }
     if !film_on_show(s) || reel_key(s) != s.film.song { return false }
     if !s.film.rolls {
         s.film.rolls = bitchord.audio.Player.film_open(std.bytes.of_str(s.film.path))
         if !s.film.rolls { give_up_film(mut s); return false }
     }
+    s.film.drawn = true
     let wait: i64 = 1
     let side = bitchord.audio.Player.film_look(mut wait)
     if side < 0 { give_up_film(mut s); return false }

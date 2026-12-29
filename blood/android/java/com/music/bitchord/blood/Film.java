@@ -25,7 +25,7 @@ final class Film extends Thread {
     private MediaCodec codec;
     private MediaFormat shape;
     // Where this round's times start, in the film's and in ours, and the last one and how far apart they are.
-    private long first = -1, round, last, apart = 41_667;
+    private long first = -1, round, last, before, apart = 100_000;
     private boolean some;
 
     Film(int id, String path) {
@@ -117,10 +117,11 @@ final class Film extends Thread {
             long time = from.getSampleTime();
             if (first < 0) first = time;
             time = Math.max(round + time - first, 0);
-            if (time > last) {
-                if (some) apart = Math.max(Math.min(time - last, 100_000), 1000);
-                last = time;
-            }
+            // They come in the decoder's order, so only the smallest step is from one picture to the next.
+            long step = Math.abs(time - before);
+            if (some && step > 1000 && step < apart) apart = step;
+            before = time;
+            last = Math.max(last, time);
             some = true;
             codec.queueInputBuffer(at, 0, size, time, 0);
             from.advance();

@@ -7,6 +7,7 @@ typedef struct {
     uint32_t frames, bits, pb, mb, kb, channels, rate;
     int32_t pred[ALAC_FRAMES], side[2][ALAC_FRAMES];
     uint16_t low[ALAC_FRAMES * 2];
+    int32_t *whole;  // where the samples go as they are too, at the top of 32 bits, or NULL
 } Alac;
 
 typedef struct { const uint8_t *b; size_t bits, at; } Bits;  // `at` past `bits` is an error; it reads as zeros
@@ -87,6 +88,7 @@ static void alac_predict(const int32_t *in, int32_t *out, uint32_t n, int16_t *c
 // Reads the settings. False for what this can't play.
 static bool alac_init(Alac *a, const uint8_t *b, size_t len) {
     if (len < 24 || b[4]) return false;
+    a->whole = NULL;
     a->frames = be32(b);
     a->bits = b[5];
     a->pb = b[6];
@@ -152,7 +154,9 @@ static uint32_t alac_decode(Alac *a, const uint8_t *b, size_t len, float *out) {
             }
             for (uint32_t s = 0; s < sides; s++) {
                 if (cut) v[s] = (int32_t)((uint32_t)v[s] << cut | a->low[i * sides + s]);
-                out[i * a->channels + places[a->channels - 1][channel + s]] = (float)v[s] * scale;
+                uint32_t to = i * a->channels + places[a->channels - 1][channel + s];
+                out[to] = (float)v[s] * scale;
+                if (a->whole) a->whole[to] = (int32_t)((uint32_t)v[s] << (32 - a->bits));
             }
         }
         channel += sides;

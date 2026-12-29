@@ -1,0 +1,141 @@
+/// A DAC that is not there, and the real player: `audio/exact.h`, and what the app says of it.
+namespace bitchord.exact_tests
+
+layer Quiet: bitchord.net.Net {
+    fn start(_url: str, _body: str, _who: str) -> u32 { 1 }
+    fn check(_id: u32) -> bitchord.net.Reply { .Failed }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+
+layer Nobody: bitchord.net.Line {
+    fn dial(_url: str, _token: str) -> bool { false }
+    fn hang_up() {}
+    fn tone() -> bitchord.net.Tone { .Down }
+    fn say(_text: str) {}
+    fn hear() -> Option<(str, i64)> { .None }
+    fn now() -> i64 { 0 }
+    fn date() -> i64 { 1700000000 }
+    fn fresh() -> str { "d1" }
+}
+
+/// The sound itself, which uses every bit there is.
+priv fn noise(bytes: u64, from: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let x = from
+    for _ in 0..bytes { x = (x * 1103515245 + 12345) % 2147483648; out.push((x / 65536 % 256).to_u8()) }
+    out
+}
+
+priv fn wav(rate: u32, bits: u32, sides: u32, sound: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_str("RIFF")
+    b.push_u32_le(36 + sound.len().to_u32())
+    b.push_str("WAVEfmt ")
+    b.push_u32_le(16)
+    b.push_u16_le(1)
+    b.push_u16_le(sides.to_u16())
+    b.push_u32_le(rate)
+    b.push_u32_le(rate * sides * bits / 8)
+    b.push_u16_le((sides * bits / 8).to_u16())
+    b.push_u16_le(bits.to_u16())
+    b.push_str("data")
+    b.push_u32_le(sound.len().to_u32())
+    b.push_bytes(sound)
+    std.bytes.Bytes.into_vec(move b)
+}
+
+priv fn take(bytes: u64) -> Vec<u8> needs { bitchord.audio.Player } {
+    let out: Vec<u8> = Vec.filled(bytes, 9u8)
+    let got = bitchord.audio.Player.exact_take(mut out)
+    if got == 0 { [] } else { out }
+}
+
+priv fn send(mut s: bitchord.app.State, move msg: bitchord.app.Msg) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let _ = bitchord.app.update(mut s, move msg)
+}
+/// The window's thread notes at its next look what came of it.
+priv fn play(mut s: bitchord.app.State, song: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    send(mut s, .Play { song })
+    send(mut s, .Tick)
+}
+
+test "exact: a DAC gets each song's own samples, and all else falls back" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Nobody, Quiet } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-exact")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let one = noise(44100 * 4 * 2, 1)
+        let two = noise(96000 * 6 * 2, 2)
+        std.sys.Fs.write(std.path.join(dir.path(), "A - One.wav"), wav(44100, 16, 2, one))?
+        std.sys.Fs.write(std.path.join(dir.path(), "B - Two.wav"), wav(96000, 24, 2, two))?
+        std.sys.Fs.write(std.path.join(dir.path(), "C - Three.wav"), wav(48000, 16, 6, noise(48000 * 12, 3)))?
+
+        assert bitchord.audio.Player.open(false) == 1
+        let s = bitchord.app.State.new(dir.path(), std.path.join(dir.path(), "settings"))
+        s.exact.can = bitchord.audio.Player.exact_can()
+        send(mut s, .Rescan)
+        assert !s.exact.on && s.exact_line().contains("switches off the equalizer")
+        assert !s.save().contains("exact")
+
+        // On, with nothing plugged in: as usual.
+        bitchord.audio.Player.exact_pretend(0, 0)
+        send(mut s, .Exact { on: true })
+        assert s.exact.on && s.exact.now.why == .NoDac && s.save().contains(" exact=1")
+        play(mut s, 0)
+        assert s.now.playing && !s.straight() && take(400).len() == 0
+
+        // A DAC: the song's own bytes, whatever the settings say, and across a pause and a jump.
+        bitchord.audio.Player.exact_pretend(96000, 24)
+        send(mut s, .Volume { to: 0.3 })
+        send(mut s, .Preset { index: 2 })
+        send(mut s, .Exact { on: true })
+        play(mut s, 0)
+        assert s.straight() && s.straight_name() == "Test DAC · 44.1 kHz · 16-bit · bit-perfect"
+        assert s.exact_line().starts_with("Test DAC · 44.1 kHz · 16-bit. Bit-perfect.")
+        assert take(4000) == one[0..4000]
+        send(mut s, .Toggle)
+        assert take(400) == Vec.filled(400, 0u8) && s.exact.on
+        send(mut s, .Toggle)
+        assert take(4000) == one[4000..8000]
+        send(mut s, .Seek { to: 0.5 })
+        assert take(4000) == one[176400..180400]
+
+        // The next one has another rate and depth. It comes whole, after the last of this one.
+        send(mut s, .Tick)
+        assert bitchord.audio.now().armed
+        let rest = take(one.len() - 180400)
+        assert rest == one[180400..one.len()]
+        for _ in 0..6 { let _ = take(400); send(mut s, .Tick) }
+        assert s.song() == .Some(1) && s.now.playing && s.straight_name() == "Test DAC · 96 kHz · 24-bit · bit-perfect"
+        send(mut s, .Seek { to: 0.0 })
+        assert take(6000) == two[0..6000]
+
+        // More than two channels go the usual way.
+        play(mut s, 2)
+        assert s.now.playing && !s.straight() && s.exact.now.why == .Source && s.exact_line().contains("plays as usual")
+        // And so does what is too fast for this one.
+        bitchord.audio.Player.exact_pretend(48000, 24)
+        send(mut s, .Exact { on: true })
+        play(mut s, 1)
+        assert s.now.playing && s.exact.now.why == .Unfit
+        assert s.exact_line() == "Test DAC doesn't take 96 kHz with 24 bits, so this song plays as usual."
+
+        // Pulled out of a song: it stops, and says so.
+        play(mut s, 0)
+        assert s.straight()
+        bitchord.audio.Player.exact_pretend(0, 0)
+        send(mut s, .Tick)
+        assert !s.now.playing && !s.straight() && s.exact.now.why == .NoDac
+        send(mut s, .Toggle)
+        send(mut s, .Tick)
+        assert s.now.playing && !s.straight()
+
+        // Off again in the middle: it goes on the usual way.
+        bitchord.audio.Player.exact_pretend(48000, 24)
+        send(mut s, .Exact { on: true })
+        assert s.straight()
+        send(mut s, .Exact { on: false })
+        assert s.now.playing && !s.straight() && !s.now.exact && !s.save().contains("exact")
+        bitchord.audio.Player.play(false)
+    } }
+}

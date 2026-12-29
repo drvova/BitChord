@@ -20,6 +20,7 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
             switch_row(s, mut v, "sing", "Take the voice out", .RowMic, s.sing, .Sing)
         } }
         footer(s, mut v, "sound footer", "Loudness is what YouTube measured, or a file's ReplayGain tag. Spatial sound is for headphones. Taking the voice out works where it is in the middle of the mix, and stays on until the app closes.")
+        exact_settings(s, mut v, card)
         heading(s, mut v, "between heading", "BETWEEN SONGS")
         v.col("between", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
             switch_row(s, mut v, "blend", "Automix", .Mix, s.blend, .Blend)

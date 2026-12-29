@@ -47,6 +47,12 @@ still the full one, and nothing here changes it.
   here, so mixes, equalizer and online songs all go there, and its volume is the slider's. It is a few seconds behind:
   so are pause and skip, and the lyrics run ahead of it. Not on Windows, and an iPhone finds none until Apple grants
   the app multicast.
+- Bit-perfect USB, off at first: a DAC on USB gets a song's own samples, from FLAC, WAV and Apple Lossless, and is opened at each song's
+  rate and depth. Nothing touches them, so the equalizer, mixes, speed and BitChord's volume are off meanwhile, and there is
+  a short silence where the rate changes. The settings say what is happening, and why when a song goes the usual way. MP3, AAC, Vorbis and
+  Opus, so all of YouTube Music, are not lossless: they go at their own rate, rounded once to 24 bits. It needs Android 14 and a phone
+  whose maker built it in, or Linux, where the DAC must be free (`BITCHORD_DAC=hw:1,0` names one that isn't on USB). Not tried with
+  a real DAC yet: on Linux what ALSA gives out was compared, byte for byte, with what `ffmpeg` decodes.
 - A proxy, HTTP or SOCKS5, with a login where it wants one. Everything goes through it or not at all, except Google's
   sign-in page on the phones, which is the system's browser, and speakers at home.
 - A look for a newer version once a day, among this repository's releases with a tag like `blood-v0.2`. It opens the page.
@@ -102,7 +108,8 @@ still the full one, and nothing here changes it.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
 - Installing the watch app from the phone the first time. That takes a computer.
 - Backups to Google Drive, which need a key that belongs to the Kotlin app. Telling YouTube what you played.
-- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, files over SMB, and moving covers.
+- Songs from Tidal, JioSaavn and the like, casting to a Chromecast, files over SMB, and moving covers.
+- Bit-perfect sound on Windows, macOS and iPhones, and on phones that have to have their USB port taken over for it.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 

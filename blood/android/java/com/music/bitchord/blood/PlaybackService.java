@@ -156,9 +156,13 @@ public final class PlaybackService extends Service {
     void show(MainActivity.Card card) {
         long now = SystemClock.elapsedRealtime();
         boolean playing = card != null && card.playing(), here = card == null || !card.onWatch();
-        // The watch has only this phone to get its songs from.
-        if (playing || !here) quiet = now;
-        if (card == null || now - quiet > PATIENCE) { stopSelf(); return; }
+        if (playing) quiet = now;
+        if (card == null || now - quiet > PATIENCE) {
+            // The watch has only this phone to get its songs from, so without it the song waits here.
+            if (!here) Wrist.back();
+            stopSelf();
+            return;
+        }
         if (!here && focused) { audio.abandonAudioFocusRequest(focus); focused = resume = false; }
         volume(here);
         if (playing && here && !focused) {

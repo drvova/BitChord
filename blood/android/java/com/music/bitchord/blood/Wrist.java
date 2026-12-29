@@ -85,6 +85,8 @@ final class Wrist {
         wake();
     }
 
+    /** Brings the song back here, paused. */
+    static void back() { tell("back\t0"); wake(); }
     static void tell(String line) { news = news.isEmpty() ? line : news + "\n" + line; }
     private static void wake() { if (MainActivity.on != null) MainActivity.on.order(MainActivity.NONE, 0); }
 
@@ -199,7 +201,11 @@ final class Wrist {
     /** The watch wants to be what plays. */
     static void start(Context c) {
         // It is there, whatever was heard of it before.
-        if (name.isEmpty()) name = "Watch";
+        if (name.isEmpty()) {
+            name = "Watch";
+            // The app doesn't start on a watch it hasn't heard of.
+            tell(toldNear = "near\t" + name);
+        }
         tell("start");
         wake();
         MainActivity.Card card = MainActivity.on == null ? null : MainActivity.Card.read();

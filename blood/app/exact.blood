@@ -1,0 +1,83 @@
+/// Bit-perfect sound to a USB DAC, `BitPerfectOutput.kt`: `audio/exact.h` does it, and this says what it does. While a
+/// DAC is there nothing touches the songs: no volume, equalizer, levelling, speed, silences, mixes or voice.
+namespace bitchord.app
+
+struct Exact {
+    on: bool = false
+    /// This device has a way to do it.
+    can: bool = false
+    now: bitchord.audio.Straight = bitchord.audio.Straight {}
+    /// There was a DAC for songs at the last look.
+    ready: bool = false
+}
+
+/// The DAC is still held on to, though nothing plays.
+fn Exact.busy(e: Exact) -> bool { e.now.open }
+
+/// Songs go to the DAC now.
+pub fn State.straight(s: State) -> bool { s.exact.on && s.exact.now.why == .Plays }
+
+/// Does as the setting says.
+fn set_exact(mut s: State) needs { bitchord.audio.Player } {
+    s.exact.can = bitchord.audio.Player.exact_can()
+    if !s.exact.can { s.exact.on = false }
+    bitchord.audio.Player.exact(s.exact.on)
+    s.exact.now = bitchord.audio.straight()
+    if !s.wrist.on { s.now = bitchord.audio.now() }
+    forget_next(mut s)
+}
+
+fn tend_exact(mut s: State) needs { bitchord.audio.Player } {
+    if !s.exact.on { return }
+    bitchord.audio.Player.exact_tend()
+    s.exact.now = bitchord.audio.straight()
+    // The handover was planned for the other way.
+    let ready = bitchord.audio.now().exact
+    if ready != s.exact.ready { s.exact.ready = ready; forget_next(mut s) }
+    if s.exact.now.gone { if !s.wrist.on { s.now = bitchord.audio.now() }; s.say("${s.exact.now.name} is gone") }
+}
+
+priv fn rate_name(hz: u64) -> str {
+    let after = "${hz % 1000 + 1000}"
+    let end: u64 = 4
+    while end > 1 && after[end - 1..end] == "0" { end -= 1 }
+    if end == 1 { "${hz / 1000} kHz" } else { "${hz / 1000}.${after[1..end]} kHz" }
+}
+
+/// Where the sound goes and how, short: under the player's buttons.
+pub fn State.straight_name(s: State) -> str {
+    let e = s.exact.now
+    "${e.name} · ${rate_name(e.rate)} · ${e.bits}-bit${if e.own > 0 { " · bit-perfect" } else { "" }}"
+}
+
+/// What is happening now, and why it is not bit-perfect when it isn't.
+pub fn State.exact_line(s: State) -> str {
+    let e = s.exact.now
+    match e.why {
+        .Off => "Sends songs to a USB DAC as they are, at their own rate and depth. It switches off the equalizer, equal loudness, spatial sound, taking the voice out, speed, skipping silence, crossfades, Automix and BitChord's volume: the DAC gets the music at full volume."
+        .NoDac => "No USB DAC is plugged in, so songs play as usual."
+        .Plays => "${e.name} · ${rate_name(e.rate)} · ${e.bits}-bit. ${if e.own == 0 { "Not bit-perfect: this song isn't lossless, so its sound is rounded to whole numbers, once." } else if e.own < e.bits { "Bit-perfect: the song's ${e.own} bits, and zeros after them." } else { "Bit-perfect." }} The rest of these settings, down to the speed, has no part in it."
+        .Waits => "Songs go to ${e.name} as they are."
+        .Coming => "Waits for ${e.name} to be free."
+        .Busy => "Something else uses ${e.name}, so this song plays as usual."
+        .Unfit => "${e.name} doesn't take ${rate_name(e.rate)}${if e.own == 0 { "" } else { " with ${e.own} bits" }}, so this song plays as usual."
+        .Source => "This one is live, or has more than two channels, so it plays as usual."
+        .Speaker => "The sound goes to a speaker on your network."
+        .Elsewhere => "You chose another output. ${e.name} is on the player's list of them."
+        .Failed => "${e.name} couldn't be opened, or didn't stay open, so this song plays as usual."
+    }
+}
+
+priv fn exact_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
+    if !s.exact.can { return }
+    heading(s, mut v, "dac heading", "USB DAC")
+    v.col("dac", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+        switch_row(s, mut v, "exact", "Bit-perfect USB", .Headphones, s.exact.on, if s.exact.on { .Exact { on: false } } else { .Pick { part: .Exact } })
+    } }
+    footer(s, mut v, "dac footer", s.exact_line())
+}
+
+/// In place of the volume's slider, which does nothing now.
+priv fn own_volume(s: State, mut v: ui.View<Msg>) {
+    v.row("level", ui.Box { align: .Center, justify: .Center }) { mut v => words(mut v, "text", "Set the volume on the DAC", 14.0, REGULAR, white(s, 0.6)) }
+}

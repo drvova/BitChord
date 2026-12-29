@@ -39,7 +39,7 @@ struct Wrist {
     heard: bool = false
     /// It played its last song to the end.
     ended: bool = false
-    repeat: bitchord.queue.Repeat = .Off
+    repeat: u64 = 0
     passing: Vec<Passing> = []
     /// Its volume, out of so much.
     level: u64 = 0
@@ -125,13 +125,14 @@ fn put_there(mut s: State, at: f64, playing: bool) needs { bitchord.audio.Player
     hold(mut s, song, s.queue.at)
     for (x, i) in to_follow(s) { hold(mut s, x, i) }
     s.wrist.target = s.wrist.held[0].id
-    s.wrist.repeat = s.queue.repeat
+    s.wrist.repeat = repeat_number(s)
     let all = "load\t${(at * 1000.0).to_i64()}\t${bit(playing)}\t${repeat_number(s)}"
     for h in s.wrist.held { all.push("\n${track_line(s, h)}") }
     s.wrist.orders.push(all)
 }
 priv fn hold(mut s: State, song: u64, at: u64) { s.wrist.given += 1; s.wrist.held.push(Held { id: s.wrist.given, song, at }) }
-priv fn repeat_number(s: State) -> u64 { match s.queue.repeat { .Off => 0, .One => 1, .All => 2 } }
+/// With the timer on for the end of this song, it ends.
+priv fn repeat_number(s: State) -> u64 { if s.sleep == .End { return 0 }; match s.queue.repeat { .Off => 0, .One => 1, .All => 2 } }
 /// The ending is only a hint for the watch, which looks at the bytes.
 priv fn track_line(s: State, h: Held) -> str {
     let x = s.songs[h.song]
@@ -210,6 +211,7 @@ fn on_wrist(mut s: State, msg: Msg) -> bool needs { bitchord.audio.Player, std.s
             true
         }
         // Another place was chosen. The rest of it goes on here.
+        .Exact { on } => { if on { from_wrist(mut s, true) }; false }
         .UseOutput { .. } | .Cast { .. } | .StartParty | .JoinParty => { from_wrist(mut s, true); false }
         _ => false
     }
@@ -239,7 +241,8 @@ fn tend_wrist(mut s: State, now: i64) needs { bitchord.audio.Player, bitchord.ne
         if s.now.playing && now - std.num.max(w.at, s.wrist.asked) > (if w.advancing { SPEAKS_MS } else { FILLS_MS }) { watch_lost(mut s, "The watch doesn't answer"); return }
         keep_ahead(mut s)
     }
-    if s.wrist.repeat != s.queue.repeat { s.wrist.repeat = s.queue.repeat; s.wrist.orders.push("repeat\t${repeat_number(s)}") }
+    let repeat = repeat_number(s)
+    if s.wrist.repeat != repeat { s.wrist.repeat = repeat; s.wrist.orders.push("repeat\t$repeat") }
     bring_over(mut s)
 }
 
@@ -440,7 +443,8 @@ priv fn use_place(mut s: State, id: i32) needs { bitchord.audio.Player } {
     s.outputs = s.look_for_outputs()
 }
 priv fn choose(mut s: State, id: i32) needs { bitchord.audio.Player } {
-    if id == s.wrist.place { return }
+    // While a DAC has the sound, the same place as before is another one.
+    if id == s.wrist.place && !s.straight() { return }
     if !bitchord.audio.Player.use_id(id) { s.say("Can't play there"); s.wrist.place = 0 } else { s.wrist.place = id }
     s.wrist.orders.push("place\t${s.wrist.place}")
 }

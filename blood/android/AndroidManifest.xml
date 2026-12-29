@@ -48,6 +48,23 @@
             android:name=".PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <!-- Not exported: the launcher's buttons are this app's own intents, and the system reaches it all the same. -->
+        <receiver android:name=".Widget$Row" android:exported="false" android:label="Now playing 4×1">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_media_pill" />
+        </receiver>
+        <receiver android:name=".Widget$Square" android:exported="false" android:label="Now playing 2×2">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_media_square" />
+        </receiver>
+        <service
+            android:name=".Tile"
+            android:exported="true"
+            android:icon="@drawable/ic_notification_logo"
+            android:label="BitChord"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
         <!-- The watch's buttons. Play services is who calls it, and only for an app of this name and key. -->
         <service
             android:name=".WatchService"

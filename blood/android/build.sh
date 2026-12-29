@@ -8,13 +8,19 @@ cd "$(dirname "$0")/.."
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
 out=${1:-target/android}
-mkdir -p "$out/lib/arm64-v8a" "$out/res/mipmap-xxxhdpi" "$out/res/drawable-xhdpi" "$out/res/values" "$out/assets/fonts"
+mkdir -p "$out/lib/arm64-v8a" "$out/res/mipmap-xxxhdpi" "$out/res/drawable-xhdpi" "$out/res/values" "$out/res/drawable" "$out/res/layout" "$out/res/xml" "$out/res/font" "$out/assets/fonts"
 
 blood build bitchord.android --emit cdylib --target android-arm64 -o "$out/lib/arm64-v8a/libapp.so"
 
 # The Kotlin app's own icon and typefaces, so there is one copy of each.
 for cut in regular medium semibold bold; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$out/assets/fonts/"; done
 cp ../app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp "$out/res/mipmap-xxxhdpi/"
+# And its widgets.
+kotlin=../app/src/main/res
+for what in pill compact pill_preview compact_preview; do cp "$kotlin/layout/widget_media_$what.xml" "$out/res/layout/"; done
+cp "$kotlin/xml/widget_media_pill.xml" "$kotlin/xml/widget_media_square.xml" "$out/res/xml/"
+cp "$kotlin"/drawable/ic_widget_*.xml "$kotlin"/drawable/widget_*.xml "$kotlin/drawable/ic_notification_logo.xml" "$out/res/drawable/"
+cp "$kotlin/font/sf_pro_display_semibold.otf" "$out/res/font/"
 cp ../tv/src/main/res/drawable-xhdpi/tv_banner.png "$out/res/drawable-xhdpi/"
 
 # Each library is checked against its sum, and opened up in a folder of its own.
@@ -44,7 +50,7 @@ while read -r sum path; do
     esac
 done < android/libraries.txt
 
-cp android/watch.xml "$out/res/values/"
+cp android/watch.xml android/widget.xml "$out/res/values/"
 "$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
 rm -rf "$out/gen" "$out/classes"
 mkdir -p "$out/gen" "$out/classes"

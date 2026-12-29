@@ -30,6 +30,7 @@ still the full one, and nothing here changes it.
 - Spatial sound for headphones, as the Kotlin app makes it. And taking the voice out: not with the Kotlin app's model, but by
   turning down what both sides have in common between the bass and the hiss. It works where the voice is in the middle
   of the mix, takes other things there with it, and does nothing for a song in mono.
+- On Android, two widgets for the home screen, which are the Kotlin app's own layouts, and a tile among the quick settings.
 - A sleep timer, in the menu of the playing song: after some minutes, with a fade, or when the song is over.
 - Smaller streams to save data, set apart for Wi-Fi and mobile data on the phones.
 - Lyrics from an `.lrc` file next to the song, word by word when it has word times.
@@ -91,7 +92,7 @@ still the full one, and nothing here changes it.
 - Playing on the watch itself, picking the phone's output from there, and updating the watch app from the phone.
   The watch's queue has no covers.
 - Backups to Google Drive, which need a key that belongs to the Kotlin app. Telling YouTube what you played.
-- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting, files over SMB, moving covers, and widgets.
+- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting, files over SMB, and moving covers.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 

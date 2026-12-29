@@ -160,7 +160,7 @@ public final class PlaybackService extends Service {
         }
         if (playing || noisy) hold(playing);
         tell(card, now);
-        String song = card.title + "\n" + card.artist + "\n" + card.duration;
+        String song = about(card);
         if (!song.equals(artOf)) { artOf = song; art = null; looks = 0; }
         // From the network it takes a moment, and some songs have none.
         if (art == null && looks < 40) {
@@ -178,6 +178,10 @@ public final class PlaybackService extends Service {
         session.setMetadata(about.build());
         getSystemService(NotificationManager.class).notify(ID, notification(card));
     }
+
+    /** The cover of a song, once it is here. */
+    Bitmap cover(MainActivity.Card card) { return card != null && artOf.equals(about(card)) ? art : null; }
+    private static String about(MainActivity.Card card) { return card.title + "\n" + card.artist + "\n" + card.duration; }
 
     /** The system counts on by itself, so it is told of a change and not of every second. */
     private void tell(MainActivity.Card card, long now) {

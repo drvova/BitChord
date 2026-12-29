@@ -132,16 +132,7 @@ final class Watch {
             // Nothing is open here, and a watch can't open it.
             said = "";
         } else switch (what) {
-            case "toggle":
-                app.order(card.playing() ? MainActivity.PAUSE : MainActivity.PLAY, 0);
-                // Android may refuse the service from here, and without it the music would stop at some point by itself.
-                if (!card.playing() && app.stranded()) app.order(MainActivity.PAUSE, 0);
-                break;
-            case "next": app.order(MainActivity.NEXT, 0); break;
-            case "previous": app.order(MainActivity.BACK, 0); break;
-            case "shuffle": app.order(MainActivity.SHUFFLE, 0); break;
-            case "like": app.order(MainActivity.LIKE, 0); break;
-            case "repeat": app.order(MainActivity.REPEAT, 0); break;
+            case "toggle": case "next": case "previous": case "shuffle": case "like": case "repeat": MainActivity.press(what); break;
             case "seek": if (number(value, -1) >= 0) app.order(MainActivity.SEEK, number(value, 0) / 1000.0); break;
             case "skip_to": if (number(value, -1) >= 0) app.order(MainActivity.JUMP, number(value, 0)); break;
             case "queue": queue(c, card); return;

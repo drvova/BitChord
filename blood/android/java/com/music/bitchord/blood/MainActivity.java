@@ -52,6 +52,7 @@ public final class MainActivity extends NativeActivity {
         if (on == this) on = null;
         stopService(new Intent(this, PlaybackService.class));
         Watch.show(this, null);
+        Widget.show(this, null, null);
         super.onDestroy();
     }
 
@@ -99,9 +100,30 @@ public final class MainActivity extends NativeActivity {
         if (service != null) service.show(card);
         else if (card != null && card.playing()) PlaybackService.start(this);
         Watch.show(this, card);
+        Widget.show(this, card, service == null ? null : service.cover(card));
         if (!away) handler.postDelayed(look, 500);
         // With nothing playing for long the service stops, and then this does.
         else if (service != null || PlaybackService.starting) handler.postDelayed(look, card != null && card.playing() ? 250 : 1000);
+    }
+
+    /** A button of a widget, the tile or the watch, by its name. False when nothing is open that it could be for. */
+    static boolean press(String button) {
+        Card card = on == null ? null : Card.read();
+        if (card == null) return false;
+        switch (button) {
+            case "toggle":
+                on.order(card.playing() ? PAUSE : PLAY, 0);
+                // Android may refuse the service from here, and without it the music would stop at some point by itself.
+                if (!card.playing() && on.stranded()) on.order(PAUSE, 0);
+                break;
+            case "next": on.order(NEXT, 0); break;
+            case "previous": on.order(BACK, 0); break;
+            case "shuffle": on.order(SHUFFLE, 0); break;
+            case "like": on.order(LIKE, 0); break;
+            case "repeat": on.order(REPEAT, 0); break;
+            default: return false;
+        }
+        return true;
     }
 
     /** Out of sight, and without the service that keeps the music going. */

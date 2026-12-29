@@ -1,0 +1,36 @@
+namespace bitchord.spotify_tests
+
+priv const ID: str = "37i9dQZF1DXcBWIGoYBM5M"
+
+test "spotify: a link has to be Spotify's and name a playlist" {
+    for x in ["https://open.spotify.com/playlist/$ID", " https://open.spotify.com/intl-de/playlist/$ID?si=1 ", "spotify:playlist:$ID", "http://spotify.com/playlist/$ID/", "https://OPEN.Spotify.com/playlist/$ID"] { assert bitchord.spotify.playlist_id(x) == .Some(ID.clone()) }
+    for x in ["", ID, "https://spotify.com.evil.test/playlist/$ID", "https://evilspotify.com/playlist/$ID", "https://evil.test/spotify.com/playlist/$ID", "https://open.spotify.com/album/$ID", "https://open.spotify.com/playlist/short", "https://open.spotify.com/playlist/${ID}x", "https://open.spotify.com/?a=/playlist/$ID", "spotify:playlist:"] { assert bitchord.spotify.playlist_id(x) == .None }
+}
+
+test "spotify: reads the page and what follows it" {
+    let page = "<html><script id=\"__NEXT_DATA__\" type=\"application/json\">{\"props\":{\"pageProps\":{\"state\":{\"data\":{\"entity\":{\"name\":\"Mine\",\"trackList\":[{\"title\":\"One\",\"subtitle\":\"A,\u{00A0}B\"},{\"title\":\" \"}]}},\"settings\":{\"session\":{\"accessToken\":\"tok\"}}}}}}</script></html>"
+    let .Some(p) = bitchord.spotify.read(std.bytes.of_str(page)) else { assert false; return }
+    assert p.name == "Mine" && p.token == "tok" && p.tracks == [bitchord.spotify.Track { title: "One", artist: "A, B" }]
+    for end in 0..page.len() { if page.is_char_boundary(end) { assert bitchord.spotify.read(std.bytes.of_str(page[0..end])) is .None || end > page.len() - 8 } }
+    let (more, n, total) = bitchord.spotify.read_more(std.bytes.of_str("{\"data\":{\"playlistV2\":{\"content\":{\"totalCount\":102,\"items\":[{\"itemV2\":{\"data\":{\"name\":\"Two\",\"artists\":{\"items\":[{\"profile\":{\"name\":\"C\"}},{\"profile\":{\"name\":\"D\"}}]}}}},{\"itemV2\":{}}]}}}}"))
+    assert more == [bitchord.spotify.Track { title: "Two", artist: "C, D" }] && n == 2 && total == 102
+    let (none, zero, _) = bitchord.spotify.read_more(std.bytes.of_str("nonsense"))
+    assert none.len() == 0 && zero == 0
+    assert bitchord.spotify.more(ID, 100).starts_with("https://api-partner.spotify.com/pathfinder/v1/query?operationName=fetchPlaylist&variables=%7B")
+}
+
+priv fn hit(title: str, artist: str) -> bitchord.catalog.Item { bitchord.catalog.Item { title: title.clone(), subtitle: "$artist • 3:00", video: "$title/$artist" } }
+priv fn picks(title: str, artist: str, found: [bitchord.catalog.Item]) -> str {
+    if bitchord.spotify.best(bitchord.spotify.Track { title: title.clone(), artist: artist.clone() }, found) is .Some(x) { x.video.clone() } else { "" }
+}
+
+test "spotify: takes the same recording, and else the first that was found" {
+    let all = [hit("Song (Live at Home)", "Ann"), hit("Song", "Somebody Else"), hit("Song (feat. Bob)", "Ann & Bob"), hit("Longer Song", "Ann")]
+    assert picks("Song", "Ann", all) == "Song (feat. Bob)/Ann & Bob"
+    assert picks("Song - Live", "Ann, Bob", all) == "Song (Live at Home)/Ann"
+    assert picks("Song - Remastered 2011", "ANN", all) == "Song (feat. Bob)/Ann & Bob"
+    assert picks("Longer Song!", "Ann", all) == "Longer Song/Ann"
+    assert picks("Nothing Like It", "Zoe", all) == "Song (Live at Home)/Ann"
+    assert picks("Song", "Ann", []) == ""
+    assert picks("夜に駆ける", "YOASOBI", [hit("Other", "YOASOBI"), hit("夜に駆ける", "YOASOBI")]) == "夜に駆ける/YOASOBI"
+}

@@ -62,6 +62,16 @@ pub enum Msg {
     UseCookie
     /// Puts the sign-in sheet away.
     Unsign
+    /// Shows the sheet that imports a playlist, or puts it away.
+    Import { on: bool }
+    /// What is in its field.
+    ImportLink { text: str }
+    StartImport
+    StopImport
+    /// A playlist kept on this device.
+    OpenList { at: u64 }
+    /// Removes the open one.
+    RemoveList
     /// Downloads the current song, calls that off, or removes the file.
     Download
     /// Songs like the last one at the end of the queue, or not.
@@ -78,6 +88,9 @@ pub struct State {
     pub query: str = ""
     pub tab: Tab = .Home
     pub online: Online = Online {}
+    /// The playlists kept on this device.
+    pub lists: Vec<List> = []
+    pub import: Import = Import {}
     pub all_matches: bool = false
     pub outputs: Vec<bitchord.audio.Output> = []
     pub sheet: bool = false
@@ -204,6 +217,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_ahead(mut s)
             tend_saving(mut s)
             tend_account(mut s)
+            tend_import(mut s)
             let who = s.who.clone()
             s.online.poll(who)
             follow_source(mut s)
@@ -223,6 +237,12 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             s.note = ""
         }
         .UseCookie => { let whole = s.cookie.clone(); if try_cookie(mut s, whole) { s.cookie = "" } }
+        .Import { on } => { s.import.sheet = on; if on && !s.import.busy() { s.import.note = "" } }
+        .ImportLink { text } => { s.import.link = move text; if !s.import.busy() { s.import.note = "" } }
+        .StartImport => begin_import(mut s)
+        .StopImport => stop_import(mut s, "")
+        .OpenList { at } => open_list(mut s, at)
+        .RemoveList => remove_list(mut s)
         .Download => if s.song() is .Some(song) { download(mut s, song) }
         .Radio => {
             s.radio = !s.radio
@@ -309,7 +329,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.restore(read(s.settings)); s.remember(); equalise(s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); equalise(s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -317,7 +337,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0) && !s.ticking
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -336,6 +356,7 @@ priv fn show(mut s: State, tab: Tab) {
     s.tab = tab
     s.open = false
     s.sheet = false
+    s.import.sheet = false
     s.online.leave()
     if tab != .Search && !s.query.is_empty() { s.query = ""; s.online.search(""); filter(mut s) }
     ask_for_tab(mut s)

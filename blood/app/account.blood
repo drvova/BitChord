@@ -23,7 +23,7 @@ pub const SHELVES: [(str, str, Icon); 6] = [
 
 priv const ASKS: u64 = 4
 
-priv fn beside(s: State, name: str) -> str { if s.settings.is_empty() { "" } else { std.path.join(std.path.parent(s.settings) ?? ".", name) } }
+fn beside(s: State, name: str) -> str { if s.settings.is_empty() { "" } else { std.path.join(std.path.parent(s.settings) ?? ".", name) } }
 
 /// Takes up the sign-in kept from last time.
 fn State.remember(mut s: State) needs { std.sys.Fs } {

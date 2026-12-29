@@ -105,7 +105,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
         } else {
             page(s, mut v, width)
             bars(s, mut v, width)
-            if s.signing == .Paste { cookie_sheet(s, mut v, width) }
+            if s.signing == .Paste { cookie_sheet(s, mut v, width) } else if s.import.sheet { import_sheet(s, mut v, width) }
         }
     }
 }
@@ -157,6 +157,12 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
     }
     v.scroll("list", ui.Box { h: .Fill }) { mut v =>
         account(s, mut v, width)
+        section(mut v, "lists", "Playlists")
+        v.col("kept", ui.Box {}) { mut v =>
+            for i in 0..s.lists.len() { row_to(s, mut v, i, .RowQueue, s.lists[i].name, .OpenList { at: i }); rule(s, mut v, i, GUTTER + 40.0) }
+            row_to(s, mut v, s.lists.len(), .Add, if s.import.busy() { "Importing${progress(s.import)}" } else { "Import from Spotify" }, .Import { on: true })
+        }
+        gap(mut v, "after lists", 14.0)
         section(mut v, "own", "On This Device")
         if s.shown.len() == 0 {
             v.col("empty", ui.Box { gap: 6.0, pad: sides(GUTTER, 6.0) }) { mut v =>
@@ -227,6 +233,42 @@ priv const STEPS: [str; 3] = [
     "Press F12, choose Network, and reload the page."
     "Choose the first request and copy the value of its Cookie header."
 ]
+
+/// How far an import is, to put after a word.
+priv fn progress(i: Import) -> str { if i.phase == .Matching { " ${i.done} of ${i.tracks.len()}" } else { "…" } }
+
+/// The field a playlist's link goes into.
+pub fn link_id() -> ui.Id { ui.key("root").child("import").child("card").child("link") }
+
+priv fn import_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
+    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.7)), overlay: true })
+    v.col("import", ui.Box { h: .Fill, align: .Center, justify: .Center, style: shade }) { mut v =>
+        v.key(.Escape, ui.Mods {}, .Import { on: false })
+        v.on_click(.Nothing)
+        let width = std.num.min(full - 2.0 * GUTTER, 520.0)
+        let box = v.style(ui.Style { bg: .Some(raised()), radius: 24.0 })
+        v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
+            v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
+                v.row("title", ui.Box {}) { mut v => words(mut v, "text", "Import from Spotify", 20.0, SEMIBOLD, white(1.0)); v.describe_heading() }
+                pill(mut v, "close", if s.import.busy() { "Hide" } else { "Close" }, 84.0, .Import { on: false })
+            }
+            if s.import.busy() {
+                one_line(mut v, "name", if s.import.name.is_empty() { "Reading the playlist" } else { s.import.name }, 16.0, MEDIUM, white(1.0), width - 40.0)
+                let track = v.style(ui.Style { corners: .Capsule, bg: .Some(outline()), clip_children: true })
+                let ink = v.style(ui.Style { corners: .Capsule, bg: .Some(white(1.0)) })
+                let part = if s.import.tracks.len() > 0 { s.import.done.to_f32() / s.import.tracks.len().to_f32() } else { 0.0 }
+                v.row("bar", ui.Box { h: .Fixed { pt: 6.0 }, style: track }) { mut v => v.rect("part", ui.Box { w: .Fixed { pt: (width - 40.0) * part }, h: .Fixed { pt: 6.0 }, style: ink }) }
+                words(mut v, "far", if s.import.phase == .Matching { "Finding ${s.import.done} of ${s.import.tracks.len()} songs on YouTube Music" } else { "Reading the songs" }, 13.0, REGULAR, muted())
+                pill(mut v, "stop", "Stop", width - 40.0, .StopImport)
+            } else {
+                let field = v.style(ui.Style { bg: .Some(outline()), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.import.link.is_empty() { muted() } else { white(1.0) }), caret_ink: .Some(white(1.0)) })
+                v.field("link", "Paste a playlist's link here", s.import.link, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .ImportLink { text } }
+                words(mut v, "care", if s.import.note.is_empty() { "The playlist has to be public. Its songs are looked up on YouTube Music, and the playlist is kept on this device." } else { s.import.note }, 13.0, REGULAR, muted())
+                pill(mut v, "go", "Import", width - 40.0, .StartImport)
+            }
+        }
+    }
+}
 
 /// A capsule with a word in it.
 priv fn pill(mut v: ui.View<Msg>, key: str, label: str, w: f32, move msg: Msg) {
@@ -300,12 +342,14 @@ priv fn opened(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 4.0, align: .Center, pad: sides(6.0, 0.0) }) { mut v =>
         control(s, mut v, "leave", "Back", .Leave, 44.0, 1.0, .Leave)
         v.row("title", ui.Box { align: .Center }) { mut v =>
-            one_line(mut v, "text", p.title, 24.0, BOLD, white(1.0), width - 72.0)
+            one_line(mut v, "text", p.title, 24.0, BOLD, white(1.0), width - 72.0 - if s.local() is .Some(_) { 44.0 } else { 0.0 })
             v.describe_heading()
         }
+        if s.local() is .Some(_) { control(s, mut v, "remove", "Remove this playlist", .Bin, 44.0, 0.92, .RemoveList) }
     }
     v.scroll("page${s.online.opened.len()}", ui.Box { h: .Fill }) { mut v =>
         contents(s, mut v, p, width, true)
+        if !p.note.is_empty() { v.col("note", ui.Box { pad: sides(GUTTER, 6.0) }) { mut v => words(mut v, "text", p.note, 14.0, REGULAR, muted()) } }
         gap(mut v, "end", clearance(s))
     }
 }

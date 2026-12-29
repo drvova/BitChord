@@ -27,6 +27,8 @@ still the full one, and nothing here changes it.
 - Signing in to YouTube Music, for your liked songs, playlists, albums, artists, subscriptions and podcasts, and the
   Radio tab. The phones show Google's own page; on a desktop you paste your browser's cookie. The session is kept in
   a file only you can read and goes only to `music.youtube.com`. Signing out deletes it.
+- Public Spotify playlists: paste the link, and the songs are looked up on YouTube Music. The playlist is kept on this
+  device, says what wasn't found, and asks for no Spotify account.
 - Radio: the queue goes on with songs like the last one.
 - Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
 - Lyrics for online songs, from [LRCLIB](https://lrclib.net), which gets the song's title, artist and length.
@@ -47,7 +49,7 @@ still the full one, and nothing here changes it.
 - Live broadcasts with DRM: Widevine and FairPlay open only for licensed players.
 - Going on with a download while the app is out of sight and silent.
 - Swiping YouTube Music's shelves. They move with buttons, because Blood scrolls only up and down.
-- Spotify import, Discord and Listen Together.
+- Discord and Listen Together.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
 - Titles and artists from tags, and M4A, OGG or Opus files.
 - TV and Wear OS.

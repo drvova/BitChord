@@ -3,7 +3,7 @@
 namespace bitchord.catalog
 
 /// Something on a page. A song has a `video`; anything else opens the page `browse`.
-@derive(Eq, Show)
+@derive(Eq, Show, std.Json)
 pub struct Item {
     pub title: str = ""
     pub subtitle: str = ""

@@ -1,0 +1,207 @@
+/// Playlists kept on this device, and bringing one over from Spotify: its page is read, each song is
+/// looked for on YouTube Music, and what was found becomes a playlist here. Nothing asks for an account.
+namespace bitchord.app
+
+/// A file each in "playlists", beside the settings.
+@derive(std.Json)
+pub struct List {
+    pub name: str = ""
+    pub key: str = ""
+    pub items: Vec<bitchord.catalog.Item> = []
+    /// Songs that weren't found.
+    pub missing: Vec<str> = []
+}
+
+@derive(Copy, Eq, Show)
+pub enum Phase { Idle, Reading, More, Matching }
+
+pub struct Import {
+    /// The sheet is on show.
+    pub sheet: bool = false
+    pub link: str = ""
+    /// What to say about the last one.
+    pub note: str = ""
+    pub phase: Phase = .Idle
+    pub name: str = ""
+    pub done: u64 = 0
+    pub tracks: Vec<bitchord.spotify.Track> = []
+    priv id: str = ""
+    priv token: str = ""
+    priv request: u32 = 0
+    priv tries: u64 = 0
+    /// Entries of the playlist asked for so far; some aren't songs.
+    priv from: u64 = 0
+    priv found: Vec<bitchord.catalog.Item> = []
+    priv next: u64 = 0
+    priv jobs: Vec<Job> = []
+    /// Searches in a row that brought no answer.
+    priv silent: u64 = 0
+}
+@derive(Copy)
+priv struct Job { at: u64, request: u32 = 0, tries: u64 = 0 }
+
+/// Searches at a time, as in the Kotlin app, less one: pages and pictures need room too.
+priv const JOBS: u64 = 3
+priv const JOB_TRIES: u64 = 4
+/// Answers missing in a row that mean there is no network.
+priv const SILENT: u64 = 6
+/// Spotify's own limit is 10000, of which a search each would take an hour.
+priv const MOST_TRACKS: u64 = 2000
+
+pub fn Import.busy(i: Import) -> bool { i.phase != .Idle }
+
+priv fn folder(s: State) -> str { beside(s, "playlists") }
+
+/// Reads the playlists kept here.
+fn read_lists(mut s: State) needs { std.sys.Fs } {
+    s.lists = []
+    let entries = if s.settings.is_empty() { [] } else { try { std.sys.Fs.list(folder(s))? } catch { std.sys.IoError { .. } => [] } }
+    for e in entries {
+        if !e.name.ends_with(".json") { continue }
+        let one = try { std.json.decode<List>(read(std.path.join(folder(s), e.name)))? } catch { std.json.Bad { .. } => continue }
+        // Its name is what it is removed by.
+        if "${one.key}.json" == e.name { s.lists.push(move one) }
+    }
+    s.lists.sort_by_key(|x| x.name.lower().clone())
+}
+
+/// Opens one like a page of YouTube Music.
+fn open_list(mut s: State, at: u64) {
+    if at >= s.lists.len() { return }
+    let one = s.lists[at].clone()
+    let n = one.missing.len()
+    let shown = std.num.min(n, 12)
+    let names = ""
+    for i in 0..shown { names.push(if i == 0 { one.missing[i] } else { "; ${one.missing[i]}" }) }
+    s.online.opened.push(Page {
+        title: one.name.clone(), browse: "$LOCAL${one.key}", load: .Ready
+        shelves: if one.items.len() > 0 { [bitchord.catalog.Shelf { list: true, items: one.items.clone() }] } else { [] }
+        along: [0]
+        note: if n == 0 { "" } else { "Not found on YouTube Music: $names${if n > shown { " and ${n - shown} more" } else { "" }}" }
+    })
+}
+priv const LOCAL: str = "local:"
+
+/// The playlist kept here that is open, if one is.
+pub fn State.local(s: State) -> Option<u64> {
+    let p = s.page()
+    if !p.browse.starts_with(LOCAL) { return .None }
+    for i in 0..s.lists.len() { if p.browse == "$LOCAL${s.lists[i].key}" { return .Some(i) } }
+    .None
+}
+
+/// Removes the open one from this device.
+fn remove_list(mut s: State) needs { std.sys.Fs } {
+    let .Some(at) = s.local() else { return }
+    remove(std.path.join(folder(s), "${s.lists[at].key}.json"))
+    s.online.back()
+    read_lists(mut s)
+}
+
+fn begin_import(mut s: State) {
+    if s.import.busy() { return }
+    let .Some(id) = bitchord.spotify.playlist_id(s.import.link) else { s.import.note = "That isn't a link to a Spotify playlist"; return }
+    s.import = Import { sheet: true, link: s.import.link.clone(), phase: .Reading, id: id.clone() }
+}
+
+fn stop_import(mut s: State, why: str) {
+    if s.import.request != 0 { s.online.dropped.push(s.import.request) }
+    for j in s.import.jobs { if j.request != 0 { s.online.dropped.push(j.request) } }
+    s.import = Import { sheet: s.import.sheet, link: s.import.link.clone(), note: why.clone() }
+}
+
+/// Goes on with the import that is under way.
+fn tend_import(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
+    match s.import.phase {
+        .Idle => ()
+        .Reading => {
+            if s.import.request == 0 { s.import.request = bitchord.net.Net.start(bitchord.spotify.page(s.import.id), "", ""); return }
+            match bitchord.net.Net.check(s.import.request) {
+                .Waiting => ()
+                .Failed => {
+                    s.import.request = 0
+                    s.import.tries += 1
+                    if s.import.tries >= JOB_TRIES { stop_import(mut s, "Can't open that playlist. It has to be public, and you have to be online.") }
+                }
+                .Back { body } => {
+                    s.import.request = 0
+                    let .Some(p) = bitchord.spotify.read(body) else { stop_import(mut s, "Can't read that playlist. It has to be public."); return }
+                    s.import.name = p.name.clone()
+                    s.import.token = p.token.clone()
+                    s.import.from = p.tracks.len()
+                    s.import.phase = if p.tracks.len() >= bitchord.spotify.PAGE && !p.token.is_empty() { .More } else { .Matching }
+                    s.import.tracks = p.tracks.clone()
+                    s.import.tries = 0
+                }
+            }
+        }
+        .More => {
+            if s.import.request == 0 { s.import.request = bitchord.net.Net.start(bitchord.spotify.more(s.import.id, s.import.from), "", bitchord.net.bearer(bitchord.spotify.PARTNER, s.import.token)); return }
+            match bitchord.net.Net.check(s.import.request) {
+                .Waiting => return
+                .Failed => { s.import.tries += 1; if s.import.tries >= JOB_TRIES { s.import.phase = .Matching; s.import.note = "Spotify gave only the first ${s.import.tracks.len()} songs" } }
+                .Back { body } => {
+                    let (tracks, entries, total) = bitchord.spotify.read_more(body)
+                    s.import.from += entries
+                    for t in tracks { s.import.tracks.push(t.clone()) }
+                    if entries == 0 && s.import.from < total || total == 0 { s.import.note = "Spotify gave only the first ${s.import.tracks.len()} songs" }
+                    if entries == 0 || s.import.from >= total || s.import.tracks.len() >= MOST_TRACKS { s.import.phase = .Matching }
+                }
+            }
+            s.import.request = 0
+        }
+        .Matching => match_tracks(mut s)
+    }
+}
+
+priv fn match_tracks(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
+    let n = s.import.tracks.len()
+    while s.import.found.len() < n { s.import.found.push(bitchord.catalog.Item {}) }
+    while s.import.jobs.len() < JOBS && s.import.next < n { s.import.jobs.push(Job { at: s.import.next }); s.import.next += 1 }
+    let left: Vec<Job> = []
+    for i in 0..s.import.jobs.len() {
+        let j = s.import.jobs[i]
+        if j.request == 0 {
+            let (url, body) = bitchord.catalog.search(bitchord.spotify.query(s.import.tracks[j.at]))
+            j.request = bitchord.net.Net.start(url, body, "")
+            left.push(j)
+            continue
+        }
+        match bitchord.net.Net.check(j.request) {
+            .Waiting => { left.push(j); continue }
+            .Failed => {
+                j.request = 0
+                j.tries += 1
+                if j.tries < JOB_TRIES { left.push(j); continue }
+                s.import.silent += 1
+            }
+            .Back { body } => {
+                s.import.silent = 0
+                let all: Vec<bitchord.catalog.Item> = []
+                if bitchord.catalog.read(body) is .Some(shelves) { for x in shelves { all.append_cloned(x.items) } }
+                // Now and then YouTube Music finds nothing, and does a moment later.
+                if all.len() == 0 && j.tries + 1 < JOB_TRIES { j.request = 0; j.tries += 1; left.push(j); continue }
+                if bitchord.spotify.best(s.import.tracks[j.at], all) is .Some(x) { s.import.found[j.at] = x.clone() }
+            }
+        }
+        s.import.done += 1
+    }
+    s.import.jobs = left
+    if s.import.silent >= SILENT || (s.import.done == n && s.import.silent == n) { stop_import(mut s, "Can't reach YouTube Music. Try again later."); return }
+    if s.import.done < n { return }
+    let one = List { name: s.import.name.clone(), key: "spotify-${s.import.id}" }
+    for i in 0..n {
+        let t = s.import.tracks[i]
+        if s.import.found[i].video.is_empty() { one.missing.push(if t.artist.is_empty() { t.title.clone() } else { "${t.title} by ${t.artist}" }) } else { one.items.push(s.import.found[i].clone()) }
+    }
+    let kept = !s.settings.is_empty() && try {
+        std.sys.Fs.make_dir_all(folder(s))?
+        std.sys.Fs.write_atomic(std.path.join(folder(s), "${one.key}.json"), std.bytes.of_str(std.json.encode<List>(one)))?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    if !kept { stop_import(mut s, "Can't write the playlist down"); return }
+    let part = if s.import.note.is_empty() { "" } else { ". ${s.import.note}" }
+    stop_import(mut s, "Imported ${one.items.len()} of $n songs into ${one.name}$part")
+    s.import.link = ""
+    read_lists(mut s)
+}

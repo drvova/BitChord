@@ -1,0 +1,192 @@
+/// Reads a public Spotify playlist, and picks the same songs from what YouTube Music finds. Ported
+/// from `SpotifyImporter.kt`, with the parts of `TrackMatcher.kt` that need no song length.
+namespace bitchord.spotify
+
+@derive(Eq, Show)
+pub struct Track { pub title: str, pub artist: str }
+
+pub struct Playlist {
+    pub name: str = ""
+    pub tracks: Vec<Track> = []
+    /// What the page itself asks for the rest with: it has at most `PAGE` songs.
+    pub token: str = ""
+}
+
+pub const PAGE: u64 = 100
+/// Where the rest of a long playlist is asked for, and the only place its token goes.
+pub const PARTNER: str = "https://api-partner.spotify.com"
+priv const ID: u64 = 22
+
+/// The playlist a link or a `spotify:playlist:` name leads to.
+pub fn playlist_id(text: str) -> Option<str> {
+    let t = text.trim()
+    let from: u64 = 0
+    if t.starts_with("spotify:playlist:") { from = "spotify:playlist:".len() } else {
+        // The host has to be Spotify's own: the path alone says nothing.
+        let host = if t.starts_with("https://") { 8 } else if t.starts_with("http://") { 7 } else { return .None }
+        let end = host
+        while end < t.len() && t.byte(end) != '/' { end += 1 }
+        let name = std.text.ascii_lower_str(t[host..end].clone()).clone()
+        if name != "spotify.com" && !name.ends_with(".spotify.com") { return .None }
+        // Some links have a language before "playlist".
+        let at = end + (t[end..t.len()].find("/playlist/") ?? t.len())
+        if at >= t.len() { return .None }
+        for i in end..at { if t.byte(i) == '?' || t.byte(i) == '#' { return .None } }
+        from = at + "/playlist/".len()
+    }
+    let to = from
+    while to < t.len() && plain(t.byte(to)) { to += 1 }
+    if to - from != ID { return .None }
+    if to < t.len() && t.byte(to) != '?' && t.byte(to) != '/' && t.byte(to) != '#' { return .None }
+    .Some(t[from..to].clone())
+}
+priv fn plain(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') }
+
+/// The page other sites show the playlist with.
+pub fn page(id: str) -> str { "https://open.spotify.com/embed/playlist/$id" }
+
+/// What is on that page. None when the playlist is private or there is none.
+pub fn read(body: [u8]) -> Option<Playlist> {
+    let all = std.text.from_utf8_lossy(body)
+    let head = "<script id=\"__NEXT_DATA__\" type=\"application/json\">"
+    let at = (all.find(head) ?? all.len()) + head.len()
+    if at >= all.len() { return .None }
+    let rest = all[at..all.len()]
+    let end = rest.find("</script>") ?? return .None
+    let doc = try { std.json.Doc.parse_bytes(std.bytes.of_str(rest[0..end]))? } catch { std.json.Bad { .. } => return .None }
+    let .Some(in_props) = doc.root().get("props") else { return .None }
+    let .Some(in_pageprops) = in_props.get("pageProps") else { return .None }
+    let .Some(state) = in_pageprops.get("state") else { return .None }
+    let .Some(in_data) = state.get("data") else { return .None }
+    let .Some(entity) = in_data.get("entity") else { return .None }
+    let out = Playlist { name: tidy(text(entity, ["name"])), token: text(state, ["settings", "session", "accessToken"]) }
+    if out.name.is_empty() { out.name = "Spotify playlist" }
+    if entity.get("trackList") is .Some(list) {
+        let it = list.elems()
+        while it.next(list) is .Some(x) { keep(mut out.tracks, text(x, ["title"]), text(x, ["subtitle"])) }
+    }
+    if out.tracks.len() == 0 { .None } else { .Some(out) }
+}
+
+/// The address of the songs from number `from` on, for a request with the page's own token.
+pub fn more(id: str, from: u64) -> str {
+    let what = "{\"uri\":\"spotify:playlist:$id\",\"offset\":$from,\"limit\":$PAGE,\"enableWatchFeedEntrypoint\":false}"
+    let how = "{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"19ff1327c29e99c208c86d7a9d8f1929cfdf3d3202a0ff4253c821f1901aa94d\"}}"
+    "$PARTNER/pathfinder/v1/query?operationName=fetchPlaylist&variables=${bitchord.lrclib.escaped(what)}&extensions=${bitchord.lrclib.escaped(how)}"
+}
+
+/// The songs in an answer to `more`, how many entries it had, and how many the playlist has.
+pub fn read_more(body: [u8]) -> (Vec<Track>, u64, u64) {
+    let out: Vec<Track> = []
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return (out, 0, 0) }
+    let .Some(in_data) = doc.root().get("data") else { return (out, 0, 0) }
+    let .Some(in_playlistv2) = in_data.get("playlistV2") else { return (out, 0, 0) }
+    let .Some(content) = in_playlistv2.get("content") else { return (out, 0, 0) }
+    let entries: u64 = 0
+    if content.get("items") is .Some(list) {
+        let it = list.elems()
+        while it.next(list) is .Some(x) {
+            entries += 1
+            let .Some(in_itemv2) = x.get("itemV2") else { continue }
+            let .Some(song) = in_itemv2.get("data") else { continue }
+            let by = ""
+            if song.get("artists") is .Some(credit) { if credit.get("items") is .Some(artists) {
+                let each = artists.elems()
+                while each.next(artists) is .Some(a) {
+                    let name = text(a, ["profile", "name"])
+                    if !name.is_empty() { by = if by.is_empty() { name } else { "$by, $name" } }
+                }
+            } }
+            keep(mut out, text(song, ["name"]), by)
+        }
+    }
+    let total = if content.get("totalCount") is .Some(n) { n.as_u64() ?? 0 } else { 0 }
+    (out, entries, total)
+}
+
+priv fn keep(mut out: Vec<Track>, title: str, artist: str) {
+    let name = tidy(title)
+    if !name.is_empty() { out.push(Track { title: name, artist: tidy(artist) }) }
+}
+/// Spotify joins names with spaces that don't break.
+priv fn tidy(s: str) -> str { std.text.replace(s, "\u{00A0}", " ").trim().clone() }
+
+priv fn text(n: std.json.DocNode, path: [str]) -> str {
+    if path.len == 0 { return n.as_str() ?? "" }
+    if n.get(path[0]) is .Some(x) { text(x, path[1..path.len]) } else { "" }
+}
+
+/// What to look for a song with.
+pub fn query(t: Track) -> str { "${t.title} ${t.artist}".trim().clone() }
+
+/// The song in `found` that is `t`: the same title, sung by one of the same people, and the same
+/// take of it. When none is, the first that was found.
+pub fn best(t: Track, found: [bitchord.catalog.Item]) -> Option<bitchord.catalog.Item> {
+    let (title, take) = name(t.title)
+    let first: Option<bitchord.catalog.Item> = .None
+    let near: Option<bitchord.catalog.Item> = .None
+    for x in found {
+        if x.video.is_empty() { continue }
+        if first is .None { first = .Some(x.clone()) }
+        let (other, its) = name(x.title)
+        if title.is_empty() || take != its || !shares(t.artist, bitchord.catalog.artist(x)) { continue }
+        if title == other { return .Some(x.clone()) }
+        let short = std.num.min(title.len(), other.len()) <= 3
+        if near is .None && !short && (title.contains(other) || other.contains(title)) { near = .Some(x.clone()) }
+    }
+    if near is .Some(_) { near } else { first }
+}
+
+/// Words that mean another recording of the same song.
+priv const TAKES: [str; 14] = ["live", "remix", "acoustic", "instrumental", "karaoke", "cover", "demo", "unplugged", "sped", "slowed", "reverb", "nightcore", "orchestral", "edit"]
+
+/// A title without what is in brackets or after a dash, and which take it says it is.
+priv fn name(title: str) -> (str, str) {
+    let main = ""
+    let take = ""
+    let depth: u64 = 0
+    let aside = false
+    for part in std.text.replace(std.text.replace(title.lower(), "(", " ( "), "[", " ( ").split(" ") {
+        let word = part.trim()
+        if word == "(" { depth += 1; continue }
+        let closes = word.contains(")") || word.contains("]")
+        if word == "-" || word == "–" || word == "|" { if !main.is_empty() { aside = true }; continue }
+        let bare = letters(word)
+        let known = false
+        for x in TAKES { if bare == x { known = true } }
+        if depth > 0 || aside { if known { take.push(bare) } } else if !bare.is_empty() { main.push(bare) }
+        if closes && depth > 0 { depth -= 1 }
+    }
+    (main, take)
+}
+/// Without punctuation. Letters that are not English are kept as they are.
+priv fn letters(word: str) -> str {
+    let out = ""
+    for i in 0..word.len() {
+        if !word.is_char_boundary(i) { continue }
+        let end = i + 1
+        while end < word.len() && !word.is_char_boundary(end) { end += 1 }
+        let c = word.byte(i)
+        if c >= 128 || plain(c) { out.push(word[i..end]) }
+    }
+    out
+}
+
+/// Whether two credits name one of the same people.
+priv fn shares(a: str, b: str) -> bool {
+    if a.is_empty() || b.is_empty() { return true }
+    let theirs = people(b)
+    for x in people(a) { for y in theirs { if x == y || (x.len() > 3 && y.len() > 3 && (x.contains(y) || y.contains(x))) { return true } } }
+    false
+}
+priv fn people(credit: str) -> Vec<str> {
+    let all = credit.lower()
+    for x in [" & ", " and ", " feat. ", " ft. ", " x ", ";", " • "] { all = std.text.replace(all, x, ",") }
+    let out: Vec<str> = []
+    for x in all.split(",") {
+        let who = ""
+        for w in x.split(" ") { who.push(letters(w)) }
+        if !who.is_empty() { out.push(who) }
+    }
+    out
+}

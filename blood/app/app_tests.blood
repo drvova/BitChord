@@ -117,7 +117,7 @@ test "app: finds songs, plays through the queue by itself, and keeps up with see
         send(mut s, .Toggle)
         assert s.now.playing && s.now.position < 1.0
         provide { Tube(long_tone()?) } { online_songs(dir.path()) }
-        provide { Station(std.sys.Fs.read("audio/testdata/tone.webm")?, [std.sys.Fs.read("audio/testdata/live0.ts")?, std.sys.Fs.read("audio/testdata/live1.ts")?, std.sys.Fs.read("audio/testdata/live2.ts")?]) } { more_online(dir.path()) }
+        provide { Station(std.sys.Fs.read("audio/testdata/tone.webm")?, [std.sys.Fs.read("audio/testdata/live0.ts")?, std.sys.Fs.read("audio/testdata/live1.ts")?, std.sys.Fs.read("audio/testdata/live2.ts")?]) } { imports(dir.path()); more_online(dir.path()) }
     } }
 }
 
@@ -416,6 +416,10 @@ layer Station(move song: Vec<u8>, move pieces: Vec<Vec<u8>>): bitchord.net.Net {
         if url.contains("/next?") { return 13 }
         if url.contains("/browse?") { if body.contains("VLlong") { return 30 }; if url.contains("ctoken=long") { return 31 }; return if !known || !body.contains("\"onBehalfOfUser\":\"me\"") { 2 } else if url.contains("ctoken=more") { 15 } else { 14 } }
         if url.contains("/player?") { return if body.contains("on air") { 16 } else if body.contains("just for me") && !(known && body.contains("\"onBehalfOfUser\":\"me\"")) { 19 } else { 1 } }
+        if url.starts_with("https://open.spotify.com/embed/") { return if url.contains("private") { 2 } else { 32 } }
+        if url.starts_with("https://api-partner.spotify.com/") { return if who == "Bearer\nhttps://api-partner.spotify.com\ntok" && url.contains("%22offset%22%3A101") { 33 } else { 2 } }
+        if url.contains("/search?") && body.contains("Only on Spotify") { return 34 }
+        if url.contains("/search?") { return 14 }
         if url.ends_with("/master") { return 17 }
         if url.ends_with("/list") { return 18 }
         for i in 0..3 { if url.ends_with("/piece$i") { return 20 + i.to_u32() } }
@@ -443,6 +447,13 @@ layer Station(move song: Vec<u8>, move pieces: Vec<Vec<u8>>): bitchord.net.Net {
                 "{\"musicPlaylistShelfRenderer\":{\"contents\":[$all{\"continuationItemRenderer\":{\"continuationEndpoint\":{\"continuationCommand\":{\"token\":\"long\"}}}}]}}"
             }
             31 => "{\"continuationItems\":[${row.replace("NN", "again")},{\"continuationItemRenderer\":{\"continuationEndpoint\":{\"continuationCommand\":{\"token\":\"long\"}}}}]}"
+            32 => {
+                let all = ""
+                for i in 0..100 { all.push("{\"title\":\"Song $i\",\"subtitle\":\"Ann\"},") }
+                "<script id=\"__NEXT_DATA__\" type=\"application/json\">{\"props\":{\"pageProps\":{\"state\":{\"data\":{\"entity\":{\"name\":\"Road Trip\",\"trackList\":[$all{\"title\":\"Only on Spotify\",\"subtitle\":\"Zed\"}]}},\"settings\":{\"session\":{\"accessToken\":\"tok\"}}}}}}</script>"
+            }
+            33 => "{\"data\":{\"playlistV2\":{\"content\":{\"totalCount\":102,\"items\":[{\"itemV2\":{\"data\":{\"name\":\"Last\"}}}]}}}}"
+            34 => "{\"contents\":[]}"
             _ => if id >= 20 { return .Back { body: pieces[id.to_u64() - 20].clone() } } else { return .Failed }
         }
         .Back { body: std.bytes.of_str(text) }
@@ -453,6 +464,43 @@ layer Station(move song: Vec<u8>, move pieces: Vec<Vec<u8>>): bitchord.net.Net {
 
 priv fn ticks(mut s: bitchord.app.State, n: u64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } { for _ in 0..n { send(mut s, .Tick) } }
 priv fn there(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false } }
+
+/// The part of the playing test about playlists from Spotify.
+priv fn imports(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net } {
+    let settings = std.path.join(dir, "new/settings")
+    let file = std.path.join(dir, "new/playlists/spotify-37i9dQZF1DXcBWIGoYBM5M.json")
+    let s = bitchord.app.State.new(dir, settings)
+    send(mut s, .Open)
+    send(mut s, .Import { on: true })
+    send(mut s, .ImportLink { text: "https://open.spotify.com/album/37i9dQZF1DXcBWIGoYBM5M" })
+    send(mut s, .StartImport)
+    assert !s.import.busy() && !s.import.note.is_empty()
+    send(mut s, .ImportLink { text: "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x" })
+    send(mut s, .StartImport)
+    assert s.import.busy()
+    // It goes on with the sheet away, and can be called off.
+    send(mut s, .StopImport)
+    assert !s.import.busy()
+    send(mut s, .StartImport)
+    send(mut s, .Import { on: false })
+    ticks(mut s, 100)
+    assert !s.import.busy() && s.lists.len() == 1 && there(file)
+    assert s.lists[0].name == "Road Trip" && s.lists[0].items.len() == 101 && s.lists[0].missing == ["Only on Spotify by Zed"]
+    // It is there the next time, and plays like any other page.
+    let later = bitchord.app.State.new(dir, settings)
+    send(mut later, .Open)
+    send(mut later, .Show { tab: .Library })
+    send(mut later, .OpenList { at: 0 })
+    assert later.page().title == "Road Trip" && later.page().note.contains("Zed")
+    let first = later.page().shelves[0].items[0].clone()
+    send(mut later, .Follow { item: first })
+    assert later.queue.order.len() == 101 && later.loading
+    send(mut later, .RemoveList)
+    assert later.lists.len() == 0 && later.online.opened.len() == 0 && !there(file)
+    send(mut later, .RemoveList)
+    // A playlist nobody may see says so.
+    send(mut later, .Rescan)
+}
 
 /// The part of the playing test about accounts, lyrics, radio, downloads and broadcasts.
 priv fn more_online(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net } {

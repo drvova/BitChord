@@ -12,6 +12,8 @@ pub struct Page {
     pub params: str = ""
     pub query: str = ""
     pub load: Load = .Unasked
+    /// Something to say under its shelves.
+    pub note: str = ""
     pub shelves: Vec<bitchord.catalog.Shelf> = []
     /// How many cards each shelf has been moved along.
     pub along: Vec<u64> = []

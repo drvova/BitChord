@@ -22,6 +22,9 @@ pub fn Phone.new(music_dir: str, settings: str) -> Phone {
 /// An app that is already open.
 pub fn phone_with(move state: State) -> Phone { Phone { state: move state, opened: true } }
 
+/// On a television: there are no system bars over it, and it is steered with a remote.
+pub fn Phone.on_tv(mut p: Phone) { p.state.tv = true; p.state.above = 12.0; p.state.under = 12.0 }
+
 pub fn Phone.draw(p: Phone, mut v: ui.View<Msg>) { draw(p.state, mut v) }
 
 /// The surface's `on`: keeps the message for `handle`.
@@ -106,7 +109,7 @@ pub fn Phone.picture(p: Phone) -> Vec<u8> needs { std.sys.Fs } {
 
 /// Looks at the frame just shown. Call it after the surface's own `frame_with`.
 pub fn Phone.look(mut p: Phone, mut scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) needs { ui.WindowHost } {
-    if p.state.look(scene, fb, host) { p.inbox.push(.Paint); scene.invalidate() }
+    if p.state.look(mut scene, fb, host) { p.inbox.push(.Paint); scene.invalidate() }
 }
 
 /// Bytes of keyboard session to ask the host for: some while a field is in use.

@@ -1,0 +1,209 @@
+/// Going about the app with four arrows and one button, as a television's remote or a keyboard does.
+/// Blood moves the focus with Tab, one control after another; this moves it to the nearest control
+/// in a direction. It works from the frame just shown, so the shells call it after each one.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum Way { Up, Down, Left, Right }
+
+priv struct Steer {
+    /// Arrows pressed and not yet followed.
+    steps: Vec<Way> = []
+    /// To be tried once more when the page has scrolled.
+    again: Option<Way> = .None
+    /// A control to go to as soon as it is there.
+    want: ui.Id = ui.Id.none()
+    /// On a television: where the focus was on each screen, to come back to.
+    been: Vec<(str, ui.Id)> = []
+    /// The focus is on the tabs.
+    on_tabs: bool = false
+    /// The band of the equalizer that the up and down arrows move, on a television.
+    band: Option<u64> = .None
+}
+
+/// The controls that can be reached now, and what scrolls.
+priv struct Reach { spots: Vec<ui.engine.Hit>, lists: Vec<ui.engine.Hit> }
+
+priv fn holds(r: ui.Rect, x: f32, y: f32) -> bool { x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h }
+priv fn inside(a: ui.Rect, b: ui.Rect) -> bool { a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h }
+
+priv fn reach(scene: ui.Scene<Msg>) -> Reach {
+    let all = ui.engine.Projected.new(128)
+    scene.project_controls(mut all)
+    let r = Reach { spots: [], lists: [] }
+    let size = scene.vp()
+    for i in 0..all.hits.len() {
+        let h = all.hits[i]
+        if h.kind is .Scroll { r.lists.push(h); continue }
+        if !(h.kind is .Button) { continue }
+        // The dark round a sheet, and the sheet itself, only stop touches.
+        if h.at.w > size.w * 0.5 && h.at.h > size.h * 0.5 { continue }
+        let x = h.at.x + h.at.w / 2.0
+        let y = h.at.y + h.at.h / 2.0
+        let covered = false
+        for k in 0..all.hits.len() {
+            let o = all.hits[k]
+            if k == i || o.kind is .Scroll { continue }
+            let over = if o.overlay == h.overlay { k > i } else { o.overlay }
+            if over && (holds(o.at, x, y) || (o.overlay == h.overlay && inside(o.at, h.at))) { covered = true; break }
+        }
+        if !covered { r.spots.push(h) }
+    }
+    r
+}
+
+/// How far `to` is from `from` going `way`, or nothing when it is not that way.
+priv fn far(from: ui.Rect, to: ui.Rect, way: Way) -> Option<f32> {
+    let across = way == .Left || way == .Right
+    // Along the way, and across it.
+    let (a0, a1, b0, b1) = if across { (from.x, from.x + from.w, to.x, to.x + to.w) } else { (from.y, from.y + from.h, to.y, to.y + to.h) }
+    let (c0, c1, d0, d1) = if across { (from.y, from.y + from.h, to.y, to.y + to.h) } else { (from.x, from.x + from.w, to.x, to.x + to.w) }
+    let ahead = way == .Down || way == .Right
+    let gap = if ahead { b0 - a1 } else { a0 - b1 }
+    // They may touch or overlap a little, but it has to be past the middle.
+    if gap < -0.5 * std.num.min(a1 - a0, b1 - b0) { return .None }
+    let beside = std.num.max(std.num.max(d0 - c1, c0 - d1), 0.0)
+    if across && beside > 0.0 { return .None }
+    .Some(std.num.max(gap, 0.0) + 2.0 * beside + 0.05 * std.f32.abs((c0 + c1 - d0 - d1) / 2.0))
+}
+
+priv fn nearest(r: Reach, from: ui.engine.Hit, way: Way) -> Option<ui.engine.Hit> {
+    let best: Option<ui.engine.Hit> = .None
+    let least: f32 = 1.0e9
+    for h in r.spots {
+        if h.id == from.id { continue }
+        let .Some(d) = far(from.at, h.at, way) else { continue }
+        if d < least { least = d; best = .Some(h) }
+    }
+    best
+}
+
+/// Where to begin on a screen: at the top of what scrolls, or else at the first control.
+priv fn first(r: Reach, listed: bool) -> Option<ui.engine.Hit> {
+    let best: Option<ui.engine.Hit> = .None
+    for h in r.spots {
+        // Not the small buttons in a shelf's heading.
+        if listed && (h.overlay || h.at.w < 60.0 || list_of(r, h) is .None) { continue }
+        let sooner = if best is .Some(b) { h.at.y < b.at.y - 1.0 || (h.at.y < b.at.y + 1.0 && h.at.x < b.at.x) } else { true }
+        if sooner { best = .Some(h) }
+    }
+    best
+}
+
+priv fn list_of(r: Reach, h: ui.engine.Hit) -> Option<ui.engine.Hit> {
+    for l in r.lists { if l.overlay == h.overlay && holds(l.at, h.at.x + h.at.w / 2.0, h.at.y + h.at.h / 2.0) { return .Some(l) } }
+    .None
+}
+
+priv fn spot(r: Reach, id: ui.Id) -> Option<ui.engine.Hit> {
+    if id.is_none() { return .None }
+    for h in r.spots { if h.id == id { return .Some(h) } }
+    .None
+}
+
+/// Whether the list goes on that way.
+priv fn room(scene: ui.Scene<Msg>, l: ui.engine.Hit, way: Way) -> bool {
+    let at = scene.scroll_of(l.id)
+    if way == .Up { return at > 1.0 }
+    let .Some(range) = scene.scroll_range_of(l.id) else { return false }
+    at < range.most - 1.0
+}
+
+/// Which screen this is, for `Steer.been`.
+priv fn screen(s: State) -> str {
+    if s.import.sheet { return "import" }
+    if s.room.sheet { return "party" }
+    if s.signing == .Paste { return "sign in" }
+    if s.open { return if s.sheet { "outputs" } else if s.panel == .Queue { "queue" } else if s.panel == .Lyrics { "lyrics" } else { "player" } }
+    let n = s.online.opened.len()
+    if n > 0 { "page $n ${s.online.opened[n - 1].title}" } else { "tab ${tab_name(s.tab)}${if s.tab == .Equalizer { " equalizer" } else { "" }}" }
+}
+
+/// Gives the focus to `h`, and scrolls until it is well inside its list.
+priv fn go(mut s: State, mut scene: ui.Scene<Msg>, r: Reach, h: ui.engine.Hit, level: bool) {
+    scene.input_with(mut s, .Focus { id: h.id }, draw) { mut _s, move _msg, move cmds => move cmds }
+    s.steer.band = .None
+    let .Some(l) = list_of(r, h) else { return }
+    let whole = scene.rect_of(h.id) ?? h.at
+    let bottom = l.at.h - if l.overlay || s.open { 0.0 } else { clearance(s) - 32.0 }
+    let middle = whole.y + whole.h / 2.0 - l.at.y
+    // Sideways only what is cut off moves.
+    let low: f32 = if level { whole.h / 2.0 } else { std.num.min(bottom * 0.35, whole.h / 2.0 + 60.0) }
+    let high = if level { bottom - whole.h / 2.0 } else { std.num.max(bottom * 0.65 - whole.h / 4.0, low) }
+    let by = if middle < low { middle - low } else if middle > high { middle - high } else { 0.0 }
+    if std.f32.abs(by) >= 1.0 { scroll(mut s, mut scene, h, by) }
+}
+
+priv fn scroll(mut s: State, mut scene: ui.Scene<Msg>, h: ui.engine.Hit, by: f32) {
+    scene.input_with(mut s, .Wheel { x: h.at.x + h.at.w / 2.0, y: h.at.y + h.at.h / 2.0, dy: by, precise: true }, draw) { mut _s, move _msg, move cmds => move cmds }
+}
+
+/// Follows the arrows pressed since the last frame. On a television the focus is also never nowhere:
+/// a new screen gets it back where it was, or at its top. True asks for a `Paint`.
+pub fn State.follow(mut s: State, mut scene: ui.Scene<Msg>) -> bool {
+    if s.steer.steps.len() == 0 && s.steer.again is .None && s.steer.want.is_none() && !s.tv { return false }
+    let r = reach(scene)
+    let at = spot(r, scene.focused())
+    if spot(r, s.steer.want) is .Some(h) {
+        go(mut s, mut scene, r, h, true)
+        s.steer.want = ui.Id.none()
+        at = .Some(h)
+    }
+    let steps: Vec<Way> = []
+    if s.steer.again is .Some(way) { if at is .Some(_) { steps.push(way) } }
+    s.steer.again = .None
+    let pressed = std.mem.replace(mut s.steer.steps, [])
+    for way in pressed { steps.push(way) }
+    for way in steps {
+        s.steer.want = ui.Id.none()
+        let .Some(from) = at else {
+            at = first(r, true)
+            if at is .None { at = first(r, false) }
+            if at is .Some(h) { go(mut s, mut scene, r, h, true) }
+            continue
+        }
+        let to = nearest(r, from, way)
+        if way == .Up || way == .Down { if list_of(r, from) is .Some(l) {
+            // What floats over the page comes after everything in it.
+            let leaves = if to is .Some(h) { h.overlay != from.overlay } else { true }
+            if leaves && room(scene, l, way) {
+                scroll(mut s, mut scene, from, if way == .Down { l.at.h * 0.5 } else { l.at.h * -0.5 })
+                s.steer.again = .Some(way)
+                break
+            }
+        } }
+        let .Some(h) = to else { continue }
+        // Into the tabs by the one on show, whichever is nearest.
+        let tabs = scene.rect_of(bar_id(0)) ?? ui.Rect.zero()
+        let own = if inside(h.at, tabs) && !inside(from.at, tabs) { spot(r, tab_id(s.tab)) ?? h } else { h }
+        go(mut s, mut scene, r, own, way == .Left || way == .Right)
+        at = .Some(own)
+    }
+    if !s.tv { return s.steer.again is .Some(_) }
+    let here = screen(s)
+    if at is .None && s.steer.want.is_none() {
+        for b in s.steer.been { if b.0 == here { at = spot(r, b.1) } }
+        if at is .None && s.open { at = spot(r, toggle_id()) }
+        if at is .None { at = first(r, true) }
+        if at is .None && (s.import.sheet || s.room.sheet || s.sheet || s.signing == .Paste) { at = first(r, false) }
+        if at is .Some(h) { go(mut s, mut scene, r, h, true) }
+    }
+    let .Some(h) = at else { return s.steer.again is .Some(_) }
+    let known = false
+    for i in 0..s.steer.been.len() { if s.steer.been[i].0 == here { s.steer.been[i] = (here.clone(), h.id); known = true } }
+    if !known { s.steer.been.push((here.clone(), h.id)) }
+    let tabs = scene.rect_of(bar_id(0))
+    let on = if tabs is .Some(t) { h.overlay && inside(h.at, t) } else { false }
+    let turned = on != s.steer.on_tabs
+    s.steer.on_tabs = on
+    turned || s.steer.again is .Some(_)
+}
+
+/// Back, on a television, where nothing else takes it: to the tabs, then to Home. From there it
+/// leaves the app, which is the system's to do.
+fn retreat(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    if s.steer.band is .Some(_) { s.steer.band = .None; return }
+    if s.tab == .Equalizer { let _ = update(mut s, .Show { tab: .Library }); return }
+    if s.steer.on_tabs && s.tab != .Home { let _ = update(mut s, .Show { tab: .Home }) }
+    s.steer.want = tab_id(s.tab)
+}

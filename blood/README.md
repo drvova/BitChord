@@ -35,6 +35,8 @@ still the full one, and nothing here changes it.
   Automix, its queue stays with you when you leave, and closing the app leaves the party.
 - On a desktop, showing the song in Discord: a switch in the library, off at first. It goes through Discord's own app on the
   same computer, so there is nothing to sign in to.
+- Android TV, with the same APK and a remote: the arrows go to the nearest control, OK presses it, and Back leads to the
+  tabs, to Home and out. The arrow keys do the same on a desktop, where `BITCHORD_TV=1` shows the television's layout.
 - Radio: the queue goes on with songs like the last one.
 - Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline.
 - Lyrics for online songs, from [LRCLIB](https://lrclib.net), which gets the song's title, artist and length.
@@ -58,7 +60,8 @@ still the full one, and nothing here changes it.
 - Discord on the phones. It would need your account's own token, which Discord's terms forbid and accounts are lost over.
 - Automix's models for vocals and beats: two songs can sing at once in a mix. Beats are found without a model.
 - Titles and artists from tags, and M4A, OGG or Opus files.
-- TV and Wear OS.
+- Wear OS.
+- Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 
 ## Build
 

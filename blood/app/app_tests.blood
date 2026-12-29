@@ -787,3 +787,60 @@ priv fn more_online(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchor
     ticks(mut s, 2)
     assert !s.now.playing
 }
+
+/// One press on a remote, as the shells handle it: the message, then a look at the frame after it.
+priv fn press(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>, key: ui.KeyIn) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    scene.input_with(mut p, .Key { key }, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
+    let inbox = std.mem.replace(mut p.inbox, [])
+    for m in inbox { send(mut p.state, m.clone()) }
+    settle(mut p, mut scene)
+}
+priv fn settle(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>) {
+    let shell = ui.Window.headless(.Dark)
+    for _ in 0..4 {
+        scene.invalidate()
+        let _ = scene.step_with(p, mut shell, ui.OutlineText {}, bitchord.app.Phone.draw)
+        let _ = p.state.follow(mut scene)
+    }
+}
+
+test "app: a remote reaches everything, moves a band only while holding it, and Back leads to Home" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        let s = bitchord.app.State.new("/nowhere", "")
+        s.tv = true
+        s.tab = .Equalizer
+        let scene = drawn(s, (960.0, 540.0))
+        let p = bitchord.app.phone_with(move s)
+        settle(mut p, mut scene)
+        // The focus starts on the first switch by itself.
+        press(mut p, mut scene, .Enter)
+        assert !p.state.eq_on
+        press(mut p, mut scene, .Enter)
+        press(mut p, mut scene, .Down)
+        press(mut p, mut scene, .Down)
+        let on_band = scene.focused()
+        press(mut p, mut scene, .Enter)
+        press(mut p, mut scene, .Up)
+        assert scene.focused() == on_band
+        let raised: u64 = 0
+        for b in p.state.bands { if b > 0.0 { raised += 1 } }
+        assert raised == 1
+        press(mut p, mut scene, .Enter)
+        // Let go, so the arrow leaves the band alone and goes on to the presets.
+        press(mut p, mut scene, .Down)
+        assert scene.focused() != on_band
+        for _ in 0..40 { press(mut p, mut scene, .Down) }
+        press(mut p, mut scene, .Enter)
+        let all = bitchord.eq.presets()
+        assert bitchord.eq.matching_preset(p.state.bands) == .Some(all.len() - 1)
+        press(mut p, mut scene, .Escape)
+        assert p.state.tab == .Library
+        press(mut p, mut scene, .Escape)
+        assert p.state.tab == .Library
+        press(mut p, mut scene, .Escape)
+        assert p.state.tab == .Home
+        // From there Back is the system's.
+        press(mut p, mut scene, .Escape)
+        assert p.state.tab == .Home
+    } }
+}

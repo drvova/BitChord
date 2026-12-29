@@ -252,8 +252,7 @@ priv fn wanted(s: State) -> Vec<str> {
 /// Notes what is on screen, for the pictures to load first. True when that changed.
 fn look(mut s: State, scene: ui.Scene<Msg>) -> bool {
     if s.open { return false }
-    let column = ui.key("root").child("page").child("column")
-    let list = column.child(if s.online.opened.len() > 0 { "page${s.online.opened.len()}" } else { "list" })
+    let list = page_list(s)
     let .Some(top) = scene.rect_of(list) else { return false }
     let near: (u64, u64) = (0, 0)
     for i in 0..s.page().shelves.len() {

@@ -155,7 +155,8 @@ priv fn frost(mut s: State, scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, ho
 
 /// Looks at the frame just drawn: frosts the bars, and notes what is on screen. True asks for a
 /// `Paint` now, to show the bars or to load the pictures that came into view.
-pub fn State.look(mut s: State, scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) -> bool needs { ui.WindowHost } {
+pub fn State.look(mut s: State, mut scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) -> bool needs { ui.WindowHost } {
     let moved = look(mut s, scene)
-    frost(mut s, scene, fb, host) || moved
+    let stepped = s.follow(mut scene)
+    frost(mut s, scene, fb, host) || moved || stepped
 }

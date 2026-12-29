@@ -40,6 +40,8 @@ pub fn main() -> u8 {
     provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket, bitchord.net.DeskSocket, bitchord.net.ToDiscord, ui.WindowHost } {
         if bitchord.audio.Player.open(true) != 0 { std.sys.Stdio.eprintln("bitchord: no sound output found") }
         let state = bitchord.app.State.new(music_dir(), settings())
+        // For a computer under a television, and for trying it out.
+        state.tv = std.sys.Env.var("BITCHORD_TV") is .Some(_)
         let shell = ui.Window.open(1080.0, 720.0, "BitChord", .Dark, .Standard {})
         if !shell.is_open() { return 2 }
         defer shell.close()
@@ -63,7 +65,7 @@ pub fn main() -> u8 {
             let kind = scene.step_host_with(state, mut shell, bitchord.app.draw)
             if kind is .Idle { continue }
             let _ = shell.present(mut scene, kind, scene.wants_frame())
-            if state.look(scene, shell.core.fb, host) {
+            if state.look(mut scene, shell.core.fb, host) {
                 ui.dispatch_with(mut scene, mut state, .Paint, bitchord.app.draw) { mut s, move msg, move cmds =>
                     if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
                     if s.tend(host) { cmds.after(std.time.millis(1), .Paint) }

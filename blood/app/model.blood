@@ -88,6 +88,14 @@ pub enum Msg {
     Download
     /// Songs like the last one at the end of the queue, or not.
     Radio
+    /// An arrow key: to the next control that way.
+    Step { way: Way }
+    /// Moves a shelf to `to` and goes to one of its entries.
+    Turned { shelf: u64, to: u64, item: u64, cards: bool }
+    /// Takes hold of a band of the equalizer, or lets it go.
+    Hold { band: u64 }
+    /// Back on a television, where it closes nothing.
+    Retreat
     /// A touch that is only there to be stopped.
     Nothing
 }
@@ -110,6 +118,9 @@ pub struct State {
     pub sheet: bool = false
     /// On a phone, whose own output is just the phone.
     pub handset: bool = false
+    /// On a television, with a remote and no pointer.
+    pub tv: bool = false
+    priv steer: Steer = Steer {}
     priv panes: [Pane; 2] = [Pane {}, Pane {}]
     pub open: bool = false
     pub panel: Panel = .Cover
@@ -279,13 +290,15 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             forget_next(mut s)
             keep(s)
         }
-        .Along { shelf, to } => {
-            let n = s.online.opened.len()
-            if n > 0 { move_along(mut s.online.opened[n - 1], shelf, to) }
-            else if s.tab == .Home { move_along(mut s.online.home, shelf, to) }
-            else if s.tab == .Radio { move_along(mut s.online.radio, shelf, to) }
-            else { move_along(mut s.online.found, shelf, to) }
+        .Along { shelf, to } => along(mut s, shelf, to)
+        .Turned { shelf, to, item, cards } => {
+            along(mut s, shelf, to)
+            let on = page_list(s).index(shelf)
+            s.steer.want = if cards { on.child("cards").index(item) } else { on.index(item) }
         }
+        .Step { way } => s.steer.steps.push(way)
+        .Hold { band } => s.steer.band = if s.steer.band == .Some(band) { .None } else { .Some(band) }
+        .Retreat => retreat(mut s)
         .Retry => s.online.retry()
         .AllMatches => s.all_matches = true
         .Outputs => { s.sheet = !s.sheet; if s.sheet { s.outputs = bitchord.audio.outputs() } }
@@ -400,6 +413,13 @@ fn ask_for_tab(mut s: State) {
     if s.tab == .Radio && s.who.on() && s.online.radio.load == .Unasked { s.online.radio = Page { browse: "FEmusic_mixed_for_you", load: .Waiting } }
 }
 
+priv fn along(mut s: State, shelf: u64, to: u64) {
+    let n = s.online.opened.len()
+    if n > 0 { move_along(mut s.online.opened[n - 1], shelf, to) }
+    else if s.tab == .Home { move_along(mut s.online.home, shelf, to) }
+    else if s.tab == .Radio { move_along(mut s.online.radio, shelf, to) }
+    else { move_along(mut s.online.found, shelf, to) }
+}
 priv fn move_along(mut p: Page, shelf: u64, to: u64) {
     if shelf < p.along.len() && to < p.shelves[shelf].items.len() { p.along[shelf] = to }
 }

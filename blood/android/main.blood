@@ -12,6 +12,9 @@ priv const UNDER: f32 = 18.0
 /// Private to the app.
 priv const SETTINGS: str = "/data/data/com.music.bitchord.blood/files/settings"
 
+/// In bridge.c.
+priv extern service Device { fn is_tv() -> bool = "bitchord_is_tv" }
+
 priv struct App {
     surface: ui.android.Surface<bitchord.app.Msg>
     phone: bitchord.app.Phone
@@ -25,6 +28,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
     }
     app.phone.state.above = ABOVE
     app.phone.state.under = UNDER
+    if provide { Device } { Device.is_tv() } { app.phone.on_tv() }
     match std.hot.try_box_new<App>(move app) { .Ok(handle) => handle, .Err(_) => 0 }
 }
 

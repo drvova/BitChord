@@ -15,6 +15,7 @@ static JavaVM *vm;
 static jobject activity;
 static ANativeActivity *window;
 static uint64_t app;
+static bool tv;
 
 // In main.blood. The host's own calls to the first two are renamed to the two under them, which is
 // how the app's handle gets known here.
@@ -50,12 +51,28 @@ static void poke(JNIEnv *env, jclass c) {
     if (window && window->callbacks->onWindowFocusChanged) window->callbacks->onWindowFocusChanged(window, 1);
 }
 
+bool bitchord_is_tv(void) { return tv; }
+// getPackageManager().hasSystemFeature("android.software.leanback")
+static bool leanback(JNIEnv *env) {
+    if ((*env)->PushLocalFrame(env, 8) != 0) { (*env)->ExceptionClear(env); return false; }
+    jclass here = (*env)->GetObjectClass(env, activity);
+    jmethodID manager = (*env)->GetMethodID(env, here, "getPackageManager", "()Landroid/content/pm/PackageManager;");
+    jobject packages = manager ? (*env)->CallObjectMethod(env, activity, manager) : NULL;
+    jmethodID has = packages ? (*env)->GetMethodID(env, (*env)->GetObjectClass(env, packages), "hasSystemFeature", "(Ljava/lang/String;)Z") : NULL;
+    jstring name = has ? (*env)->NewStringUTF(env, "android.software.leanback") : NULL;
+    bool is = name && (*env)->CallBooleanMethod(env, packages, has, name);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); is = false; }
+    (*env)->PopLocalFrame(env, NULL);
+    return is;
+}
+
 __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActivity *a, void *saved, size_t size) {
     vm = a->vm;
     JNIEnv *env = a->env;
     if (activity) (*env)->DeleteGlobalRef(env, activity);
     activity = (*env)->NewGlobalRef(env, a->clazz);
     window = a;
+    tv = leanback(env);
     // The library exports nothing else, so Java is told where these are.
     const JNINativeMethod ways[] = {
         {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"picture", "()[B", (void *)picture}, {"poke", "()V", (void *)poke},

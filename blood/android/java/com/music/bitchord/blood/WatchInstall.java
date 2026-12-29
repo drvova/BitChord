@@ -17,14 +17,16 @@ import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.Socket;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
+import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
-import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -182,7 +184,7 @@ final class WatchInstall {
             try { put(c, mine, place, code); trouble = null; }
             catch (Adb.Trouble e) { trouble = e.word + "\t" + Wrist.clean(e.detail); }
             catch (IOException e) { trouble = "lost"; }
-            catch (Exception e) { trouble = "odd"; }
+            catch (Exception e) { trouble = "odd"; Log.w("BitChord", "no install on the watch", e); }
             finally { Socket s = socket; socket = null; if (s != null) close(s); }
             String why = trouble;
             if (why != null && mine == job) Log.w("BitChord", "nothing installed on the watch: " + why);
@@ -195,7 +197,7 @@ final class WatchInstall {
 
     private static void put(Context c, int mine, Place place, String code) throws Exception {
         long size = check(c);
-        RSAPrivateCrtKey key = key(c);
+        KeyPair key = key(c);
         String who = Adb.pair(call(c, mine, place), code, key);
         close(socket);
         report(mine, "sending\t0");
@@ -260,17 +262,23 @@ final class WatchInstall {
     }
 
     /** What the watch knows this phone by. It is made once, stays in the app's own folder, and is in no backup. */
-    static RSAPrivateCrtKey key(Context c) throws IOException, GeneralSecurityException {
+    static KeyPair key(Context c) throws IOException, GeneralSecurityException {
         File file = new File(c.getNoBackupFilesDir(), "adbkey");
-        KeyFactory rsa = KeyFactory.getInstance("RSA");
-        if (file.exists()) try { return (RSAPrivateCrtKey) rsa.generatePrivate(new PKCS8EncodedKeySpec(Files.readAllBytes(file.toPath()))); }
-            catch (GeneralSecurityException | ClassCastException e) { Log.w("BitChord", "a new key for the watch"); }
+        if (file.exists()) try {
+            // The open half has its size before it. Android's private one doesn't always tell what it is.
+            ByteBuffer all = ByteBuffer.wrap(Files.readAllBytes(file.toPath()));
+            byte[] open = new byte[all.getShort()], own = new byte[all.remaining() - open.length];
+            all.get(open).get(own);
+            KeyFactory rsa = KeyFactory.getInstance("RSA");
+            return new KeyPair(rsa.generatePublic(new X509EncodedKeySpec(open)), rsa.generatePrivate(new PKCS8EncodedKeySpec(own)));
+        } catch (GeneralSecurityException | RuntimeException e) { Log.w("BitChord", "a new key for the watch"); }
         KeyPairGenerator make = KeyPairGenerator.getInstance("RSA");
         make.initialize(2048);
-        byte[] raw = make.generateKeyPair().getPrivate().getEncoded();
+        KeyPair key = make.generateKeyPair();
+        byte[] open = key.getPublic().getEncoded(), own = key.getPrivate().getEncoded();
         File half = new File(file.getPath() + ".new");
-        Files.write(half.toPath(), raw);
+        Files.write(half.toPath(), ByteBuffer.allocate(2 + open.length + own.length).putShort((short) open.length).put(open).put(own).array());
         Files.move(half.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        return (RSAPrivateCrtKey) rsa.generatePrivate(new PKCS8EncodedKeySpec(raw));
+        return key;
     }
 }

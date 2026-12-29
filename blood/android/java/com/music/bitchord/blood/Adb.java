@@ -13,11 +13,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
-import java.security.PrivateKey;
+import java.security.KeyPair;
 import java.security.Signature;
-import java.security.interfaces.RSAPrivateCrtKey;
-import java.security.spec.RSAPublicKeySpec;
+import java.security.interfaces.RSAPublicKey;
 import java.util.Arrays;
 import java.util.Base64;
 
@@ -50,11 +48,11 @@ final class Adb implements Closeable {
      * Pairs with the watch that shows `code`, over a socket to the port it shows with it. Gives the name the watch goes by
      * when it lets this key in, as "adb-R5CT1234-x7Yz9A".
      */
-    static String pair(Socket socket, String code, RSAPrivateCrtKey key) throws IOException {
+    static String pair(Socket socket, String code, KeyPair key) throws IOException {
         boolean halves = false;
         try {
             socket.setSoTimeout(answerMs);
-            AdbTls line = new AdbTls(socket.getInputStream(), socket.getOutputStream(), key, certificate(key));
+            AdbTls line = new AdbTls(socket.getInputStream(), socket.getOutputStream(), key.getPrivate(), certificate(key));
             AdbPairing both = new AdbPairing(AdbTls.join(code.getBytes(StandardCharsets.UTF_8), line.export("adb-label\0", 64)));
             packet(line, HALF, both.half);
             byte[] theirs = packet(line, HALF, 32, 32);
@@ -95,7 +93,7 @@ final class Adb implements Closeable {
 
     // The line to a watch it is paired with.
 
-    Adb(Socket socket, RSAPrivateCrtKey key) throws IOException {
+    Adb(Socket socket, KeyPair key) throws IOException {
         this.socket = socket;
         try {
             socket.setSoTimeout(answerMs);
@@ -109,7 +107,7 @@ final class Adb implements Closeable {
             if (word(head, 0) != STLS || word(head, 12) != 0) throw new Trouble("odd", "");
             out.write(message(STLS, 0x01000000, 0, new byte[0]));
             out.flush();
-            line = new AdbTls(socket.getInputStream(), out, key, certificate(key));
+            line = new AdbTls(socket.getInputStream(), out, key.getPrivate(), certificate(key));
             // It looks at our certificate last, so only now it would hang up.
             byte[] m;
             try { m = heard(); } catch (AdbTls.Alert | EOFException e) { throw new Trouble("stranger", ""); }
@@ -205,24 +203,23 @@ final class Adb implements Closeable {
     }
 
     /** `android_pubkey_encode`: the key as the watch keeps it, worked out in advance for a small computer. */
-    static String publicKey(RSAPrivateCrtKey key) {
-        BigInteger n = key.getModulus(), word = BigInteger.ONE.shiftLeft(32);
+    static String publicKey(KeyPair key) {
+        RSAPublicKey open = (RSAPublicKey) key.getPublic();
+        BigInteger n = open.getModulus(), word = BigInteger.ONE.shiftLeft(32);
         ByteBuffer b = ByteBuffer.allocate(524).order(ByteOrder.LITTLE_ENDIAN).putInt(64).putInt(word.subtract(n.modInverse(word)).intValue());
-        b.put(AdbPairing.turned(n, 256)).put(AdbPairing.turned(BigInteger.ONE.shiftLeft(4096).mod(n), 256)).putInt(key.getPublicExponent().intValue());
+        b.put(AdbPairing.turned(n, 256)).put(AdbPairing.turned(BigInteger.ONE.shiftLeft(4096).mod(n), 256)).putInt(open.getPublicExponent().intValue());
         return Base64.getEncoder().encodeToString(b.array()) + " BitChord";
     }
 
     /** A certificate for the key, by the key. TLS wants one, and the watch looks only at the key in it. */
-    static byte[] certificate(PrivateKey key) throws IOException {
+    static byte[] certificate(KeyPair key) throws IOException {
         try {
-            RSAPrivateCrtKey k = (RSAPrivateCrtKey) key;
             byte[] rsa = tag(0x30, new byte[] {6, 9, 0x2a, (byte) 0x86, 0x48, (byte) 0x86, (byte) 0xf7, 13, 1, 1, 11, 5, 0});
             byte[] name = tag(0x30, tag(0x31, tag(0x30, new byte[] {6, 3, 0x55, 4, 3}, tag(12, "BitChord".getBytes(StandardCharsets.US_ASCII)))));
             byte[] times = tag(0x30, tag(23, "200101000000Z".getBytes(StandardCharsets.US_ASCII)), tag(23, "491231235959Z".getBytes(StandardCharsets.US_ASCII)));
-            byte[] open = KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(k.getModulus(), k.getPublicExponent())).getEncoded();
-            byte[] body = tag(0x30, new byte[] {(byte) 0xa0, 3, 2, 1, 2, 2, 1, 1}, rsa, name, times, name, open);
+            byte[] body = tag(0x30, new byte[] {(byte) 0xa0, 3, 2, 1, 2, 2, 1, 1}, rsa, name, times, name, key.getPublic().getEncoded());
             Signature s = Signature.getInstance("SHA256withRSA");
-            s.initSign(key);
+            s.initSign(key.getPrivate());
             s.update(body);
             return tag(0x30, body, rsa, tag(3, new byte[1], s.sign()));
         } catch (GeneralSecurityException e) { throw new IOException("no certificate", e); }

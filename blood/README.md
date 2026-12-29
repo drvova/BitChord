@@ -127,6 +127,11 @@ still the full one, and nothing here changes it.
   same computer, so there is nothing to sign in to.
 - The same on an Android phone, through the Discord app there, in builds that were given [Discord's Social SDK](#discord-on-android). It wasn't
   tried with the real SDK or the real app yet, only built and tested against stand-ins made from Discord's documentation.
+- And on an iPhone, in builds that were given it. There Discord wants your account linked first: turning the switch on opens Discord's own page
+  for that, once, and turning it off unlinks it. What the app gets may show what you play and see your friends list, which it doesn't
+  read, and stays in the phone's keychain. Its logic is tested against a stand-in as well, and it wasn't built on a Mac yet.
+- Neither uses your account's own token, as the Kotlin app does: Discord's terms forbid that, and it only works by passing for Discord's own
+  web client.
 - Android TV, with the same APK and a remote: the arrows go to the nearest control, OK presses it, and Back leads to the
   tabs, to Home and out. The arrow keys do the same on a desktop, where `BITCHORD_TV=1` shows the television's layout.
 - Wear OS, with the Kotlin app's own watch app: the song, its cover and colours, play, skip, seek, like, shuffle, repeat, the
@@ -196,9 +201,6 @@ still the full one, and nothing here changes it.
 - Live broadcasts with DRM: Widevine and FairPlay open only for licensed players.
 - Downloading on an iPhone for longer than the half minute or so that iOS gives an app out of sight. iOS would go on by itself only with whole
   files that its own downloader fetches. A song comes here in parts, over Blood's own connection, from an address that is soon too old.
-- Discord on iPhones. Discord wants people to link their account to the app there first, which takes changes to BitChord's entry in its
-  developer portal. The Kotlin app's way, with your account's own token, isn't here: Discord's terms forbid it, and it only works by passing
-  for Discord's own web client.
 - Automix's models on Macs with an Intel processor and on Windows for ARM: the build has no ONNX Runtime for those.
 - Installing the watch app on a watch that isn't found on the Wi-Fi: there is no field to type its address in. Nor over Bluetooth.
 - Counting the plays of the Kotlin app and of this one together, unless both sign in through one Google project. Nor do the
@@ -360,6 +362,19 @@ xcrun simctl install booted target/ios-sim-arm64/BitChord.app
 `ONNXRUNTIME_XCFRAMEWORK`, set to the unpacked `onnxruntime.xcframework` of the NuGet package Microsoft.ML.OnnxRuntime 1.28.0, puts Automix's
 models in, about 32 MB and the runtime. `ios/build.sh device` builds for a phone; the script says how to sign it. Copy songs into BitChord's folder
 in the Files app.
+
+**With Discord**, which needs its Social SDK, as [on Android](#discord-on-android), and an application of yours that people link their account to.
+Discord shows that application's name, so call it BitChord or what you like.
+
+1. In [Discord's developer portal](https://discord.com/developers/applications) make an application, and fill in the form under *Discord Social
+   SDK*, *Getting Started*. Download the C++ SDK under *Downloads*, and unpack it.
+2. Under *OAuth2*, add the redirect `discord-<its application ID>:/authorize/callback`, and turn *Public Client* on: there is no server here
+   to keep a secret on.
+3. Build with both:
+
+```sh
+DISCORD_SOCIAL_SDK=~/Downloads/discord_social_sdk DISCORD_APP_ID=<its application ID> BLOOD_SRC=~/src/blood ios/build.sh device
+```
 
 **With the Apple Watch app**, for watchOS 10 or newer, add `watch`. It needs watchOS in Xcode, under *Settings*, *Components*.
 

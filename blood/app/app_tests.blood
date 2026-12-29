@@ -589,6 +589,25 @@ priv fn phone_discord(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitch
     assert p.discord(1, 160000).contains("\nOne\n")
     send(mut p.state, .Discord)
     assert p.discord(1, 165000) == "off" && p.discord(1, 170000) == ""
+    // An iPhone's Discord wants the account linked. That is said, and its page only comes up for the switch.
+    assert p.discord(5, 180000) == "" && on_page(p.state, "discord trouble") && p.discord(5, 180100) == ""
+    send(mut p.state, .Discord)
+    assert p.discord(5, 180200) == "link" && p.discord(0, 180300) == "" && p.state.discord.on
+    assert p.discord(6, 181000) == "" && !p.state.discord.on && p.state.discord.trouble.contains("wasn't linked")
+    send(mut p.state, .Discord)
+    assert p.state.discord.trouble == "" && p.discord(5, 190000) == "link"
+    assert p.discord(7, 191000).contains("\nOne\n") && p.discord(2, 191100) == "" && p.discord(7, 191200) == ""
+    // Off unlinks it, and also when it was switched off while its page was up.
+    send(mut p.state, .Discord)
+    assert p.discord(7, 200000) == "unlink" && p.discord(5, 200100) == ""
+    send(mut p.state, .Discord)
+    assert p.discord(5, 210000) == "link"
+    send(mut p.state, .Discord)
+    assert p.discord(0, 210100) == "" && p.discord(7, 210200) == "unlink" && p.discord(5, 210300) == ""
+    // Taken back in Discord's own settings: the switch goes off, and stays so.
+    send(mut p.state, .Discord)
+    assert p.discord(5, 220000) == "link" && p.discord(7, 221000).contains("\nOne\n") && p.discord(5, 230000) == ""
+    assert !p.state.discord.on && p.state.discord.trouble.contains("any more") && noted(dir, "set") == p.state.save()
     // A television has no Discord.
     p.state.tv = true
     assert !on_page(p.state, "discord")

@@ -2,6 +2,7 @@
 // signed in already. Only in builds that were given the SDK, and only for the one thread of Discord.java.
 #define DISCORDPP_IMPLEMENTATION
 #include "discordpp.h"
+#include "../net/discord_card.h"
 
 #include <jni.h>
 
@@ -26,38 +27,14 @@ std::string text(JNIEnv *env, jbyteArray from) {
     return out;
 }
 
-void button(discordpp::Activity &to, const char *label, const std::string &url) {
-    discordpp::ActivityButton one;
-    one.SetLabel(label);
-    one.SetUrl(url);
-    to.AddButton(one);
-}
-
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_music_bitchord_blood_Discord_show(JNIEnv *env, jclass, jlong app, jbyteArray title, jbyteArray artist, jbyteArray art, jbyteArray link, jlong from, jlong to) {
     if (!client) client = std::make_shared<discordpp::Client>();
     client->SetApplicationId(static_cast<uint64_t>(app));
-    discordpp::Activity card;
-    card.SetType(discordpp::ActivityTypes::Listening);
-    card.SetStatusDisplayType(discordpp::StatusDisplayTypes::State);
-    card.SetDetails(text(env, title));
-    std::string by = text(env, artist), cover = text(env, art), page = text(env, link);
-    if (!by.empty()) card.SetState(by);
-    discordpp::ActivityTimestamps times;
-    times.SetStart(static_cast<uint64_t>(from));
-    if (to > from) times.SetEnd(static_cast<uint64_t>(to));
-    card.SetTimestamps(times);
-    // Discord fetches it itself. Without one it shows the app's icon.
-    if (!cover.empty()) {
-        discordpp::ActivityAssets assets;
-        assets.SetLargeImage(cover);
-        card.SetAssets(assets);
-    }
-    if (!page.empty()) button(card, "Listen on YouTube Music", page);
-    button(card, "Visit BitChord", "https://github.com/TeamBitChord/BitChord");
+    DiscordCard card{text(env, title), text(env, artist), text(env, art), text(env, link), from, to};
     answer = WAITING;
-    client->UpdateRichPresence(card, [turn = ++turns](discordpp::ClientResult result) {
+    client->UpdateRichPresence(card.activity(), [turn = ++turns](discordpp::ClientResult result) {
         if (turn == turns) answer = result.Successful() ? TAKEN : REFUSED;
     });
 }

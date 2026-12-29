@@ -619,7 +619,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         }
         .Shuffle => { s.queue.toggle_shuffle(s.seed); forget_next(mut s) }
         .Repeat => { s.queue.cycle_repeat(); forget_next(mut s) }
-        .Discord => { s.discord.on = !s.discord.on; keep(s) }
+        .Discord => { s.discord.on = !s.discord.on; s.discord.asks = s.discord.on; s.discord.trouble = ""; keep(s) }
         .Blend => { s.blend = !s.blend; forget_next(mut s); keep(s) }
         .Band { band, db } => if band < s.bands.len { s.bands[band] = db; equalise(s); keep(s) }
         .Preset { index } => {

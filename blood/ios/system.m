@@ -7,6 +7,10 @@
 #import <Network/Network.h>
 #import <WebKit/WebKit.h>
 #include <stdatomic.h>
+#ifdef BITCHORD_DISCORD
+#import <Security/Security.h>
+#include "discord.h"
+#endif
 
 // In main.blood.
 extern void bitchord_ios_beat(uint64_t handle, uint32_t order, double seconds);
@@ -14,6 +18,7 @@ extern uint64_t bitchord_ios_card(uint64_t handle, uint8_t *out, size_t len);
 extern bool bitchord_ios_bright(uint64_t handle);
 extern uint64_t bitchord_ios_picture(uint64_t handle, uint8_t *out, size_t len);
 extern uint64_t bitchord_ios_work(uint64_t handle, uint32_t news, uint8_t *out, size_t len);
+extern uint64_t bitchord_ios_discord(uint64_t handle, uint32_t news, int64_t now, uint8_t *out, size_t len);
 
 // `Order` in app/phone.blood.
 enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK, HUSH, METERED = 10 };
@@ -22,6 +27,41 @@ enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK, HUSH, METERED = 10 };
 static atomic_bool expensive;
 // There is none.
 static atomic_bool gone;
+
+#ifdef BITCHORD_DISCORD
+// The linked account, for this phone alone and also while it is locked: the music goes on then.
+static NSDictionary *place(void) {
+    return @{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword, (__bridge id)kSecAttrService: @"com.music.bitchord.blood.discord", (__bridge id)kSecAttrAccount: @"presence"};
+}
+void bitchord_discord_keep(const char *text) {
+    SecItemDelete((__bridge CFDictionaryRef)place());
+    if (!text) return;
+    NSMutableDictionary *item = [place() mutableCopy];
+    item[(__bridge id)kSecValueData] = [@(text) dataUsingEncoding:NSUTF8StringEncoding];
+    item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+    OSStatus said = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    // Then it lasts until the app closes.
+    if (said != errSecSuccess) NSLog(@"BitChord: the keychain didn't take Discord's account: %d", (int)said);
+}
+size_t bitchord_discord_kept(char *out, size_t len) {
+    NSMutableDictionary *ask = [place() mutableCopy];
+    ask[(__bridge id)kSecReturnData] = @YES;
+    CFTypeRef found = NULL;
+    if (SecItemCopyMatching((__bridge CFDictionaryRef)ask, &found) != errSecSuccess) return 0;
+    NSData *data = CFBridgingRelease(found);
+    if (data.length > len) return 0;
+    [data getBytes:out length:data.length];
+    return data.length;
+}
+
+static void discord(uint64_t app) {
+    char said[16 << 10];
+    int64_t now = (int64_t)([NSDate date].timeIntervalSince1970 * 1000);
+    uint64_t n = bitchord_ios_discord(app, bitchord_discord_news(now / 1000), now, (uint8_t *)said, sizeof said - 1);
+    said[n] = 0;
+    bitchord_discord_hear(said, now / 1000);
+}
+#endif
 
 @interface BitChordSystem : NSObject
 @property(nonatomic, weak) UIWindow *window;
@@ -139,6 +179,9 @@ static atomic_bool gone;
     if (metered != _metered) { _metered = metered; bitchord_ios_beat(app, METERED, metered); }
     if (_away) bitchord_ios_beat(app, NONE, 0);
     [self finish:app];
+#ifdef BITCHORD_DISCORD
+    discord(app);
+#endif
     // The clock in black over a white page.
     UIUserInterfaceStyle style = bitchord_ios_bright(app) ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark;
     if (_window.overrideUserInterfaceStyle != style) _window.overrideUserInterfaceStyle = style;

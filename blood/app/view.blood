@@ -210,7 +210,8 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
         if !s.handset || (s.discord.here && !s.tv) {
             section(s, mut v, "discord", "Discord")
             v.col("card", ui.Box {}) { mut v => switch_row(s, mut v, "on", "Show what I play", .RowDiscord, s.discord.on, .Discord) }
-            if s.discord.on && !s.discord.trouble.is_empty() { footer(s, mut v, "discord trouble", s.discord.trouble) }
+            let note = discord_note(s)
+            if !note.is_empty() { footer(s, mut v, "discord trouble", note) }
             gap(mut v, "after discord", 14.0)
         }
         section(s, mut v, "own", "On This Device")

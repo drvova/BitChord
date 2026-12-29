@@ -151,7 +151,7 @@ pub fn work(handle: u64, news: u32, mut out: [u8]) -> u64 {
 @export("bitchord_android_discord")
 pub fn discord(handle: u64, news: u32, now: i64, mut out: [u8]) -> u64 {
     let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
-    let card = if app.phone.opened { app.phone.discord(news, now) } else { "" }
+    let card = if app.phone.opened { provide { std.sys.Host } { app.phone.discord(news, now) } } else { "" }
     let _ = std.hot.try_box_put<App>(handle, move app)
     give(std.bytes.of_str(card), mut out)
 }

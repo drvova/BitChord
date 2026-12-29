@@ -1,6 +1,7 @@
 /// Showing the song in Discord, as `data/discord/` does, but through Discord's own app on the same
 /// device: that asks for no account. A computer's has a socket for it, and Android's is reached with
-/// Discord's Social SDK, in builds that have it. iPhones have no such way in.
+/// Discord's Social SDK, in builds that have it. On an iPhone the SDK can't ask that app, so there the
+/// account is linked first, once, on Discord's own page.
 namespace bitchord.app
 
 priv struct Discord {
@@ -13,6 +14,10 @@ priv struct Discord {
     next: i64 = 0
     /// This is a phone whose build has the SDK.
     here: bool = false
+    /// What it wants of an account: 0 nothing, 1 to be linked, 2 nothing more, it is.
+    account: u32 = 0
+    /// The switch was just turned on, so its page may come up.
+    asks: bool = false
     /// Why the phone's Discord doesn't show it.
     trouble: str = ""
 }
@@ -55,12 +60,14 @@ pub fn State.tell_discord(mut s: State) -> bool needs { bitchord.net.Desk } {
 
 /// What a phone's Discord is to show now: `bitchord.presence.lines`, "off" for nothing, or "" when that hasn't changed. `news` is 1
 /// when the shell can reach Discord at all, and of the last card 2 when it was taken, 3 when there is no Discord and 4 when it wasn't
-/// taken. `now` is in milliseconds since 1970.
-pub fn Phone.discord(mut p: Phone, news: u32, now: i64) -> str {
-    let before = (p.state.discord.here, p.state.discord.trouble.clone())
+/// taken. On an iPhone 5 instead of 1 while no account is linked and 7 once one is, and 6 when that came to nothing; and the answer may be
+/// "link", to have it linked, or "unlink". `now` is in milliseconds since 1970.
+pub fn Phone.discord(mut p: Phone, news: u32, now: i64) -> str needs { std.sys.Fs } {
+    let before = (p.state.discord.here, p.state.discord.trouble.clone(), p.state.discord.account, p.state.discord.on)
     let out = presence(mut p.state, news, now)
+    if before.3 != p.state.discord.on { keep(p.state) }
     // The page may show it.
-    if (before.0 != p.state.discord.here || before.1 != p.state.discord.trouble) && p.opened && !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }
+    if (before.0 != p.state.discord.here || before.1 != p.state.discord.trouble || before.2 != p.state.discord.account || before.3 != p.state.discord.on) && p.opened && !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }
     move out
 }
 
@@ -69,14 +76,29 @@ priv fn presence(mut s: State, news: u32, now: i64) -> str {
         1 => s.discord.here = true
         2 => s.discord.trouble = ""
         3 | 4 => {
-            s.discord.trouble = if news == 3 { "The Discord app isn't on this phone." } else { "Discord didn't take it. Open the Discord app and see that you are signed in." }
+            s.discord.trouble = if news == 3 { "The Discord app isn't on this phone." } else { if s.discord.account > 0 { "Discord didn't take it. It is asked again soon." } else { "Discord didn't take it. Open the Discord app and see that you are signed in." } }
             s.discord.shown = .None
             s.discord.next = now + LOOK_AGAIN_MS
         }
+        5 => {
+            s.discord.here = true
+            s.discord.account = 1
+            s.discord.shown = .None
+            // Its page doesn't come up by itself.
+            if s.discord.on && !s.discord.asks { unlinked(mut s, "Your Discord account isn't linked any more. Switch this on to link it again.") }
+        }
+        6 => unlinked(mut s, "Your Discord account wasn't linked.")
+        7 => { s.discord.here = true; s.discord.account = 2; s.discord.asks = false }
         _ => ()
     }
-    if !s.discord.on { s.discord.trouble = "" }
+    if !s.discord.on && s.discord.account == 0 { s.discord.trouble = "" }
     if !s.discord.here { return "" }
+    if s.discord.account == 1 {
+        if !s.discord.on || !s.discord.asks { return "" }
+        s.discord.asks = false
+        return "link"
+    }
+    if s.discord.account == 2 && !s.discord.on { s.discord.shown = .None; return "unlink" }
     if s.discord.on && (s.loading || (s.now.playing && s.now.waiting)) { return "" }
     let want: Option<bitchord.presence.Card> = if s.discord.on && s.now.playing { card_of(s, now) } else { .None }
     let same = match want {
@@ -87,6 +109,20 @@ priv fn presence(mut s: State, news: u32, now: i64) -> str {
     s.discord.next = now + bitchord.presence.GAP_MS
     s.discord.shown = want.clone()
     match want { .Some(card) => bitchord.presence.lines(card), .None => "off" }
+}
+
+priv fn unlinked(mut s: State, why: str) {
+    s.discord.on = false
+    s.discord.asks = false
+    s.discord.trouble = why.clone()
+}
+
+/// What the page says under the switch.
+fn discord_note(s: State) -> str {
+    if !s.discord.trouble.is_empty() { s.discord.trouble.clone() }
+    else if s.discord.account == 1 { "Discord asks you to link your account first." }
+    else if s.discord.account == 2 && s.discord.on { "Your Discord account is linked. Switching this off unlinks it." }
+    else { "" }
 }
 
 /// While a song plays there are ticks anyway. After a pause this keeps them coming until Discord knows.

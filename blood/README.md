@@ -118,8 +118,8 @@ in a browser where you are signed in to Google. The app has a button for each of
    devices*. Copy its client ID and its secret, and keep them: Google doesn't show the secret again.
 4. In the app's settings, under *Google Drive*, type both. It shows a code. Open the page, type the code there and say yes.
 
-On your other devices do only step 4, with the same ID and secret: other clients' projects have folders of their own, and
-you wouldn't see the backups. A project in personal mode is for the Google account that made it. In an older kind of
+On your other devices do only step 4, with the same ID and secret. Every project has a folder of its own, so with
+another one you wouldn't see these backups. A project in personal mode is for the Google account that made it. In an older kind of
 project, one whose status is *Testing*, Google ends the sign-in after a week.
 
 The app asks for one thing only, `drive.appdata`: a hidden folder that nothing else sees, not your other files. The ID, the secret

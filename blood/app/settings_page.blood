@@ -79,6 +79,7 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
             if s.server.shelves.len() > 0 { rule(s, mut v, 0, 56.0); line_to(s, mut v, "again", "Look for new songs there", .Again, "", .LookThere) }
         } }
         footer(s, mut v, "server footer", if s.server.shelves.len() == 0 { "Its songs join your library. The last gigabyte of them stays on this device. SMB is what Windows and network drives share folders with." } else { "Choose a connected one again to disconnect." })
+        addon_settings(s, mut v, card)
         if !s.wrist.app.is_empty() {
             heading(s, mut v, "watch heading", "BITCHORD FOR WEAR OS")
             v.col("watch", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>

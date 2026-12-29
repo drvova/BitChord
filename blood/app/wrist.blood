@@ -325,7 +325,7 @@ priv fn bring_over(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net
         let here = true
         if s.songs[song].video.is_empty() {
             here = fetched(mut s, song)
-            if !here && s.server.lost == s.songs[song].far { trouble = "the server doesn't send it" }
+            if !here && s.server.lost == s.songs[song].far { trouble = why_lost(s, s.songs[song].far) }
         } else {
             let at = s.wrist.passing.len()
             for i in 0..s.wrist.passing.len() { if s.wrist.passing[i].song == song { at = i } }
@@ -462,7 +462,7 @@ pub fn State.row_cover(mut s: State, at: u64) -> (bool, Vec<u8>) needs { bitchor
         s.wrist.thumbs.push(Thumb { url })
     }
     if s.wrist.thumbs[i].over { return (false, s.wrist.thumbs[i].bytes.clone()) }
-    if s.wrist.thumbs[i].request == 0 { s.wrist.thumbs[i].request = bitchord.net.Net.start(s.wrist.thumbs[i].url, "", ""); return (true, []) }
+    if s.wrist.thumbs[i].request == 0 { s.wrist.thumbs[i].request = ask_picture(s, s.wrist.thumbs[i].url); return (true, []) }
     match bitchord.net.Net.check(s.wrist.thumbs[i].request) {
         .Waiting => return (true, [])
         .Failed => ()

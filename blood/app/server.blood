@@ -180,7 +180,7 @@ fn arrived(mut s: State, song: u64) -> bool needs { std.sys.Fs } {
     s.loading = false
     s.now.playing = false
     s.server.stuck = true
-    s.problem = .Some("${s.songs[song].title}: the server doesn't send it")
+    s.problem = .Some("${s.songs[song].title}: ${why_lost(s, s.songs[song].far)}")
     false
 }
 priv fn look_on(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
@@ -250,6 +250,7 @@ priv fn looked(mut s: State) needs { std.sys.Fs } {
 fn fetched(mut s: State, song: u64) -> bool needs { std.sys.Fs } {
     let far = s.songs[song].far.clone()
     if far.is_empty() || here(s.songs[song].path) { return true }
+    if of_addon(far) { return addon_fetched(mut s, song) }
     if s.server.url == far || s.server.lost == far { return false }
     if s.server.on(shared(far)) is .Some(i) && s.server.shelves[i].refused { s.server.lost = far; return false }
     // Only one comes at a time, and the one that is waited for goes first.

@@ -12,6 +12,8 @@ pub struct Feed {
     pub trouble: str = ""
     /// The trouble is with the song, so asking again won't help.
     pub refused: bool = false
+    /// And how many seconds long YouTube says it is, if it does.
+    lasts: u64 = 0
     /// How loud YouTube says it is, in hundredths of a dB over its level.
     pub loud: Option<i64> = .None
     /// It comes in the small size.
@@ -134,7 +136,7 @@ fn Feed.turn(mut f: Feed, who: bitchord.account.Session) needs { bitchord.audio.
             .Refused { .. } if !f.signed && who.on() && f.tries + 1 >= REFUSALS => { f.signed = true; f.tries = 0; return }
             .Suspicious if !f.signed && who.on() => { f.signed = true; f.tries = 0; return }
             // YouTube says this of songs it plays a moment later too, so it has to say it again.
-            .Refused { why } => if f.tries + 1 >= REFUSALS { f.trouble = why.clone(); f.refused = true; return }
+            .Refused { why } => if f.tries + 1 >= REFUSALS { f.lasts = bitchord.addon.length(body); f.trouble = why.clone(); f.refused = true; return }
             .Suspicious => if f.tries + 1 >= FEED_TRIES { f.trouble = "YouTube turned this network away as a bot"; return }
             .Nothing => ()
         }
@@ -259,6 +261,7 @@ fn play_online(mut s: State, item: bitchord.catalog.Item) needs { bitchord.audio
         for x in shelf.items { if x == item { here = true } }
         if here && beside.len() == 0 { beside = shelf.items.clone() }
     }
+    if beside.len() == 0 { beside = addon_neighbours(s, item) }
     if beside.len() == 0 { beside = [item.clone()] }
     let queue: Vec<u64> = []
     let at: u64 = 0
@@ -277,7 +280,7 @@ fn play_online(mut s: State, item: bitchord.catalog.Item) needs { bitchord.audio
 }
 
 /// Adds what has come of the playlist that is playing to the queue.
-fn follow_source(mut s: State) {
+fn follow_source(mut s: State) needs { std.sys.Fs } {
     let o = s.online
     if o.source.is_empty() { return }
     let page = if o.behind.browse == o.source { o.behind.clone_rows(o.queued) } else {
@@ -306,7 +309,7 @@ fn tend_poster(mut s: State) -> bool needs { bitchord.net.Net } {
         s.poster = Poster { url }
     }
     if s.poster.url.is_empty() || s.poster.bytes.len() > 0 || s.poster.tries >= FEED_TRIES { return false }
-    if s.poster.request == 0 { s.poster.request = bitchord.net.Net.start(s.poster.url, "", ""); return false }
+    if s.poster.request == 0 { s.poster.request = ask_picture(s, s.poster.url); return false }
     match bitchord.net.Net.check(s.poster.request) {
         .Waiting => false
         .Failed => { s.poster.request = 0; s.poster.tries += 1; false }

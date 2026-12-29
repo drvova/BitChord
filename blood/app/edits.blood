@@ -33,6 +33,7 @@ pub enum Part {
     Share
     /// The backups in Google Drive.
     Drive { what: DrivePage }
+    Addon { what: AddonPage }
     /// Whether to really forget what was listened to.
     Forget
     /// Whether to send songs to a DAC at full volume.
@@ -97,8 +98,9 @@ fn open_menu(mut s: State, song: Option<u64>, from: From) {
 fn close_menu(mut s: State) { s.menu = Menu {} }
 
 /// The song on row `at` of a page: none when it is no song, or a file that is gone.
-fn song_of(mut s: State, item: bitchord.catalog.Item) -> Option<u64> {
+fn song_of(mut s: State, item: bitchord.catalog.Item) -> Option<u64> needs { std.sys.Fs } {
     if !item.video.is_empty() { return .Some(adopt(mut s, item)) }
+    if adopt_addon_song(mut s, item) is .Some(song) { return .Some(song) }
     s.file_of(item)
 }
 /// Behind that, for a song on a server, and then its address.
@@ -124,6 +126,7 @@ fn row_of(s: State, song: u64) -> bitchord.catalog.Item {
         if row.art.is_empty() { row.art = "https://i.ytimg.com/vi/$video/hqdefault.jpg" }
         return row
     }
+    if of_addon(one.far) { row.art = "" }
     if !one.far.is_empty() { row.browse = "$FILE$FAR${one.far}"; return row }
     // The folder itself can move: iOS puts it elsewhere with each update.
     let from = if one.path.starts_with(s.music_dir) { s.music_dir.len() } else { 0 }

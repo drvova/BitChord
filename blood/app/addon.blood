@@ -1,0 +1,801 @@
+/// Addons in the app, `SourceRegistry.kt` and `SourceResolver.kt`: servers the user adds by their address, which are
+/// searched beside YouTube Music, and whose songs come here whole before they play, like those of a server of one's
+/// own. What is searched and played goes to them, and only to those that are switched on.
+namespace bitchord.app
+
+struct Addons {
+    /// The first one goes first. Kept in the file "addons", which only this user can read, and in no backup.
+    all: Vec<bitchord.addon.Addon> = []
+    /// The one being added, which of its addresses is asked, and what was wrong with the first.
+    place: Option<bitchord.addon.Place> = .None
+    step: u64 = 0
+    checking: u32 = 0
+    first: str = ""
+    /// What came of that, for the sheet.
+    note: str = ""
+    /// What was searched last, and since when nothing was typed.
+    query: str = ""
+    still: u64 = 0
+    seeks: Vec<Seek> = []
+    rows: Vec<bitchord.catalog.Item> = []
+    whole: bool = false
+    /// What the addons said about their songs, by `Song.far`.
+    known: std.Map<str, bitchord.addon.Track> = no_tracks()
+    /// Where songs were found to be, and when.
+    links: Vec<(str, str, i64)> = []
+    /// The song that is waited for, and the one that is being downloaded, and those after it.
+    bring: Bring = Bring {}
+    save: Bring = Bring {}
+    to_save: Vec<bitchord.library.Song> = []
+    picture: u32 = 0
+    cover: Vec<u8> = []
+    pictured: bool = false
+    /// Songs that were downloaded: `Song.far`, and the file in the music folder.
+    saved: Vec<(str, str)> = []
+    /// Why the last song didn't come.
+    why: str = ""
+    /// Requests nobody waits for any more, which still take up room.
+    hung: Vec<u32> = []
+    /// A copy of a song that YouTube Music doesn't give, and the last one it was looked for.
+    stand: Stand = Stand {}
+    tried: str = ""
+    /// Those whose manifest was read again since the app was opened, and the one being read.
+    fresh: Vec<str> = []
+    reading: str = ""
+    reading_request: u32 = 0
+}
+priv fn no_tracks() -> std.Map<str, bitchord.addon.Track> { std.Map.new() }
+priv fn Addons.track(a: Addons, far: str) -> Option<bitchord.addon.Track> { try { .Some(a.known.get(far)?.clone()) } catch { _ => .None } }
+
+/// A search at one addon.
+struct Seek { key: str, request: u32 = 0, tries: u64 = 0, after: i64 = 0, over: bool = false, why: str = "", rows: Vec<bitchord.catalog.Item> = [] }
+
+/// A song on its way here.
+struct Bring {
+    far: str = ""
+    url: str = ""
+    /// `url` is the one its row had.
+    own: bool = false
+    /// How often a link was asked for again because it had run out.
+    renewed: u64 = 0
+    size: u64 = 0
+    bytes: Vec<u8> = []
+    request: u32 = 0
+    tries: u64 = 0
+    after: i64 = 0
+}
+priv enum Came { Coming, Here { ending: str }, Lost { why: str } }
+
+struct Stand { video: str = "", want: bitchord.alike.Listing = bitchord.alike.Listing { title: "" }, asks: Vec<(str, str)> = [], request: u32 = 0, until: i64 = 0, over: bool = false }
+
+@derive(Copy, Eq, Show)
+pub enum AddonPage { Add, One { at: u64 }, Name { at: u64 }, Quality { at: u64 }, Sure { at: u64 } }
+/// What can be done with them.
+@derive(Eq, Show)
+pub enum AddonAct {
+    Open { what: AddonPage }
+    /// Adds the one whose address was typed.
+    Join
+    Switch { at: u64 }
+    Move { at: u64, up: bool }
+    /// Takes the name that was typed.
+    Rename { at: u64 }
+    Quality { at: u64, value: str }
+    Remove { at: u64 }
+    /// Downloads a song, calls that off, or removes the file.
+    Save { song: u64 }
+    /// Every match, not only the first few.
+    Whole
+}
+
+/// In front of `Song.far`, then the addon's key, ":" and the song's number there. It is all that is written down of
+/// such a song, and also the name of its picture: neither says where the addon is.
+priv const OF_ADDON: str = "addon:"
+/// An addon gets this long to answer a search, `ADDON_TIMEOUT_MS`, and this many songs are taken, `SEARCH_LIMIT`.
+priv const SEEK_MS: u64 = 12_000
+priv const SEEK_MOST: u64 = 20
+/// Searches, pictures and downloads at a time, of the eight requests there can be: a slow addon leaves the rest to
+/// YouTube Music. A song that is waited for comes on top.
+priv const ADDONS_AT_ONCE: u64 = 2
+priv const MOST_ADDONS: u64 = 20
+priv const LINK_MS: i64 = 300_000
+/// The longest wait an addon that is asked too much may want, `MAX_CALL_WAIT_MS`.
+priv const PATIENCE: i64 = 8
+priv const FINDS: u64 = 4
+/// How long a copy is looked for.
+priv const STAND_MS: i64 = 15_000
+
+fn of_addon(far: str) -> bool { far.starts_with(OF_ADDON) }
+/// The addon's key and the song's number.
+priv fn addon_parts(far: str) -> (str, str) {
+    let rest = far[std.num.min(OF_ADDON.len(), far.len())..far.len()]
+    let at = rest.find(":") ?? rest.len()
+    (rest[0..at].clone(), rest[std.num.min(at + 1, rest.len())..rest.len()].clone())
+}
+priv fn Addons.place_of(a: Addons, key: str) -> Option<u64> { for i in 0..a.all.len() { if a.all[i].key == key { return .Some(i) } }; .None }
+priv fn Addons.name_of(a: Addons, far: str) -> str { if a.place_of(addon_parts(far).0) is .Some(i) { a.all[i].title() } else { "an addon" } }
+priv fn Addons.any(a: Addons) -> bool { for x in a.all { if !x.off { return true } }; false }
+
+fn Addons.busy(a: Addons, query: str) -> bool {
+    if a.place is .Some(_) || a.checking != 0 || !a.bring.far.is_empty() || !a.save.far.is_empty() || a.to_save.len() > 0 || a.hung.len() > 0 || a.reading_request != 0 { return true }
+    for x in a.seeks { if !x.over { return true } }
+    query.trim() != a.query && a.any()
+}
+
+/// Requests under way that aren't for the song that is waited for.
+fn addon_requests(s: State) -> u64 {
+    let n = s.addons.hung.len()
+    for x in s.addons.seeks { if x.request != 0 { n += 1 } }
+    for r in [s.addons.save.request, s.addons.picture, s.addons.reading_request, s.addons.checking, s.addons.stand.request] { if r != 0 { n += 1 } }
+    for x in s.online.art { if x.request != 0 && of_addon(x.url) { n += 1 } }
+    n
+}
+priv fn addon_room(s: State) -> bool { addon_requests(s) < ADDONS_AT_ONCE }
+
+// Which there are.
+
+fn read_addons(mut s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    s.addons = Addons {}
+    let kept = read(beside(s, "addons"))
+    if !kept.is_empty() { s.addons.all = try { std.json.decode<Vec<bitchord.addon.Addon>>(kept)? } catch { std.json.Bad { .. } => [] } }
+    for line in read(beside(s, "addon-songs")).split("\n") {
+        let at = line.find("\t") ?? 0
+        if at > 0 { s.addons.saved.push((line[0..at].clone(), line[at + 1..line.len()].clone())) }
+    }
+}
+priv fn keep_addons(mut s: State) needs { std.sys.Fs } {
+    let at = beside(s, "addons")
+    if s.addons.all.len() == 0 { remove(at); return }
+    if !write_private(at, std.json.encode<Vec<bitchord.addon.Addon>>(s.addons.all)) && !s.settings.is_empty() { s.say("Can't write that down, so it lasts until the app closes") }
+}
+
+fn addon_act(mut s: State, move to: AddonAct) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    let n = s.addons.all.len()
+    match move to {
+        .Open { what } => {
+            s.menu = Menu { on: true, part: .Addon { what } }
+            s.addons.note = ""
+            if what is .Name { at } { if at < n { s.menu.text = s.addons.all[at].title() } }
+        }
+        .Join => {
+            if s.addons.place is .Some(_) { return }
+            let (place, why) = bitchord.addon.place(s.menu.text)
+            let .Some(p) = place else { s.addons.note = why; return }
+            for x in s.addons.all { if x.address == p.root { s.addons.note = "${x.title()} has that address already"; return } }
+            if n >= MOST_ADDONS { s.addons.note = "That is as many as there can be"; return }
+            s.addons.note = "Looking at that address…"
+            s.addons.first = ""
+            s.addons.step = 0
+            s.addons.place = .Some(p.clone())
+        }
+        .Switch { at } => if at < n { s.addons.all[at].off = !s.addons.all[at].off; addons_changed(mut s) }
+        .Move { at, up } => {
+            let there = if up { if at == 0 { return }; at - 1 } else { at + 1 }
+            if at >= n || there >= n { return }
+            let one = s.addons.all[at].clone()
+            s.addons.all[at] = s.addons.all[there].clone()
+            s.addons.all[there] = one
+            s.menu.part = .Addon { what: .One { at: there } }
+            addons_changed(mut s)
+        }
+        .Rename { at } => if at < n {
+            let name = s.menu.text.replace("\n", " ").trim().clone()
+            s.addons.all[at].label = if name == s.addons.all[at].name { "" } else { name }
+            s.menu.part = .Addon { what: .One { at } }
+            addons_changed(mut s)
+        }
+        .Quality { at, value } => if at < n {
+            s.addons.all[at].quality = move value
+            s.addons.links = []
+            s.menu.part = .Addon { what: .One { at } }
+            addons_changed(mut s)
+        }
+        .Remove { at } => if at < n {
+            let key = s.addons.all[at].key.clone()
+            let name = s.addons.all[at].title()
+            let left: Vec<bitchord.addon.Addon> = []
+            for i in 0..n { if i != at { left.push(s.addons.all[i].clone()) } }
+            s.addons.all = left
+            let dir = beside(s, "server")
+            for e in try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] } { if e.name.starts_with("addon-$key-") { remove(std.path.join(dir, e.name)) } }
+            close_menu(mut s)
+            addons_changed(mut s)
+            s.say("$name is gone. What was downloaded stays")
+        }
+        .Save { song } => if song < s.songs.len() { close_menu(mut s); save_addon_song(mut s, song) }
+        .Whole => s.addons.whole = true
+    }
+}
+/// Writes them down, and searches again with those there are now.
+priv fn addons_changed(mut s: State) needs { std.sys.Fs } { keep_addons(mut s); stop_seeks(mut s); s.addons.query = "" }
+
+/// Asks the address that was typed what it is, `AddonSource.identify`.
+priv fn look_at_place(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
+    let .Some(p) = s.addons.place else { return }
+    // Whoever puts the sheet away doesn't want it any more.
+    if !s.menu.on || s.menu.part != (.Addon { what: .Add }) {
+        if s.addons.checking != 0 { s.addons.hung.push(s.addons.checking) }
+        s.addons.checking = 0
+        s.addons.place = .None
+        return
+    }
+    if s.addons.checking == 0 { s.addons.checking = bitchord.net.Net.start(p.tries[s.addons.step], "", bitchord.net.addon(SEEK_MS)); return }
+    let body = match bitchord.net.Net.check(s.addons.checking) { .Waiting => return, .Failed => [], .Back { body } => body }
+    s.addons.checking = 0
+    let said = bitchord.addon.said(body)
+    let why = bitchord.addon.trouble(said)
+    // Asked elsewhere it would say the same.
+    let over = said.sealed || said.status == 0 || said.status == 429
+    if why.is_empty() {
+        match bitchord.addon.index(body.view_of()[said.from..body.len()]) {
+            .Yes { name, settings, downloads } => { take_addon(mut s, bitchord.addon.Addon { address: p.root.clone(), name: if name.is_empty() { bitchord.addon.host(p.root) } else { name.clone() }, settings: settings.clone(), downloads }); return }
+            .Unfit { why: says } => { why = says.clone(); over = true }
+            .No { why: says } => why = says.clone()
+        }
+    }
+    // What the address itself says tells more than what isn't beside it.
+    if s.addons.first.is_empty() || (s.addons.first.contains("404") && !why.contains("404")) { s.addons.first = why.clone() }
+    s.addons.step += 1
+    if !over && s.addons.step < p.tries.len() { return }
+    s.addons.place = .None
+    s.addons.note = if over { why } else if s.addons.first.contains("404") { "No manifest at that URL" } else { s.addons.first.clone() }
+}
+priv fn take_addon(mut s: State, move one: bitchord.addon.Addon) needs { std.sys.Fs } {
+    // The same after it was removed and added again, so that playlists find its songs.
+    let key = bitchord.lastfm.md5(bitchord.addon.host(one.address))[0..10].clone()
+    let n: u64 = 1
+    while s.addons.place_of(if n == 1 { key } else { "$key$n" }) is .Some(_) { n += 1 }
+    one.key = if n == 1 { key } else { "$key$n" }
+    let name = one.title()
+    s.addons.fresh.push(one.key.clone())
+    s.addons.all.push(one)
+    s.addons.place = .None
+    s.addons.note = ""
+    close_menu(mut s)
+    addons_changed(mut s)
+    s.say("Added $name")
+}
+/// Reads what an addon that answers says of itself again, once.
+priv fn read_again(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
+    let key = s.addons.reading.clone()
+    let id = s.addons.reading_request
+    if id != 0 {
+        let body = match bitchord.net.Net.check(id) { .Waiting => return, .Failed => [], .Back { body } => body }
+        s.addons.reading_request = 0
+        let said = bitchord.addon.said(body)
+        let .Some(at) = s.addons.place_of(key) else { return }
+        if !bitchord.addon.trouble(said).is_empty() { return }
+        if bitchord.addon.index(body.view_of()[said.from..body.len()]) is .Yes { name, settings, downloads } {
+            if name.is_empty() || (name == s.addons.all[at].name && settings == s.addons.all[at].settings && downloads == s.addons.all[at].downloads) { return }
+            s.addons.all[at].name = name.clone()
+            s.addons.all[at].settings = settings.clone()
+            s.addons.all[at].downloads = downloads
+            keep_addons(mut s)
+        }
+        return
+    }
+    for x in s.addons.seeks {
+        if !x.over || !x.why.is_empty() || s.addons.fresh.contains(x.key) { continue }
+        let .Some(at) = s.addons.place_of(x.key) else { continue }
+        if !addon_room(s) { return }
+        let .Some(p) = bitchord.addon.place(s.addons.all[at].address).0 else { continue }
+        let asked = bitchord.net.Net.start(p.tries[0], "", bitchord.net.addon(SEEK_MS))
+        if asked != 0 { s.addons.reading = x.key.clone(); s.addons.reading_request = asked; s.addons.fresh.push(x.key.clone()) }
+        return
+    }
+}
+
+// Searching.
+
+priv fn stop_seeks(mut s: State) {
+    for x in s.addons.seeks { if x.request != 0 { s.addons.hung.push(x.request) } }
+    s.addons.seeks = []
+    s.addons.rows = []
+    s.addons.whole = false
+}
+priv fn seek_on(mut s: State, now: i64) needs { bitchord.net.Net } {
+    let query = s.query.trim().clone()
+    if query != s.addons.query || (s.addons.seeks.len() == 0 && !query.is_empty() && s.addons.any()) {
+        if query != s.addons.query { stop_seeks(mut s); s.addons.query = query.clone(); s.addons.still = 0; forget_tracks(mut s) }
+        if !query.is_empty() { for x in s.addons.all { if !x.off { s.addons.seeks.push(Seek { key: x.key.clone() }) } } }
+    }
+    s.addons.still += 1
+    if s.addons.still < SETTLED { return }
+    let small = s.sparing()
+    for i in 0..s.addons.seeks.len() {
+        if s.addons.seeks[i].over { continue }
+        let .Some(at) = s.addons.place_of(s.addons.seeks[i].key) else { s.addons.seeks[i].over = true; continue }
+        if s.addons.seeks[i].request == 0 {
+            if now < s.addons.seeks[i].after || !addon_room(s) { continue }
+            s.addons.seeks[i].request = bitchord.net.Net.start(bitchord.addon.ask_search(s.addons.all[at], query, small), "", bitchord.net.addon(SEEK_MS))
+            continue
+        }
+        let body = match bitchord.net.Net.check(s.addons.seeks[i].request) { .Waiting => continue, .Failed => [], .Back { body } => body }
+        s.addons.seeks[i].request = 0
+        let said = bitchord.addon.said(body)
+        if said.status == 429 && s.addons.seeks[i].tries < 2 && said.wait <= PATIENCE {
+            s.addons.seeks[i].tries += 1
+            s.addons.seeks[i].after = now + std.num.max(said.wait, 1) * 1000
+            continue
+        }
+        s.addons.seeks[i].over = true
+        let why = bitchord.addon.trouble(said)
+        let found = if why.is_empty() { bitchord.addon.tracks(body.view_of()[said.from..body.len()], SEEK_MOST) } else { Option<Vec<bitchord.addon.Track>>.None }
+        let .Some(all) = found else { s.addons.seeks[i].why = if why.is_empty() { "The addon's answer can't be read" } else { why }; continue }
+        for t in all { let row = addon_row(mut s, at, t); s.addons.seeks[i].rows.push(row) }
+        take_turns(mut s)
+    }
+}
+/// What the last search found is forgotten, except of songs that are still somewhere here.
+priv fn forget_tracks(mut s: State) {
+    let left: std.Map<str, bitchord.addon.Track> = std.Map.new()
+    for x in s.songs { if of_addon(x.far) { if s.addons.track(x.far) is .Some(t) { left.insert(x.far.clone(), t.clone()) } } }
+    s.addons.known = left
+}
+/// Files a song, and makes the row it is shown as.
+priv fn addon_row(mut s: State, at: u64, t: bitchord.addon.Track) -> bitchord.catalog.Item {
+    let far = "$OF_ADDON${s.addons.all[at].key}:${t.id}"
+    s.addons.known.insert(far.clone(), t.clone())
+    let under: Vec<str> = []
+    // Before the album, since what is long is cut off.
+    for x in [t.artist.clone(), s.addons.all[at].title(), t.album.clone()] { if !x.is_empty() { under.push(x.clone()) } }
+    bitchord.catalog.Item { title: t.title.clone(), subtitle: std.text.join(under, " • "), art: if t.art.is_empty() { "" } else { far.clone() }, browse: "$FILE$FAR$far" }
+}
+/// The first of each, then the second of each: `interleave`.
+priv fn take_turns(mut s: State) {
+    let out: Vec<bitchord.catalog.Item> = []
+    for n in 0..SEEK_MOST { for x in s.addons.seeks { if n < x.rows.len() { out.push(x.rows[n].clone()) } } }
+    s.addons.rows = out
+}
+/// The rows an addon's song is beside, for the queue.
+fn addon_neighbours(s: State, item: bitchord.catalog.Item) -> Vec<bitchord.catalog.Item> {
+    for x in s.addons.rows { if x == item { return s.addons.rows.clone() } }
+    []
+}
+/// The place of an addon's song in `State.songs`, and none when `item` is something else.
+fn adopt_addon_song(mut s: State, item: bitchord.catalog.Item) -> Option<u64> needs { std.sys.Fs } {
+    if !item.browse.starts_with("$FILE$FAR$OF_ADDON") { return .None }
+    let far = item.browse[FILE.len() + FAR.len()..item.browse.len()].clone()
+    if s.addons.saved_at(far) is .Some(name) { let path = std.path.join(s.music_dir, name); for i in 0..s.songs.len() { if s.songs[i].path == path { return .Some(i) } } }
+    if s.file_of(item) is .Some(i) { return .Some(i) }
+    let one = addon_song(s, far, item.title, bitchord.catalog.artist(item))
+    s.songs.push(one)
+    .Some(s.songs.len() - 1)
+}
+priv fn addon_song(s: State, far: str, title: str, artist: str) -> bitchord.library.Song needs { std.sys.Fs } {
+    let path = addon_file(s, far, "")
+    let gain: Option<i64> = .None
+    for end in ENDINGS { let at = addon_file(s, far, end); if here(at) { path = at; gain = read_tags(path).gain; break } }
+    let one = bitchord.library.Song { path, title: title.clone(), artist: artist.clone(), far: far.clone(), gain }
+    if s.addons.track(far) is .Some(t) { one.title = t.title.clone(); one.artist = t.artist.clone(); if !t.art.is_empty() { one.art = far.clone() } }
+    one
+}
+priv const ENDINGS: [str; 6] = ["flac", "mp3", "m4a", "webm", "ogg", "wav"]
+/// Where such a song is kept once it was here: with those of the server, whose gigabyte it shares.
+priv fn addon_file(s: State, far: str, ending: str) -> str { std.path.join(beside(s, "server"), "addon-${addon_parts(far).0}-${bitchord.lastfm.md5(far)}.${if ending.is_empty() { "song" } else { ending }}") }
+
+/// Asks for a picture. One of an addon's is known by the song it belongs to, since its address may hold the addon's key.
+fn ask_picture(s: State, url: str) -> u32 needs { bitchord.net.Net } {
+    if !of_addon(url) { return bitchord.net.Net.start(url, "", "") }
+    if !addon_room(s) { return 0 }
+    bitchord.net.Net.start(if s.addons.track(url) is .Some(t) { t.art.clone() } else { "" }, "", bitchord.net.addon_picture())
+}
+/// The pictures of the rows on show, after those of the page.
+fn addon_pictures(s: State, mut out: Vec<str>) {
+    if s.tab != .Search || s.online.opened.len() > 0 { return }
+    for i in 0..s.addon_rows_shown() { let art = s.addons.rows[i].art; if out.len() < MAX_ART && !art.is_empty() && !out.contains(art) { out.push(art.clone()) } }
+}
+priv fn State.addon_rows_shown(s: State) -> u64 { let n = s.addons.rows.len(); if s.addons.whole || n <= FINDS + 1 { n } else { FINDS } }
+
+// Bringing songs here.
+
+/// Whether an addon's song can be opened now. One that isn't here yet is sent for.
+fn addon_fetched(mut s: State, song: u64) -> bool {
+    let far = s.songs[song].far.clone()
+    if s.addons.bring.far == far || s.server.lost == far { return false }
+    drop_bring(mut s)
+    s.server.lost = ""
+    s.addons.bring = Bring { far }
+    false
+}
+priv fn drop_bring(mut s: State) { if s.addons.bring.request != 0 { s.addons.hung.push(s.addons.bring.request) }; s.addons.bring = Bring {} }
+/// What to say of a song that didn't come.
+fn why_lost(s: State, far: str) -> str { if of_addon(far) { s.addons.why.clone() } else { "the server doesn't send it" } }
+
+/// The next step of bringing a song: asking where it is, `AddonSource.resolve`, and then for one part after another.
+priv fn bring_more(mut s: State, mut b: Bring, now: i64) -> Came needs { bitchord.net.Net } {
+    // Each song that was given up on still takes up room for a while.
+    if now < b.after || (b.request == 0 && s.addons.hung.len() >= ADDONS_AT_ONCE) { return .Coming }
+    let (key, id) = addon_parts(b.far)
+    let .Some(at) = s.addons.place_of(key) else { return .Lost { why: "its addon was removed" } }
+    if s.addons.all[at].off { return .Lost { why: "${s.addons.all[at].title()} is switched off" } }
+    if b.url.is_empty() {
+        for x in s.addons.links { if b.request == 0 && b.renewed == 0 && x.0 == b.far && now < x.2 { b.url = x.1.clone(); return .Coming } }
+        if b.request == 0 { b.request = bitchord.net.Net.start(bitchord.addon.ask_stream(s.addons.all[at], id, s.sparing()), "", bitchord.net.addon(15_000)); return .Coming }
+        let body = match bitchord.net.Net.check(b.request) { .Waiting => return .Coming, .Failed => [], .Back { body } => body }
+        b.request = 0
+        let said = bitchord.addon.said(body)
+        let why = bitchord.addon.trouble(said)
+        if why.is_empty() {
+            match bitchord.addon.sound(body.view_of()[said.from..body.len()]) {
+                .Found { url } => { b.url = url.clone(); b.tries = 0; note_link(mut s, b.far, url, now); return .Coming }
+                .No { why: says } => why = says.clone()
+            }
+        } else if said.status == 429 && b.tries < 2 && said.wait <= PATIENCE { b.tries += 1; b.after = now + std.num.max(said.wait, 1) * 1000; return .Coming }
+        else if (said.status == 0 || said.status >= 500) && b.tries < 2 { b.tries += 1; b.after = now + 1000; return .Coming }
+        else if said.status == 404 { why = "the addon doesn't have it" }
+        // The row may have said itself where it is.
+        let own = if s.addons.track(b.far) is .Some(t) { t.url.clone() } else { "" }
+        if own.is_empty() || b.own { return .Lost { why } }
+        b.url = own
+        b.own = true
+        return .Coming
+    }
+    let from = b.bytes.len()
+    let to = if b.size > 0 { std.num.min(from + FAR_PART, b.size) } else { from + FAR_PART }
+    if b.request == 0 { b.request = bitchord.net.Net.start(b.url, "", bitchord.net.addon_part(from, to - 1, 60_000)); return .Coming }
+    let body = match bitchord.net.Net.check(b.request) { .Waiting => return .Coming, .Failed => [], .Back { body } => body }
+    b.request = 0
+    let said = bitchord.addon.said(body)
+    let ending = bitchord.addon.ending(b.bytes)
+    if said.status == 416 && from > 0 && b.size == 0 { return .Here { ending } }
+    let why = bitchord.addon.trouble(said)
+    if !why.is_empty() {
+        if said.status == 401 || said.status == 403 || said.status == 404 || said.status == 410 {
+            // Such links don't last. A new one leads to the same song.
+            if b.own || b.renewed >= 2 { return .Lost { why: "its link has run out. Search for it again" } }
+            b.renewed += 1
+            b.url = ""
+            return .Coming
+        }
+        b.tries += 1
+        if b.tries >= FAR_TRIES || (said.status == 429 && said.wait > PATIENCE) { return .Lost { why } }
+        b.after = now + std.num.max(said.wait, 1) * 1000
+        return .Coming
+    }
+    if b.size > 0 && said.whole > 0 && said.whole != b.size {
+        // Another file than before, so it starts over.
+        b.tries += 1
+        if b.tries >= FAR_TRIES { return .Lost { why: "the addon sends something else each time" } }
+        b.bytes = []
+        b.size = 0
+        return .Coming
+    }
+    let more = body.view_of()[said.from..body.len()]
+    if from == 0 && bitchord.addon.ending(more).is_empty() { return .Lost { why: "what the addon sends isn't a song that BitChord can play" } }
+    if said.whole > MOST_KEPT || from + more.len() > MOST_KEPT { return .Lost { why: "it is too long" } }
+    b.size = said.whole
+    b.bytes.append_cloned(more.to_vec())
+    b.tries = 0
+    // A link may do for only some of it.
+    b.renewed = std.num.min(b.renewed, 1)
+    let n = b.bytes.len()
+    if b.size > 0 { if n >= b.size { return .Here { ending: bitchord.addon.ending(b.bytes) } }; if more.len() == 0 { b.tries += 1; return .Lost { why: "the addon broke off" } }; return .Coming }
+    if more.len() < to - from { .Here { ending: bitchord.addon.ending(b.bytes) } } else { .Coming }
+}
+priv fn note_link(mut s: State, far: str, url: str, now: i64) {
+    let left: Vec<(str, str, i64)> = []
+    for x in s.addons.links { if now < x.2 && x.0 != far { left.push(x.clone()) } }
+    left.push((far.clone(), url.clone(), now + LINK_MS))
+    s.addons.links = left
+}
+/// A sentence that goes on from the song's name.
+priv fn mild(why: str) -> str { for w in ["The ", "This ", "Nothing "] { if why.starts_with(w) { return "${why[0..1].lower()}${why[1..why.len()]}" } }; why.clone() }
+
+priv fn tend_bring(mut s: State, now: i64) needs { bitchord.net.Net, std.sys.Fs } {
+    if s.addons.bring.far.is_empty() { return }
+    let b = std.mem.replace(mut s.addons.bring, Bring {})
+    match bring_more(mut s, mut b, now) {
+        .Coming => s.addons.bring = b
+        .Lost { why } => { s.addons.why = mild(why); s.server.lost = b.far.clone() }
+        .Here { ending } => {
+            let path = addon_file(s, b.far, ending)
+            make_room(s, b.bytes.len())
+            let done = try { std.sys.Fs.make_dir_all(beside(s, "server"))?; std.sys.Fs.write_atomic(path, b.bytes)?; true } catch { std.sys.IoError { .. } => false }
+            if !done { s.addons.why = "there is no room for it on this device"; s.server.lost = b.far.clone(); return }
+            for i in 0..s.songs.len() { if s.songs[i].far == b.far { s.songs[i].path = path.clone(); s.songs[i].gain = read_tags(path).gain; s.gallery.look_again(i, path) } }
+        }
+    }
+}
+
+// Downloads.
+
+/// The folder in the music folder they go to.
+priv const ADDON_FOLDER: str = "Addons"
+priv fn Addons.saved_at(a: Addons, far: str) -> Option<str> { for x in a.saved { if x.0 == far { return .Some(x.1.clone()) } }; .None }
+/// What the library's song was downloaded from, or what an addon's is, and "" for all others.
+priv fn addon_origin(s: State, song: u64) -> str {
+    let one = s.songs[song]
+    if of_addon(one.far) { return one.far.clone() }
+    for x in s.addons.saved { if one.path.ends_with(x.1) && one.path == std.path.join(s.music_dir, x.1) { return x.0.clone() } }
+    ""
+}
+priv fn addon_kept(s: State, song: u64) -> Kept {
+    let far = addon_origin(s, song)
+    if s.addons.saved_at(far) is .Some(name) { let path = std.path.join(s.music_dir, name); for x in s.songs { if x.path == path { return .Yes } } }
+    if s.addons.save.far == far { return .Coming { part: if s.addons.save.size == 0 { 0.0 } else { s.addons.save.bytes.len().to_f32() / s.addons.save.size.to_f32() } } }
+    for x in s.addons.to_save { if x.far == far { return .Coming { part: 0.0 } } }
+    .No
+}
+priv fn save_addon_song(mut s: State, song: u64) needs { std.sys.Fs } {
+    let far = addon_origin(s, song)
+    if far.is_empty() { return }
+    match addon_kept(s, song) {
+        .No => {
+            let .Some(at) = s.addons.place_of(addon_parts(far).0) else { s.say("Its addon was removed"); return }
+            if !s.addons.all[at].downloads { let name = s.addons.all[at].title(); s.say("$name doesn't allow downloads"); return }
+            let one = s.songs[song].clone()
+            s.addons.to_save.push(one)
+            s.say("Downloading")
+        }
+        .Coming { .. } => {
+            if s.addons.save.far == far { stop_saving_addon(mut s) }
+            let left: Vec<bitchord.library.Song> = []
+            for x in s.addons.to_save { if x.far != far { left.push(x.clone()) } }
+            s.addons.to_save = left
+        }
+        .Yes => {
+            // From here on it is the addon's again, in the queue too.
+            let path = std.path.join(s.music_dir, s.addons.saved_at(far) ?? "")
+            for end in [ending_of(path), "jpg", "lrc"] { remove("${stem(path)}.$end") }
+            for i in 0..s.songs.len() { if s.songs[i].path == path { let one = addon_song(s, far, s.songs[i].title, s.songs[i].artist); s.songs[i] = one } }
+            let left: Vec<(str, str)> = []
+            for x in s.addons.saved { if x.0 != far { left.push(x.clone()) } }
+            s.addons.saved = left
+            keep_saved(s)
+            filter(mut s)
+        }
+    }
+}
+priv fn ending_of(path: str) -> str { let n = stem(path).len() + 1; if n < path.len() { path[n..path.len()].clone() } else { "" } }
+priv fn keep_saved(s: State) needs { std.sys.Fs } {
+    let all = ""
+    for x in s.addons.saved { all.push("${x.0}\t${x.1}\n") }
+    if all.is_empty() { remove(beside(s, "addon-songs")) } else { let _ = write_private(beside(s, "addon-songs"), all) }
+}
+priv fn stop_saving_addon(mut s: State) {
+    for r in [s.addons.save.request, s.addons.picture] { if r != 0 { s.addons.hung.push(r) } }
+    s.addons.save = Bring {}
+    s.addons.picture = 0
+    s.addons.cover = []
+    s.addons.pictured = false
+}
+priv fn tend_addon_saves(mut s: State, now: i64) needs { bitchord.net.Net, std.sys.Fs } {
+    if s.addons.save.far.is_empty() {
+        if s.addons.to_save.len() == 0 { return }
+        s.addons.save = Bring { far: s.addons.to_save[0].far.clone() }
+    }
+    // The first of the list is the one under way.
+    if s.addons.to_save.len() == 0 { stop_saving_addon(mut s); return }
+    let one = s.addons.to_save[0].clone()
+    if !s.addons.pictured {
+        if s.addons.picture != 0 {
+            match bitchord.net.Net.check(s.addons.picture) { .Waiting => return, .Failed => (), .Back { body } => s.addons.cover = move body }
+            s.addons.picture = 0
+            s.addons.pictured = true
+        } else if one.art.is_empty() { s.addons.pictured = true }
+        else { s.addons.picture = ask_picture(s, one.art); return }
+    }
+    if s.addons.save.request == 0 && !addon_room(s) { return }
+    let b = std.mem.replace(mut s.addons.save, Bring {})
+    // It may have come here to be played.
+    if b.bytes.len() == 0 && b.request == 0 { for end in ENDINGS { let at = addon_file(s, one.far, end); if here(at) { b.bytes = try { std.sys.Fs.read(at)? } catch { std.sys.IoError { .. } => [] }; break } } }
+    let had = b.request == 0 && b.url.is_empty() && b.bytes.len() > 0 && b.renewed == 0
+    let ending = if had { bitchord.addon.ending(b.bytes) } else {
+        match bring_more(mut s, mut b, now) {
+            .Coming => { s.addons.save = b; return }
+            .Lost { why } => { s.problem = .Some("Can't download ${one.title}: ${mild(why)}"); s.say("Can't download ${one.title}"); saved_one(mut s); return }
+            .Here { ending } => ending.clone()
+        }
+    }
+    let name = bitchord.library.file_name(one.title, one.artist, "")
+    if name.ends_with(" []") { name = name[0..name.len() - 3].clone() }
+    // Another song may be called the same.
+    let n: u64 = 1
+    let of = "$ADDON_FOLDER/$name"
+    while name_taken(s, if n == 1 { of } else { "$of ($n)" }) { n += 1 }
+    if n > 1 { of = "$of ($n)" }
+    let path = std.path.join(s.music_dir, "$of.$ending")
+    let done = try {
+        std.sys.Fs.make_dir_all(std.path.join(s.music_dir, ADDON_FOLDER))?
+        if s.addons.cover.len() > 0 { std.sys.Fs.write_atomic("${stem(path)}.jpg", s.addons.cover)? }
+        std.sys.Fs.write_atomic(path, b.bytes)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    if done {
+        s.songs.push(bitchord.library.Song { path, title: one.title.clone(), artist: one.artist.clone() })
+        s.addons.saved.push((one.far.clone(), "$of.$ending"))
+        keep_saved(s)
+        filter(mut s)
+        s.say("Downloaded ${one.title}")
+    } else { s.problem = .Some("Can't write to ${s.music_dir}") }
+    saved_one(mut s)
+}
+priv fn name_taken(s: State, of: str) -> bool needs { std.sys.Fs } { for end in ENDINGS { if here(std.path.join(s.music_dir, "$of.$end")) { return true } }; false }
+priv fn saved_one(mut s: State) { stop_saving_addon(mut s); s.addons.to_save = s.addons.to_save.slice(1, s.addons.to_save.len()).clone() }
+
+/// What the menu of an addon's song can do beyond the rest.
+fn addon_choices(s: State, song: u64, mut out: Vec<Choice>) {
+    let far = addon_origin(s, song)
+    if far.is_empty() { return }
+    let name = s.addons.name_of(far)
+    let kept = addon_kept(s, song)
+    if kept is .No && s.addons.place_of(addon_parts(far).0) is .Some(at) && !s.addons.all[at].downloads { out.push(Choice { glyph: .Save, label: "Can't be downloaded", detail: "$name doesn't allow it", msg: .Nothing }); return }
+    let (glyph, label): (Icon, str) = match kept {
+        .No => (.Save, "Download")
+        .Coming { part } => (.Save, "Stop downloading, at ${(part * 100.0).to_u64()}%")
+        .Yes => (.Saved, "Remove download")
+    }
+    out.push(Choice { glyph, label, detail: "From $name", msg: .Addon { to: .Save { song } } })
+}
+
+// In place of a song that YouTube Music doesn't give.
+
+/// Whether the addons are asked for the song that YouTube Music just refused, or still have to be.
+fn may_stand_in(s: State) -> bool { s.live.refused && s.live.lasts > 0 && !s.room.on() && s.addons.any() && s.addons.tried != s.live.video && s.live.song < s.songs.len() }
+
+/// Looks for the same recording there, one addon after the other, and puts it in the song's place. Unless both say
+/// the same length and the same singer nothing is taken.
+priv fn stand_in(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let now = bitchord.net.Line.now()
+    let song = s.live.song
+    let video = s.live.video.clone()
+    if s.addons.stand.video != video {
+        if s.addons.stand.request != 0 { s.addons.hung.push(s.addons.stand.request) }
+        let want = bitchord.alike.Listing { title: s.songs[song].title.clone(), artist: s.songs[song].artist.clone(), seconds: s.live.lasts }
+        s.addons.stand = Stand { video: video.clone(), want: want.clone(), until: now + STAND_MS }
+        for a in s.addons.all { if !a.off { for q in bitchord.alike.queries(want) { s.addons.stand.asks.push((a.key.clone(), q.clone())) } } }
+    }
+    let over = now >= s.addons.stand.until || s.addons.stand.asks.len() == 0
+    if s.addons.stand.request == 0 && !over {
+        if !addon_room(s) { return }
+        let (key, query) = s.addons.stand.asks[0].clone()
+        if s.addons.place_of(key) is .Some(at) {
+            let small = s.sparing()
+            s.addons.stand.request = bitchord.net.Net.start(bitchord.addon.ask_for(s.addons.all[at], s.addons.stand.want.title, s.addons.stand.want.artist, query, small), "", bitchord.net.addon(6000))
+            return
+        }
+    }
+    if !over {
+        let body = match bitchord.net.Net.check(s.addons.stand.request) { .Waiting => return, .Failed => [], .Back { body } => body }
+        s.addons.stand.request = 0
+        let key = s.addons.stand.asks[0].0.clone()
+        s.addons.stand.asks = s.addons.stand.asks.slice(1, s.addons.stand.asks.len()).clone()
+        let said = bitchord.addon.said(body)
+        let best: Option<(i64, bitchord.addon.Track)> = .None
+        if bitchord.addon.trouble(said).is_empty() { for t in bitchord.addon.tracks(body.view_of()[said.from..body.len()], 15) ?? [] {
+            let got = bitchord.alike.Listing { title: t.title.clone(), artist: t.artist.clone(), album: t.album.clone(), seconds: t.seconds }
+            if bitchord.alike.stands_in(s.addons.stand.want, got) is .Some(n) { if if best is .Some((m, _)) { n > m } else { true } { best = .Some((n, t.clone())) } }
+        } }
+        let .Some((_, t)) = best else { return }
+        let .Some(at) = s.addons.place_of(key) else { return }
+        let _ = addon_row(mut s, at, t)
+        let one = addon_song(s, "$OF_ADDON$key:${t.id}", t.title, t.artist)
+        let path = one.path.clone()
+        s.songs[song] = one
+        s.gallery.look_again(song, path)
+        s.addons.stand = Stand {}
+        let on = s.now.playing
+        begin(mut s)
+        if !on { s.now.playing = false; bitchord.audio.Player.play(false) }
+        s.say("YouTube Music doesn't play it. This is ${s.addons.all[at].title()}'s copy")
+        return
+    }
+    if s.addons.stand.request != 0 { s.addons.hung.push(s.addons.stand.request) }
+    s.addons.stand = Stand {}
+    s.addons.tried = video
+}
+
+fn tend_addons(mut s: State, now: i64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let left: Vec<u32> = []
+    for id in s.addons.hung { if bitchord.net.Net.check(id) is .Waiting { left.push(id) } }
+    s.addons.hung = left
+    look_at_place(mut s)
+    seek_on(mut s, now)
+    read_again(mut s)
+    if s.loading && s.server.awaited is .None && !s.live.trouble.is_empty() && may_stand_in(s) { stand_in(mut s) }
+    tend_bring(mut s, now)
+    tend_addon_saves(mut s, now)
+}
+
+// What is shown.
+
+/// Where the song in the player comes from, when that is an addon.
+fn addon_line(s: State) -> str {
+    let .Some(song) = s.song() else { return "" }
+    let far = s.songs[song].far
+    if !of_addon(far) { return "" }
+    let name = s.addons.name_of(far)
+    if s.server.awaited is .None { return "Playing from $name" }
+    let b = s.addons.bring
+    if b.size == 0 { "Coming from $name" } else { "Coming from $name, ${b.bytes.len() * 100 / b.size}%" }
+}
+
+fn addon_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
+    heading(s, mut v, "addon heading", "ADDONS")
+    v.col("addons", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+        for i in 0..s.addons.all.len() {
+            line_to(s, mut v, "addon$i", s.addons.all[i].title(), .RowDisc, if s.addons.all[i].off { "Off" } else { "On" }, .Addon { to: .Open { what: .One { at: i } } })
+            rule(s, mut v, i, 56.0)
+        }
+        line_to(s, mut v, "add", "Add an addon", .Add, "", .Addon { to: .Open { what: .Add } })
+    } }
+    footer(s, mut v, "addon footer", if s.addons.all.len() == 0 { "Point BitChord at an addon server you host or were given a link to. It is then searched beside YouTube Music, and its songs play and download from there." } else { "What you search goes to each that is on, and their songs come from them. When YouTube Music won't play a song, they are asked for the same recording, the first one first. Their addresses are in no backup." })
+}
+
+/// What they found, on the search page.
+fn addon_finds(s: State, mut v: ui.View<Msg>, width: f32) {
+    if s.addons.seeks.len() == 0 || s.addons.query != s.query.trim() { return }
+    section(s, mut v, "addon head", if s.addons.seeks.len() == 1 { "On ${s.addons.name_of("$OF_ADDON${s.addons.seeks[0].key}:")}" } else { "On Your Addons" })
+    v.col("addon finds", ui.Box {}) { mut v =>
+        let n = s.addon_rows_shown()
+        for at in 0..n { online_row(s, mut v, 0, at, s.addons.rows[at], at + 1 < n, width, (.None, .None)) }
+        if n < s.addons.rows.len() {
+            let quiet = v.style(ui.Style { hover_bg: .Some(grey(s, 0.06)), pressed_bg: .Some(grey(s, 0.14)) })
+            v.row("more", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center, style: quiet, pad: sides(GUTTER, 0.0) }) { mut v =>
+                v.on_click(.Addon { to: .Whole })
+                v.describe_label("Show everything the addons found")
+                words(mut v, "text", "Show all ${s.addons.rows.len()}", 15.0, MEDIUM, muted(s))
+            }
+        }
+        let waiting = false
+        for i in 0..s.addons.seeks.len() {
+            let x = s.addons.seeks[i]
+            if !x.over { waiting = true; continue }
+            let name = s.addons.name_of("$OF_ADDON${x.key}:")
+            if !x.why.is_empty() { v.col("why$i", ui.Box { pad: sides(GUTTER, 6.0) }) { mut v => words(mut v, "text", "$name: ${mild(x.why)}", 14.0, REGULAR, muted(s)) } }
+        }
+        if waiting || (n == 0 && s.addon_troubles() == 0) { v.col("state", ui.Box { pad: sides(GUTTER, 6.0) }) { mut v => words(mut v, "text", if waiting { "Looking…" } else { "Nothing here" }, 14.0, REGULAR, muted(s)) } }
+    }
+}
+priv fn State.addon_troubles(s: State) -> u64 { let n: u64 = 0; for x in s.addons.seeks { if !x.why.is_empty() { n += 1 } }; n }
+
+fn addon_form(s: State, what: AddonPage) -> Option<Form> {
+    match what {
+        .Add => .Some(Form { title: "Add an addon", how: if s.addons.note.is_empty() { "The address of an addon server you host or were given a link to. Whoever runs it sees what you search and play there. BitChord comes with none and suggests none." } else { s.addons.note.clone() }, hints: ["https://my-addon.example.com"], go: if s.addons.place is .Some(_) { "Looking…" } else { "Add" }, msg: .Addon { to: .Join } })
+        .Name { at } => .Some(Form { title: "Rename addon", how: "Only here. Leave it empty for the addon's own name.", hints: ["Name"], go: "Rename", msg: .Addon { to: .Rename { at } } })
+        _ => .None
+    }
+}
+fn addon_head(s: State, what: AddonPage) -> (str, str) {
+    let at = match what { .One { at } | .Name { at } | .Quality { at } | .Sure { at } => at, .Add => return ("", "") }
+    if at >= s.addons.all.len() { return ("", "") }
+    let a = s.addons.all[at]
+    match what {
+        .Quality { .. } => ("Quality", a.title())
+        .Sure { .. } => ("Remove ${a.title()}?", "Its address is forgotten. Downloaded songs stay.")
+        _ => (a.title(), bitchord.addon.masked(a.address))
+    }
+}
+fn addon_menu(s: State, what: AddonPage) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    let at = match what { .One { at } | .Name { at } | .Quality { at } | .Sure { at } => at, .Add => return out }
+    if at >= s.addons.all.len() { return out }
+    let a = s.addons.all[at]
+    match what {
+        .One { .. } => {
+            out.push(Choice { glyph: if a.off { .Leave } else { .Check }, label: if a.off { "Turn on" } else { "Turn off" }, detail: if a.off { "It isn't asked for anything" } else { "" }, msg: .Addon { to: .Switch { at } } })
+            if at > 0 { out.push(Choice { glyph: .Up, label: "Move up", msg: .Addon { to: .Move { at, up: true } } }) }
+            if at + 1 < s.addons.all.len() { out.push(Choice { glyph: .Down, label: "Move down", msg: .Addon { to: .Move { at, up: false } } }) }
+            let all = a.qualities()
+            if all.len() > 1 {
+                let now = all[0].label.clone()
+                for x in all { if x.value == a.quality { now = x.label.clone() } }
+                out.push(Choice { glyph: .Level, label: "Quality", detail: now, msg: .Addon { to: .Open { what: .Quality { at } } } })
+            }
+            out.push(Choice { glyph: .Pencil, label: "Rename", msg: .Addon { to: .Open { what: .Name { at } } } })
+            out.push(Choice { glyph: .Bin, label: "Remove", msg: .Addon { to: .Open { what: .Sure { at } } } })
+        }
+        .Quality { .. } => {
+            let all = a.qualities()
+            for i in 0..all.len() { let on = a.quality == all[i].value || (a.quality.is_empty() && i == 0); out.push(Choice { glyph: if on { .Check } else { .Level }, label: all[i].label.clone(), msg: .Addon { to: .Quality { at, value: all[i].value.clone() } } }) }
+        }
+        .Sure { .. } => {
+            out.push(Choice { glyph: .Bin, label: "Remove", msg: .Addon { to: .Remove { at } } })
+            out.push(Choice { glyph: .Leave, label: "Keep it", msg: .CloseMenu })
+        }
+        _ => ()
+    }
+    out
+}

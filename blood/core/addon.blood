@@ -1,0 +1,412 @@
+/// Addons: servers of the user's own choosing that are searched and that say where a song is, as the Kotlin app asks
+/// them, `AddonClient.kt`. Its address may hold a key, so nothing here puts one in a message.
+namespace bitchord.addon
+
+/// One that was added.
+@derive(Eq, Show, std.Json)
+pub struct Addon {
+    /// What songs from it are filed under here. It says nothing of the address.
+    pub key: str = ""
+    /// Its root, without "/" at the end. What was asked for with a "?" stays behind that.
+    pub address: str = ""
+    /// What it calls itself, and what the user does, "" for the same.
+    pub name: str = ""
+    pub label: str = ""
+    pub off: bool = false
+    pub settings: Vec<Setting> = []
+    /// It lets its songs be downloaded.
+    pub downloads: bool = true
+    /// Which of its qualities was picked, "" for its first.
+    pub quality: str = ""
+}
+pub fn Addon.title(a: Addon) -> str { if a.label.is_empty() { a.name.clone() } else { a.label.clone() } }
+/// Which of its qualities there are.
+pub fn Addon.qualities(a: Addon) -> Vec<Choice> { for x in a.settings { if x.key == "quality" { return x.options.clone() } }; [] }
+
+/// What an addon wants to be asked with.
+@derive(Eq, Show, std.Json)
+pub struct Setting { pub key: str = "", pub value: str = "", pub options: Vec<Choice> = [] }
+@derive(Eq, Show, std.Json)
+pub struct Choice { pub value: str = "", pub label: str = "" }
+
+@derive(Eq, Show)
+pub struct Track {
+    pub id: str = ""
+    pub title: str = ""
+    pub artist: str = ""
+    pub album: str = ""
+    /// 0 when it doesn't say.
+    pub seconds: u64 = 0
+    pub art: str = ""
+    /// Where the song is, when the row says so itself.
+    pub url: str = ""
+}
+
+// Addresses.
+
+/// Where to look for an addon: its root, and the addresses to try, in order. The last one only asks it for something.
+@derive(Eq, Show)
+pub struct Place { pub root: str, pub tries: Vec<str> }
+
+pub const NO_ADDRESS: str = "That is not a web address BitChord can open"
+pub const PLAIN: str = "BitChord requires an HTTPS addon address; plain HTTP only works for an addon on this device or your local network (like 192.168.x.x)"
+
+/// Reads what was typed: an address, or what the Kotlin app shares one as. Or why it is none.
+pub fn place(typed: str) -> (Option<Place>, str) {
+    let whole = shared(typed)
+    if whole.is_empty() { whole = typed.trim().clone() }
+    let .Some(parts) = split(whole) else { return (.None, NO_ADDRESS) }
+    let (origin, path, query) = parts
+    if !allowed(origin) { return (.None, PLAIN) }
+    while path.ends_with("/") { path = path[0..path.len() - 1].clone() }
+    let given = "$origin$path$query"
+    let at = path.len()
+    while at > 0 && path.byte(at - 1) != '/' { at -= 1 }
+    let named = at > 0 && path[at..path.len()].lower().ends_with(".json")
+    if named { path = path[0..at - 1].clone(); while path.ends_with("/") { path = path[0..path.len() - 1].clone() } }
+    let root = "$origin$path$query"
+    let index = under(root, "/manifest.json", "")
+    let tries: Vec<str> = if named { [given, index] } else { [index, given] }
+    if tries[0] == tries[1] { tries.truncate(1) }
+    tries.push(under(root, "/search", "q=music"))
+    (.Some(Place { root, tries }), "")
+}
+
+/// The origin, path and query of an address, written the way that two of the same are equal.
+priv fn split(whole: str) -> Option<(str, str, str)> {
+    let s = whole.trim().clone()
+    if s.len() > 2048 { return .None }
+    let low = s.lower()
+    let from: u64 = if low.starts_with("https://") { 8 } else if low.starts_with("http://") { 7 } else { return .None }
+    for i in 0..s.len() { if s.byte(i) < ' ' || s.byte(i) == 127 { return .None } }
+    let end = from
+    while end < s.len() && s.byte(end) != '/' && s.byte(end) != '?' && s.byte(end) != '#' && s.byte(end) != '\\' { end += 1 }
+    let host = low[from..end].clone()
+    if !named_well(host) { return .None }
+    let tail = if from == 8 { ":443" } else { ":80" }
+    if host.ends_with(tail) { host = host[0..host.len() - tail.len()].clone() }
+    let rest = s[end..s.find("#") ?? s.len()].clone()
+    let ask = rest.find("?") ?? rest.len()
+    let query = if ask + 1 < rest.len() { written(rest[ask..rest.len()]) } else { "" }
+    .Some(("${low[0..from]}$host", written(rest[0..ask]), query))
+}
+/// Whether that is a host, with a port or without. A name and a password in front of it would be shown to every one
+/// it leads to, so those aren't taken.
+priv fn named_well(at: str) -> bool {
+    let colon = at.len()
+    let deep = at.starts_with("[")
+    for i in 0..at.len() {
+        let b = at.byte(i)
+        if b == ':' && (!deep || at[0..i].ends_with("]")) { if colon != at.len() { return false }; colon = i }
+        let fine = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '.' || b == '-' || b == '_' || b == ':'
+        if !fine && !(deep && (b == '[' || b == ']')) { return false }
+    }
+    if deep { let shut = at.find("]") ?? return false; if shut < 4 || (shut + 1 != at.len() && colon != shut + 1) { return false } }
+    if colon == 0 || at.starts_with(".") { return false }
+    if colon == at.len() { return true }
+    let port = std.num.parse_u64(at[colon + 1..at.len()]) ?? 0
+    port > 0 && port < 65536
+}
+/// Spaces and letters beyond ASCII as an address has them.
+priv fn written(s: str) -> str {
+    let out = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b > ' ' && b < 127 && b != '"' && b != '<' && b != '>' && b != '\\' { out.push(s[i..i + 1]) } else { hexed(mut out, b) }
+    }
+    out
+}
+priv const HEX: str = "0123456789ABCDEF"
+priv fn hexed(mut out: str, b: u8) { out.push("%"); for d in [b >> 4, b & 15] { out.push(HEX[d.to_u64()..d.to_u64() + 1]) } }
+/// One piece of a path, or one value.
+pub fn piece(s: str) -> str {
+    let out = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '~' || (b == '.' && s.len() > 2) { out.push(s[i..i + 1]) } else { hexed(mut out, b) }
+    }
+    out
+}
+
+/// The address in what the Kotlin app shares, `AddonUrlCodec.kt`: JSON, in base64 or not, perhaps behind a "bitchord://".
+priv fn shared(typed: str) -> str {
+    let s = typed.trim().clone()
+    if s.starts_with("{") { return in_json(s) }
+    if s.lower().starts_with("bitchord") && s.contains("://") {
+        s = s[(s.find("://") ?? 0) + 3..s.len()].clone()
+        while s.contains("#") { s = s[(s.find("#") ?? 0) + 1..s.len()].clone() }
+        if s.contains("?") { s = s[(s.find("=") ?? s.len() - 1) + 1..s.len()].clone() }
+    }
+    s = s.replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", "").replace("-", "+").replace("_", "/")
+    while s.ends_with("=") { s = s[0..s.len() - 1].clone() }
+    if s.len() < 8 || s.len() > 4096 || s.contains("://") { return "" }
+    while s.len() % 4 != 0 { s.push("=") }
+    let raw = try { std.enc.base64_decode_vec(std.bytes.of_str(s), .Standard)? } catch { _ => return "" }
+    let text = (std.text.from_utf8_slice(raw) ?? "").trim().clone()
+    if text.starts_with("{") { return in_json(text) }
+    if text.starts_with("https://") || text.starts_with("http://") { text } else { "" }
+}
+priv fn in_json(text: str) -> str {
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => return "" }
+    for name in ["url", "baseUrl"] {
+        let x = word(doc.root(), name)
+        if x.starts_with("https://") || x.starts_with("http://") { return x }
+    }
+    ""
+}
+
+/// Whether an address may be asked: with TLS, or a server at home, `CleartextPolicy.kt`.
+pub fn allowed(url: str) -> bool { url.starts_with("https://") || (url.starts_with("http://") && at_home(host(url))) }
+/// The host of an address, without its port.
+pub fn host(url: str) -> str {
+    let from = (url.find("://") ?? return "") + 3
+    let end = from
+    while end < url.len() && url.byte(end) != '/' && url.byte(end) != '?' && url.byte(end) != '#' { end += 1 }
+    let at = url[from..end].lower()
+    if at.starts_with("[") { at[1..at.find("]") ?? at.len()].clone() } else { at[0..at.find(":") ?? at.len()].clone() }
+}
+/// Whether a name or a number is this device or one beside it. What only its own link reaches isn't.
+pub fn at_home(host: str) -> bool {
+    let h = host.clone()
+    while h.ends_with(".") { h = h[0..h.len() - 1].clone() }
+    if h.contains(":") { return h == "::1" || ((h.starts_with("fc") || h.starts_with("fd")) && (h.find(":") ?? 0) == 4) }
+    if h == "localhost" || h.ends_with(".localhost") { return true }
+    let n: Vec<u64> = []
+    let numbers = true
+    for x in h.split(".") {
+        let v = if x.is_empty() || x.len() > 3 || (x.len() > 1 && x.starts_with("0")) { 256 } else { std.num.parse_u64(x) ?? 256 }
+        if v > 255 { numbers = false }
+        n.push(v)
+    }
+    if !numbers { return h.ends_with(".local") && h.len() > 6 }
+    n.len() == 4 && (n[0] == 127 || n[0] == 10 || (n[0] == 172 && n[1] >= 16 && n[1] < 32) || (n[0] == 192 && n[1] == 168) || (n[0] == 100 && n[1] >= 64 && n[1] < 128))
+}
+/// An address as it is shown: where it is, and not what comes after, which may be a key.
+pub fn masked(address: str) -> str {
+    let from = (address.find("://") ?? return "") + 3
+    let end = from
+    while end < address.len() && address.byte(end) != '/' && address.byte(end) != '?' { end += 1 }
+    if end == address.len() { address.clone() } else { "${address[0..end]}/•••" }
+}
+
+/// `path` below an addon's root, asked with `query` and with what the root itself is asked with.
+priv fn under(root: str, path: str, query: str) -> str {
+    let at = root.find("?") ?? root.len()
+    let own = if at < root.len() { root[at + 1..root.len()].clone() } else { "" }
+    let ask = if own.is_empty() || query.is_empty() { "$own$query" } else { "$own&$query" }
+    "${root[0..at]}$path${if ask.is_empty() { "" } else { "?$ask" }}"
+}
+
+// Questions.
+
+/// The Kotlin app's names for how good a song should be.
+priv const BEST: str = "LOSSLESS"
+priv const SMALL: str = "LOW"
+priv fn wishes(a: Addon, small: bool) -> str {
+    let out: Vec<str> = []
+    for x in a.settings {
+        if x.key == "quality" || x.key.is_empty() { continue }
+        // No device here plays that mix.
+        let value = if x.key == "atmos" { plain_of(x) } else { x.value.clone() }
+        if !value.is_empty() { out.push("${piece(x.key)}=${piece(value)}") }
+    }
+    let all = a.qualities()
+    let pick = if small { SMALL } else { BEST }
+    if all.len() > 0 {
+        pick = all[0].value.clone()
+        let found = false
+        if small {
+            for x in all { if !found && x.value.lower() == "low" { pick = x.value.clone(); found = true } }
+            for x in all { for w in ["low", "96", "128", "min"] { if !found && x.value.lower().contains(w) { pick = x.value.clone(); found = true } } }
+        } else { for x in all { if x.value == a.quality { pick = x.value.clone() } } }
+    }
+    out.push("quality=${piece(pick)}")
+    std.text.join(out, "&")
+}
+priv fn plain_of(x: Setting) -> str {
+    for o in x.options { for w in ["0", "false", "off", "no", "none", "never", "stereo"] { if o.value.lower() == w { return o.value.clone() } } }
+    "0"
+}
+pub fn ask_search(a: Addon, query: str, small: bool) -> str { under(a.address, "/search", "${wishes(a, small)}&q=${piece(query.trim())}") }
+/// The same for a song that is known, whose title and artist are said by themselves too.
+pub fn ask_for(a: Addon, title: str, artist: str, query: str, small: bool) -> str { under(a.address, "/search", "${wishes(a, small)}&title=${piece(title)}${if artist.is_empty() { "" } else { "&artist=${piece(artist)}" }}&q=${piece(query)}") }
+/// Where a song is. `id` is as `Track.id` has it.
+pub fn ask_stream(a: Addon, id: str, small: bool) -> str { under(a.address, "/stream/$id", wishes(a, small)) }
+
+// Answers.
+
+pub enum Index {
+    /// An addon, and what it says of itself.
+    Yes { name: str, settings: Vec<Setting>, downloads: bool }
+    /// An addon, but not one for this app.
+    Unfit { why: str }
+    /// Something else.
+    No { why: str }
+}
+
+/// Reads what an address answers that may be an addon's.
+pub fn index(body: [u8]) -> Index {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .No { why: "That address did not return JSON" } }
+    let root = doc.root()
+    if !root.is_object() { return .No { why: "That JSON is a list, and every format BitChord reads is an object" } }
+    let listed = root.get("resources")
+    let id = word(root, "id")
+    let some = if listed is .Some(x) { x.is_array() } else { false }
+    if !some && (id.is_empty() || (word(root, "name").is_empty() && word(root, "version").is_empty())) {
+        if root.get("tracks") is .Some(t) { if t.is_array() { return .Yes { name: "", settings: [], downloads: true } } }
+        let holds: Vec<str> = []
+        let it = root.fields()
+        while it.next(root) is .Some(f) {
+            if f.key_str().starts_with("category:") { return .Unfit { why: "That is a list of modules, which run code of their own. BitChord opens addons only here" } }
+            if holds.len() < 3 { holds.push(short(f.key_str())) }
+        }
+        return .No { why: if holds.len() == 0 { "Unrecognised JSON — it is empty" } else { "Unrecognised JSON — it holds ${std.text.join(holds, ", ")}" } }
+    }
+    if id.is_empty() { return .Unfit { why: "That looks like an addon manifest, but it could not be read" } }
+    if listed is .Some(x) { if x.is_array() {
+        let has: Vec<str> = []
+        let it = x.elems()
+        while it.next(x) is .Some(r) { let name = if r.is_object() { word(r, "name") } else { value(r) }; if !name.is_empty() && has.len() < 20 { has.push(short(name)) } }
+        if !has.contains("search") { return .Unfit { why: "This addon declares ${if has.len() == 0 { "nothing" } else { std.text.join(has, ", ") }} — BitChord needs search" } }
+    } }
+    if flag(root, "bitchordAuth", false) { return .Unfit { why: SEALED } }
+    if flag(root, "checkValidLossless", false) { return .Unfit { why: "This addon only answers when a lossless output is connected, which BitChord can't vouch for here" } }
+    let settings: Vec<Setting> = []
+    if root.get("settings") is .Some(all) { if all.is_array() {
+        let it = all.elems()
+        while it.next(all) is .Some(x) {
+            let one = Setting { key: word(x, "key"), value: word(x, "default") }
+            if one.key.is_empty() || settings.len() >= 40 { continue }
+            if x.get("options") is .Some(options) { if options.is_array() {
+                let each = options.elems()
+                while each.next(options) is .Some(o) {
+                    let v = if o.is_object() { word(o, "value") } else { value(o) }
+                    if v.is_empty() || one.options.len() >= 40 { continue }
+                    let label = word(o, "label")
+                    one.options.push(Choice { label: if label.is_empty() { v.clone() } else { short(label) }, value: v })
+                }
+            } }
+            settings.push(one)
+        }
+    } }
+    let name = word(root, "name")
+    .Yes { name: short(if name.is_empty() { id } else { name }), settings, downloads: flag(root, "allowDownloads", true) }
+}
+/// Such an addon lets in only the Android app, which Google and the phone vouch for. Nothing vouches for this one.
+pub const SEALED: str = "This addon only answers BitChord's own Android app, which proves itself with the phone's hardware. This app can't"
+
+priv fn short(s: str) -> str {
+    let one = s.replace("\n", " ").replace("\r", " ").trim().clone()
+    if one.len() <= 80 { one } else { "${one[0..one.floor_char_boundary(77)]}…" }
+}
+/// A text or a number as text, "" for anything else.
+priv fn value(x: std.json.DocNode) -> str {
+    if x.as_str() is .Some(s) { return s.trim().clone() }
+    if x.as_bool() is .Some(b) { return if b { "true" } else { "false" } }
+    if x.is_number() { (std.text.from_utf8_slice(x.raw_bytes()) ?? "").trim().clone() } else { "" }
+}
+priv fn word(x: std.json.DocNode, name: str) -> str { if x.get(name) is .Some(y) { value(y) } else { "" } }
+priv fn count(x: std.json.DocNode, name: str) -> f64 {
+    let .Some(y) = x.get(name) else { return 0.0 }
+    let n = y.as_f64() ?? (std.num.parse_f64(value(y)) ?? 0.0)
+    if n > 0.0 && n < 10000000000.0 { n } else { 0.0 }
+}
+priv fn flag(x: std.json.DocNode, name: str, otherwise: bool) -> bool {
+    match word(x, name).lower() { "true" | "1" | "yes" | "on" => true, "false" | "0" | "no" | "off" => false, "" => otherwise, n => (std.num.parse_f64(n) ?? 1.0) != 0.0 }
+}
+
+/// The songs in an answer, the first `most` that have a number and a title. None when it is no answer.
+pub fn tracks(body: [u8], most: u64) -> Option<Vec<Track>> {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .None }
+    if !doc.root().is_object() { return .None }
+    let out: Vec<Track> = []
+    let .Some(all) = doc.root().get("tracks") else { return .Some(out) }
+    let it = all.elems()
+    while it.next(all) is .Some(x) {
+        if out.len() >= most { break }
+        let id = word(x, "id")
+        let title = word(x, "title").replace("\n", " ")
+        if id.is_empty() || id.len() > 500 || title.is_empty() { continue }
+        let art = word(x, "artworkURL")
+        if art.is_empty() { art = word(x, "albumArtworkURL") }
+        out.push(Track { id: piece(id), title, artist: word(x, "artist").replace("\n", " "), album: word(x, "album").replace("\n", " "), seconds: count(x, "duration").to_u64(), art: link(art), url: link(word(x, "streamURL")) })
+    }
+    .Some(out)
+}
+/// An address that may be asked, or "".
+priv fn link(url: str) -> str { if url.len() <= 4096 && allowed_link(url) { written(url) } else { "" } }
+priv fn allowed_link(url: str) -> bool { let .Some((origin, _, _)) = split_long(url) else { return false }; allowed(origin) }
+priv fn split_long(url: str) -> Option<(str, str, str)> { let end = url.find("?") ?? url.len(); split(url[0..std.num.min(end, 2048)]) }
+
+/// Where a song is, or why it isn't.
+@derive(Eq, Show)
+pub enum Sound { Found { url: str }, No { why: str } }
+pub fn sound(body: [u8]) -> Sound {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .No { why: "the addon's answer can't be read" } }
+    let x = doc.root()
+    if !x.is_object() { return .No { why: "the addon's answer can't be read" } }
+    let url = word(x, "url")
+    let said = word(x, "error")
+    if url.is_empty() { return .No { why: if said.is_empty() { "the addon doesn't have it" } else { "the addon says \"${short(said)}\"" } } }
+    let lock = word(x, "encrypted").lower()
+    if lock != "" && lock != "false" && lock != "none" && lock != "0" { return .No { why: "the addon only has it locked, and BitChord doesn't open locks" } }
+    let way = ""
+    for name in ["manifest", "mediaType", "format", "mimeType"] { let w = word(x, name).lower(); if way.is_empty() && w != "none" { way = w } }
+    let file = url[0..url.find("?") ?? url.len()].lower()
+    for w in ["hls", "m3u8", "application/x-mpegurl", "application/vnd.apple.mpegurl", "dash", "mpd", "application/dash+xml"] {
+        if way == w || word(x, "mimeType").lower() == w { return .No { why: "the addon sends it in pieces, which BitChord can't put together" } }
+    }
+    if file.ends_with(".m3u8") || file.ends_with(".mpd") { return .No { why: "the addon sends it in pieces, which BitChord can't put together" } }
+    let said_so = "${word(x, "codec")} ${word(x, "fileCodec")} ${word(x, "format")} ${word(x, "quality")} ${word(x, "audioQuality")} ${word(x, "audioMode")}".lower()
+    for w in ["atmos", "dolby", "eac3", "ec-3", "ac-4"] { if said_so.contains(w) { return .No { why: "the addon only has it in Dolby's format" } } }
+    let good = link(url)
+    if good.is_empty() { .No { why: "the addon sends it over plain HTTP from outside your network" } } else { .Found { url: good } }
+}
+
+/// The ending of a file that starts so, "" when it is none the player knows.
+pub fn ending(b: [u8]) -> str {
+    if b.len() < 12 { return "" }
+    if bitchord.tags.starts(b, 0, "fLaC") { return "flac" }
+    if bitchord.tags.starts(b, 0, "RIFF") && bitchord.tags.starts(b, 8, "WAVE") { return "wav" }
+    if bitchord.tags.starts(b, 0, "OggS") { return "ogg" }
+    if bitchord.tags.starts(b, 4, "ftyp") { return "m4a" }
+    if b[0] == 0x1a && b[1] == 0x45 && b[2] == 0xdf && b[3] == 0xa3 { return "webm" }
+    // The top bits of an MP3's frame; those of AAC by itself, which the player doesn't know, have no layer.
+    if bitchord.tags.starts(b, 0, "ID3") || (b[0] == 0xff && b[1] & 0xe0 == 0xe0 && b[1] & 6 != 0) { return "mp3" }
+    ""
+}
+
+/// How many seconds long YouTube says a song is, also when it doesn't give it. 0 when it doesn't say.
+pub fn length(body: [u8]) -> u64 {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return 0 }
+    if doc.root().get("videoDetails") is .Some(x) { count(x, "lengthSeconds").to_u64() } else { 0 }
+}
+
+// What `bitchord.net` hands over.
+
+/// How asking went: the status, or 0 and why there is none; how long to wait, in seconds, and how large all of it is.
+@derive(Eq, Show)
+pub struct Said { pub status: u64 = 0, pub wait: i64 = -1, pub whole: u64 = 0, pub sealed: bool = false, pub why: str = "", pub from: u64 = 0 }
+/// Takes the first line of an answer apart. `from` is where the rest starts.
+pub fn said(raw: [u8]) -> Said {
+    let end: u64 = 0
+    while end < raw.len() && raw[end] != 10 && end < 400 { end += 1 }
+    let x = (std.text.from_utf8_slice(raw[0..end]) ?? "").split("\t")
+    if x.len() != 5 || end >= raw.len() { return Said { why: "Nothing answered at that address", from: raw.len() } }
+    Said { status: std.num.parse_u64(x[0]) ?? 0, wait: std.num.parse_i64(x[1]) ?? -1, whole: std.num.parse_u64(x[2]) ?? 0, sealed: x[3] == "1", why: x[4].clone(), from: end + 1 }
+}
+/// Such a line.
+pub fn say(x: Said) -> str { "${x.status}\t${x.wait}\t${x.whole}\t${if x.sealed { "1" } else { "0" }}\t${x.why.replace("\n", " ").replace("\t", " ")}\n" }
+/// Why an answer is none, "" when it is one.
+pub fn trouble(x: Said) -> str {
+    if x.sealed { return SEALED }
+    if !x.why.is_empty() { return x.why.clone() }
+    match x.status {
+        200 | 206 => ""
+        401 | 403 => "The addon turned BitChord away (HTTP ${x.status}). The key in its address may be wrong or out of date"
+        404 => "Nothing at that address (HTTP 404)"
+        429 => "This addon is rate limiting BitChord"
+        0 => "Nothing answered at that address"
+        n => "The addon answers with an error (HTTP $n)"
+    }
+}

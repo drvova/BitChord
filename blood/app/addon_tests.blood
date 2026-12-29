@@ -1,0 +1,219 @@
+namespace bitchord.app_tests
+
+/// Addon servers of a made-up kind, whose key is in their address: one that has everything, one that never answers,
+/// and one that turns everybody away. What was asked is noted, and all but what is for an addon belongs to YouTube.
+layer Mart(at: str, move song: Vec<u8>): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, _body: str, who: str) -> u32 {
+        let n = noted(at, "asked").split("\n").len()
+        note(at, "asked", "${noted(at, "asked")}${if who.starts_with("Addon\n") { "${who.replace("\n", " ")} " } else { "- " }}$url\n")
+        n.to_u32()
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let line = noted(at, "asked").split("\n")[id.to_u64() - 1].clone()
+        let kinds = line.split(" ")
+        if kinds[0] != "Addon" {
+            if line.contains("youtubei/v1/player") { return .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"},\"videoDetails\":{\"lengthSeconds\":\"60\"}}") } }
+            return .Failed
+        }
+        let url = kinds[kinds.len() - 1].clone()
+        if url.starts_with("https://dead.test/") && !url.contains("manifest") { return .Waiting }
+        if kinds[1] == "picture" { return .Back { body: std.bytes.of_str("a picture") } }
+        let gone = noted(at, "gone")
+        let (code, body): (u64, str) = if url.contains("refuses.test") { (401, "no") }
+            else if url.contains("/KEY/manifest.json") { (200, "{\"id\":\"m\",\"name\":\"${if url.contains("dead") { "Dead" } else { "Mart" }}\",\"resources\":[\"search\",\"stream\"],\"allowDownloads\":${noted(at, "nosave") != "1"},\"settings\":[{\"key\":\"quality\",\"options\":[{\"value\":\"hi\",\"label\":\"High\"},{\"value\":\"lo\",\"label\":\"Low\"}]}]}") }
+            else if url.contains("/KEY/search") { (200, "{\"tracks\":[{\"id\":\"1\",\"title\":\"First\",\"artist\":\"Ann\",\"duration\":60,\"artworkURL\":\"https://mart.test/KEY/art\"},{\"id\":\"2\",\"title\":\"Second\",\"artist\":\"Ann\",\"duration\":60,\"streamURL\":\"https://mart.test/own\"},{\"id\":\"3\",\"title\":\"Third\",\"artist\":\"Ann\",\"duration\":60}]}") }
+            else if url.contains("/stream/1") { (200, "{\"url\":\"https://cdn.test/a${noted(at, "asked").split("/stream/1").len()}\"}") }
+            else if url.contains("/stream/3") { (200, "{\"error\":\"Not here\"}") }
+            else if url.starts_with("https://cdn.test/a") && gone.contains(url) { (403, "") }
+            else if url.starts_with("https://cdn.test/a") || url == "https://mart.test/own" {
+                let ends = kinds[3].split("-")
+                let from = std.num.parse_u64(ends[0]) ?? 0
+                let head = std.bytes.of_str("206\t-1\t${song.len()}\t0\t\n")
+                head.append_cloned(song.slice(from, std.num.min((std.num.parse_u64(ends[1]) ?? 0) + 1, song.len())))
+                return .Back { body: head }
+            } else { (404, "") }
+        .Back { body: std.bytes.of_str("${bitchord.addon.say(bitchord.addon.Said { status: code })}$body") }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+/// Time goes on by a tenth of a second whenever it is looked at.
+layer MartClock(at: str): bitchord.net.Line needs { std.sys.Fs } {
+    fn dial(_url: str, _token: str) -> bool { false }
+    fn hang_up() {}
+    fn tone() -> bitchord.net.Tone { .Down }
+    fn say(_text: str) {}
+    fn hear() -> Option<(str, i64)> { .None }
+    fn now() -> i64 { let t = (std.num.parse_u64(noted(at, "clock")) ?? 0) + 100; note(at, "clock", "$t"); t.to_i64() }
+    fn date() -> i64 { 1700000000 }
+    fn fresh() -> str { "d1" }
+}
+
+priv fn mart_ticks(mut s: bitchord.app.State, n: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } { for _ in 0..n { send(mut s, .Tick) } }
+priv fn join_mart(mut s: bitchord.app.State, address: str) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    send(mut s, .Addon { to: .Open { what: .Add } })
+    send(mut s, .MenuName { text: address.clone() })
+    send(mut s, .Addon { to: .Join })
+    mart_ticks(mut s, 12)
+}
+priv fn mart_there(dir: str, name: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.exists(std.path.join(dir, name))? } catch { std.sys.IoError { .. } => false } }
+priv fn mart_rows(s: bitchord.app.State) -> str { let out: Vec<str> = []; for x in s.addons.rows { out.push(x.title.clone()) }; std.text.join(out, ",") }
+
+test "app: an addon's songs are found, played from it and downloaded, and its address stays where it is" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-addon")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        let song = silence(60)
+        provide { bitchord.audio.Player, MartClock(at.clone()), Mart(at.clone(), song.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            // What isn't an addon is said so, and nothing is added.
+            for (typed, why) in [("nothing", "not a web address"), ("http://mart.test/KEY", "HTTPS"), ("https://refuses.test/KEY", "401"), ("https://mart.test/other", "No manifest")] {
+                join_mart(mut s, typed)
+                assert s.addons.all.len() == 0 && s.menu.on && s.addons.note.contains(why)
+            }
+            join_mart(mut s, "https://mart.test/KEY/")
+            assert s.addons.all.len() == 1 && !s.menu.on && s.addons.all[0].name == "Mart" && s.toast == "Added Mart"
+            join_mart(mut s, "https://mart.test/KEY")
+            assert s.addons.all.len() == 1 && s.addons.note.contains("already")
+            send(mut s, .CloseMenu)
+
+            note(at, "asked", "")
+            send(mut s, .Search { text: "ann" })
+            mart_ticks(mut s, 14)
+            assert mart_rows(s) == "First,Second,Third" && s.addons.rows[0].subtitle == "Ann • Mart"
+            assert !s.addons.rows[0].art.contains("KEY") && !s.addons.rows[0].browse.contains("mart.test")
+            send(mut s, .Follow { item: s.addons.rows[0].clone() })
+            assert s.loading
+            mart_ticks(mut s, 12)
+            assert !s.loading && s.now.playing && title(s) == "First" && s.queue.order.len() == 3 && std.f64.abs(s.now.duration - 60.0) < 0.1
+            let playing = s.queue.order[s.queue.at]
+            assert std.sys.Fs.read(s.songs[playing].path)? == song && s.shown.len() == 0
+            // The next one has its own link, and the one after that isn't to be had.
+            send(mut s, .Next)
+            mart_ticks(mut s, 16)
+            assert !s.loading && title(s) == "Second" && s.now.playing
+            send(mut s, .Next)
+            mart_ticks(mut s, 16)
+            assert !s.loading && !s.now.playing && (s.problem ?? "").contains("Not here")
+
+            send(mut s, .Addon { to: .Save { song: playing } })
+            mart_ticks(mut s, 16)
+            assert std.sys.Fs.read(std.path.join(at, "Addons/Ann - First.wav"))? == song && s.kept(playing) is .No && s.shown.len() == 1
+            assert read_text(at, "Addons/Ann - First.jpg") == "a picture"
+            // It is written down nowhere but in its own file.
+            send(mut s, .Show { tab: .Home })
+            for name in ["kept/settings", "kept/history", "kept/addon-songs"] { assert !read_text(at, name).contains("KEY") }
+            assert !bitchord.app.backup_text(s).contains("mart.test") && read_text(at, "kept/addons").contains("KEY")
+            let row = bitchord.app.row_of(s, playing)
+            assert row.art == "" && !row.browse.contains("KEY")
+            assert bitchord.addon.masked("https://mart.test/KEY") == "https://mart.test/•••"
+
+            // Opened again, it is all still there, and a downloaded song needs nobody.
+            let again = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut again, .Open)
+            assert again.addons.all == s.addons.all && again.songs.len() == 1
+            note(at, "asked", "")
+            assert bitchord.app.song_of(mut again, row) == .Some(0) && again.songs.len() == 1
+            send(mut again, .Play { song: 0 })
+            assert again.now.playing && !noted(at, "asked").contains("KEY")
+            send(mut again, .Addon { to: .Save { song: 0 } })
+            assert again.shown.len() == 0 && read_text(at, "kept/addon-songs") == "" && !mart_there(at, "Addons/Ann - First.wav")
+            send(mut again, .Addon { to: .Remove { at: 0 } })
+            assert again.addons.all.len() == 0 && read_text(at, "kept/addons") == ""
+            send(mut again, .Follow { item: row.clone() })
+            mart_ticks(mut again, 6)
+            assert !again.loading && (again.problem ?? "").contains("removed")
+        }
+    }
+}
+
+test "app: addons are ordered, switched off and named, and one that is dead holds nothing up" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-addon")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        provide { bitchord.audio.Player, MartClock(at.clone()), Mart(at.clone(), silence(60)) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            join_mart(mut s, "https://dead.test/KEY")
+            join_mart(mut s, "https://mart.test/KEY")
+            assert s.addons.all.len() == 2
+            // However often the dead one is searched, no more than two requests wait for it, and YouTube is asked all the same.
+            for word in ["a", "b", "c", "d", "e"] {
+                send(mut s, .Search { text: word.clone() })
+                mart_ticks(mut s, 14)
+                assert noted(at, "asked").contains("youtubei/v1/search")
+            }
+            assert bitchord.app.addon_requests(s) == 2 && noted(at, "asked").split("Addon ask 12000  https://dead.test/KEY/search").len() <= 3
+            send(mut s, .Addon { to: .Switch { at: 0 } })
+            assert s.addons.all[0].off
+            send(mut s, .Addon { to: .Move { at: 0, up: false } })
+            assert s.addons.all[0].name == "Mart" && s.addons.all[1].off
+            send(mut s, .Addon { to: .Open { what: .Name { at: 0 } } })
+            send(mut s, .MenuName { text: "  My shelf " })
+            send(mut s, .Addon { to: .Rename { at: 0 } })
+            send(mut s, .Addon { to: .Quality { at: 0, value: "lo" } })
+            let again = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut again, .Open)
+            assert again.addons.all[0].title() == "My shelf" && again.addons.all[0].quality == "lo" && again.addons.all[1].off
+            note(at, "asked", "")
+            send(mut again, .Search { text: "ann" })
+            mart_ticks(mut again, 14)
+            assert mart_rows(again) == "First,Second,Third" && again.addons.rows[0].subtitle.ends_with("My shelf")
+            assert noted(at, "asked").contains("quality=lo") && !noted(at, "asked").contains("dead.test")
+        }
+    }
+}
+
+test "app: a link that ran out is asked for again, and an addon that forbids downloads is heeded" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-addon")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        note(at, "nosave", "1")
+        // Three parts, the second of which the first link no longer gives.
+        let song = silence(600)
+        note(at, "gone", "https://cdn.test/a2")
+        provide { bitchord.audio.Player, MartClock(at.clone()), Mart(at.clone(), song.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            join_mart(mut s, "https://mart.test/KEY")
+            note(at, "asked", "")
+            send(mut s, .Search { text: "ann" })
+            mart_ticks(mut s, 14)
+            send(mut s, .Follow { item: s.addons.rows[0].clone() })
+            mart_ticks(mut s, 20)
+            assert !s.loading && s.now.playing && std.sys.Fs.read(s.songs[s.queue.order[0]].path)? == song
+            assert noted(at, "asked").contains("https://cdn.test/a2") && noted(at, "asked").contains("https://cdn.test/a3")
+            note(at, "asked", "")
+            send(mut s, .Addon { to: .Save { song: s.queue.order[0] } })
+            mart_ticks(mut s, 6)
+            assert s.toast == "Mart doesn't allow downloads" && !noted(at, "asked").contains("cdn.test") && !mart_there(at, "Addons")
+        }
+    }
+}
+
+test "app: a song that YouTube Music refuses is played from an addon only when it is the same recording" {
+    for (name, same) in [("First", true), ("First (Live)", false), ("Else", false)] {
+        provide { std.sys.Host } {
+            let dir = std.r#test.TempDir.with_prefix("bitchord-addon")?
+            defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+            let at = dir.path().clone()
+            provide { bitchord.audio.Player, MartClock(at.clone()), Mart(at.clone(), silence(60)) } {
+                assert bitchord.audio.Player.open(false) == 1
+                let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+                send(mut s, .Open)
+                join_mart(mut s, "https://mart.test/KEY")
+                send(mut s, .Follow { item: bitchord.catalog.Item { title: name.clone(), subtitle: "Ann", video: "abcdefghijk" } })
+                mart_ticks(mut s, 80)
+                assert !s.loading && s.now.playing == same
+                if same { assert s.toast.contains("Mart's copy") && title(s) == "First" && s.songs[s.queue.order[0]].video == "" } else { assert (s.problem ?? "").contains("Gone") && title(s) == name }
+            }
+        }
+    }
+}

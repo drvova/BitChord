@@ -193,7 +193,7 @@ test "app: backups go to one's own Google Drive, one for each device, and come b
             let theirs = noted(at, "store")
             send(mut s, .Drive { to: .BackUp })
             calm(mut s)
-            assert lines(at, "store") == 2 && noted(at, "store").starts_with(theirs)
+            assert lines(at, "store") == 2 && noted(at, "store").starts_with(theirs) && s.drive.trouble.starts_with("Another device went on")
             send(mut s, .Drive { to: .BackUp })
             calm(mut s)
             assert lines(at, "store") == 2 && s.drive.mine != again.drive.mine

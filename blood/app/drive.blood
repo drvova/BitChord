@@ -35,6 +35,8 @@ struct Drive {
     request: u32 = 0
     /// The key was already refused once.
     renewed: bool = false
+    /// Somebody else has the backup that was this device's.
+    parted: bool = false
     /// The MD5 of what is being sent.
     sum: str = ""
     /// The other devices' as well, the newest first. None until they were looked up.
@@ -129,6 +131,7 @@ fn ride(mut s: State, move to: Ride) needs { bitchord.net.Net, std.sys.Fs } {
             s.drive.name = if name.is_empty() { "A device" } else { short(name) }
             s.drive.asking = true
             s.drive.after = 0
+            s.drive.trouble = ""
             close_menu(mut s)
         }
         .Again => { s.drive.asking = true; s.drive.after = 0 }
@@ -247,7 +250,7 @@ priv fn heard_code(mut s: State, status: u64, text: str, now: i64) needs { bitch
         return
     } }
     let said = bitchord.drive.read_grant(status, text)
-    if said is .Stranger { why } { forget_keys(mut s); s.say(why) } else { s.say("Google doesn't give a code. Try again later") }
+    if said is .Stranger { why } { forget_keys(mut s); s.drive.trouble = why.clone(); s.say(why) } else { s.say("Google doesn't give a code. Try again later") }
 }
 priv fn forget_keys(mut s: State) needs { std.sys.Fs } { s.drive.id = ""; s.drive.secret = ""; s.drive.refresh = ""; s.drive.token = ""; let _ = keep_drive(s) }
 
@@ -274,7 +277,7 @@ priv fn heard_grant(mut s: State, status: u64, text: str, now: i64) needs { std.
         .Later => if first { s.drive.after = now + s.drive.pause } else { failed(mut s, "Google doesn't answer", now) }
         .No => { s.drive.code = .None; shut_code(mut s); if first { s.say("Google heard a no") } else { signed_out(mut s, now) } }
         .Over => if first { s.drive.code = .None; shut_code(mut s); s.say("That code is too old. Try again") } else { signed_out(mut s, now) }
-        .Stranger { why } => { s.drive.code = .None; shut_code(mut s); if first { forget_keys(mut s); s.say(why) } else { signed_out(mut s, now); s.drive.trouble = why.clone() } }
+        .Stranger { why } => { s.drive.code = .None; shut_code(mut s); if first { forget_keys(mut s); s.say(why) } else { signed_out(mut s, now) }; s.drive.trouble = why.clone() }
     }
 }
 /// What was allowed is over. Google's page has to be asked again, with the same client.
@@ -320,7 +323,8 @@ priv fn heard_drive(mut s: State, status: u64, text: str, now: i64, wall: i64) n
             if one.id.is_empty() || one.stamp != s.drive.sending || (!one.md5.is_empty() && one.md5 != s.drive.sum) { failed(mut s, "Google Drive didn't keep the backup", now); return }
             s.drive.stamp = s.drive.sending.clone()
             s.drive.last = wall
-            s.drive.trouble = ""
+            s.drive.trouble = if s.drive.parted { "Another device went on with this one's backup, so this one has its own now" } else { "" }
+            s.drive.parted = false
             let _ = keep_drive(s)
             if s.drive.wanted { s.say("Backed up to Google Drive") }
             finished(mut s)
@@ -333,14 +337,15 @@ priv fn heard_drive(mut s: State, status: u64, text: str, now: i64, wall: i64) n
             if take_backup(mut s, text) { restored(mut s) }
         }
         .Delete => {
+            let own = false
             for k in s.drive.files ?? [] {
                 // Or the next one would come right after.
-                if s.drive.job == (.Delete { id: k.id.clone() }) && k.device == s.drive.mine { s.drive.days = 0; s.drive.last = 0 }
+                if s.drive.job == (.Delete { id: k.id.clone() }) && k.device == s.drive.mine { own = true; s.drive.days = 0; s.drive.last = 0 }
             }
             s.drive.files = .None
             let _ = keep_drive(s)
             finished(mut s)
-            s.say(if s.drive.days == 0 { "Deleted. Automatic backups are off" } else { "Deleted" })
+            s.say(if own { "Deleted. Automatic backups are off" } else { "Deleted" })
         }
         _ => ()
     }
@@ -355,7 +360,7 @@ priv fn send_up(mut s: State, all: [bitchord.drive.Kept], now: i64) needs { bitc
         if k.stamp == s.drive.stamp || (k.stamp == s.drive.sending && !k.stamp.is_empty()) { over = k.id.clone() } else { taken = true }
     } }
     if taken || s.drive.mine.is_empty() { s.drive.mine = bitchord.net.Line.fresh() }
-    if taken { s.say("Another device went on with this one's backup, so this gets its own") }
+    if taken { s.drive.parted = true }
     let text = backup_text(s)
     if text.len() > bitchord.drive.MOST { failed(mut s, "The backup is over 5 MB, too big for Google Drive", now); return }
     s.drive.sending = bitchord.net.Line.fresh()
@@ -379,7 +384,7 @@ priv fn drive_card(s: State, mut v: ui.View<Msg>, inset: ui.Insets, card: ui.Sty
     v.col("drive", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
         if !d.on() {
             let next: Ride = if d.asking { .Again } else if d.code is .Some(_) { .Open { what: .Code } } else if d.id.is_empty() { .Open { what: .Steps } } else { .Again }
-            line_to(s, mut v, "join", "Back up to Google Drive", .Save, s.drive_line(), .Drive { to: next })
+            line_to(s, mut v, "join", "Google Drive", .Save, s.drive_line(), .Drive { to: next })
             if d.code is .Some(_) { rule(s, mut v, 0, 56.0); line_to(s, mut v, "stop", "Stop waiting for Google", .TakeOut, "", .Drive { to: .Stop }) }
             else if !d.id.is_empty() && !d.asking { rule(s, mut v, 0, 56.0); line_to(s, mut v, "leave", "Disconnect", .RowOut, "", .Drive { to: .Open { what: .Leave } }) }
             return
@@ -389,12 +394,12 @@ priv fn drive_card(s: State, mut v: ui.View<Msg>, inset: ui.Insets, card: ui.Sty
         line_to(s, mut v, "days", "By itself", .Clock, every(d.days), .Drive { to: .Open { what: .Days } })
         if s.handset && !s.tv { rule(s, mut v, 1, 56.0); switch_row(s, mut v, "cell", "Also on mobile data", .Cell, d.cell, .Drive { to: .Cell }) }
         rule(s, mut v, 2, 56.0)
-        line_to(s, mut v, "read", "Backups there", .Again, if d.job is .Restore { .. } { "Restoring" } else { "" }, .Drive { to: .Open { what: .Files } })
+        line_to(s, mut v, "read", "Restore", .Again, if d.job is .Restore { .. } { "Restoring" } else { "" }, .Drive { to: .Open { what: .Files } })
         rule(s, mut v, 3, 56.0)
         line_to(s, mut v, "leave", "Disconnect", .RowOut, "", .Drive { to: .Open { what: .Leave } })
     } }
     let about = if d.code is .Some(c) { "Open ${c.page.replace("https://", "")} in any browser and type ${c.code} there." }
-        else if !d.trouble.is_empty() { "${d.trouble}." }
+        else if !d.trouble.is_empty() { if d.trouble.ends_with(".") { d.trouble.clone() } else { "${d.trouble}." } }
         else if d.on() { "One backup for each device, in a folder of your Drive that only this app sees. It backs up by itself while the app is open." }
         else { "The same as above, in a folder of your Drive that only this app sees. Google wants a client ID for it, which you make for free. It takes a few minutes, once." }
     footer(s, mut v, "drive footer", about)

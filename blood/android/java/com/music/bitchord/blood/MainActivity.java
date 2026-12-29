@@ -28,6 +28,10 @@ public final class MainActivity extends NativeActivity {
     // In dac.h, for the DAC's own thread: the song's next frames, and that they get nowhere now.
     static native void pull(java.nio.ByteBuffer into, int frames, int bits);
     static native void lost();
+    // These are for the thread of a `Film`: see audio/film.h.
+    static native int filmWanted(int id);
+    static native void filmEnd(int id, boolean lost);
+    static native boolean filmPicture(int id, java.nio.ByteBuffer y, java.nio.ByteBuffer u, java.nio.ByteBuffer v, int[] shape, long next);
 
     /** The one that is open, if any. */
     static MainActivity on;
@@ -122,6 +126,12 @@ public final class MainActivity extends NativeActivity {
         if (!away) handler.postDelayed(look, 500);
         // With nothing playing for long the service stops, and then this does.
         else if (service != null || PlaybackService.starting) handler.postDelayed(look, card != null && card.playing() ? 250 : 1000);
+    }
+
+    /** Called from bridge.c: "7 /path" rolls that file as film 7. */
+    static void film(String text) {
+        int space = text.indexOf(' ');
+        new Film(Integer.parseUnsignedInt(text.substring(0, space)), text.substring(space + 1)).start();
     }
 
     /** A button of a widget, the tile or the watch, by its name. False when nothing is open that it could be for. */

@@ -95,6 +95,14 @@ still the full one, and nothing here changes it.
 - Looks like the Kotlin app: its typefaces, icons, colours and sizes, the floating tab bar and mini player, and
   the full-screen player with colours taken from the cover. The cover comes from the song's MP3 or FLAC tag, or
   from `cover.jpg` or the like beside it. A song without one gets a coloured tile.
+- Moving covers: a short silent film in place of the cover in the open player, for the songs and downloads from YouTube
+  Music that have one in the list the Kotlin app's community keeps, under 200 so far. The whole list is read, on the device, so
+  nobody hears of songs that aren't in it. The host of a film sees that somebody plays its song when the film is first
+  fetched. A film is fetched once, up to 8 MB, and the last 150 MB of them stay. It stands still
+  while the music does, and stops when the player is closed. A switch turns it off, and another allows it on mobile data.
+  A desktop shows them only on Linux or a Mac with the `ffmpeg` program installed, and goes on while its window is
+  minimized; the few that are MPEG-TS stand still on an iPhone. Decoding on an Android phone and on an iPhone is written
+  and compiles, or passes a syntax check, but has not been seen running there yet.
 - The bars are frosted glass. Blood blurs only on Apple's systems, so `app/frost.blood` does it on the CPU, for all.
 
 ## What it does not do yet
@@ -110,6 +118,9 @@ still the full one, and nothing here changes it.
 - Backups to Google Drive, which need a key that belongs to the Kotlin app. Telling YouTube what you played.
 - Songs from Tidal, JioSaavn and the like, casting to a Chromecast, files over SMB, and moving covers.
 - Bit-perfect sound on Windows, macOS and iPhones, and on phones that have to have their USB port taken over for it.
+- Songs from Tidal, JioSaavn and the like, bit-perfect USB, casting to a Chromecast, and files over SMB.
+- Moving covers from Apple Music, Spotify and Tidal. The Kotlin app gets those with a token taken from their web players.
+  Nor do the ones there are move on an album's page, or give the player its colours.
 - A watch app for iPhones.
 - Android TV on the many televisions and sticks that run 32-bit Android or have no Vulkan. The Kotlin app is for those.
 
@@ -170,7 +181,7 @@ in the Files app.
 ## Copied code
 
 `android/android/`, `android/mac/` and the `android/ui_*.h` files are unchanged copies from Blood 0.0.26's
-`pkg/ui` (MIT), because its build only reads C files inside the package. Copy them again when Blood is
+`pkg/ui` (MIT), but for lines marked BitChord in `image_store.h` and `vulkan_android.c` that let one picture change often. They are here because its build only reads C files inside the package. Copy them again when Blood is
 updated. `ios/host.m` adds what Blood's iOS host leaves out; look at it again then too. `audio/vendor/miniaudio.h` is miniaudio 0.11.22 (public domain or MIT-0). `audio/vendor/stb_vorbis.c`
 is stb_vorbis 1.22 (public domain or MIT), with a few lines, marked BitChord, that keep damaged files from crashing it.
 `audio/vendor/faad`

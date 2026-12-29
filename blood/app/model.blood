@@ -111,6 +111,8 @@ pub enum Msg {
     /// Writes likes, playlists, history and settings to a file in the music folder, or reads that again.
     Backup
     Restore
+    /// Films in place of covers, or not, and also on mobile data.
+    Covers { mobile: bool }
     /// Black on white, or white on black.
     Theme
     /// Has the lyrics translated, or not, with "".
@@ -214,6 +216,7 @@ pub struct State {
     cast: Cast = Cast {}
     wrist: Wrist = Wrist {}
     exact: Exact = Exact {}
+    pub film: Film = Film {}
     /// The way out, "" for a straight one.
     pub proxy: str = ""
     fresh: Fresh = Fresh {}
@@ -381,12 +384,14 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_fm(mut s, bitchord.net.Line.now())
             tend_server(mut s)
             tend_cast(mut s, bitchord.net.Line.now())
+            tend_film(mut s, bitchord.net.Line.now())
             tend_fresh(mut s, bitchord.net.Line.date())
             if s.together != s.room.on() { set_pace(mut s) }
         }
         .Show { tab } => show(mut s, tab)
         .History { days } => open_history(mut s, days)
         .Tongue { to } => { s.tongue = move to; close_menu(mut s); keep(s) }
+        .Covers { mobile } => { switch_covers(mut s, mobile); keep(s) }
         .Theme => { s.light = !s.light; keep(s) }
         .KeepHistory => { s.keeps = !s.keeps; keep(s) }
         .ForgetHistory => { close_menu(mut s); forget_history(mut s); s.say("Forgotten") }
@@ -577,7 +582,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -590,12 +595,14 @@ priv fn wake(mut s: State) -> bool {
     wake
 }
 
-/// Loads the next few pictures into the window `host`. True asks for a `Paint` right away.
-pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net } {
+/// Loads the next few pictures into the window `host`. True asks for a `Paint` in `nap` milliseconds.
+pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net, bitchord.audio.Player } {
     let poster = tend_poster(mut s)
     let covers = s.gallery.tend(s.songs, s.song(), s.poster.bytes, s.bright(), host) || poster
     let art = tend_art(mut s, host)
-    let more = (covers || art) && !s.painting
+    let film = roll_film(mut s, host)
+    if covers || art { s.film.nap = 1 }
+    let more = (covers || art || film) && !s.painting
     if more { s.painting = true }
     more
 }

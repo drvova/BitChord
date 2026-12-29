@@ -44,11 +44,11 @@ still the full one, and nothing here changes it.
   only for a server at home. The password is in a file of its own beside the settings, readable to nobody else, and
   in no backup.
 - Music on a file share of a Windows PC or a network drive, over SMB 2 or 3, next to WebDAV and in the same way:
-  `smb://server/share/folder`, or `\\server\share\folder`, with a port after the server if it has its own. As a guest, or with a
-  name (`DOMAIN\name` where there is a domain) and a password, which itself is never sent. With a name everything is signed, and
-  encrypted when the server wants it; a guest shares no secret with the server, so nothing protects what he hears. Only a server at home,
-  by IPv4, and never through the proxy. The app never speaks SMB 1, and knows no Kerberos, no DFS and no list of shares.
-  It was tried against Samba 4.19, not against Windows.
+  `smb://server/share/folder`, or `\\server\share\folder`, with a port after the server if it has its own. As a guest, or
+  with a name (`DOMAIN\name` where there is a domain) and a password, which itself is never sent. With a name everything is
+  signed, and encrypted when the server wants it. A guest shares no secret with the server, so nothing protects what he
+  hears. Only a server at home, by IPv4, and never through the proxy. The app never speaks SMB 1, and knows no Kerberos,
+  no DFS and no list of a server's shares. It was tried against Samba 4.19, and not yet against Windows.
 - Playing on a speaker of the network that speaks DLNA, from the player's output button. It fetches what would be heard
   here, so mixes, equalizer and online songs all go there, and its volume is the slider's. It is a few seconds behind:
   so are pause and skip, and the lyrics run ahead of it. Not on Windows, and an iPhone finds none until Apple grants

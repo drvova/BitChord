@@ -62,7 +62,7 @@ test "app: a file share is asked once for what it refuses, and stands beside a W
             }
             // A wrong password locks a name when it is tried again and again.
             join(mut s, .Share, "nas:4450/My Music", "HOME\\me", "no")
-            assert s.toast.contains("name and password") && noted(at, "asked") == "smb://nas:4450/My%20Music/\n" && s.server_line(true) == "0 songs"
+            assert s.toast.contains("name and password") && noted(at, "asked") == "smb://nas:4450/My%20Music/\n" && s.server_line(true) == "Off" && read_text(at, "kept/smb") == ""
 
             join(mut s, .Share, "\\\\nas:4450\\My Music", "HOME\\me", "p:w")
             assert s.server_line(true) == "2 songs" && s.server_line(false) == "Off" && s.songs.len() == 2

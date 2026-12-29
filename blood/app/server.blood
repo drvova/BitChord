@@ -166,6 +166,8 @@ fn await_far(mut s: State, song: u64) needs { bitchord.audio.Player } {
 fn arrived(mut s: State, song: u64) -> bool needs { std.sys.Fs } {
     if fetched(mut s, song) { return true }
     if s.server.lost != s.songs[song].far { return false }
+    // It is told now. The server may be back when it is played again.
+    s.server.lost = ""
     s.server.awaited = .None
     s.loading = false
     s.now.playing = false
@@ -192,7 +194,12 @@ priv fn look_on(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
         if why.is_empty() && s.server.tries < FAR_TRIES { return }
         s.server.tries = 0
         // One folder may be closed to this user; when it is the first, there is nothing, and what was there stays.
-        if s.server.of(of).address == of { s.server.folders[s.server.looked] = ""; s.say(if why.is_empty() { "The server doesn't answer, or doesn't let you in" } else { why }) }
+        if s.server.of(of).address == of {
+            s.server.folders[s.server.looked] = ""
+            s.say(if why.is_empty() { "The server doesn't answer, or doesn't let you in" } else { why })
+            // One that never let anybody in is forgotten, so that one can write it better.
+            if !why.is_empty() && s.server.on(share) is .Some(i) && s.server.shelves[i].files.len() == 0 { let _ = s.server.shelves.remove(i) ?? s.server.of(of); remove(shelf_file(s, share)) }
+        }
         s.server.looked += 1
         return
     }

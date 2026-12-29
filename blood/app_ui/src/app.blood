@@ -1,6 +1,6 @@
 namespace app_ui.app
 
-/// Top-level app messages.
+/// Top-level app messages — all user interactions.
 @derive(Show)
 pub enum Msg {
     Play
@@ -9,85 +9,179 @@ pub enum Msg {
     Previous
     Seek(u64)
     Search(str)
+    SearchComplete(Vec<core.models.SearchResult>)
     SetQuality(core.models.AudioQuality)
     ToggleShuffle
     ToggleLyrics
+    SelectSong(core.models.Song)
+    SetLyrics(Option<str>)
+    Tick(u64)
 }
 
 /// Top-level app state.
 pub struct AppState {
-    pub player: player.engine.PlayerState = player.engine.PlayerState {}
+    pub queue: core.queue.PlayQueue = core.queue.PlayQueue {}
+    pub play_state: core.models.PlayState = .Idle
+    pub current_song: Option<core.models.Song> = .None
+    pub position_ms: u64 = 0
+    pub duration_ms: u64 = 0
+    pub search_query: str = ""
+    pub search_results: Vec<core.models.SearchResult> = []
+    pub show_lyrics: bool = false
+    pub lyrics: Option<str> = .None
+    pub shuffle: bool = false
     pub settings: core.settings.AppSettings = core.settings.AppSettings {}
     pub theme: app_ui.theme.ThemePalette = app_ui.theme.dark_default()
-    pub search_results: Vec<core.models.SearchResult> = []
-    pub lyrics: Option<str> = .None
-    pub show_lyrics: bool = false
 }
 
-/// Pure state reducer — no side effects. Takes ownership and returns updated.
-pub fn update(move state: AppState, msg: Msg) -> AppState {
+/// Pure state reducer — no side effects.
+pub fn update(move state: AppState, move msg: Msg) -> AppState {
     let s = state
-    match msg {
-        .Play => AppState { player: player.engine.PlayerState { state: .Playing, ..s.player }, ..s }
-        .Pause => AppState { player: player.engine.PlayerState { state: .Paused, ..s.player }, ..s }
+    match move msg {
+        .Play => AppState { play_state: .Playing, ..s }
+        .Pause => AppState { play_state: .Paused, ..s }
         .Next => {
-            let idx = core.queue.next_index(s.player.queue)
+            let idx = core.queue.next_index(s.queue)
+            let song = s.queue.tracks.get_cloned(idx)
             AppState {
-                player: player.engine.PlayerState {
-                    queue: core.queue.PlayQueue { current_index: idx, ..s.player.queue },
-                    ..s.player,
-                },
+                queue: core.queue.PlayQueue { current_index: idx, ..s.queue },
+                current_song: song,
+                position_ms: 0,
                 ..s,
             }
         }
         .Previous => {
-            let idx = core.queue.prev_index(s.player.queue)
+            let idx = core.queue.prev_index(s.queue)
+            let song = s.queue.tracks.get_cloned(idx)
             AppState {
-                player: player.engine.PlayerState {
-                    queue: core.queue.PlayQueue { current_index: idx, ..s.player.queue },
-                    ..s.player,
-                },
+                queue: core.queue.PlayQueue { current_index: idx, ..s.queue },
+                current_song: song,
+                position_ms: 0,
                 ..s,
             }
         }
-        .Seek(ms) => AppState { player: player.engine.PlayerState { position_ms: ms, ..s.player }, ..s }
-        .Search(_query) => s
-        .SetQuality(q) => AppState { settings: core.settings.AppSettings { wifi_quality: q, ..s.settings }, ..s }
-        .ToggleShuffle => {
-            AppState {
-                player: player.engine.PlayerState {
-                    queue: core.queue.PlayQueue { shuffle: !s.player.queue.shuffle, ..s.player.queue },
-                    ..s.player,
-                },
-                ..s,
-            }
+        .Seek(ms) => AppState { position_ms: ms, ..s }
+        .Search(query) => AppState { search_query: query, search_results: [], ..s }
+        .SearchComplete(results) => AppState { search_results: results, ..s }
+        .SetQuality(q) => AppState {
+            settings: core.settings.AppSettings { wifi_quality: q, ..s.settings },
+            ..s,
+        }
+        .ToggleShuffle => AppState {
+            shuffle: !s.shuffle,
+            queue: core.queue.PlayQueue { shuffle: !s.queue.shuffle, ..s.queue },
+            ..s,
         }
         .ToggleLyrics => AppState { show_lyrics: !s.show_lyrics, ..s }
+        .SelectSong(song) => {
+            AppState {
+                current_song: .Some(song),
+                play_state: .Playing,
+                position_ms: 0,
+                ..s,
+            }
+        }
+        .SetLyrics(lyrics) => AppState { lyrics: lyrics, ..s }
+        .Tick(ms) => AppState { position_ms: ms, ..s }
     }
 }
 
+/// Format milliseconds as mm:ss.
+pub fn format_time(ms: u64) -> str {
+    let total_secs = ms / 1000
+    let mins = total_secs / 60
+    let secs = total_secs % 60
+    let out: str = ""
+    std.text.push_u64(mut out, mins)
+    out.push(":")
+    if secs < 10 { out.push("0") }
+    std.text.push_u64(mut out, secs)
+    out
+}
+
+// --- Tests ---
+
 test "play sets playing state" {
-    let s = update(move AppState {}, .Play)
-    assert s.player.state is .Playing
+    let s = update(move AppState {}, move Msg.Play)
+    assert s.play_state is .Playing
+}
+
+test "pause sets paused state" {
+    let s = update(move AppState { play_state: .Playing }, move Msg.Pause)
+    assert s.play_state is .Paused
 }
 
 test "next advances index" {
-    let initial: AppState = AppState {
-        player: player.engine.PlayerState {
-            queue: core.queue.PlayQueue {
-                tracks: [
-                    core.models.Song { video_id: "a", title: "A", artist: "X" },
-                    core.models.Song { video_id: "b", title: "B", artist: "Y" },
-                ],
-                current_index: 0,
-            },
+    let initial = AppState {
+        queue: core.queue.PlayQueue {
+            tracks: [
+                core.models.Song { video_id: "a", title: "A", artist: "X" },
+                core.models.Song { video_id: "b", title: "B", artist: "Y" },
+            ],
+            current_index: 0,
         },
     }
-    let s = update(move initial, .Next)
-    assert s.player.queue.current_index == 1
+    let s = update(move initial, move Msg.Next)
+    assert s.queue.current_index == 1
+}
+
+test "previous wraps around" {
+    let initial = AppState {
+        queue: core.queue.PlayQueue {
+            tracks: [
+                core.models.Song { video_id: "a", title: "A", artist: "X" },
+                core.models.Song { video_id: "b", title: "B", artist: "Y" },
+            ],
+            current_index: 0,
+        },
+    }
+    let s = update(move initial, move Msg.Previous)
+    assert s.queue.current_index == 1
+}
+
+test "seek updates position" {
+    let s = update(move AppState {}, move Msg.Seek(42000))
+    assert s.position_ms == 42000
 }
 
 test "toggle shuffle flips flag" {
-    let s = update(move AppState {}, .ToggleShuffle)
-    assert s.player.queue.shuffle
+    let s = update(move AppState {}, move Msg.ToggleShuffle)
+    assert s.shuffle
+    assert s.queue.shuffle
+}
+
+test "toggle lyrics flips show_lyrics" {
+    let s = update(move AppState {}, move Msg.ToggleLyrics)
+    assert s.show_lyrics
+}
+
+test "select song sets current and plays" {
+    let song = core.models.Song { video_id: "x", title: "X", artist: "A" }
+    let s = update(move AppState {}, move Msg.SelectSong(move song))
+    assert s.play_state is .Playing
+    assert s.current_song is .Some(_)
+}
+
+test "search complete stores results" {
+    let results: Vec<core.models.SearchResult> = [
+        core.models.SearchResult.Track(core.models.Song { video_id: "a", title: "A", artist: "X" }),
+    ]
+    let s = update(move AppState {}, move Msg.SearchComplete(move results))
+    assert s.search_results.len() == 1
+}
+
+test "tick updates position" {
+    let s = update(move AppState {}, move Msg.Tick(5000))
+    assert s.position_ms == 5000
+}
+
+test "format_time formats correctly" {
+    assert format_time(0) == "0:00"
+    assert format_time(65000) == "1:05"
+    assert format_time(3600000) == "60:00"
+}
+
+test "set quality updates settings" {
+    let s = update(move AppState {}, move Msg.SetQuality(.Lossless))
+    assert s.settings.wifi_quality is .Lossless
 }

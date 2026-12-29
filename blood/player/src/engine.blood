@@ -52,9 +52,246 @@ pub fn play_current(move ps: PlayerState) -> PlayerState
     }
 }
 
+/// High-level controller wrapping engine + queue + state into owned transitions.
+pub struct PlayerController {
+    pub state: core.models.PlayState = .Idle
+    pub current_url: str = ""
+    pub current_video_id: str = ""
+    pub position_ms: u64 = 0
+    pub duration_ms: u64 = 0
+    pub speed: f64 = 1.0
+}
+
+pub fn PlayerController.new() -> PlayerController {
+    PlayerController {}
+}
+
+pub fn PlayerController.load_and_play(move ctrl: PlayerController, move video_id: str, quality: core.models.AudioQuality) -> PlayerController
+    needs { PlaybackEngine, net.api.MusicApi }
+    fails { PlaybackError, net.api.ApiError }
+{
+    let c = ctrl
+    PlaybackEngine.stop()
+    let url = net.api.MusicApi.get_stream_url(video_id, quality)?
+    PlaybackEngine.play(url)?
+    let dur = PlaybackEngine.duration_ms()
+    PlayerController {
+        state: .Playing,
+        current_url: url,
+        current_video_id: video_id,
+        position_ms: 0,
+        duration_ms: dur,
+        speed: c.speed,
+    }
+}
+
+pub fn PlayerController.toggle_pause(move ctrl: PlayerController) -> PlayerController
+    needs { PlaybackEngine }
+    fails { PlaybackError }
+{
+    let c = ctrl
+    match c.state {
+        .Playing => {
+            PlaybackEngine.pause()?
+            PlayerController { state: .Paused, ..c }
+        }
+        .Paused => {
+            PlaybackEngine.resume()?
+            PlayerController { state: .Playing, ..c }
+        }
+        _ => c
+    }
+}
+
+pub fn PlayerController.skip_next(move ctrl: PlayerController, move queue: core.queue.PlayQueue) -> PlayerController
+    needs { PlaybackEngine, net.api.MusicApi }
+    fails { PlaybackError, net.api.ApiError }
+{
+    let c = ctrl
+    let q = queue
+    if q.tracks.is_empty() { return c }
+    let next_ix = core.queue.next_index(q)
+    let next_track = q.tracks.get_cloned(next_ix)
+    if next_track is .Some(song) {
+        PlaybackEngine.stop()
+        let url = net.api.MusicApi.get_stream_url(song.video_id, .High)?
+        PlaybackEngine.play(url)?
+        let dur = PlaybackEngine.duration_ms()
+        PlayerController {
+            state: .Playing,
+            current_url: url,
+            current_video_id: song.video_id,
+            position_ms: 0,
+            duration_ms: dur,
+            speed: c.speed,
+        }
+    } else {
+        c
+    }
+}
+
+pub fn PlayerController.skip_prev(move ctrl: PlayerController, move queue: core.queue.PlayQueue) -> PlayerController
+    needs { PlaybackEngine, net.api.MusicApi }
+    fails { PlaybackError, net.api.ApiError }
+{
+    let c = ctrl
+    let q = queue
+    if q.tracks.is_empty() { return c }
+    let prev_ix = core.queue.prev_index(q)
+    let prev_track = q.tracks.get_cloned(prev_ix)
+    if prev_track is .Some(song) {
+        PlaybackEngine.stop()
+        let url = net.api.MusicApi.get_stream_url(song.video_id, .High)?
+        PlaybackEngine.play(url)?
+        let dur = PlaybackEngine.duration_ms()
+        PlayerController {
+            state: .Playing,
+            current_url: url,
+            current_video_id: song.video_id,
+            position_ms: 0,
+            duration_ms: dur,
+            speed: c.speed,
+        }
+    } else {
+        c
+    }
+}
+
+pub fn PlayerController.seek_to(move ctrl: PlayerController, position_ms: u64) -> PlayerController
+    needs { PlaybackEngine }
+    fails { PlaybackError }
+{
+    let c = ctrl
+    PlaybackEngine.seek(position_ms)?
+    PlayerController { position_ms: position_ms, ..c }
+}
+
+pub fn PlayerController.set_speed(move ctrl: PlayerController, rate: f64) -> PlayerController
+    needs { PlaybackEngine }
+    fails { PlaybackError }
+{
+    let c = ctrl
+    PlaybackEngine.set_speed(rate)?
+    PlayerController { speed: rate, ..c }
+}
+
+pub fn PlayerController.update_position(move ctrl: PlayerController) -> PlayerController
+    needs { PlaybackEngine }
+{
+    let c = ctrl
+    let pos = PlaybackEngine.position_ms()
+    let dur = PlaybackEngine.duration_ms()
+    PlayerController { position_ms: pos, duration_ms: dur, ..c }
+}
+
+// --- Tests ---
+
 test "null engine plays without error" {
     provide { PlaybackEngine.Null } {
         PlaybackEngine.play("https://example.com/stream")?
         assert PlaybackEngine.position_ms() == 0
+    }
+}
+
+test "controller starts idle" {
+    let c = PlayerController.new()
+    assert c.state is .Idle
+    assert c.position_ms == 0
+    assert c.speed == 1.0
+}
+
+test "controller load_and_play transitions to playing" {
+    provide { PlaybackEngine.Null, net.api.MusicApi.Mock } {
+        let c = PlayerController.new()
+        let c = PlayerController.load_and_play(move c, "vid1", .High)?
+        assert c.state is .Playing
+        assert c.current_video_id == "vid1"
+        assert c.current_url.contains("vid1")
+    }
+}
+
+test "controller toggle_pause cycles states" {
+    provide { PlaybackEngine.Null, net.api.MusicApi.Mock } {
+        let c = PlayerController.new()
+        let c = PlayerController.load_and_play(move c, "vid1", .High)?
+        assert c.state is .Playing
+        let c = PlayerController.toggle_pause(move c)?
+        assert c.state is .Paused
+        let c = PlayerController.toggle_pause(move c)?
+        assert c.state is .Playing
+    }
+}
+
+test "controller toggle_pause on idle is no-op" {
+    provide { PlaybackEngine.Null } {
+        let c = PlayerController.new()
+        let c = PlayerController.toggle_pause(move c)?
+        assert c.state is .Idle
+    }
+}
+
+test "controller seek updates position" {
+    provide { PlaybackEngine.Null } {
+        let c = PlayerController.new()
+        let c = PlayerController.seek_to(move c, 5000)?
+        assert c.position_ms == 5000
+    }
+}
+
+test "controller set_speed updates rate" {
+    provide { PlaybackEngine.Null } {
+        let c = PlayerController.new()
+        let c = PlayerController.set_speed(move c, 1.5)?
+        assert c.speed == 1.5
+    }
+}
+
+test "controller update_position polls engine" {
+    provide { PlaybackEngine.Null } {
+        let c = PlayerController.new()
+        let c = PlayerController.update_position(move c)
+        assert c.position_ms == 0
+        assert c.duration_ms == 0
+    }
+}
+
+test "controller skip_next with empty queue is no-op" {
+    provide { PlaybackEngine.Null, net.api.MusicApi.Mock } {
+        let c = PlayerController.new()
+        let q = core.queue.PlayQueue {}
+        let c = PlayerController.skip_next(move c, move q)?
+        assert c.state is .Idle
+    }
+}
+
+test "controller skip_next plays next track" {
+    provide { PlaybackEngine.Null, net.api.MusicApi.Mock } {
+        let c = PlayerController.new()
+        let q = core.queue.PlayQueue {
+            tracks: [
+                core.models.Song { video_id: "a", title: "A", artist: "X" },
+                core.models.Song { video_id: "b", title: "B", artist: "Y" },
+            ],
+            current_index: 0,
+        }
+        let c = PlayerController.skip_next(move c, move q)?
+        assert c.state is .Playing
+        assert c.current_video_id == "b"
+    }
+}
+
+test "controller skip_prev plays previous track" {
+    provide { PlaybackEngine.Null, net.api.MusicApi.Mock } {
+        let c = PlayerController.new()
+        let q = core.queue.PlayQueue {
+            tracks: [
+                core.models.Song { video_id: "a", title: "A", artist: "X" },
+                core.models.Song { video_id: "b", title: "B", artist: "Y" },
+            ],
+            current_index: 1,
+        }
+        let c = PlayerController.skip_prev(move c, move q)?
+        assert c.state is .Playing
+        assert c.current_video_id == "a"
     }
 }

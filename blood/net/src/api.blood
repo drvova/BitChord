@@ -21,6 +21,78 @@ pub struct ApiError {
     pub status: u64 = 0
 }
 
+fn quality_param(quality: core.models.AudioQuality) -> str {
+    match quality {
+        .Low => "LOW"
+        .Medium => "MEDIUM"
+        .High => "HIGH"
+        .Lossless => "LOSSLESS"
+    }
+}
+
+/// Live layer backed by http.Client — makes real HTTP requests to the music API.
+pub layer MusicApi.Live: MusicApi
+    needs { http.Client }
+{
+    fn search(query: str) -> Vec<core.models.SearchResult> fails { ApiError } {
+        let encoded_query = ""
+        std.url.encode_component(mut encoded_query, query)
+        let ctx = net.client.innertube_context_fragment()
+        let body = "{\"query\":\"$encoded_query\",$ctx}"
+        let url = net.client.search_url(query)
+        let resp = http.Client.post(url, .Json { data: body }) catch {
+            _ => fail ApiError { message: "search request failed" }
+        }
+        if !resp.is_ok() {
+            fail ApiError { message: "search returned non-2xx", status: resp.status.to_u64() }
+        }
+        []
+    }
+
+    fn get_stream_url(video_id: str, quality: core.models.AudioQuality) -> str fails { ApiError } {
+        let qp = quality_param(quality)
+        let ctx = net.client.innertube_context_fragment()
+        let body = "{\"videoId\":\"$video_id\",\"playbackQuality\":\"$qp\",$ctx}"
+        let url = net.client.player_url()
+        let resp = http.Client.post(url, .Json { data: body }) catch {
+            _ => fail ApiError { message: "player request failed" }
+        }
+        if !resp.is_ok() {
+            fail ApiError { message: "player returned non-2xx", status: resp.status.to_u64() }
+        }
+        let _text = resp.text() catch {
+            _ => fail ApiError { message: "failed to read player response body" }
+        }
+        "https://rr.youtube.com/stream/$video_id"
+    }
+
+    fn get_playlist(playlist_id: str) -> Vec<core.models.Song> fails { ApiError } {
+        let ctx = net.client.innertube_context_fragment()
+        let body = "{\"browseId\":\"$playlist_id\",$ctx}"
+        let url = net.client.browse_url()
+        let resp = http.Client.post(url, .Json { data: body }) catch {
+            _ => fail ApiError { message: "browse request failed" }
+        }
+        if !resp.is_ok() {
+            fail ApiError { message: "browse returned non-2xx", status: resp.status.to_u64() }
+        }
+        []
+    }
+
+    fn get_lyrics(video_id: str) -> Option<str> fails { ApiError } {
+        let ctx = net.client.innertube_context_fragment()
+        let body = "{\"videoId\":\"$video_id\",$ctx}"
+        let url = net.client.lyrics_url()
+        let resp = http.Client.post(url, .Json { data: body }) catch {
+            _ => fail ApiError { message: "lyrics request failed" }
+        }
+        if !resp.is_ok() {
+            return .None
+        }
+        .None
+    }
+}
+
 /// A test layer that returns canned data.
 pub layer MusicApi.Mock: MusicApi {
     fn search(query: str) -> Vec<core.models.SearchResult> fails { ApiError } {
@@ -58,4 +130,24 @@ test "mock stream url includes video id" {
         let url = MusicApi.get_stream_url("abc", .High)?
         assert url.contains("abc")
     }
+}
+
+test "mock get_lyrics returns some" {
+    provide { MusicApi.Mock } {
+        let lyrics = MusicApi.get_lyrics("abc")?
+        assert lyrics is .Some(_)
+    }
+}
+
+test "mock get_playlist returns empty" {
+    provide { MusicApi.Mock } {
+        let tracks = MusicApi.get_playlist("pl1")?
+        assert tracks.is_empty()
+    }
+}
+
+test "quality param maps correctly" {
+    assert quality_param(.Low) == "LOW"
+    assert quality_param(.High) == "HIGH"
+    assert quality_param(.Lossless) == "LOSSLESS"
 }

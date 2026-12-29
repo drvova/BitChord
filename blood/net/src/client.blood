@@ -1,0 +1,37 @@
+namespace net.client
+
+const BASE_URL: str = "https://music.youtube.com/youtubei/v1"
+
+/// Build a search request URL.
+pub fn search_url(query: str) -> str {
+    "$BASE_URL/search"
+}
+
+/// Build a browse request URL.
+pub fn browse_url() -> str {
+    "$BASE_URL/browse"
+}
+
+/// Build a player request URL.
+pub fn player_url() -> str {
+    "$BASE_URL/player"
+}
+
+/// Build a lyrics request URL.
+pub fn lyrics_url() -> str {
+    "$BASE_URL/get_lyrics"
+}
+
+/// Build the standard innertube context JSON fragment (without outer braces).
+pub fn innertube_context_fragment() -> str {
+    "\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"1.20231204.01.00\"}}"
+}
+
+test "base url is set" {
+    assert BASE_URL.contains("youtube")
+}
+
+test "search url includes base" {
+    let url = search_url("test")
+    assert url.contains("search")
+}

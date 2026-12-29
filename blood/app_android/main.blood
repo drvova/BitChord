@@ -1,12 +1,13 @@
 namespace app_android
 
-/// Android entry point — hosts the shared UI through ui.android.
+/// Android entry point — the BloodView host (JNI) creates a ui.android.Surface
+/// and drives the frame loop. This main is for CLI testing only.
 pub fn main() -> u8
     needs { std.sys.Stdio }
     fails { std.sys.IoError }
 {
     std.sys.Stdio.write_out("BitChord Android — Blood build\n")?
-    std.sys.Stdio.write_out("Target: Android via ui.android + JNI\n")?
+    std.sys.Stdio.write_out("Surface: ui.android.Surface<Msg>\n")?
     std.sys.Stdio.write_out("Audio: platform MediaPlayer + Blood DSP\n")?
     0
 }

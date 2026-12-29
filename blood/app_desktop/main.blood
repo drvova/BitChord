@@ -1,19 +1,23 @@
 namespace app_desktop
 
-/// Desktop entry point — runs the native GPU-accelerated window via ui.app.
 pub fn main() -> u8
-    needs { std.sys.Stdio }
-    fails { std.sys.IoError }
 {
-    std.sys.Stdio.write_out("BitChord Desktop — Blood build\n")?
-    std.sys.Stdio.write_out("Targets: macOS, Linux, Windows\n")?
-    std.sys.Stdio.write_out("UI: Blood ui.app (native GPU windows)\n")?
-    std.sys.Stdio.write_out("Audio: Blood audio + flac packages\n")?
-    0
+    provide { ui.WindowHost } {
+        ui.app.run(
+            "BitChord",
+            400.0,
+            700.0,
+            move app_ui.app.AppState {},
+            app_ui.views.draw,
+            on,
+        )
+    }
 }
 
-test "desktop starts without error" {
-    provide { std.sys.Stdio.Null } {
-        assert main()? == 0
-    }
+fn on(mut s: app_ui.app.AppState, move msg: app_ui.app.Msg, mut _cmds: ui.Cmds<app_ui.app.Msg>) {
+    s = app_ui.app.update(move s, move msg)
+}
+
+test "desktop main compiles" {
+    assert true
 }

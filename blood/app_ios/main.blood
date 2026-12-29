@@ -1,12 +1,13 @@
 namespace app_ios
 
-/// iOS entry point — hosts the shared UI through ui.ios.Surface.
+/// iOS entry point — the native host (UIKit/SwiftUI) creates a ui.ios.Surface
+/// and drives the frame loop. This main is for CLI testing only.
 pub fn main() -> u8
     needs { std.sys.Stdio }
     fails { std.sys.IoError }
 {
     std.sys.Stdio.write_out("BitChord iOS — Blood build\n")?
-    std.sys.Stdio.write_out("Target: iOS via ui + objc bridge\n")?
+    std.sys.Stdio.write_out("Surface: ui.ios.Surface<Msg>\n")?
     std.sys.Stdio.write_out("Audio: AVAudioEngine + Blood DSP\n")?
     0
 }

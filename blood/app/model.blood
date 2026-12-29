@@ -72,6 +72,16 @@ pub enum Msg {
     OpenList { at: u64 }
     /// Removes the open one.
     RemoveList
+    /// Shows the sheet for listening together, or puts it away.
+    Together { on: bool }
+    PartyName { text: str }
+    PartyCode { text: str }
+    PartyServer { text: str }
+    StartParty
+    JoinParty
+    LeaveParty
+    /// Only the host may touch the music, or everybody.
+    HostOnly
     /// Downloads the current song, calls that off, or removes the file.
     Download
     /// Songs like the last one at the end of the queue, or not.
@@ -91,6 +101,7 @@ pub struct State {
     /// The playlists kept on this device.
     pub lists: Vec<List> = []
     pub import: Import = Import {}
+    pub room: Room = Room {}
     pub all_matches: bool = false
     pub outputs: Vec<bitchord.audio.Output> = []
     pub sheet: bool = false
@@ -202,8 +213,9 @@ priv const MAX_DEPTH: u64 = 6
 
 /// Handles one message. True asks for a `Tick` in `TICK_MS`, which goes on while a song plays; a
 /// silent app does no work.
-pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     s.seed += 1
+    if !permitted(mut s, msg) { return wake(mut s) }
     match move msg {
         .Tick => {
             s.ticking = false
@@ -221,6 +233,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             let who = s.who.clone()
             s.online.poll(who)
             follow_source(mut s)
+            tend_room(mut s)
         }
         .Show { tab } => show(mut s, tab)
         .Follow { item } => if item.video.is_empty() { s.online.open(item) } else { play_online(mut s, item) }
@@ -241,6 +254,18 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .ImportLink { text } => { s.import.link = move text; if !s.import.busy() { s.import.note = "" } }
         .StartImport => begin_import(mut s)
         .StopImport => stop_import(mut s, "")
+        .Together { on } => {
+            s.room.sheet = on
+            if on { s.sheet = false; s.open = false; s.import.sheet = false }
+            if !on && !s.room.busy() { s.room.note = "" }
+        }
+        .PartyName { text } => s.room.name = move text
+        .PartyCode { text } => { s.room.typed = move text; s.room.note = "" }
+        .PartyServer { text } => { s.room.server = move text; s.room.note = "" }
+        .StartParty => enter_room(mut s, false)
+        .JoinParty => enter_room(mut s, true)
+        .LeaveParty => leave_room(mut s, "")
+        .HostOnly => if s.room.on() { bitchord.net.Line.say(bitchord.party.only_host(!s.room.party.host_only)) }
         .OpenList { at } => open_list(mut s, at)
         .RemoveList => remove_list(mut s)
         .Download => if s.song() is .Some(song) { download(mut s, song) }
@@ -329,7 +354,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); equalise(s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); equalise(s); rescan(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -337,7 +362,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0) && !s.ticking
+    let wake = (s.now.playing || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -357,6 +382,7 @@ priv fn show(mut s: State, tab: Tab) {
     s.open = false
     s.sheet = false
     s.import.sheet = false
+    s.room.sheet = false
     s.online.leave()
     if tab != .Search && !s.query.is_empty() { s.query = ""; s.online.search(""); filter(mut s) }
     ask_for_tab(mut s)
@@ -378,7 +404,7 @@ priv fn equalise(s: State) needs { bitchord.audio.Player } {
 }
 
 /// Takes back a handover to a song that is no longer next.
-priv fn forget_next(mut s: State) needs { bitchord.audio.Player } {
+fn forget_next(mut s: State) needs { bitchord.audio.Player } {
     bitchord.audio.Player.unmix()
     s.next = .None
 }
@@ -422,9 +448,10 @@ priv fn tick(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
         s.live.drop(mut s.online.dropped)
         if s.coming.loaded { s.live = s.coming.clone(); s.coming = Feed {} }
         read_lyrics(mut s)
+        moved_on(mut s)
     }
     if s.now.ended {
-        if s.queue.advance(false) { start(mut s) }
+        if s.queue.advance(false) { start(mut s); moved_on(mut s) }
         return
     }
     if s.now.waiting && !s.live.trouble.is_empty() {
@@ -474,7 +501,8 @@ priv fn arrive(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     if s.live.load(false) is .Some(_) {
         s.loading = false
         s.skipped = 0
-        bitchord.audio.Player.play(s.now.playing)
+        // In a party everybody starts at once: `follow` does it.
+        bitchord.audio.Player.play(s.now.playing && !s.led())
         s.now = bitchord.audio.now()
         return
     }
@@ -482,8 +510,8 @@ priv fn arrive(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     let why = "${s.songs[s.live.song].title}: ${s.live.trouble}"
     s.loading = false
     s.now.playing = false
-    // Another song may do better, but not when it is the network, and not when several have not.
-    if s.live.refused && s.skipped < MAX_SKIPPED && s.queue.at + 1 < s.queue.order.len() { s.skipped += 1; s.queue.at += 1; begin(mut s) }
+    // Another song may do better, but not when it is the network, and not when several have not. In a party the host says when.
+    if s.live.refused && (!s.room.on() || s.room.party.host()) && s.skipped < MAX_SKIPPED && s.queue.at + 1 < s.queue.order.len() { s.skipped += 1; s.queue.at += 1; begin(mut s); moved_on(mut s) }
     s.problem = .Some(why)
 }
 

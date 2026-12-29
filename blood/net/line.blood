@@ -1,0 +1,101 @@
+/// The line to a party's server: a WebSocket on a thread of its own, which `worker.c` starts.
+namespace bitchord.net
+
+pub extern service Speaker {
+    fn dial(url: [u8], token: [u8]) -> bool = "bc_net_line_dial"
+    fn hang_up() = "bc_net_line_hang_up"
+    fn state() -> i32 = "bc_net_line_state"
+    fn say(text: [u8]) = "bc_net_line_say"
+    fn next(mut at: u64) -> i64 = "bc_net_line_next"
+    fn take(mut out: [u8]) = "bc_net_line_take"
+}
+/// The thread's end of it.
+priv extern service Post {
+    fn due(call: u32, mut out: [u8]) -> i64 = "bc_net_line_due"
+    fn up(call: u32) = "bc_net_line_up"
+    fn heard(call: u32, text: [u8], at: u64) = "bc_net_line_heard"
+}
+
+@derive(Copy, Eq, Show)
+pub enum Tone { Down, Dialing, Up }
+
+pub service Line {
+    /// Calls `url`, a ws or wss address, as the one `token` belongs to. It takes the place of any other call.
+    fn dial(url: str, token: str) -> bool;
+    fn hang_up();
+    fn tone() -> Tone;
+    fn say(text: str);
+    /// The next message, and when it came by `now`.
+    fn hear() -> Option<(str, i64)>;
+    /// Milliseconds on a clock that only goes forward.
+    fn now() -> i64;
+    /// A name nobody else will come up with.
+    fn fresh() -> str;
+}
+
+pub layer Socket: Line needs { Speaker, std.sys.Clock, std.sys.Random } {
+    fn dial(url: str, token: str) -> bool { Speaker.dial(std.bytes.of_str(url), std.bytes.of_str(token)) }
+    fn hang_up() { Speaker.hang_up() }
+    fn tone() -> Tone { match Speaker.state() { 1 => .Dialing, 2 => .Up, _ => .Down } }
+    fn say(text: str) { Speaker.say(std.bytes.of_str(text)) }
+    fn hear() -> Option<(str, i64)> {
+        let at: u64 = 0
+        let n = Speaker.next(mut at)
+        if n < 0 { return .None }
+        let out = std.Vec.filled<u8>(n.to_u64(), 0)
+        Speaker.take(mut out)
+        .Some((std.text.from_utf8_slice(out) ?? "", at.to_i64()))
+    }
+    fn now() -> i64 { (std.sys.Clock.now() / 1_000_000).to_i64() }
+    fn fresh() -> str {
+        let out = ""
+        let raw = try { std.sys.Random.bytes(16)? } catch { _ => [] }
+        for b in raw { out.push("${HEX[(b >> 4).to_u64()]}${HEX[(b & 15).to_u64()]}") }
+        out
+    }
+}
+priv const HEX: [str; 16] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+
+/// How long the thread listens before it looks for something to say: what a press of a button waits at most.
+priv const LISTEN_MS: u64 = 25
+priv const SEND_MS: u64 = 5000
+priv const MOST: u64 = 16384
+
+/// `worker.c` calls this on the line's own thread. It returns when the line is down.
+@export("bc_net_line_run")
+pub fn talk(url: [u8], token: [u8], call: u32) {
+    let address = std.text.from_utf8_slice(url) ?? ""
+    let head = [("Authorization", "Bearer ${std.text.from_utf8_slice(token) ?? ""}")]
+    // A server of one's own may be at home and have no certificate; `party.server` let that through.
+    let config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true }
+    provide { std.sys.Host } { provide { Post, http.DnsLookup } {
+        let roots = std.sys.Env.var("BITCHORD_ROOTS") ?? ""
+        let _ = try {
+            if roots.is_empty() { hold(http.WsConn.connect(address, head, .None, config)?, call)? }
+            else { provide { OwnRoots(move roots) } { hold(http.WsConn.connect(address, head, .None, config)?, call)? } }
+            true
+        } catch { _ => false }
+    } }
+}
+
+priv fn hold(move line: http.WsConn, call: u32) needs { Post, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError } {
+    Post.up(call)
+    let out = std.Vec.filled<u8>(MOST, 0)
+    loop {
+        loop {
+            let n = Post.due(call, mut out)
+            if n == -2 { line.close(http.WsClose.normal(), 1000); return }
+            if n < 0 { break }
+            let sent = try { line.send_text(std.text.from_utf8_slice(out[0..n.to_u64()]) ?? "", http.read_deadline(std.sys.Clock.now(), SEND_MS))?; true } catch { _ => false }
+            if !sent { line.abort(); return }
+        }
+        let quiet = false
+        let event = try { line.next_event(http.read_deadline(std.sys.Clock.now(), LISTEN_MS))? } catch {
+            http.WsConnError.Transport(http.FetchError.Timeout {}) => { quiet = true; .None }
+            _ => .None
+        }
+        if quiet { continue }
+        let .Some(what) = event else { line.abort(); return }
+        if what is http.WsEvent.Message(http.WsMessage.Text(text)) { Post.heard(call, std.bytes.of_str(text), (std.sys.Clock.now() / 1_000_000)) }
+    }
+}

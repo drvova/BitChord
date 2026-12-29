@@ -72,7 +72,7 @@ public final class PlaybackService extends Service {
     }
 
     private final BroadcastReceiver unplugged = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { order(MainActivity.PAUSE, 0); }
+        @Override public void onReceive(Context c, Intent i) { order(MainActivity.HUSH, 0); }
     };
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -134,7 +134,7 @@ public final class PlaybackService extends Service {
             MainActivity.Card card = MainActivity.Card.read();
             focused = false;
             resume = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && card != null && card.playing();
-            order(MainActivity.PAUSE, 0);
+            order(MainActivity.HUSH, 0);
         }
     }
 
@@ -156,7 +156,7 @@ public final class PlaybackService extends Service {
         if (playing && !focused) {
             focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             // During a call, say.
-            if (!focused) { order(MainActivity.PAUSE, 0); return; }
+            if (!focused) { order(MainActivity.HUSH, 0); return; }
         }
         if (playing || noisy) hold(playing);
         tell(card, now);

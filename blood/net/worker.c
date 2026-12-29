@@ -122,6 +122,160 @@ void bc_net_take(uint32_t id, uint8_t *out, size_t len) {
     atomic_store(&s->state, FREE);
 }
 
+// The line to a party's server: one thread that keeps a WebSocket, `bc_net_line_run` in line.blood, and
+// two lists between it and the app. A new call, or none, ends the one before.
+typedef struct Said {
+    struct Said *next;
+    uint64_t at;
+    size_t len;
+    uint8_t text[];
+} Said;
+typedef struct { Said *first, **last; size_t count; } Pile;
+enum { DOWN, DIALING, UP, MAX_SAID = 512 };
+static Pile spoken = {NULL, &spoken.first, 0}, heard = {NULL, &heard.first, 0};
+static atomic_flag line_lock = ATOMIC_FLAG_INIT;
+static uint32_t line_call;  // the call that counts; the rest are under `line_lock` too
+static int line_state;
+
+extern void bc_net_line_run(const uint8_t *url, size_t url_len, const uint8_t *token, size_t token_len, uint32_t call);
+
+// Held for a few instructions at a time.
+static void lock_line(void) { while (atomic_flag_test_and_set_explicit(&line_lock, memory_order_acquire)) {} }
+static void unlock_line(void) { atomic_flag_clear_explicit(&line_lock, memory_order_release); }
+static void push(Pile *p, Said *s) { *p->last = s; p->last = &s->next; p->count++; }
+static Said *pop(Pile *p) {
+    Said *s = p->first;
+    if (!s) return NULL;
+    p->first = s->next;
+    if (!p->first) p->last = &p->first;
+    p->count--;
+    return s;
+}
+static void clear(Pile *p) { for (Said *s; (s = pop(p));) free(s); }
+static Said *said(const uint8_t *text, size_t len, uint64_t at) {
+    Said *s = malloc(sizeof *s + len);
+    if (!s) return NULL;
+    s->next = NULL;
+    s->at = at;
+    s->len = len;
+    if (len) memcpy(s->text, text, len);
+    return s;
+}
+
+typedef struct { char *url, *token; size_t url_len, token_len; uint32_t call; } Call;
+static void end_call(Call *c) { free(c->url); free(c->token); free(c); }
+static void talk(Call *c) {
+    bc_net_line_run((const uint8_t *)c->url, c->url_len, (const uint8_t *)c->token, c->token_len, c->call);
+    lock_line();
+    if (line_call == c->call) line_state = DOWN;
+    unlock_line();
+    end_call(c);
+}
+#ifdef _WIN32
+static DWORD WINAPI enter_talk(void *c) { talk(c); return 0; }
+static bool begin_talk(Call *c) {
+    HANDLE t = CreateThread(NULL, 8 << 20, enter_talk, c, 0, NULL);
+    if (t) CloseHandle(t);
+    return t != NULL;
+}
+#else
+static void *enter_talk(void *c) { talk(c); return NULL; }
+static bool begin_talk(Call *c) {
+    pthread_t t;
+    pthread_attr_t a;
+    pthread_attr_init(&a);
+    pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&a, 8 << 20);
+    bool ok = pthread_create(&t, &a, enter_talk, c) == 0;
+    pthread_attr_destroy(&a);
+    return ok;
+}
+#endif
+
+void bc_net_line_hang_up(void) {
+    lock_line();
+    line_call++;
+    line_state = DOWN;
+    clear(&spoken);
+    clear(&heard);
+    unlock_line();
+}
+bool bc_net_line_dial(const uint8_t *url, size_t url_len, const uint8_t *token, size_t token_len) {
+    bc_net_line_hang_up();
+    Call *c = calloc(1, sizeof *c);
+    if (!c) return false;
+    *c = (Call){copy(url, url_len), copy(token, token_len), url_len, token_len, 0};
+    if (!c->url || !c->token) { end_call(c); return false; }
+    lock_line();
+    c->call = line_call;
+    line_state = DIALING;
+    unlock_line();
+    if (begin_talk(c)) return true;
+    lock_line();
+    line_state = DOWN;
+    unlock_line();
+    end_call(c);
+    return false;
+}
+int32_t bc_net_line_state(void) {
+    lock_line();
+    int s = line_state;
+    unlock_line();
+    return s;
+}
+void bc_net_line_say(const uint8_t *text, size_t len) {
+    Said *s = said(text, len, 0);
+    if (!s) return;
+    lock_line();
+    bool ok = line_state != DOWN && spoken.count < MAX_SAID;
+    if (ok) push(&spoken, s);
+    unlock_line();
+    if (!ok) free(s);
+}
+// The next message: its length, and when it came. -1 when there is none. `bc_net_line_take` has it.
+int64_t bc_net_line_next(uint64_t *at) {
+    lock_line();
+    int64_t n = heard.first ? (int64_t)heard.first->len : -1;
+    if (heard.first) *at = heard.first->at;
+    unlock_line();
+    return n;
+}
+void bc_net_line_take(uint8_t *out, size_t len) {
+    lock_line();
+    Said *s = pop(&heard);
+    unlock_line();
+    if (s && len >= s->len) memcpy(out, s->text, s->len);
+    free(s);
+}
+
+// For the thread itself. -2 to hang up, -1 when there is nothing to say, and otherwise its length.
+int64_t bc_net_line_due(uint32_t call, uint8_t *out, size_t len) {
+    lock_line();
+    bool over = call != line_call;
+    Said *s = over ? NULL : pop(&spoken);
+    unlock_line();
+    if (over) return -2;
+    if (!s) return -1;
+    int64_t n = s->len <= len ? (int64_t)s->len : -1;
+    if (n >= 0) memcpy(out, s->text, s->len);
+    free(s);
+    return n;
+}
+void bc_net_line_up(uint32_t call) {
+    lock_line();
+    if (call == line_call) line_state = UP;
+    unlock_line();
+}
+void bc_net_line_heard(uint32_t call, const uint8_t *text, size_t len, uint64_t at) {
+    Said *s = said(text, len, at);
+    if (!s) return;
+    lock_line();
+    bool ok = call == line_call && heard.count < MAX_SAID;
+    if (ok) push(&heard, s);
+    unlock_line();
+    if (!ok) free(s);
+}
+
 // Opens a link in the browser, or in the app that handles it. On the phones only their own hosts can:
 // android/bridge.c and ios/main.m.
 #if defined(__ANDROID__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)

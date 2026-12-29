@@ -56,6 +56,8 @@ fn tend_words(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
 fn tend_ahead(mut s: State) needs { bitchord.net.Net } {
     let n = s.queue.order.len()
     if !s.radio || n == 0 || s.queue.repeat != .Off || s.now.live || !s.online.source.is_empty() { return }
+    // In a party one device does it for all.
+    if s.room.on() && !s.room.party.host() { return }
     if s.ahead.request == 0 {
         if s.queue.at + 1 + LOW <= n { return }
         // Like the last one, unless that has been tried.
@@ -87,6 +89,7 @@ fn tend_ahead(mut s: State) needs { bitchord.net.Net } {
         if !there { more.push(i); s.suggested.push(i) }
     }
     s.queue.add(more)
+    if s.room.on() { s.room.listed = true }
 }
 
 fn forget_ahead(mut s: State) {

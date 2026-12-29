@@ -29,12 +29,23 @@ layer Offline: bitchord.net.Net {
     fn sign_in() -> bool { false }
 }
 
-priv fn send(mut s: bitchord.app.State, move msg: bitchord.app.Msg) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+/// No party to call.
+layer Alone: bitchord.net.Line {
+    fn dial(_url: str, _token: str) -> bool { false }
+    fn hang_up() {}
+    fn tone() -> bitchord.net.Tone { .Down }
+    fn say(_text: str) {}
+    fn hear() -> Option<(str, i64)> { .None }
+    fn now() -> i64 { 0 }
+    fn fresh() -> str { "d1" }
+}
+
+priv fn send(mut s: bitchord.app.State, move msg: bitchord.app.Msg) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     let _ = bitchord.app.update(mut s, move msg)
 }
 
 /// Lets `seconds` of sound out, then ticks the way the window does.
-priv fn wait(mut s: bitchord.app.State, seconds: u64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+priv fn wait(mut s: bitchord.app.State, seconds: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     let out: Vec<f32> = Vec.filled(seconds * 96000, 0.0f32)
     bitchord.audio.Player.render(mut out)
     send(mut s, .Tick)
@@ -45,7 +56,7 @@ priv fn title(s: bitchord.app.State) -> str {
 }
 
 test "app: finds songs, plays through the queue by itself, and keeps up with seeks and changes" {
-    provide { std.sys.Host } { provide { bitchord.audio.Player, Offline } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
         let dir = std.r#test.TempDir.with_prefix("bitchord-app")?
         defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
         std.sys.Fs.make_dir_all(std.path.join(dir.path(), "album"))?
@@ -117,12 +128,12 @@ test "app: finds songs, plays through the queue by itself, and keeps up with see
         send(mut s, .Toggle)
         assert s.now.playing && s.now.position < 1.0
         provide { Tube(long_tone()?) } { online_songs(dir.path()) }
-        provide { Station(std.sys.Fs.read("audio/testdata/tone.webm")?, [std.sys.Fs.read("audio/testdata/live0.ts")?, std.sys.Fs.read("audio/testdata/live1.ts")?, std.sys.Fs.read("audio/testdata/live2.ts")?]) } { imports(dir.path()); more_online(dir.path()) }
+        provide { InParty(dir.path().clone()), Station(std.sys.Fs.read("audio/testdata/tone.webm")?, [std.sys.Fs.read("audio/testdata/live0.ts")?, std.sys.Fs.read("audio/testdata/live1.ts")?, std.sys.Fs.read("audio/testdata/live2.ts")?]) } { imports(dir.path()); party(dir.path()); more_online(dir.path()) }
     } }
 }
 
 test "app: presets move the sliders, and moving one makes it custom" {
-    provide { std.sys.Host } { provide { bitchord.audio.Player, Offline } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
         let s = bitchord.app.State.new("/nowhere", "")
         send(mut s, .Preset { index: 2 })
         assert bitchord.eq.matching_preset(s.bands) == .Some(2)
@@ -197,7 +208,7 @@ test "app: every icon is drawn, in white or in black" {
 }
 
 test "app: the player opens on a song, turns its panels, and goes away" {
-    provide { std.sys.Host } { provide { bitchord.audio.Player, Offline } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
         let s = bitchord.app.State.new("/nowhere", "")
         send(mut s, .Expand)
         assert !s.open
@@ -229,7 +240,7 @@ layer Canned(move page: str): bitchord.net.Net {
 test "app: home fills in, a card opens a page, and a failed page can be tried again" {
     let page = "{\"musicCarouselShelfRenderer\":{\"header\":{\"h\":{\"title\":{\"runs\":[{\"text\":\"New\"}]}}},\"contents\":[{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"Rainy\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VL1\"}}}}]}}"
     let s = bitchord.app.State.new("/nowhere", "")
-    provide { std.sys.Host } { provide { bitchord.audio.Player, Canned(page) } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Canned(page) } {
         send(mut s, .Open)
         assert s.tab == .Home && s.page().load == .Waiting
         for _ in 0..12 { send(mut s, .Tick) }
@@ -254,7 +265,7 @@ test "app: home fills in, a card opens a page, and a failed page can be tried ag
         send(mut s, .Search { text: "" })
         assert s.page().load == .Unasked
     } }
-    provide { std.sys.Host } { provide { bitchord.audio.Player, Offline } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
         send(mut s, .Show { tab: .Explore })
         for _ in 0..40 { send(mut s, .Tick) }
         assert s.page().load == .Failed && !s.online.busy()
@@ -348,7 +359,7 @@ layer Tube(move song: Vec<u8>): bitchord.net.Net {
 }
 
 /// The part of the playing test that is online.
-priv fn online_songs(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net } {
+priv fn online_songs(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
     let s = bitchord.app.State.new(dir, "")
     send(mut s, .Rescan)
     let own = s.songs.len()
@@ -416,6 +427,7 @@ layer Station(move song: Vec<u8>, move pieces: Vec<Vec<u8>>): bitchord.net.Net {
         if url.contains("/next?") { return 13 }
         if url.contains("/browse?") { if body.contains("VLlong") { return 30 }; if url.contains("ctoken=long") { return 31 }; return if !known || !body.contains("\"onBehalfOfUser\":\"me\"") { 2 } else if url.contains("ctoken=more") { 15 } else { 14 } }
         if url.contains("/player?") { return if body.contains("on air") { 16 } else if body.contains("just for me") && !(known && body.contains("\"onBehalfOfUser\":\"me\"")) { 19 } else { 1 } }
+        if url.ends_with("/api/parties") { return if who == "Party\nhttps://p.test\n" && body.contains("\"displayName\":\"Ann\"") { 35 } else { 2 } }
         if url.starts_with("https://open.spotify.com/embed/") { return if url.contains("private") { 2 } else { 32 } }
         if url.starts_with("https://api-partner.spotify.com/") { return if who == "Bearer\nhttps://api-partner.spotify.com\ntok" && url.contains("%22offset%22%3A101") { 33 } else { 2 } }
         if url.contains("/search?") && body.contains("Only on Spotify") { return 34 }
@@ -454,6 +466,7 @@ layer Station(move song: Vec<u8>, move pieces: Vec<Vec<u8>>): bitchord.net.Net {
             }
             33 => "{\"data\":{\"playlistV2\":{\"content\":{\"totalCount\":102,\"items\":[{\"itemV2\":{\"data\":{\"name\":\"Last\"}}}]}}}}"
             34 => "{\"contents\":[]}"
+            35 => "{\"code\":\"AB12CD\",\"token\":\"t0\",\"you\":{\"memberId\":\"me\"},\"party\":{\"members\":[{\"memberId\":\"me\",\"displayName\":\"Ann\",\"isHost\":true,\"connected\":true}],\"playback\":{\"seq\":0,\"queueSeq\":0,\"track\":null},\"queue\":{\"seq\":0,\"index\":-1,\"items\":[]}}}"
             _ => if id >= 20 { return .Back { body: pieces[id.to_u64() - 20].clone() } } else { return .Failed }
         }
         .Back { body: std.bytes.of_str(text) }
@@ -462,11 +475,133 @@ layer Station(move song: Vec<u8>, move pieces: Vec<Vec<u8>>): bitchord.net.Net {
     fn sign_in() -> bool { false }
 }
 
-priv fn ticks(mut s: bitchord.app.State, n: u64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } { for _ in 0..n { send(mut s, .Tick) } }
+priv fn ticks(mut s: bitchord.app.State, n: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } { for _ in 0..n { send(mut s, .Tick) } }
 priv fn there(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false } }
 
+/// A line where what is said can be read, and what is heard and the time are whatever the test wrote.
+layer InParty(move dir: str): bitchord.net.Line needs { std.sys.Fs } {
+    fn dial(url: str, token: str) -> bool { note(dir, "dialed", "$url $token"); true }
+    fn hang_up() { note(dir, "dialed", "") }
+    fn tone() -> bitchord.net.Tone { if noted(dir, "dialed").is_empty() { .Down } else { .Up } }
+    fn say(text: str) { if !text.contains("ping") { note(dir, "said", "${noted(dir, "said")}$text\n") } }
+    fn hear() -> Option<(str, i64)> {
+        let text = noted(dir, "heard")
+        if text.is_empty() { return .None }
+        note(dir, "heard", "")
+        .Some((text, moment(dir)))
+    }
+    fn now() -> i64 { moment(dir) }
+    fn fresh() -> str { "d1" }
+}
+priv fn moment(dir: str) -> i64 needs { std.sys.Fs } { (std.num.parse_u64(noted(dir, "now")) ?? 0).to_i64() }
+priv fn note(dir: str, name: str, text: str) needs { std.sys.Fs } { let _ = try { std.sys.write_text(std.path.join(dir, name), text)?; true } catch { std.sys.IoError { .. } => false } }
+priv fn noted(dir: str, name: str) -> str needs { std.sys.Fs } { try { std.sys.Fs.read_text(std.path.join(dir, name))? } catch { _ => "" } }
+/// What was said since the last time.
+priv fn told(dir: str) -> str needs { std.sys.Fs } { let all = noted(dir, "said"); note(dir, "said", ""); all }
+priv fn state(video: str, seq: u64, playing: bool, place: u64, anchor: u64) -> str { "{\"type\":\"state\",\"playback\":{\"seq\":$seq,\"queueSeq\":1,\"track\":{\"videoId\":\"$video\",\"title\":\"T\",\"artist\":\"A\"},\"isPlaying\":$playing,\"positionMs\":$place,\"anchorMs\":$anchor}}" }
+
+/// The part of the playing test about listening together.
+priv fn party(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
+    let s = bitchord.app.State.new(dir, "")
+    send(mut s, .Open)
+    note(dir, "now", "1000")
+    send(mut s, .Together { on: true })
+    send(mut s, .PartyServer { text: "nowhere" })
+    send(mut s, .StartParty)
+    assert !s.room.busy() && !s.room.note.is_empty()
+    send(mut s, .PartyServer { text: "p.test" })
+    send(mut s, .PartyName { text: "Ann" })
+    send(mut s, .PartyCode { text: "abc" })
+    send(mut s, .JoinParty)
+    assert !s.room.busy()
+    // What plays already becomes the party's.
+    let item = bitchord.catalog.Item { title: "One", subtitle: "Ann • 3:00", video: "aaaaaaaaaaa" }
+    send(mut s, .Radio)
+    send(mut s, .Follow { item })
+    ticks(mut s, 8)
+    assert s.now.playing && !s.loading
+    send(mut s, .StartParty)
+    ticks(mut s, 3)
+    assert s.room.on() && s.room.up && noted(dir, "dialed") == "wss://p.test/ws/parties/AB12CD t0"
+    let first = told(dir)
+    assert first.contains("setQueue") && first.contains("\"action\":\"setTrack\",\"track\":{\"videoId\":\"aaaaaaaaaaa\"") && first.contains("\"isPlaying\":true")
+    // The server's clock is 500 ahead. Hearing its own words back moves nothing and says nothing.
+    note(dir, "heard", "{\"type\":\"pong\",\"clientMs\":1000,\"serverMs\":1500}")
+    send(mut s, .Tick)
+    note(dir, "heard", "{\"type\":\"queue\",\"queue\":{\"seq\":1,\"index\":0,\"items\":[{\"videoId\":\"aaaaaaaaaaa\"},{\"videoId\":\"bbbbbbbbbbb\"}]}}")
+    send(mut s, .Tick)
+    note(dir, "heard", state("aaaaaaaaaaa", 1, true, 0, 1500))
+    ticks(mut s, 2)
+    assert s.now.playing && told(dir) == "" && s.queue.order.len() == 2
+    // Somebody pauses, further on; then it goes on at a time that is still to come.
+    note(dir, "heard", state("aaaaaaaaaaa", 2, false, 2000, 1500))
+    ticks(mut s, 2)
+    assert !s.now.playing && s.now.position > 1.9 && s.now.position < 2.1
+    note(dir, "heard", state("aaaaaaaaaaa", 3, true, 2000, 1900))
+    ticks(mut s, 2)
+    assert !s.now.playing
+    note(dir, "now", "1500")
+    send(mut s, .Tick)
+    assert s.now.playing && s.now.position > 2.05 && s.now.position < 2.2 && told(dir) == ""
+    // A press here is told once.
+    send(mut s, .Toggle)
+    ticks(mut s, 2)
+    let paused = told(dir)
+    assert paused.contains("\"action\":\"pause\"") && !paused.contains("setQueue") && !s.now.playing
+    // A call silences only this device, which joins again where the party has got to.
+    send(mut s, .Toggle)
+    ticks(mut s, 2)
+    assert s.now.playing && told(dir).contains("\"action\":\"play\"")
+    note(dir, "heard", state("aaaaaaaaaaa", 5, true, 1000, 2000))
+    ticks(mut s, 2)
+    let phone = bitchord.app.phone_with(move s)
+    phone.beat(.Hush)
+    phone.beat(.Hush)
+    note(dir, "now", "1700")
+    phone.beat(.None)
+    assert !phone.state.now.playing && phone.state.room.muted && told(dir) == ""
+    phone.beat(.Play)
+    phone.beat(.None)
+    assert phone.state.now.playing && phone.state.now.position > 1.15 && phone.state.now.position < 1.4 && told(dir) == ""
+    s = phone.state
+    // Two presses before the party has answered: it hears both.
+    send(mut s, .Toggle)
+    send(mut s, .Tick)
+    send(mut s, .Toggle)
+    send(mut s, .Tick)
+    let both = told(dir)
+    assert both.contains("\"action\":\"pause\"") && both.contains("\"action\":\"play\"") && !both.contains("setQueue")
+    note(dir, "heard", state("aaaaaaaaaaa", 7, true, 1000, 2000))
+    send(mut s, .Tick)
+    // Another song comes by itself from the party, and waits for the others.
+    note(dir, "heard", state("bbbbbbbbbbb", 8, true, 1000, 9000))
+    ticks(mut s, 8)
+    assert !s.loading && !s.now.playing && s.songs[s.queue.order[s.queue.at]].video == "bbbbbbbbbbb"
+    note(dir, "now", "8600")
+    ticks(mut s, 2)
+    assert s.now.playing && s.now.position > 1.0 && s.now.position < 1.3 && told(dir) == ""
+    // Somebody else is the host, and wants the controls alone: a pause is only for this device.
+    note(dir, "heard", "{\"type\":\"members\",\"hostOnlyControl\":true,\"members\":[{\"memberId\":\"me\",\"displayName\":\"Ann\",\"connected\":true},{\"memberId\":\"x\",\"displayName\":\"Zed\",\"isHost\":true,\"connected\":true}]}")
+    send(mut s, .Tick)
+    send(mut s, .Next)
+    send(mut s, .Seek { to: 0.5 })
+    assert s.room.locked() && !s.room.note.is_empty()
+    send(mut s, .Toggle)
+    ticks(mut s, 3)
+    assert !s.now.playing && s.room.muted
+    send(mut s, .Toggle)
+    ticks(mut s, 2)
+    assert s.now.playing && told(dir) == ""
+    for size in [(360.0f32, 640.0f32), (1080.0, 720.0)] { let _ = drawn(s, size) }
+    note(dir, "heard", "{\"type\":\"bye\",\"reason\":\"kicked\"}")
+    send(mut s, .Tick)
+    assert !s.room.on() && !s.room.note.is_empty() && noted(dir, "dialed") == "" && s.now.playing
+    let _ = drawn(s, (360.0, 640.0))
+    send(mut s, .Rescan)
+}
+
 /// The part of the playing test about playlists from Spotify.
-priv fn imports(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net } {
+priv fn imports(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
     let settings = std.path.join(dir, "new/settings")
     let file = std.path.join(dir, "new/playlists/spotify-37i9dQZF1DXcBWIGoYBM5M.json")
     let s = bitchord.app.State.new(dir, settings)
@@ -503,7 +638,7 @@ priv fn imports(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.ne
 }
 
 /// The part of the playing test about accounts, lyrics, radio, downloads and broadcasts.
-priv fn more_online(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net } {
+priv fn more_online(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
     let settings = std.path.join(dir, "new/settings")
     let secret = std.path.join(dir, "new/account")
     let s = bitchord.app.State.new(dir, settings)

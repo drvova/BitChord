@@ -40,7 +40,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
     app.surface.inner.window.prefer(if reduce_motion { .Reduced } else { .Full })
     ui.android.route_with(mut app.surface.inner.window, mut app.phone, ev, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
-    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, ui.WindowHost } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket, ui.WindowHost } {
         // So there is a folder to copy songs into. Without it the library is just empty.
         if !app.phone.opened { let _ = try { std.sys.Fs.make_dir_all(MUSIC)?; true } catch { std.sys.IoError { .. } => false } }
         app.phone.handle(mut app.surface.inner.window, handle)
@@ -54,12 +54,12 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
     requests
 }
 
-/// For `beat` while the window is out of sight. `order` counts as `Order` does.
+/// For `beat` while the window is out of sight. `order` is for `bitchord.app.order`.
 @export("bitchord_android_beat")
 pub fn beat(handle: u64, order: u32, seconds: f64) {
     let .Some(app) = std.hot.try_box_take<App>(handle) else { return }
-    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads } {
-        app.phone.beat(match order { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: seconds }, _ => .None })
+    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket } {
+        app.phone.beat(bitchord.app.order(order, seconds))
     } }
     let _ = std.hot.try_box_put<App>(handle, move app)
 }

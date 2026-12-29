@@ -1,0 +1,301 @@
+/// Listening together: what a party's server says, and where that puts the music now. The rules are
+/// in `backend/README.md`: a party is a place in a song and the time on the server's clock when it was
+/// there, so a message that comes late still says the right thing.
+namespace bitchord.party
+
+@derive(Eq, Show)
+pub struct Track {
+    pub video: str = ""
+    pub title: str = ""
+    pub artist: str = ""
+    pub art: str = ""
+    /// 0 when it isn't known.
+    pub length_ms: i64 = 0
+}
+
+@derive(Eq, Show)
+pub struct Member { pub id: str, pub name: str, pub host: bool, pub here: bool }
+
+/// Where the party is: at `place_ms` when the server's clock said `anchor_ms`, and moving if `playing`.
+@derive(Eq, Show)
+pub struct Playback {
+    /// Without a number when the party has no music yet.
+    pub track: Track = Track {}
+    pub playing: bool = false
+    pub place_ms: i64 = 0
+    pub anchor_ms: i64 = 0
+    pub seq: i64 = -1
+    pub queue_seq: i64 = 0
+}
+
+/// The server's clock from here: the answer that took the shortest way is the one to go by.
+pub struct Clock { priv samples: Vec<Sample> = [], pub offset: Option<i64> = .None, pub trip_ms: i64 = 0 }
+@derive(Copy)
+priv struct Sample { offset: i64, trip: i64, at: i64 }
+priv const SAMPLES: u64 = 12
+/// Clocks drift, so an old answer stops counting however quick it was.
+priv const SAMPLE_MS: i64 = 120_000
+
+pub struct Party {
+    pub code: str = ""
+    /// What the server knows this device by. Whoever has it is this device.
+    pub token: str = ""
+    pub me: str = ""
+    pub members: Vec<Member> = []
+    pub most: i64 = 5
+    pub host_only: bool = false
+    pub now: Playback = Playback {}
+    pub queue: Vec<Track> = []
+    pub queue_at: i64 = -1
+    /// Which queue that is; the playback says which one there should be.
+    pub queue_seq: i64 = -1
+    pub clock: Clock = Clock {}
+}
+
+/// Songs a party holds after the one that is playing.
+pub const AHEAD: u64 = 25
+/// How far ahead the server starts everyone.
+pub const LEAD_MS: i64 = 350
+/// The most the server reads at once, with room to spare.
+priv const MAX_FRAME: u64 = 15_000
+
+pub enum Heard {
+    Nothing
+    /// The party is somewhere else, or somebody came or went.
+    Changed
+    /// This device is not in it any more.
+    Ended { kicked: bool }
+    /// The server turned something down.
+    Refused { why: str }
+}
+
+pub fn Party.host(p: Party) -> bool {
+    for m in p.members { if m.id == p.me { return m.host } }
+    false
+}
+
+/// Only somebody else may touch the music.
+pub fn Party.locked(p: Party) -> bool { p.host_only && !p.host() }
+
+// What is sent.
+
+priv fn quoted(text: str) -> str { std.json.encode<str>(text) }
+
+/// The body that makes a party or joins one.
+pub fn hello(device: str, name: str) -> str {
+    let own = name.trim()
+    // The name in it is whatever was typed; the numbers only tell devices apart.
+    "{\"userId\":${quoted("listener-$device")},\"deviceId\":${quoted(device)},\"displayName\":${quoted(if own.is_empty() { "Listener" } else { own })},\"maxMembers\":10}"
+}
+
+pub fn ping(now_ms: i64) -> str { "{\"type\":\"ping\",\"clientMs\":$now_ms}" }
+pub fn sync_queue() -> str { "{\"type\":\"syncQueue\"}" }
+priv fn control(action: str, rest: str) -> str { "{\"type\":\"control\",\"action\":\"$action\"$rest}" }
+pub fn play(place: i64) -> str { control("play", ",\"positionMs\":$place") }
+pub fn pause(place: i64) -> str { control("pause", ",\"positionMs\":$place") }
+pub fn seek(place: i64) -> str { control("seek", ",\"positionMs\":$place") }
+pub fn set_track(t: Track, place: i64, playing: bool) -> str { control("setTrack", ",\"track\":${t.wire(true)},\"positionMs\":$place,\"isPlaying\":$playing") }
+pub fn only_host(on: bool) -> str { control("setHostOnlyControl", ",\"enabled\":$on") }
+pub fn kick(member: str) -> str { control("kick", ",\"memberId\":${quoted(member)}") }
+
+pub fn set_queue(queue: [Track], at: u64) -> str {
+    // The covers go first when it is too long for the server, and then the last songs.
+    let out = queue_with(queue, at, true)
+    let n = queue.len()
+    while out.len() > MAX_FRAME && n > 0 { out = queue_with(queue[0..n], at, false); n -= 1 }
+    out
+}
+priv fn queue_with(queue: [Track], at: u64, art: bool) -> str {
+    let all = ""
+    for i in 0..queue.len() { all.push(if i == 0 { queue[i].wire(art) } else { ",${queue[i].wire(art)}" }) }
+    control("setQueue", ",\"queue\":[$all],\"queueIndex\":$at")
+}
+priv fn Track.wire(t: Track, art: bool) -> str {
+    let more = if art && !t.art.is_empty() { ",\"thumbnailUrl\":${quoted(t.art)}" } else { "" }
+    if t.length_ms > 0 { more.push(",\"durationMs\":${t.length_ms}") }
+    "{\"videoId\":${quoted(t.video)},\"title\":${quoted(short(t.title))},\"artist\":${quoted(short(t.artist))}$more}"
+}
+priv fn short(text: str) -> str {
+    if text.len() <= 200 { return text.clone() }
+    let end: u64 = 200
+    while !text.is_char_boundary(end) { end -= 1 }
+    text[0..end].clone()
+}
+
+// What comes back.
+
+priv fn str_of(n: std.json.DocNode, key: str) -> str { if n.get(key) is .Some(x) { x.as_str() ?? "" } else { "" } }
+priv fn whole(n: std.json.DocNode, key: str) -> i64 { if n.get(key) is .Some(x) { x.as_i64() ?? 0 } else { 0 } }
+priv fn truth(n: std.json.DocNode, key: str) -> bool { if n.get(key) is .Some(x) { x.as_bool() ?? false } else { false } }
+
+/// What a party's server answered to `hello`: the party, or why there is none.
+pub enum Answer { In { party: Party }, No { why: str }, Unclear }
+
+pub fn answer(body: [u8]) -> Answer {
+    let doc = try { std.json.Doc.parse(std.text.from_utf8_slice(body) ?? "")? } catch { _ => return .Unclear }
+    let n = doc.root()
+    if n.get("error") is .Some(_) { let why = str_of(n, "message"); return .No { why: if why.is_empty() { "The party server said no" } else { why } } }
+    let p = Party { code: str_of(n, "code"), token: str_of(n, "token") }
+    if p.code.is_empty() || p.token.is_empty() || p.token.contains("\n") { return .Unclear }
+    if n.get("you") is .Some(you) { p.me = str_of(you, "memberId") }
+    if n.get("party") is .Some(all) { p.take(all) }
+    .In { party: move p }
+}
+
+/// Takes in the whole of a party.
+priv fn Party.take(mut p: Party, all: std.json.DocNode) {
+    p.take_members(all)
+    if all.get("queue") is .Some(q) { p.take_queue(q) }
+    if all.get("playback") is .Some(x) { p.now = playback(x) }
+}
+priv fn Party.take_members(mut p: Party, n: std.json.DocNode) {
+    p.host_only = truth(n, "hostOnlyControl")
+    let most = whole(n, "maxMembers")
+    if most > 0 { p.most = most }
+    let .Some(all) = n.get("members") else { return }
+    p.members = []
+    let each = all.elems()
+    while each.next(all) is .Some(m) {
+        p.members.push(Member { id: str_of(m, "memberId"), name: str_of(m, "displayName"), host: truth(m, "isHost"), here: truth(m, "connected") })
+    }
+}
+priv fn Party.take_queue(mut p: Party, q: std.json.DocNode) {
+    p.queue_seq = whole(q, "seq")
+    p.queue_at = whole(q, "index")
+    p.queue = []
+    let .Some(all) = q.get("items") else { return }
+    let each = all.elems()
+    while each.next(all) is .Some(t) { p.queue.push(track(t)) }
+}
+priv fn track(n: std.json.DocNode) -> Track {
+    let video = str_of(n, "videoId")
+    // It ends up in addresses and file names, and the others in a party are strangers' devices.
+    for i in 0..video.len() {
+        let c = video.byte(i)
+        if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') { video = ""; break }
+    }
+    if video.len() > 32 { video = "" }
+    let art = str_of(n, "thumbnailUrl")
+    let known = false
+    for host in ["https://lh3.googleusercontent.com/", "https://yt3.googleusercontent.com/", "https://yt3.ggpht.com/", "https://i.ytimg.com/"] { if art.starts_with(host) { known = true } }
+    Track { video, title: str_of(n, "title"), artist: str_of(n, "artist"), art: if known { art } else { "" }, length_ms: whole(n, "durationMs") }
+}
+priv fn playback(n: std.json.DocNode) -> Playback {
+    Playback {
+        track: if n.get("track") is .Some(t) { track(t) } else { Track {} }
+        playing: truth(n, "isPlaying"), place_ms: whole(n, "positionMs"), anchor_ms: whole(n, "anchorMs"), seq: whole(n, "seq"), queue_seq: whole(n, "queueSeq")
+    }
+}
+
+/// Takes in one message, which came at `at_ms` on this device's clock.
+pub fn Party.hear(mut p: Party, text: str, at_ms: i64) -> Heard {
+    let doc = try { std.json.Doc.parse(text)? } catch { _ => return .Nothing }
+    let n = doc.root()
+    match str_of(n, "type") {
+        "welcome" => {
+            if n.get("you") is .Some(you) { p.me = str_of(you, "memberId") }
+            if n.get("party") is .Some(all) { p.take(all) }
+            .Changed
+        }
+        "pong" => { p.clock.record(whole(n, "clientMs"), whole(n, "serverMs"), at_ms); .Nothing }
+        "state" => {
+            let .Some(x) = n.get("playback") else { return .Nothing }
+            let new = playback(x)
+            // Two people at once: whoever the server heard last, for everybody.
+            if new.seq < p.now.seq || (new.seq == p.now.seq && new.queue_seq <= p.now.queue_seq) { return .Nothing }
+            p.now = new
+            .Changed
+        }
+        "queue" => { if n.get("queue") is .Some(q) { if whole(q, "seq") >= p.queue_seq { p.take_queue(q) } }; .Changed }
+        "members" => { p.take_members(n); .Changed }
+        "bye" => .Ended { kicked: str_of(n, "reason") == "kicked" }
+        "error" => { let why = str_of(n, "message"); .Refused { why: if why.is_empty() { "The party server said no" } else { why } } }
+        _ => .Nothing
+    }
+}
+
+/// The queue here is not the one the party has.
+pub fn Party.stale(p: Party) -> bool { p.now.queue_seq > p.queue_seq }
+
+pub fn Clock.record(mut c: Clock, sent: i64, server: i64, back: i64) {
+    let trip = if back > sent { back - sent } else { 0 }
+    c.samples.push(Sample { offset: server - sent - trip / 2, trip, at: back })
+    let left: Vec<Sample> = []
+    let skip = if c.samples.len() > SAMPLES { c.samples.len() - SAMPLES } else { 0 }
+    for i in skip..c.samples.len() { if c.samples[i].at >= back - SAMPLE_MS { left.push(c.samples[i]) } }
+    c.samples = left
+    let best = c.samples[0]
+    for x in c.samples { if x.trip < best.trip { best = x } }
+    c.offset = .Some(best.offset)
+    c.trip_ms = best.trip
+}
+
+/// Where the party is in its song at `now_ms` on this device's clock. None before the clocks have met.
+pub fn Party.place(p: Party, now_ms: i64) -> Option<i64> {
+    if !p.now.playing { return .Some(p.now.place_ms) }
+    let .Some(offset) = p.clock.offset else { return .None }
+    let gone = now_ms + offset - p.now.anchor_ms
+    let at = p.now.place_ms + if gone > 0 { gone } else { 0 }
+    .Some(if p.now.track.length_ms > 0 && at > p.now.track.length_ms { p.now.track.length_ms } else { at })
+}
+
+/// Milliseconds until everybody starts.
+pub fn Party.wait(p: Party, now_ms: i64) -> i64 {
+    let .Some(offset) = p.clock.offset else { return 0 }
+    let left = p.now.anchor_ms - now_ms - offset
+    if p.now.playing && left > 0 { left } else { 0 }
+}
+
+/// What to say of a song that is at `place` here now, for the server to put everyone where this device
+/// will be by then: it starts them a moment later than it hears.
+pub fn Party.meet(p: Party, place: i64) -> i64 { place + LEAD_MS + p.clock.trip_ms / 2 }
+
+/// The songs after the one that is playing.
+pub fn Party.upcoming(p: Party) -> Vec<Track> {
+    let from = p.at() + 1
+    let out: Vec<Track> = []
+    for i in from..p.queue.len() { if out.len() < AHEAD { out.push(p.queue[i].clone()) } }
+    out
+}
+/// Where the playing song is in the queue; past its end when it isn't in it.
+pub fn Party.at(p: Party) -> u64 {
+    if p.queue_at >= 0 && p.queue_at.to_u64() < p.queue.len() && p.queue[p.queue_at.to_u64()].video == p.now.track.video { return p.queue_at.to_u64() }
+    for i in 0..p.queue.len() { if p.queue[i].video == p.now.track.video { return i } }
+    p.queue.len()
+}
+
+// Addresses.
+
+/// `backend` as the project runs it.
+pub const SERVER: str = "https://bitchord-listen-together.onrender.com"
+
+/// The address of a party server that was typed, tidied. None when it can't be one.
+pub fn server(typed: str) -> Option<str> {
+    let text = typed.trim()
+    if text.is_empty() { return .Some(SERVER.clone()) }
+    for i in 0..text.len() { let c = text.byte(i); if c <= ' ' || c == '?' || c == '#' || c == '@' || c == '\\' || c == '"' || c > '~' { return .None } }
+    let low = text.lower()
+    let (scheme, rest) = if low.starts_with("https://") { ("https://", text[8..text.len()].clone()) } else if low.starts_with("http://") { ("http://", text[7..text.len()].clone()) } else { ("https://", text.clone()) }
+    while rest.ends_with("/") { let n = rest.len(); rest = rest[0..n - 1].clone() }
+    let host = rest[0..rest.find("/") ?? rest.len()].clone()
+    let name = host[0..host.find(":") ?? host.len()].clone()
+    if name.is_empty() || rest.contains("//") || rest.contains("..") || (!name.contains(".") && name.lower() != "localhost") { return .None }
+    .Some("$scheme$rest")
+}
+
+/// The address a party's messages go over.
+pub fn socket(server: str, code: str) -> str { "ws${server[4..server.len()]}/ws/parties/$code" }
+
+/// The code in what was typed: the code itself, or an invitation to it. None when it is neither.
+pub fn code(typed: str) -> Option<str> {
+    if bitchord.playlist.parse_invite(typed) is .Some(c) { return .Some(c.clone()) }
+    let out = ""
+    for i in 0..typed.len() {
+        let c = typed.byte(i)
+        if c == ' ' || c == '-' { continue }
+        // The server reads O as 0, and I and L as 1, the way people write them down.
+        if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) { return .None }
+        out.push(typed[i..i + 1])
+    }
+    if out.len() == bitchord.playlist.CODE_LENGTH { .Some(std.text.ascii_upper_str(out).clone()) } else { .None }
+}

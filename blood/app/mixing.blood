@@ -34,7 +34,7 @@ fn tend_studies(mut s: State) needs { bitchord.audio.Player } {
         s.studied = left
         return
     }
-    if !s.blend || !s.now.playing || s.loading || s.now.live || s.now.duration > LONGEST { return }
+    if !s.blend || s.room.on() || !s.now.playing || s.loading || s.now.live || s.now.duration > LONGEST { return }
     let .Some(song) = s.song() else { return }
     if study(mut s, song, s.live.stream, s.live.loaded) { return }
     let .Some(at) = s.queue.next_at(false) else { return }
@@ -76,14 +76,14 @@ fn arm_next(mut s: State, entering: u64, length: f64) needs { bitchord.audio.Pla
         out_id: s.songs[leaving].path.clone(), in_id: s.songs[entering].path.clone()
         out_duration: s.now.duration, in_duration: length
         earliest_out: s.now.position + 0.5
-        seam_reason: if s.blend { .None } else { .Some("blending is off") }
+        seam_reason: if s.room.on() { .Some("everybody in a party changes songs at once") } else if s.blend { .None } else { .Some("blending is off") }
     })
     let beat = if into.head_beats is .Some(b) && b.bpm > 0.0 { 60.0 / b.bpm } else { 0.0 }
     let _ = bitchord.audio.arm(plan, beat)
     s.known = s.evidence(leaving, entering)
     s.length_next = length
     s.leaves_at = plan.mix_out
-    s.mix = if out.is_usable() && into.is_usable() && s.blend { bitchord.mix.style(plan.decision.style).name.clone() } else { "" }
+    s.mix = if out.is_usable() && into.is_usable() && s.blend && !s.room.on() { bitchord.mix.style(plan.decision.style).name.clone() } else { "" }
 }
 
 /// Makes a better plan when more is known than when the last one was made.

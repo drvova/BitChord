@@ -11,7 +11,7 @@ extern uint64_t bitchord_ios_card(uint64_t handle, uint8_t *out, size_t len);
 extern uint64_t bitchord_ios_picture(uint64_t handle, uint8_t *out, size_t len);
 
 // `Order` in app/phone.blood.
-enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK };
+enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK, HUSH };
 
 @interface BitChordSystem : NSObject
 @property(nonatomic, weak) UIWindow *window;
@@ -76,7 +76,7 @@ enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK };
     dispatch_async(dispatch_get_main_queue(), ^{
         if (type == AVAudioSessionInterruptionTypeBegan) {
             self.resume = (self.bits & 1) == 1 && self.bits >= 0;
-            [self order:PAUSE at:0];
+            [self order:HUSH at:0];
         } else {
             if (self.resume && (options & AVAudioSessionInterruptionOptionShouldResume)) {
                 [AVAudioSession.sharedInstance setActive:YES error:nil];
@@ -89,7 +89,7 @@ enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK };
 - (void)rerouted:(NSNotification *)n {
     NSUInteger why = [n.userInfo[AVAudioSessionRouteChangeReasonKey] unsignedIntegerValue];
     // Unplugged: the room needn't hear the rest.
-    if (why == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) dispatch_async(dispatch_get_main_queue(), ^{ [self order:PAUSE at:0]; });
+    if (why == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) dispatch_async(dispatch_get_main_queue(), ^{ [self order:HUSH at:0]; });
 }
 
 - (void)look {

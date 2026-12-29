@@ -1,0 +1,62 @@
+namespace bitchord.party_tests
+
+priv const TRACK: str = "{\"videoId\":\"aaaaaaaaaaa\",\"title\":\"One\",\"artist\":\"Ann\",\"thumbnailUrl\":\"https://i.ytimg.com/a\",\"durationMs\":60000,\"fromAutoplay\":false}"
+priv const OTHER: str = "{\"videoId\":\"../../x\",\"title\":\"Two\",\"artist\":\"\",\"thumbnailUrl\":\"http://10.0.0.1/a\"}"
+
+priv fn joined() -> bitchord.party.Party {
+    let body = "{\"code\":\"AB12CD\",\"token\":\"t0\",\"you\":{\"memberId\":\"m1\"},\"party\":{\"maxMembers\":5,\"hostOnlyControl\":true,\"members\":[{\"memberId\":\"m0\",\"displayName\":\"Zed\",\"isHost\":true,\"connected\":true},{\"memberId\":\"m1\",\"displayName\":\"Ann\",\"isHost\":false,\"connected\":false}],\"playback\":{\"seq\":3,\"queueSeq\":2,\"track\":$TRACK,\"isPlaying\":true,\"positionMs\":10000,\"anchorMs\":5000},\"queue\":{\"seq\":2,\"index\":0,\"items\":[$TRACK,$OTHER]}}}"
+    match bitchord.party.answer(std.bytes.of_str(body)) { .In { party } => party.clone(), _ => bitchord.party.Party {} }
+}
+
+test "party: joining, and where the music is on this device's clock" {
+    let p = joined()
+    assert p.code == "AB12CD" && p.me == "m1" && !p.host() && p.locked() && p.members.len() == 2
+    // Nobody else's devices get to say what is put into an address.
+    assert p.queue.len() == 2 && p.queue[1].video.is_empty() && p.queue[1].art.is_empty() && p.queue[0].art == "https://i.ytimg.com/a"
+    assert p.place(0) == .None
+    // The server's clock is 4000 ahead; the slow answer would have said otherwise.
+    let _ = p.hear("{\"type\":\"pong\",\"clientMs\":1000,\"serverMs\":5020}", 1040)
+    let _ = p.hear("{\"type\":\"pong\",\"clientMs\":2000,\"serverMs\":6900}", 3000)
+    assert p.clock.offset == .Some(4000) && p.clock.trip_ms == 40
+    assert p.wait(500) == 500 && p.place(500) == .Some(10000) && p.wait(1500) == 0 && p.place(1500) == .Some(10500)
+    assert p.place(900000) == .Some(60000)
+    assert p.meet(2000) == 2370
+}
+
+priv fn state(seq: i64, queue: i64, playing: bool) -> str { "{\"type\":\"state\",\"playback\":{\"seq\":$seq,\"queueSeq\":$queue,\"track\":$TRACK,\"isPlaying\":$playing,\"positionMs\":7,\"anchorMs\":9}}" }
+
+test "party: the newest state wins, and a missed queue is noticed" {
+    let p = joined()
+    assert p.hear(state(2, 2, false), 0) is .Nothing && p.now.playing
+    assert p.hear(state(4, 2, false), 0) is .Changed && !p.now.playing && p.place(1) == .Some(7) && !p.stale()
+    assert p.hear(state(4, 3, false), 0) is .Changed && p.stale()
+    assert p.hear("{\"type\":\"queue\",\"queue\":{\"seq\":3,\"index\":1,\"items\":[$TRACK,$TRACK,$TRACK]}}", 0) is .Changed
+    assert !p.stale() && p.at() == 1 && p.upcoming().len() == 1
+    assert p.hear("{\"type\":\"members\",\"maxMembers\":4,\"members\":[{\"memberId\":\"m1\",\"displayName\":\"Ann\",\"isHost\":true,\"connected\":true}]}", 0) is .Changed
+    assert p.host() && !p.locked() && p.most == 4
+    assert p.hear("{\"type\":\"bye\",\"reason\":\"kicked\"}", 0) is .Ended { kicked: true }
+    for bad in ["", "[]", "{", "{\"type\":7}", "{\"type\":\"state\"}", "{\"type\":\"queue\",\"queue\":3}"] { let _ = p.hear(bad, 0) }
+    assert bitchord.party.answer(std.bytes.of_str("{\"error\":\"party_full\",\"message\":\"Full.\"}")) is .No { why: "Full." }
+    assert bitchord.party.answer(std.bytes.of_str("<html>")) is .Unclear
+}
+
+test "party: what is typed becomes an address and a code" {
+    assert bitchord.party.server(" ") == .Some(bitchord.party.SERVER) && bitchord.party.server("Party.example.com/") == .Some("https://Party.example.com")
+    assert bitchord.party.server("http://192.168.1.4:8000") == .Some("http://192.168.1.4:8000") && bitchord.party.server("http://localhost:8000/x/") == .Some("http://localhost:8000/x")
+    for bad in ["x", "ftp://a.b", "https://a.b?c", "https://me@a.b", "a b.c", "https:///x"] { assert bitchord.party.server(bad) == .None }
+    assert bitchord.party.socket("https://a.b", "AB12CD") == "wss://a.b/ws/parties/AB12CD" && bitchord.party.socket("http://a.b:1", "X") == "ws://a.b:1/ws/parties/X"
+    assert bitchord.party.code("ab1 2cd") == .Some("AB12CD") && bitchord.party.code(bitchord.playlist.invite_url("ab12cd")) == .Some("AB12CD")
+    for bad in ["", "ab12c", "ab12cde", "ab/2cd"] { assert bitchord.party.code(bad) == .None }
+}
+
+test "party: a queue always fits what the server reads" {
+    let long = ""
+    for _ in 0..99 { long.push("é\"") }
+    let t = bitchord.party.Track { video: "aaaaaaaaaaa", title: long.clone(), artist: long.clone(), art: "https://i.ytimg.com/$long", length_ms: 5 }
+    let all: Vec<bitchord.party.Track> = []
+    for _ in 0..26 { all.push(t.clone()) }
+    let one = bitchord.party.set_queue([t], 0)
+    assert one.contains("thumbnailUrl") && one.contains("\"queueIndex\":0")
+    let many = bitchord.party.set_queue(all, 0)
+    assert !many.contains("thumbnailUrl") && many.len() < 16384
+}

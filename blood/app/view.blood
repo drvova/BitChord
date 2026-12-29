@@ -105,7 +105,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
         } else {
             page(s, mut v, width)
             bars(s, mut v, width)
-            if s.signing == .Paste { cookie_sheet(s, mut v, width) } else if s.import.sheet { import_sheet(s, mut v, width) }
+            if s.signing == .Paste { cookie_sheet(s, mut v, width) } else if s.import.sheet { import_sheet(s, mut v, width) } else if s.room.sheet { party_sheet(s, mut v, width) }
         }
     }
 }
@@ -163,6 +163,9 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
             row_to(s, mut v, s.lists.len(), .Add, if s.import.busy() { "Importing${progress(s.import)}" } else { "Import from Spotify" }, .Import { on: true })
         }
         gap(mut v, "after lists", 14.0)
+        section(mut v, "together", "Listen Together")
+        v.col("party", ui.Box {}) { mut v => row_to(s, mut v, 0, .RowTogether, party_line(s), .Together { on: true }) }
+        gap(mut v, "after party", 14.0)
         section(mut v, "own", "On This Device")
         if s.shown.len() == 0 {
             v.col("empty", ui.Box { gap: 6.0, pad: sides(GUTTER, 6.0) }) { mut v =>
@@ -266,6 +269,68 @@ priv fn import_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                 words(mut v, "care", if s.import.note.is_empty() { "The playlist has to be public. Its songs are looked up on YouTube Music, and the playlist is kept on this device." } else { s.import.note }, 13.0, REGULAR, muted())
                 pill(mut v, "go", "Import", width - 40.0, .StartImport)
             }
+        }
+    }
+}
+
+priv fn party_line(s: State) -> str {
+    if !s.room.on() { return if s.room.busy() { "Joining…" } else { "Start or join a party" } }
+    let here: u64 = 0
+    for m in s.room.party.members { if m.here { here += 1 } }
+    if s.room.up { "Party ${s.room.party.code}, $here listening" } else { "Party ${s.room.party.code}, connecting…" }
+}
+
+/// A field on the sheet for listening together.
+pub fn party_id(key: str) -> ui.Id { ui.key("root").child("party").child("card").child(key) }
+
+priv fn party_field(mut v: ui.View<Msg>, key: str, hint: str, text: str, send: |move str| -> Msg) {
+    let style = v.style(ui.Style { bg: .Some(outline()), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if text.is_empty() { muted() } else { white(1.0) }), caret_ink: .Some(white(1.0)) })
+    v.field(key, hint, text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style }) { move text => send(move text) }
+}
+
+priv fn party_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
+    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.7)), overlay: true })
+    let r = s.room
+    v.col("party", ui.Box { h: .Fill, align: .Center, justify: .Center, style: shade }) { mut v =>
+        v.key(.Escape, ui.Mods {}, .Together { on: false })
+        v.on_click(.Nothing)
+        let width = std.num.min(full - 2.0 * GUTTER, 520.0)
+        let inner = width - 40.0
+        let box = v.style(ui.Style { bg: .Some(raised()), radius: 24.0 })
+        v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
+            v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
+                v.row("title", ui.Box {}) { mut v => words(mut v, "text", "Listen Together", 20.0, SEMIBOLD, white(1.0)); v.describe_heading() }
+                pill(mut v, "close", if r.on() { "Hide" } else { "Close" }, 84.0, .Together { on: false })
+            }
+            if r.on() {
+                v.col("code", ui.Box { align: .Center, gap: 2.0 }) { mut v =>
+                    words(mut v, "is", r.party.code, 40.0, BOLD, white(1.0))
+                    words(mut v, "how", if r.up { "Others join with this code" } else { "Connecting…" }, 13.0, REGULAR, muted())
+                }
+                v.col("members", ui.Box {}) { mut v =>
+                    for i in 0..r.party.members.len() {
+                        let m = r.party.members[i]
+                        v.row_ix(i, ui.Box { h: .Fixed { pt: 44.0 }, gap: 12.0, align: .Center }) { mut v =>
+                            icon(s, mut v, .RowPerson, if m.here { 1.0 } else { 0.4 })
+                            v.row("name", ui.Box {}) { mut v => one_line(mut v, "text", m.name, 16.0, MEDIUM, white(if m.here { 1.0 } else { 0.4 }), inner - 130.0) }
+                            words(mut v, "part", if m.id == r.party.me { "You" } else if !m.here { "Away" } else if m.host { "Host" } else { "" }, 13.0, REGULAR, muted())
+                        }
+                    }
+                }
+                if r.party.host() { switch_line(s, mut v, "only", "Only the host controls", .RowTogether, r.party.host_only, 0.0, .HostOnly) }
+                let care = if !r.note.is_empty() { r.note.clone() } else if r.party.locked() { "The host controls the music. Pausing here pauses only this device." } else { "Whatever anyone plays, pauses or skips happens for everybody. Files on this device stay on it." }
+                words(mut v, "care", care, 13.0, REGULAR, muted())
+                pill(mut v, "leave", "Leave", inner, .LeaveParty)
+                return
+            }
+            party_field(mut v, "name", "Your name, as others see it", r.name) { move text => .PartyName { text } }
+            pill(mut v, "start", if r.busy() { "One moment…" } else { "Start a party" }, inner, .StartParty)
+            words(mut v, "or", "Or join one", 13.0, REGULAR, muted())
+            party_field(mut v, "code", "Code or invitation", r.typed) { move text => .PartyCode { text } }
+            pill(mut v, "join", "Join", inner, .JoinParty)
+            words(mut v, "where", "Server", 13.0, REGULAR, muted())
+            party_field(mut v, "server", bitchord.party.SERVER, r.server) { move text => .PartyServer { text } }
+            words(mut v, "care", if r.note.is_empty() { "The server sees the name, the songs and this device's address. Everybody in a party needs the same one." } else { r.note }, 13.0, REGULAR, muted())
         }
     }
 }
@@ -851,6 +916,7 @@ priv fn output_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                     icon(s, mut v, .Loud, 0.5)
                 }
                 gap(mut v, "b", 8.0)
+                sheet_row(s, mut v, 98, .RowTogether, "Listen Together", if s.room.on() { party_line(s) } else { "" }, s.room.on(), .Together { on: true })
                 sheet_row(s, mut v, 99, .RowTune, "Equalizer", if s.eq_on { "On" } else { "Off" }, false, .Show { tab: .Equalizer })
             }
         }
@@ -1154,8 +1220,10 @@ priv fn tenths(x: f32) -> str {
 }
 
 /// `SettingsRow` with an `IosSwitch`.
-priv fn switch_row(s: State, mut v: ui.View<Msg>, key: str, label: str, glyph: Icon, on: bool, move msg: Msg) {
-    v.row(key, ui.Box { h: .Fixed { pt: 52.0 }, gap: 16.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+priv fn switch_row(s: State, mut v: ui.View<Msg>, key: str, label: str, glyph: Icon, on: bool, move msg: Msg) { switch_line(s, mut v, key, label, glyph, on, GUTTER, move msg) }
+/// The same with `margin` at its ends.
+priv fn switch_line(s: State, mut v: ui.View<Msg>, key: str, label: str, glyph: Icon, on: bool, margin: f32, move msg: Msg) {
+    v.row(key, ui.Box { h: .Fixed { pt: 52.0 }, gap: if margin > 0.0 { 16.0 } else { 12.0 }, align: .Center, pad: sides(margin, 0.0) }) { mut v =>
         v.on_click(move msg)
         v.describe_label(label)
         v.describe_switch(on)

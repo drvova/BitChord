@@ -19,6 +19,9 @@ pub fn Phone.new(music_dir: str, settings: str) -> Phone {
     move p
 }
 
+/// An app that is already open.
+pub fn phone_with(move state: State) -> Phone { Phone { state: move state, opened: true } }
+
 pub fn Phone.draw(p: Phone, mut v: ui.View<Msg>) { draw(p.state, mut v) }
 
 /// The surface's `on`: keeps the message for `handle`.
@@ -28,7 +31,7 @@ pub fn Phone.keep(mut p: Phone, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cm
 }
 
 /// Handles everything collected, in order.
-pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs, ui.WindowHost } {
+pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs, ui.WindowHost } {
     if !p.opened {
         p.opened = true
         let _ = bitchord.audio.Player.open(true)
@@ -57,15 +60,22 @@ pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { b
 
 /// What the shell can ask for while the app is out of sight, from a notification or a headset.
 @derive(Copy, Eq, Show)
-pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 } }
+pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 }, Hush }
+/// The number a shell knows it by.
+pub fn order(number: u32, seconds: f64) -> Order {
+    match number { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: seconds }, 6 => .Hush, _ => .None }
+}
 
 /// Goes on with the music while nothing is drawn: the shell calls it a few times a second then, since
 /// a hidden surface gets no ticks. It loads what comes next, moves the queue along and carries out `order`.
-pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     if !p.opened { return }
+    // For a call, say, which is no reason to stop a whole party.
+    let alone = order == .Hush && p.state.room.on()
+    if alone && p.state.now.playing { hush(mut p.state) }
     let msg: Msg = match order {
         .Play => if p.state.now.playing { .Tick } else { .Toggle }
-        .Pause => if p.state.now.playing { .Toggle } else { .Tick }
+        .Pause | .Hush => if p.state.now.playing && !alone { .Toggle } else { .Tick }
         .Next => .Next
         .Back => .Back
         .Seek { to } => if p.state.now.duration > 0.0 { .Seek { to: (to / p.state.now.duration).to_f32() } } else { .Tick }
@@ -100,4 +110,7 @@ pub fn Phone.look(mut p: Phone, mut scene: ui.Scene<Msg>, fb: ui.engine.FrameBuf
 }
 
 /// Bytes of keyboard session to ask the host for: some while a field is in use.
-pub fn typing(scene: ui.Scene<Msg>) -> u32 { if scene.focused() == search_id() || scene.focused() == link_id() { 256 } else { 0 } }
+pub fn typing(scene: ui.Scene<Msg>) -> u32 {
+    for id in [search_id(), link_id(), party_id("name"), party_id("code"), party_id("server")] { if scene.focused() == id { return 256 } }
+    0
+}

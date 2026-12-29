@@ -32,6 +32,15 @@ pub fn Queue.add(mut q: Queue, songs: [u64]) {
     }
 }
 
+/// Has `songs` follow the playing one, in place of whatever did.
+pub fn Queue.go_on_with(mut q: Queue, songs: [u64]) {
+    if q.at >= q.order.len() { return }
+    q.order.truncate(q.at + 1)
+    for x in songs { q.order.push(x) }
+    q.source = q.order.clone()
+    q.shuffled = false
+}
+
 /// Takes `songs` out again, but not one that has played or is playing.
 pub fn Queue.trim(mut q: Queue, songs: [u64]) {
     let gone: Vec<u64> = []

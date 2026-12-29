@@ -62,7 +62,11 @@ pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
         // For testing where only a proxy gets out: the relay is asked for "<relay>/<address>".
         let relay = std.sys.Env.var("BITCHORD_RELAY") ?? ""
         let roots = std.sys.Env.var("BITCHORD_ROOTS") ?? ""
-        let config = http.ClientFetchConfig { allow_http: !relay.is_empty(), allow_private_ips: !relay.is_empty() }
+        // A party's server may be at home, and is never behind the relay.
+        let party = head.starts_with(PARTY)
+        if party { relay = "" }
+        let near = party || !relay.is_empty()
+        let config = http.ClientFetchConfig { allow_http: near, allow_private_ips: near }
         if roots.is_empty() {
             provide { http.DnsLookup, http.ClientFetch(config) } { fetch(if relay.is_empty() { address } else { "$relay/$address" }, body, head) }
         } else {
@@ -77,9 +81,19 @@ pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
 /// Asks with a token, which goes to `origin` and nowhere else.
 pub fn bearer(origin: str, token: str) -> str { "Bearer\n$origin\n$token" }
 
+/// Asks a party's server, `origin`, as the one `token` belongs to, or as nobody yet. What it says when it
+/// says no is worth reading, so that is an answer too.
+pub fn guest(origin: str, token: str) -> str { "Party\n$origin\n$token" }
+priv const PARTY: str = "X-BitChord: party"
+
 /// The headers that make a request `who`'s, a line each. A cookie goes nowhere but where it came from,
 /// and the client follows no redirect that could take it further.
 priv fn signed(url: str, who: str, now: u64) -> str {
+    if who.starts_with("Party\n") {
+        let parts = who.split("\n")
+        if parts.len() != 3 || parts[1].is_empty() || !url.starts_with("${parts[1]}/") { return "" }
+        return if parts[2].is_empty() { PARTY.clone() } else { "$PARTY\nAuthorization: Bearer ${parts[2]}" }
+    }
     if who.starts_with("Bearer\n") {
         let parts = who.split("\n")
         return if parts.len() == 3 && !parts[1].is_empty() && url.starts_with("${parts[1]}/") { "Authorization: Bearer ${parts[2]}\nApp-Platform: WebPlayer" } else { "" }
@@ -112,7 +126,7 @@ pub fn fetch(url: str, body: [u8], head: str) -> Vec<u8> needs { http.Client } {
             if at > 0 { dressed = (move dressed).with_header(line[0..at].clone(), line[at + 2..line.len()].clone())? }
         }
         let r = http.Client.execute(dressed)?
-        if r.status == 200 { r.body.clone() } else { [] }
+        if r.status == 200 || head.starts_with(PARTY) { r.body.clone() } else { [] }
     } catch { _ => [] }
 }
 
@@ -137,5 +151,7 @@ test "net: a cookie goes to YouTube Music and nowhere else" {
     assert signed("https://api.test/x", key, 9).starts_with("Authorization: Bearer abc\n")
     for url in ["https://api.test.evil.test/x", "https://evil.test/https://api.test/", bitchord.catalog.PLAYER, ""] { assert signed(url, key, 9) == "" }
     assert signed("https://api.test/x", bearer("https://api.test", "a\nCookie: b"), 9) == ""
+    let guest = guest("http://10.0.0.2:8000", "t")
+    assert signed("http://10.0.0.2:8000/api/x", guest, 9).ends_with("\nAuthorization: Bearer t") && signed("http://10.0.0.2:80001/", guest, 9) == ""
     assert signed("https://music.youtube.com/", "", 9) == "" && signed("https://music.youtube.com/", "nonsense", 9) == ""
 }

@@ -12,7 +12,7 @@ import android.os.Looper;
  */
 public final class MainActivity extends NativeActivity {
     // `Order` in app/phone.blood.
-    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5;
+    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5, HUSH = 6;
 
     // In bridge.c. All of them belong on the main thread, like everything in the app.
     static native void beat(int order, double seconds);

@@ -1,0 +1,135 @@
+namespace bitchord.chromecast
+
+/// What one says: a message of its own, from `from`.
+priv fn said(from: str, about: str, text: str) -> Vec<u8> {
+    let out: Vec<u8> = [0, 0, 0, 0, 8, 0]
+    string(mut out, 2, from)
+    string(mut out, 3, "*")
+    string(mut out, 4, about)
+    out.push(40)
+    out.push(0)
+    string(mut out, 6, text)
+    let n = out.len() - 4
+    out[2] = (n / 256).to_u8()
+    out[3] = (n % 256).to_u8()
+    move out
+}
+/// What it was told since the last time.
+priv fn told(mut t: Talk) -> str {
+    let out = ""
+    let at: u64 = 0
+    while at < t.out.len() {
+        let n = u16_at(t.out, at + 2)
+        if opened(t.out[at + 4..at + 4 + n]) is .Some(s) { out.push("${s.about[s.about.len() - 5..s.about.len()]} ${s.text}\n") }
+        at += 4 + n
+    }
+    t.out = []
+    move out
+}
+priv const STATUS: str = "{\"type\":\"RECEIVER_STATUS\",\"requestId\":1,\"status\":{\"applications\":[{\"appId\":\"CC1AD845\",\"sessionId\":\"s-1\",\"transportId\":\"web-1\"}],\"volume\":{\"level\":0.25,\"muted\":true,\"controlType\":\"attenuation\"}}}"
+
+test "chromecast: a message is as Google writes it" {
+    assert message("receiver-0", "a.b", "{}") == [0, 0, 0, 35, 8, 0, 18, 8, 115, 101, 110, 100, 101, 114, 45, 48, 26, 10, 114, 101, 99, 101, 105, 118, 101, 114, 45, 48, 34, 3, 97, 46, 98, 40, 0, 50, 2, 123, 125]
+}
+
+test "chromecast: is launched, plays, is made louder, rests and is left" {
+    let t = begin("http://10.0.0.2:9/k/bitchord.wav", 0)
+    let first = told(mut t)
+    assert first.contains("CONNECT") && first.contains("\"LAUNCH\",\"appId\":\"CC1AD845\"")
+    t.hear(said("receiver-0", HEARTBEAT, "{\"type\":\"PING\"}"), 10)
+    assert told(mut t) == "tbeat {\"type\":\"PONG\"}\n"
+    // In two pieces.
+    let status = said("receiver-0", RECEIVER, STATUS)
+    t.hear(status[0..40], 20)
+    assert t.out.len() == 0
+    t.hear(status[40..status.len()], 30)
+    let load = told(mut t)
+    assert load.contains("CONNECT") && load.contains("\"LOAD\",\"sessionId\":\"s-1\"") && load.contains("\"contentId\":\"http://10.0.0.2:9/k/bitchord.wav\"") && load.contains("\"streamType\":\"LIVE\"") && t.loud == .Some(25) && t.tone == .Coming
+    // What played there before is nothing to us.
+    t.hear(said("web-1", MEDIA, "{\"type\":\"MEDIA_STATUS\",\"requestId\":0,\"status\":[{\"mediaSessionId\":1,\"playerState\":\"IDLE\",\"idleReason\":\"INTERRUPTED\"}]}"), 40)
+    assert t.tone == .Coming
+    t.hear(said("web-1", MEDIA, "{\"type\":\"MEDIA_STATUS\",\"requestId\":2,\"status\":[{\"mediaSessionId\":2,\"playerState\":\"BUFFERING\"}]}"), 50)
+    assert t.tone == .Playing && tone(t.sum()) == .Playing && loud(t.sum()) == .Some(25)
+    t.volume(7)
+    let volume = told(mut t)
+    assert volume.contains("\"level\":0.07}") && volume.contains("\"muted\":false") && t.loud == .Some(7)
+    // An answer from before.
+    t.hear(said("receiver-0", RECEIVER, STATUS), 60)
+    assert t.loud == .Some(7)
+    t.hear(said("receiver-0", RECEIVER, STATUS.replace("\"requestId\":1", "\"requestId\":4").replace("0.25", "0.08")), 70)
+    assert t.loud == .Some(8)
+    t.hear(said("web-1", MEDIA, "{\"type\":\"MEDIA_STATUS\",\"requestId\":0,\"status\":[{\"mediaSessionId\":2,\"playerState\":\"PAUSED\"}]}"), 80)
+    assert t.tone == .Resting
+    t.again(90)
+    assert t.tone == .Coming && told(mut t).contains("\"requestId\":5,\"type\":\"LOAD\"")
+    t.hear(said("web-1", MEDIA, "{\"type\":\"MEDIA_STATUS\",\"requestId\":5,\"status\":[{\"mediaSessionId\":3,\"playerState\":\"PLAYING\"}]}"), 100)
+    assert t.tone == .Playing
+    t.tend(5100)
+    assert told(mut t) == "tbeat {\"type\":\"PING\"}\n" && t.tone == .Playing
+    t.leave()
+    assert told(mut t).contains("\"STOP\",\"sessionId\":\"s-1\"")
+}
+
+priv fn playing() -> Talk {
+    let t = begin("u", 0)
+    t.hear(said("receiver-0", RECEIVER, STATUS), 1)
+    t.hear(said("web-1", MEDIA, "{\"type\":\"MEDIA_STATUS\",\"requestId\":2,\"status\":[{\"mediaSessionId\":2,\"playerState\":\"PLAYING\"}]}"), 2)
+    t
+}
+
+test "chromecast: is given up when it says no, ends, or falls silent" {
+    let t = begin("u", 0)
+    t.hear(said("receiver-0", RECEIVER, "{\"type\":\"LAUNCH_ERROR\",\"requestId\":1,\"reason\":\"NOT_FOUND\"}"), 1)
+    assert t.tone == .Refused
+    let t = begin("u", 0)
+    t.hear(said("receiver-0", RECEIVER, STATUS), 1)
+    t.hear(said("web-1", MEDIA, "{\"type\":\"LOAD_FAILED\",\"requestId\":2}"), 2)
+    assert t.tone == .Refused
+    let t = playing()
+    t.hear(said("web-1", CONNECTION, "{\"type\":\"CLOSE\"}"), 3)
+    assert t.tone == .Gone
+    // Somebody else's app took its place.
+    let t = playing()
+    t.hear(said("receiver-0", RECEIVER, "{\"type\":\"RECEIVER_STATUS\",\"requestId\":0,\"status\":{\"applications\":[{\"appId\":\"X\",\"sessionId\":\"s-2\",\"transportId\":\"web-2\"}],\"volume\":{\"level\":1,\"controlType\":\"fixed\"}}}"), 3)
+    assert t.tone == .Gone && t.loud is .None
+    let t = playing()
+    t.hear(said("web-1", MEDIA, "{\"type\":\"MEDIA_STATUS\",\"requestId\":0,\"status\":[{\"mediaSessionId\":2,\"playerState\":\"IDLE\",\"idleReason\":\"ERROR\"}]}"), 3)
+    assert t.tone == .Gone
+    let t = playing()
+    t.tend(16_003)
+    assert t.tone == .Gone
+    let t = begin("u", 0)
+    t.hear([255, 255, 255, 255], 1)
+    assert t.tone == .Gone
+    let t = playing()
+    let odd: Vec<Vec<u8>> = [[0, 0, 0, 0], [0, 0, 0, 3, 18, 200, 1], [0, 0, 0, 2, 255, 255], [0, 0, 0, 1, 7]]
+    for bytes in odd { t.hear(bytes, 3) }
+    t.hear(said("web-1", MEDIA, "nonsense"), 4)
+    assert t.tone == .Playing
+}
+
+test "chromecast: is found by name" {
+    let q = question()
+    assert q.len() == 40
+    // As one answers: who offers it, where that is, what it is called, and the address. The names point back.
+    let b: Vec<u8> = q.clone()
+    b[2] = 132
+    b[7] = 1
+    b[11] = 3
+    let more: Vec<u8> = [192, 12, 0, 12, 0, 1, 0, 0, 0, 120, 0, 4, 1, 88, 192, 12]
+    for x in more { b.push(x) }
+    // "x._googlecast._tcp.local" is at 52.
+    let srv: Vec<u8> = [192, 52, 0, 33, 128, 1, 0, 0, 0, 120, 0, 10, 0, 0, 0, 0, 31, 73, 1, 72, 192, 29]
+    for x in srv { b.push(x) }
+    let text: Vec<u8> = [192, 52, 0, 16, 128, 1, 0, 0, 0, 120, 0, 19, 4, 105, 100, 61, 49, 13, 102, 110, 61, 68, 101, 110, 32, 38, 32, 72, 97, 108, 108]
+    for x in text { b.push(x) }
+    let home: Vec<u8> = [1, 104, 192, 29, 0, 1, 128, 1, 0, 0, 0, 120, 0, 4, 10, 0, 0, 7]
+    for x in home { b.push(x) }
+    assert answered(b) == [bitchord.speaker.Speaker { name: "Den & Hall", transport: "cast://10.0.0.7:8009" }]
+    assert bitchord.speaker.ip("cast://10.0.0.7:8009") == 167772167
+    // Cut off anywhere, or with a name that points at itself, it tells of nobody, and never fails.
+    for n in 0..b.len() { assert answered(b[0..n]).len() == 0 }
+    b[52] = 192
+    b[53] = 52
+    assert answered(b).len() == 0
+}

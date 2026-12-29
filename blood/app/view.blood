@@ -989,7 +989,7 @@ priv fn output_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                 let speakers = s.speakers()
                 // As many as there is room for.
                 for i in 0..std.num.min(speakers.len(), 7 - std.num.min(s.outputs.len(), 6)) {
-                    sheet_row(s, mut v, 20 + i, .Speaker, speakers[i].0, if speakers[i].1 { "Playing, a few seconds behind" } else { "On your network" }, speakers[i].1, .Cast { at: i })
+                    sheet_row(s, mut v, 20 + i, .Speaker, speakers[i].0, s.about_speaker(i), speakers[i].1, .Cast { at: i })
                 }
                 if speakers.len() == 0 && s.looks_for_speakers() { v.row("looking", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v => words(mut v, "text", "Looking for speakers on your network", 13.0, REGULAR, muted(s)) } }
                 gap(mut v, "a", 8.0)

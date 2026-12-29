@@ -6,9 +6,10 @@ Package {
     deps: [Dep { name: "bitchord.core" }, Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }, Dep { name: "http.tls", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }]
     ffi: Ffi {
         symbols: ["bc_net_*"]
-        // On iOS `worker.c` compiles to nothing by itself, and `ios/net.m` includes it.
-        common: Link { c_sources: ["worker.c"], c_flags: ["-std=c23", "-O2"] }
-        linux: Link { libs: ["pthread"] }
+        // On iOS these compile to nothing by themselves, and `ios/net.m` includes them.
+        common: Link { c_sources: ["worker.c", "chromecast.c"], c_flags: ["-std=c23", "-O2"] }
+        linux: Link { libs: ["pthread", "dl"] }
+        macos: Link { frameworks: ["CoreFoundation", "Security"] }
         windows: Link { libs: ["shell32"] }
     }
 }

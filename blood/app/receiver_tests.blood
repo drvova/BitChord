@@ -1,0 +1,86 @@
+namespace bitchord.app_tests
+
+/// A Chromecast: what it was told is in "told", and how it is in "sum", which `Watch` answers with.
+layer Attic(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, who: str) -> u32 {
+        if who == "Speaker\n" { return 1 }
+        if url != "cast://127.0.0.1:8009" { return 9 }
+        let what = who[8..who.len()]
+        if what == "Watch" { return if noted(at, "sum") == body { 5 } else { 2 } }
+        note(at, "told", "${noted(at, "told")}$what${if what == "Volume" { body } else { "" }} ")
+        if what == "Load" { note(at, "url", body) }
+        if noted(at, "deaf") == "1" { 9 } else { 3 }
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        match id {
+            1 => .Back { body: std.bytes.of_str("Attic\tcast://127.0.0.1:8009\t\n") }
+            2 => .Back { body: std.bytes.of_str(noted(at, "sum")) }
+            3 => .Back { body: std.bytes.of_str("ok") }
+            5 => .Waiting
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+/// 2 is playing, 3 resting, 5 gone; and how loud.
+priv fn sum(tone: u32, loud: u32) -> str { "${tone * 256 + loud}" }
+
+test "app: plays on a Chromecast, follows its remote, and comes back when its player is closed" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-attic")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        std.sys.Fs.write(std.path.join(at, "A - One.wav"), silence(60))?
+        note(at, "sum", sum(2, 30))
+        provide { bitchord.audio.Player, Alone, Attic(at.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, "")
+            send(mut s, .Rescan)
+            send(mut s, .Play { song: 0 })
+            send(mut s, .Outputs)
+            ticks(mut s, 2)
+            assert s.speakers() == [("Attic", false)] && s.about_speaker(0) == "Chromecast"
+            send(mut s, .Cast { at: 0 })
+            assert s.about_speaker(0) == "Connecting…"
+            ticks(mut s, 4)
+            assert noted(at, "told") == "Load " && noted(at, "url").starts_with("http://127.0.0.1:") && noted(at, "url").ends_with("/bitchord.wav?8")
+            assert s.about_speaker(0) == "Playing, a few seconds behind" && s.loudness() == 0.3f32
+            send(mut s, .Volume { to: 0.7 })
+            ticks(mut s, 4)
+            // Somebody else's app makes it quieter.
+            assert noted(at, "told") == "Load Volume70 "
+            note(at, "sum", sum(2, 40))
+            s.cast.receiver.watch = 0
+            ticks(mut s, 4)
+            assert s.loudness() == 0.4f32 && s.volume == 1.0f32 && s.now.playing
+            // And pauses it, for as long as they like.
+            note(at, "sum", sum(3, 40))
+            s.cast.receiver.watch = 0
+            ticks(mut s, 4)
+            assert !s.now.playing && s.on_speaker()
+            s.cast.seen = -20000
+            ticks(mut s, 3)
+            assert s.on_speaker()
+            send(mut s, .Toggle)
+            ticks(mut s, 3)
+            assert s.now.playing && noted(at, "told").ends_with("Volume70 Anew ")
+            // Once more, and it goes on over there.
+            for tone: u32 in 1..4 { note(at, "sum", sum(tone, 40)); s.cast.receiver.watch = 0; ticks(mut s, 3) }
+            assert !s.now.playing
+            note(at, "sum", sum(2, 40))
+            s.cast.receiver.watch = 0
+            ticks(mut s, 4)
+            assert s.now.playing && noted(at, "told").ends_with("Anew Anew ")
+            // Another app takes its place.
+            note(at, "sum", sum(5, 255))
+            s.cast.receiver.watch = 0
+            ticks(mut s, 4)
+            assert !s.on_speaker() && !s.now.playing && s.toast == "Attic stopped listening" && s.loudness() == 1.0f32 && noted(at, "told").ends_with("Anew Stop ")
+            note(at, "deaf", "1")
+            send(mut s, .Cast { at: 0 })
+            ticks(mut s, 4)
+            assert !s.on_speaker() && s.toast == "Attic didn't connect"
+        }
+    }
+}

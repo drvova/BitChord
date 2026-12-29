@@ -25,7 +25,7 @@ xcrun --sdk "$sdk" clang -target "$triple" -std=gnu23 -fobjc-arc -O2 \
     "$out/libbitchord.a" \
     -framework UIKit -framework Metal -framework QuartzCore -framework CoreText -framework CoreGraphics \
     -framework ImageIO -framework UniformTypeIdentifiers -framework CoreVideo -framework IOSurface \
-    -framework AVFoundation -framework MediaPlayer -framework WebKit -framework Network -framework AudioToolbox -framework CoreFoundation \
+    -framework AVFoundation -framework MediaPlayer -framework WebKit -framework Network -framework AudioToolbox -framework CoreFoundation -framework Security \
     -o "$app/BitChord"
 cp ios/Info.plist "$app/"
 for cut in regular medium semibold bold; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$app/fonts/"; done

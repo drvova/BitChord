@@ -1,0 +1,310 @@
+/// Talking to a Chromecast: how it is found, the messages it takes, and what comes of them. All of it without the
+/// connection itself, which is `net/chromecast.blood`. It is told to fetch what is heard here, as a DLNA speaker is.
+namespace bitchord.chromecast
+
+/// Google's own player for an address, which every Chromecast has.
+pub const APP: str = "CC1AD845"
+priv const CONNECTION: str = "urn:x-cast:com.google.cast.tp.connection"
+priv const HEARTBEAT: str = "urn:x-cast:com.google.cast.tp.heartbeat"
+priv const RECEIVER: str = "urn:x-cast:com.google.cast.receiver"
+priv const MEDIA: str = "urn:x-cast:com.google.cast.media"
+priv const US: str = "sender-0"
+priv const THEM: str = "receiver-0"
+
+/// Its addresses are "cast://192.168.1.7:8009", so that it can stand among the speakers.
+pub const SCHEME: str = "cast://"
+pub fn is(s: bitchord.speaker.Speaker) -> bool { s.transport.starts_with(SCHEME) }
+
+// ---- finding them, over multicast DNS
+
+/// Who offers "_googlecast._tcp.local"? The answer should come to whoever asks, and not to everybody.
+pub fn question() -> Vec<u8> {
+    let out: Vec<u8> = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+    for label in ["_googlecast", "_tcp", "local"] { out.push(label.len().to_u8()); for b in std.bytes.of_str(label) { out.push(b) } }
+    let end: [u8; 5] = [0, 0, 12, 128, 1]
+    for b in end { out.push(b) }
+    move out
+}
+
+priv fn u16_at(b: [u8], at: u64) -> u64 { if at + 2 > b.len { 0 } else { b[at].to_u64() * 256 + b[at + 1].to_u64() } }
+
+/// The name at `at`, as its labels each with the length in front, in small letters; and where it ends.
+priv fn name_at(b: [u8], from: u64) -> Option<(Vec<u8>, u64)> {
+    let out: Vec<u8> = []
+    let (at, end, jumps): (u64, u64, u64) = (from, 0, 0)
+    loop {
+        if at >= b.len { return .None }
+        let n = b[at].to_u64()
+        if n >= 192 {
+            // The rest is somewhere before.
+            if at + 2 > b.len || jumps > 16 { return .None }
+            if end == 0 { end = at + 2 }
+            at = u16_at(b, at) - 49152
+            jumps += 1
+            continue
+        }
+        if n > 63 || at + 1 + n > b.len || out.len() > 255 { return .None }
+        if n == 0 { return .Some((out, if end == 0 { at + 1 } else { end })) }
+        for i in at..at + 1 + n { let c = b[i]; out.push(if i > at && c >= 65 && c <= 90 { c + 32 } else { c }) }
+        at += 1 + n
+    }
+}
+
+/// The Chromecasts one answer tells of.
+pub fn answered(b: [u8]) -> Vec<bitchord.speaker.Speaker> {
+    let out: Vec<bitchord.speaker.Speaker> = []
+    if b.len < 12 || b[2] < 128 { return out }
+    let at: u64 = 12
+    for _ in 0..u16_at(b, 4) { let .Some((_, end)) = name_at(b, at) else { return out }; at = end + 4 }
+    let service = question()
+    let doors: Vec<(Vec<u8>, Vec<u8>, u64)> = []
+    let names: Vec<(Vec<u8>, str)> = []
+    let homes: Vec<(Vec<u8>, str)> = []
+    for _ in 0..std.num.min(u16_at(b, 6) + u16_at(b, 8) + u16_at(b, 10), 100) {
+        let .Some((of, end)) = name_at(b, at) else { break }
+        let (kind, n) = (u16_at(b, end), u16_at(b, end + 8))
+        let data = end + 10
+        if data + n > b.len { break }
+        match kind {
+            1 => if n == 4 { homes.push((of, "${b[data]}.${b[data + 1]}.${b[data + 2]}.${b[data + 3]}")) }
+            16 => names.push((of, called(b[data..data + n])))
+            33 => if n > 6 && ends_with(of, service[12..service.len() - 4]) && name_at(b, data + 6) is .Some((home, _)) { doors.push((of, home, u16_at(b, data + 4))) }
+            _ => ()
+        }
+        at = data + n
+    }
+    for (of, home, port) in doors {
+        let name = "Chromecast"
+        for (whose, text) in names { if whose == of && !text.is_empty() { name = text.clone() } }
+        for (whose, ip) in homes { if whose == home && port > 0 { out.push(bitchord.speaker.Speaker { name: name.clone(), transport: "$SCHEME$ip:$port" }); break } }
+    }
+    out
+}
+priv fn ends_with(all: Vec<u8>, end: [u8]) -> bool {
+    if all.len() + 1 < end.len { return false }
+    // `end` has the nothing that closes a name, `all` doesn't.
+    for i in 0..end.len - 1 { if all[all.len() + 1 - end.len + i] != end[i] { return false } }
+    true
+}
+/// The name somebody gave it: "fn=" in the text that goes with it.
+priv fn called(b: [u8]) -> str {
+    let at: u64 = 0
+    while at < b.len {
+        let n = b[at].to_u64()
+        if at + 1 + n > b.len { break }
+        let part = std.text.from_utf8_slice(b[at + 1..at + 1 + n]) ?? ""
+        if part.starts_with("fn=") { return part[3..part.len()].trim().clone() }
+        at += 1 + n
+    }
+    ""
+}
+
+// ---- the messages: Google's CastMessage as a protobuf, with its length in front
+
+priv struct Said { from: str = "", about: str = "", text: str = "" }
+
+priv fn number(mut out: Vec<u8>, n: u64) { let left = n; while left > 127 { out.push(((left & 127) | 128).to_u8()); left = left >> 7 }; out.push(left.to_u8()) }
+priv fn string(mut out: Vec<u8>, field: u64, text: str) { number(mut out, field * 8 + 2); number(mut out, text.len()); for b in std.bytes.of_str(text) { out.push(b) } }
+
+fn message(to: str, about: str, text: str) -> Vec<u8> {
+    // Version 1.0, which is number 0; and at the end that text follows, also 0. Both have to be there.
+    let body: Vec<u8> = [8, 0]
+    string(mut body, 2, US)
+    string(mut body, 3, to)
+    string(mut body, 4, about)
+    body.push(40)
+    body.push(0)
+    string(mut body, 6, text)
+    let n = body.len()
+    let out: Vec<u8> = [(n >> 24 & 255).to_u8(), (n >> 16 & 255).to_u8(), (n >> 8 & 255).to_u8(), (n & 255).to_u8()]
+    for b in body { out.push(b) }
+    out
+}
+
+priv fn number_at(b: [u8], mut at: u64) -> Option<u64> {
+    let out: u64 = 0
+    for i in 0..9 {
+        if at >= b.len { return .None }
+        let c = b[at].to_u64()
+        at += 1
+        out = out | ((c & 127) << (i * 7))
+        if c < 128 { return .Some(out) }
+    }
+    .None
+}
+priv fn opened(b: [u8]) -> Option<Said> {
+    let out = Said {}
+    let at: u64 = 0
+    while at < b.len {
+        let key = number_at(b, mut at) ?? return .None
+        match key & 7 {
+            0 => { let _ = number_at(b, mut at) ?? return .None }
+            2 => {
+                let n = number_at(b, mut at) ?? return .None
+                if n > b.len - at { return .None }
+                let text = b[at..at + n]
+                at += n
+                match key >> 3 { 2 => out.from = std.text.from_utf8_slice(text) ?? "", 4 => out.about = std.text.from_utf8_slice(text) ?? "", 6 => out.text = std.text.from_utf8_slice(text) ?? "", _ => () }
+            }
+            _ => return .None
+        }
+    }
+    .Some(out)
+}
+
+// ---- the conversation
+
+@derive(Copy, Eq, Show)
+pub enum Tone { Coming, Playing, Resting, Refused, Gone }
+
+pub struct Talk {
+    pub tone: Tone = .Coming
+    /// Of a hundred, when it has a volume that can be set.
+    pub loud: Option<u64> = .None
+    /// What is to be sent to it.
+    pub out: Vec<u8> = []
+    inbox: Vec<u8> = []
+    url: str = ""
+    /// Its player: the address of it, and which run of it.
+    at: str = ""
+    run: str = ""
+    muted: bool = false
+    /// Each request has a number, which is in the answer.
+    asked: u64 = 0
+    /// The request to play, whether it was agreed to, and what the playing goes by.
+    load: u64 = 0
+    loaded: bool = false
+    media: i64 = 0
+    /// The last request about the volume, until it is answered: older answers know an older one.
+    setting: u64 = 0
+    until: i64 = 0
+    heard: i64 = 0
+    pinged: i64 = 0
+}
+/// How long it may take to start its player, or to begin; how often it is asked whether it is there; and when it isn't.
+priv const COMES_MS: i64 = 30_000
+priv const PING_MS: i64 = 5_000
+priv const SILENT_MS: i64 = 16_000
+/// Theirs are at most 64 KB.
+priv const MOST: u64 = 262_144
+
+/// Has it play `url`. Times are in milliseconds, on any clock.
+pub fn begin(url: str, now: i64) -> Talk {
+    let t = Talk { url: url.clone(), heard: now, pinged: now, until: now + COMES_MS }
+    t.say(THEM, CONNECTION, "{\"type\":\"CONNECT\",\"origin\":{}}")
+    let _ = t.ask(THEM, RECEIVER, "\"type\":\"LAUNCH\",\"appId\":\"$APP\"")
+    t
+}
+priv fn Talk.say(mut t: Talk, to: str, about: str, text: str) { for b in message(to, about, text) { t.out.push(b) } }
+priv fn Talk.ask(mut t: Talk, to: str, about: str, what: str) -> u64 { t.asked += 1; t.say(to, about, "{\"requestId\":${t.asked},$what}"); t.asked }
+
+/// Has it fetch the sound anew: after a rest, what it has left of it is old.
+pub fn Talk.again(mut t: Talk, now: i64) {
+    if t.at.is_empty() || t.tone == .Refused || t.tone == .Gone { return }
+    let to = t.at.clone()
+    // The songs change under it, so it isn't told their names.
+    t.load = t.ask(to, MEDIA, "\"type\":\"LOAD\",\"sessionId\":${std.json.encode<str>(t.run)},\"autoplay\":true,\"media\":{\"contentId\":${std.json.encode<str>(t.url)},\"contentType\":\"audio/wav\",\"streamType\":\"LIVE\",\"metadata\":{\"metadataType\":0,\"title\":\"BitChord\"}}")
+    t.loaded = false
+    t.tone = .Coming
+    t.until = now + COMES_MS
+}
+
+pub fn Talk.volume(mut t: Talk, to: u64) {
+    let n = std.num.min(to, 100)
+    t.setting = t.ask(THEM, RECEIVER, "\"type\":\"SET_VOLUME\",\"volume\":{\"level\":${n / 100}.${n / 10 % 10}${n % 10}}")
+    if t.muted && n > 0 { t.muted = false; t.setting = t.ask(THEM, RECEIVER, "\"type\":\"SET_VOLUME\",\"volume\":{\"muted\":false}") }
+    if t.loud is .Some(_) { t.loud = .Some(n) }
+}
+
+/// Closes its player, and says goodbye.
+pub fn Talk.leave(mut t: Talk) {
+    if !t.run.is_empty() && t.tone != .Gone { let _ = t.ask(THEM, RECEIVER, "\"type\":\"STOP\",\"sessionId\":${std.json.encode<str>(t.run)}") }
+    if !t.at.is_empty() { let to = t.at.clone(); t.say(to, CONNECTION, "{\"type\":\"CLOSE\"}") }
+    t.say(THEM, CONNECTION, "{\"type\":\"CLOSE\"}")
+}
+
+/// Keeps the line warm, and says when nobody is there any more.
+pub fn Talk.tend(mut t: Talk, now: i64) {
+    if t.tone == .Refused || t.tone == .Gone { return }
+    if now - t.heard > SILENT_MS { t.tone = .Gone; return }
+    if t.tone == .Coming && now > t.until { t.tone = .Refused; return }
+    if now - t.pinged >= PING_MS { t.pinged = now; t.say(THEM, HEARTBEAT, "{\"type\":\"PING\"}") }
+}
+
+pub fn Talk.hear(mut t: Talk, bytes: [u8], now: i64) {
+    if bytes.len == 0 { return }
+    t.heard = now
+    for b in bytes { t.inbox.push(b) }
+    let at: u64 = 0
+    while t.inbox.len() - at >= 4 {
+        let n = u16_at(t.inbox, at) * 65536 + u16_at(t.inbox, at + 2)
+        if n > MOST { t.tone = .Gone; return }
+        if t.inbox.len() - at - 4 < n { break }
+        let said = opened(t.inbox[at + 4..at + 4 + n])
+        at += 4 + n
+        if said is .Some(s) { t.take(s, now) }
+    }
+    if at > 0 { t.inbox = t.inbox.slice(at, t.inbox.len()) }
+}
+
+priv fn text_of(n: std.json.DocNode, key: str) -> str { if n.get(key) is .Some(x) { x.as_str() ?? "" } else { "" } }
+
+priv fn Talk.take(mut t: Talk, s: Said, now: i64) {
+    let doc = try { std.json.Doc.parse(s.text)? } catch { std.json.Bad { .. } => return }
+    let root = doc.root()
+    let what = text_of(root, "type")
+    let answers: u64 = if root.get("requestId") is .Some(x) { x.as_u64() ?? 0 } else { 0 }
+    let ours = s.from == t.at && !t.at.is_empty()
+    if s.about == HEARTBEAT { if what == "PING" { let to = s.from.clone(); t.say(to, HEARTBEAT, "{\"type\":\"PONG\"}") } }
+    else if s.about == CONNECTION { if what == "CLOSE" && (ours || s.from == THEM) { t.tone = if t.loaded { .Gone } else { .Refused } } }
+    else if s.about == RECEIVER {
+        if what == "LAUNCH_ERROR" { t.tone = .Refused }
+        if what == "RECEIVER_STATUS" && root.get("status") is .Some(status) {
+            if answers != 0 && answers == t.setting { t.setting = 0 }
+            if status.get("volume") is .Some(v) && t.setting == 0 {
+                t.muted = if v.get("muted") is .Some(m) { m.as_bool() ?? false } else { false }
+                t.loud = if text_of(v, "controlType") != "fixed" && v.get("level") is .Some(l) && l.as_f64() is .Some(x) { .Some(std.f64.round(std.f64.clamp(x, 0.0, 1.0) * 100.0).to_u64()) } else { .None }
+            }
+            let (at, run) = ("", "")
+            if status.get("applications") is .Some(all) && all.is_array() {
+                let it = all.elems()
+                while it.next(all) is .Some(a) { if text_of(a, "appId") == APP { at = text_of(a, "transportId"); run = text_of(a, "sessionId") } }
+            }
+            if t.at.is_empty() {
+                if !at.is_empty() {
+                    t.at = at.clone()
+                    t.run = run
+                    t.say(at, CONNECTION, "{\"type\":\"CONNECT\",\"origin\":{}}")
+                    t.again(now)
+                }
+            } else if run != t.run { t.tone = if t.loaded { .Gone } else { .Refused } }
+        }
+    } else if s.about == MEDIA && ours {
+        let to_load = answers != 0 && answers == t.load
+        if to_load && !t.loaded && what != "MEDIA_STATUS" { if what == "LOAD_FAILED" || what == "LOAD_CANCELLED" || what.starts_with("INVALID_") || what == "ERROR" { t.tone = .Refused }; return }
+        if what != "MEDIA_STATUS" || !(t.loaded || to_load) { return }
+        let .Some(all) = root.get("status") else { return }
+        let .Some(one) = all.at(0) else { return }
+        let id: i64 = if one.get("mediaSessionId") is .Some(x) { x.as_i64() ?? 0 } else { 0 }
+        if to_load && !t.loaded { t.loaded = true; t.media = id } else if id != t.media { return }
+        // What it says of an end is one, whether it finished, failed or was given something else to play.
+        t.tone = match text_of(one, "playerState") { "PAUSED" => .Resting, "IDLE" => if text_of(one, "idleReason").is_empty() { .Playing } else { .Gone }, _ => .Playing }
+    }
+}
+
+/// How it is, as one number for other threads, and back.
+pub fn Talk.sum(t: Talk) -> u32 { (match t.tone { .Coming => 1, .Playing => 2, .Resting => 3, .Refused => 4, .Gone => 5 }) * 256 + (t.loud ?? 255).to_u32() }
+pub fn tone(sum: u32) -> Tone { match sum >> 8 { 1 => .Coming, 2 => .Playing, 3 => .Resting, 4 => .Refused, _ => .Gone } }
+pub fn loud(sum: u32) -> Option<u64> { if sum & 255 > 100 { .None } else { .Some((sum & 255).to_u64()) } }
+
+// ---- what the app asks for
+
+/// Plays `url` there. The answer comes when it plays.
+pub fn load(s: bitchord.speaker.Speaker, url: str) -> bitchord.speaker.Order { order(s, "Load", "$url?8") }
+/// Fetches it anew.
+pub fn anew(s: bitchord.speaker.Speaker) -> bitchord.speaker.Order { order(s, "Anew", "") }
+pub fn set_volume(s: bitchord.speaker.Speaker, to: u64) -> bitchord.speaker.Order { order(s, "Volume", "$to") }
+pub fn stop(s: bitchord.speaker.Speaker) -> bitchord.speaker.Order { order(s, "Stop", "") }
+/// Answers with its `sum` once that isn't `known` any more, or after a while.
+pub fn watch(s: bitchord.speaker.Speaker, known: u32) -> bitchord.speaker.Order { order(s, "Watch", "$known") }
+priv fn order(s: bitchord.speaker.Speaker, action: str, body: str) -> bitchord.speaker.Order { bitchord.speaker.Order { to: s.transport.clone(), action: action.clone(), body: body.clone() } }

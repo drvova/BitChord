@@ -1,0 +1,75 @@
+/// What a Chromecast does more than another speaker: it says how loud it is and whether it was paused or closed, by its
+/// own remote or by somebody else's app. `cast.blood` calls this for the one that plays.
+namespace bitchord.app
+
+struct Receiver {
+    /// It plays, or did.
+    up: bool = false
+    /// Paused over there. The music here then is too, until one of them goes on.
+    rests: bool = false
+    /// The request that waits for news, and what is known already.
+    watch: u32 = 0
+    known: u32 = 0
+}
+
+fn is_receiver(s: State) -> bool { if s.cast.to is .Some(one) { bitchord.chromecast.is(one) } else { false } }
+
+/// What the row of a speaker says under its name.
+pub fn State.about_speaker(s: State, at: u64) -> str {
+    let (_, on) = s.speakers()[at]
+    let receiver = bitchord.chromecast.is(s.cast.found[at])
+    if !on { return if receiver { "Chromecast" } else { "On your network" } }
+    if receiver && !s.cast.receiver.up { "Connecting…" } else { "Playing, a few seconds behind" }
+}
+
+fn tend_receiver(mut s: State, now: i64) needs { bitchord.audio.Player, bitchord.net.Net } {
+    if !is_receiver(s) { return }
+    if !s.cast.receiver.up {
+        // Starting its player takes it long, and that has a limit of its own.
+        s.cast.seen = now
+        if s.cast.request != 0 || s.cast.orders.len() > 0 { return }
+        s.cast.receiver.up = true
+    }
+    if s.cast.receiver.watch != 0 {
+        match bitchord.net.Net.check(s.cast.receiver.watch) {
+            .Waiting => ()
+            .Failed => s.cast.receiver.watch = 0
+            .Back { body } => {
+                s.cast.receiver.watch = 0
+                let sum = (std.num.parse_u64(std.text.from_utf8_slice(body) ?? "") ?? 0).to_u32()
+                if sum != 0 && sum != s.cast.receiver.known { s.cast.receiver.known = sum; news(mut s, sum); if s.cast.to is .None { return } }
+            }
+        }
+    }
+    if s.cast.receiver.rests {
+        s.cast.seen = now
+        if s.now.playing { go_on(mut s) }
+    }
+    if s.cast.receiver.watch == 0 && s.cast.to is .Some(one) {
+        let o = bitchord.chromecast.watch(one, s.cast.receiver.known)
+        s.cast.receiver.watch = bitchord.net.Net.start(o.to, o.body, bitchord.net.speaker(o.action))
+    }
+}
+
+priv fn news(mut s: State, sum: u32) needs { bitchord.audio.Player } {
+    // A volume that is on its way there is newer than one that comes from there.
+    if s.cast.wanted is .None && s.cast.orders.len() == 0 {
+        s.cast.loud = if bitchord.chromecast.loud(sum) is .Some(n) { .Some(n.to_f32() / 100.0) } else { .None }
+        set_volume(s)
+    }
+    match bitchord.chromecast.tone(sum) {
+        .Coming => ()
+        .Playing => if s.cast.receiver.rests { resume(mut s, true); go_on(mut s) }
+        .Resting => { s.cast.receiver.rests = true; if s.now.playing { resume(mut s, false) } }
+        .Refused => speaker_lost(mut s, "doesn't take it")
+        .Gone => speaker_lost(mut s, "stopped listening")
+    }
+}
+/// What it still had of the sound is old by now.
+priv fn go_on(mut s: State) {
+    s.cast.receiver.rests = false
+    if s.cast.to is .Some(one) { s.cast.orders.push(bitchord.chromecast.anew(one)) }
+}
+priv fn resume(mut s: State, on: bool) needs { bitchord.audio.Player } {
+    if s.loading { s.now.playing = on } else { bitchord.audio.Player.play(on); s.now = bitchord.audio.now() }
+}

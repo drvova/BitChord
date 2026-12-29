@@ -1,0 +1,93 @@
+/// The line to a Chromecast, which `chromecast.c` keeps on a thread of its own: `core/chromecast.blood` is what is said on it.
+/// The app gives it orders as it does to other speakers, with `Net.start`.
+namespace bitchord.net
+
+priv extern service Receiver {
+    /// Whether this device has TLS that would talk to one.
+    fn can() -> bool = "bc_net_cast_can"
+    fn find(mut out: [u8]) -> u64 = "bc_net_cast_find"
+    fn dial(ip: u32, port: u32, url: [u8]) -> u32 = "bc_net_cast_dial"
+    fn hang_up() = "bc_net_cast_hang_up"
+    fn say(what: i32) = "bc_net_cast_say"
+    fn wait(call: u32, known: u32, ms: u32) -> u32 = "bc_net_cast_wait"
+}
+/// The thread's end of it.
+priv extern service Ear {
+    fn open(ip: u32, port: u32) -> bool = "bc_net_cast_open"
+    fn read(mut out: [u8], ms: u32) -> i64 = "bc_net_cast_read"
+    fn write(data: [u8]) -> bool = "bc_net_cast_write"
+    fn due(call: u32) -> i32 = "bc_net_cast_due"
+    fn note(call: u32, sum: u32) = "bc_net_cast_note"
+}
+/// As in chromecast.c.
+priv const OVER: i32 = -2
+priv const ANEW: i32 = 101
+
+/// What a move of the slider waits at most.
+priv const HEAR_MS: u32 = 100
+priv const WATCH_MS: u32 = 5_000
+
+/// Those that the system finds by itself, where it is the one to ask.
+priv fn receivers() -> Vec<bitchord.speaker.Speaker> needs { Receiver } {
+    let room = std.Vec.filled<u8>(8192, 0)
+    let n = Receiver.find(mut room)
+    let out: Vec<bitchord.speaker.Speaker> = []
+    for line in (std.text.from_utf8_slice(room[0..n]) ?? "").split("\n") {
+        let at = line.find("\t") ?? continue
+        out.push(bitchord.speaker.Speaker { name: line[0..at].clone(), transport: "${bitchord.chromecast.SCHEME}${line[at + 1..line.len()]}" })
+    }
+    out
+}
+
+/// Only what is at home: nobody vouches for its certificate.
+priv fn is_at_home(address: str) -> bool {
+    let ip = bitchord.speaker.ip(address)
+    ip != 0 && http.is_private("${ip >> 24}.${ip >> 16 & 255}.${ip >> 8 & 255}.${ip & 255}")
+}
+
+/// Carries out one of `bitchord.chromecast`'s orders. An empty answer is a no.
+priv fn receive(address: str, action: str, body: str) -> Vec<u8> needs { Receiver } {
+    match action {
+        "Load" => {
+            let port = std.num.parse_u64(address[(address.find_from(":", 7) ?? address.len() - 1) + 1..address.len()]) ?? 0
+            if !is_at_home(address) || port == 0 || port > 65535 { return [] }
+            let call = Receiver.dial(bitchord.speaker.ip(address), port.to_u32(), std.bytes.of_str(body))
+            if call == 0 { return [] }
+            let sum: u32 = 0
+            loop {
+                sum = Receiver.wait(call, sum, WATCH_MS)
+                match bitchord.chromecast.tone(sum) { .Coming => (), .Playing | .Resting => return std.bytes.of_str("ok"), .Refused | .Gone => return [] }
+            }
+        }
+        "Anew" => Receiver.say(ANEW)
+        "Volume" => Receiver.say((std.num.parse_i64(body) ?? -1).to_i32())
+        "Stop" => Receiver.hang_up()
+        "Watch" => return std.bytes.of_str("${Receiver.wait(0, (std.num.parse_u64(body) ?? 0).to_u32(), WATCH_MS)}")
+        _ => return []
+    }
+    std.bytes.of_str("ok")
+}
+
+/// `chromecast.c` calls this on the line's own thread, and closes it afterwards.
+@export("bc_net_cast_run")
+pub fn cast(ip: u32, port: u32, url: [u8], call: u32) {
+    provide { Ear, std.sys.Clock.Live } {
+        if !Ear.open(ip, port) { return }
+        let t = bitchord.chromecast.begin(std.text.from_utf8_slice(url) ?? "", (std.sys.Clock.now() / 1_000_000).to_i64())
+        let room = std.Vec.filled<u8>(16384, 0)
+        let known: u32 = 0
+        loop {
+            let now = (std.sys.Clock.now() / 1_000_000).to_i64()
+            let what = Ear.due(call)
+            if what == OVER { t.leave(); let _ = Ear.write(t.out); return }
+            if what == ANEW { t.again(now) } else if what >= 0 { t.volume(what.to_u64()) }
+            t.tend(now)
+            if t.out.len() > 0 { if !Ear.write(t.out) { return }; t.out = [] }
+            if t.sum() != known || what >= 0 { known = t.sum(); Ear.note(call, known) }
+            if t.tone == .Refused || t.tone == .Gone { t.leave(); let _ = Ear.write(t.out); return }
+            let n = Ear.read(mut room, HEAR_MS)
+            if n < 0 { return }
+            t.hear(room[0..n.to_u64()], (std.sys.Clock.now() / 1_000_000).to_i64())
+        }
+    }
+}

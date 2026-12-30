@@ -1,7 +1,7 @@
 namespace bitchord.sway_tests
 
 /// `w` after `n` looks at a phone held like that.
-priv fn held(mut w: bitchord.app.Sway, x: f32, y: f32, n: u64) { for _ in 0..n { let _ = w.feel(x, y) } }
+priv fn held(mut w: bitchord.app.Sway, x: f32, y: f32, n: u64) { for _ in 0..n { let _ = w.feel(x, y, 16) } }
 
 test "sway: a tilt moves the cover, and however the phone is held it comes back" {
     let w = bitchord.app.Sway.new()
@@ -11,17 +11,29 @@ test "sway: a tilt moves the cover, and however the phone is held it comes back"
     held(mut w, -0.2, 0.8, 30)
     assert w.x > 0.4 && w.x <= 1.0 && std.f32.abs(w.y) < 0.02
     held(mut w, 0.0, 0.8, 400)
-    assert std.f32.abs(w.x) < 0.05
+    assert std.f32.abs(w.x) < 0.1
     held(mut w, 0.0, 0.95, 30)
     assert w.y > 0.2
-    held(mut w, 0.0, 0.95, 900)
-    assert std.f32.abs(w.y) < 0.05
+    held(mut w, 0.0, 0.95, 1500)
+    assert std.f32.abs(w.y) < 0.1
     // Never further than the cover is larger.
     held(mut w, -1.0, -1.0, 40)
     assert w.x <= 1.0 && w.y >= -1.0
     // It says when there is nothing more to draw.
     held(mut w, 0.0, 0.5, 2000)
-    assert !w.feel(0.0, 0.5)
+    assert !w.feel(0.0, 0.5, 16)
+}
+
+test "sway: nearly upright, a tilt still shows" {
+    // Turned by twenty degrees, as high as a phone is held, lying back and close to upright.
+    for lies in [true, false] {
+        let x: f32 = if lies { -0.24 } else { -0.09 }
+        let y: f32 = if lies { 0.707 } else { 0.966 }
+        let w = bitchord.app.Sway.new()
+        held(mut w, 0.0, y, 20)
+        held(mut w, x, y, 30)
+        assert w.x > 0.7 && w.x <= 1.0
+    }
 }
 
 test "sway: on its side, a tilt to the right is still one to the right" {

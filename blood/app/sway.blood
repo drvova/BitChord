@@ -11,6 +11,9 @@ pub struct Sway {
     /// The phone is being asked, and how often it had nothing to say yet.
     priv on: bool = false
     priv unheard: u8 = 0
+    priv moves: bool = false
+    /// When it is asked again.
+    priv next: i64 = 80
     /// Counts pictures while it moves, for the lights, which are slower.
     priv beat: u8 = 0
     /// The system was told that things should move less.
@@ -25,23 +28,31 @@ priv const LARGER: f32 = 1.03
 priv const PER_LEAN: f32 = 2.9
 /// Between two pictures while it moves, and between two looks at the phone while it doesn't.
 priv const MOVING_MS: i64 = 16
-priv const RESTING_MS: i64 = 120
+priv const RESTING_MS: i64 = 80
+/// Held another way for about this long, that is how it is held.
+priv const USED_TO_MS: f32 = 4000.0
+/// The nearer the phone is to upright, the less of up changes when it is turned. Made up for down to here: below, it would be the hand's
+/// trembling that is made larger.
+priv const LEAST: f32 = 0.3
 
-/// The phone says that up is `x` to its right and `y` to its top, 1 being all of it. True while the cover is still on its way.
-pub fn Sway.feel(mut w: Sway, x: f32, y: f32) -> bool {
+/// The phone says that up is `x` to its right and `y` to its top, 1 being all of it, `ms` after it last did. True while the cover is
+/// still on its way.
+pub fn Sway.feel(mut w: Sway, x: f32, y: f32, ms: i64) -> bool {
     // On its side, up is along the other edge.
     let (x, y) = if std.f32.abs(x) > std.f32.abs(y) && std.f32.abs(x) > 0.6 { if x > 0.0 { (-y, x) } else { (y, -x) } } else { (x, y) }
     let (hx, hy) = w.held ?? (x, y)
-    // Held another way for some seconds, that is how it is held.
-    let hx = hx + (x - hx) * 0.008
-    let hy = hy + (y - hy) * 0.008
+    let used = std.f32.min(ms.to_f32() / USED_TO_MS, 1.0)
+    let hx = hx + (x - hx) * used
+    let hy = hy + (y - hy) * used
     w.held = .Some((hx, hy))
-    w.go(std.f32.clamp((hx - x) * PER_LEAN, -1.0, 1.0), std.f32.clamp((y - hy) * PER_LEAN, -1.0, 1.0))
+    let much = PER_LEAN / std.f32.max(std.f32.sqrt(std.f32.max(1.0 - hy * hy, 0.0)), LEAST)
+    w.go(std.f32.clamp((hx - x) * much, -1.0, 1.0), std.f32.clamp((y - hy) * much, -1.0, 1.0))
 }
 priv fn Sway.go(mut w: Sway, x: f32, y: f32) -> bool {
     let far = std.f32.max(std.f32.abs(x - w.x), std.f32.abs(y - w.y))
-    // Less than a third of a pixel.
-    if far < 0.02 { return false }
+    // It stops within a third of a pixel, and a hand that trembles doesn't set it off again.
+    w.moves = far > (if w.moves { 0.02 } else { 0.07 })
+    if !w.moves { return false }
     w.x += (x - w.x) * 0.18
     w.y += (y - w.y) * 0.18
     true
@@ -69,7 +80,8 @@ fn tend_sway(mut s: State, host: u64) -> i64 needs { ui.WindowHost, bitchord.aud
     let up: [f32; 2] = [0.0; 2]
     if bitchord.audio.Player.lean(true, mut up) {
         s.sway.unheard = 0
-        return if s.sway.feel(up[0], up[1]) { MOVING_MS } else { RESTING_MS }
+        s.sway.next = if s.sway.feel(up[0], up[1], s.sway.next) { MOVING_MS } else { RESTING_MS }
+        return s.sway.next
     }
     // It takes a moment, and what isn't a phone never says it.
     if s.sway.unheard >= 10 { return 0 }

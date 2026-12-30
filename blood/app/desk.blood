@@ -174,9 +174,11 @@ priv fn side(s: State, mut v: ui.View<Msg>, height: f32) {
 priv fn dock(s: State, mut v: ui.View<Msg>, song: u64, full: f32) {
     let still = v.style(ui.Style { blocks_input: false })
     v.col("bars", ui.Box { h: .Fill, justify: .End, style: still }) { mut v =>
-        let ground = v.style(ui.Style { bg: .Some(grey(s, if s.bright() { 0.02 } else { 0.075 })) })
-        v.col("mini", ui.Box { h: .Fixed { pt: DOCK }, style: ground }) { mut v =>
+        let (from, to) = if s.bright() { (ui.Color.srgb(252, 252, 253, 1.0), ui.Color.srgb(240, 240, 243, 1.0)) } else { (ui.Color.srgb(29, 29, 31, 1.0), ui.Color.srgb(17, 17, 18, 1.0)) }
+        let ground = v.style(ui.Style { bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: 0.0 }) })
+        v.stack("mini", ui.Box { h: .Fixed { pt: DOCK }, style: ground }) { mut v =>
             v.on_click(.Nothing)
+            coated(s, mut v, full, DOCK)
             seam(s, mut v, "line", false)
             let ends = std.f32.clamp((full - 32.0) * 0.28, 236.0, 400.0)
             let mid = full - 32.0 - 2.0 * ends
@@ -340,7 +342,7 @@ priv fn play_face(s: State, mut v: ui.View<Msg>, key: str, pressed: f32) {
 priv const GAUGE: f32 = 32.0
 /// Where the song is, as on the scale of a tuner: a dark window with marks, lit as far as the needle.
 priv fn gauge(s: State, mut v: ui.View<Msg>, width: f32, at: f32) {
-    v.stack("window", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: GAUGE }, style: v.style(ui.Style { radius: 9.0, ..well(s) }) }) { mut v =>
+    v.stack("window", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: GAUGE }, style: v.style(ui.Style { radius: 9.0, border: .None, border_w: 0.0, ..well(s) }) }) { mut v =>
         v.canvas_static("marks", ui.Size { w: width, h: GAUGE }) { mut c =>
             let edge: f32 = 12.0
             let n = ((width - 2.0 * edge) / 7.0).to_u64()
@@ -351,9 +353,11 @@ priv fn gauge(s: State, mut v: ui.View<Msg>, width: f32, at: f32) {
                 let half: f32 = if i % 10 == 0 { 7.0 } else if i % 5 == 0 { 5.0 } else { 3.0 }
                 c.line(ui.canvas.Pt.new(to, GAUGE / 2.0 - half), ui.canvas.Pt.new(to, GAUGE / 2.0 + half), ui.canvas.StrokeStyle { width: 1.75, ink: white(s, if to <= x { 0.9 } else { 0.22 }), caps: ui.CAP_ROUND })
             }
-            for (wide, much) in [(13.0f32, 0.07f32), (8.0, 0.12), (4.5, 0.24)] { c.line(ui.canvas.Pt.new(x, 1.5 + wide / 2.0), ui.canvas.Pt.new(x, GAUGE - 1.5 - wide / 2.0), ui.canvas.StrokeStyle { width: wide, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], much), caps: ui.CAP_ROUND }) }
-            c.line(ui.canvas.Pt.new(x, 5.5), ui.canvas.Pt.new(x, GAUGE - 5.5), ui.canvas.StrokeStyle { width: 2.5, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0), caps: ui.CAP_ROUND })
         }
+        sunk(s, mut v, width)
+        let x = 12.0 + (width - 24.0) * at
+        if !s.gallery.metal.glow.is_none() { v.col("lit", ui.Box { pad: ui.Insets { left: x - 12.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v => v.image_styled("glow", ui.Size { w: 24.0, h: GAUGE }, s.gallery.metal.glow, v.style(ui.Style { opacity: if s.bright() { 0.6 } else { 0.85 } })) } }
+        v.canvas_static("needle", ui.Size { w: width, h: GAUGE }) { mut c => c.line(ui.canvas.Pt.new(x, 6.5), ui.canvas.Pt.new(x, GAUGE - 5.0), ui.canvas.StrokeStyle { width: 2.5, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0), caps: ui.CAP_ROUND }) }
         if !s.gallery.metal.glass.is_none() { v.image_styled("glass", ui.Size { w: width, h: GAUGE }, s.gallery.metal.glass, v.style(ui.Style { radius: 9.0 })) }
     }
 }

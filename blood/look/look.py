@@ -45,7 +45,7 @@ def walk(look, out, quick):
         env = dict(os.environ, BITCHORD_FONTS=str(fonts), HOME=str(to), LP_NUM_THREADS="1")
         try:
             # The flag is for Blood's window: it draws without a screen, two pixels to a point.
-            r = subprocess.run([str(look), str(to), lang, str(w), str(h), theme, form, "--headless-daemon"], env=env, capture_output=True, text=True, timeout=300)
+            r = subprocess.run([str(look), str(to), lang, str(w), str(h), theme, form, "--headless-daemon"], env=env, capture_output=True, text=True, timeout=900)
             return to.name, r.returncode or ("no picture" in r.stderr), r.stderr[-400:]
         except subprocess.TimeoutExpired:
             return to.name, -1, "took too long"

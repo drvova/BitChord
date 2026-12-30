@@ -242,11 +242,13 @@ priv fn capped(s: State, mut v: ui.View<Msg>, w: f32, h: f32, at: f32, up: bool,
     let (cw, ch) = if up { (broad, CAP) } else { (CAP, broad) }
     let (x, y) = if up { ((w - broad) / 2.0, to - CAP / 2.0) } else { (to - CAP / 2.0, (h - broad) / 2.0) }
     let (from, foot) = if day { (ui.Color.srgb(255, 255, 255, 1.0), ui.Color.srgb(222, 222, 228, 1.0)) } else { (ui.Color.srgb(86, 86, 91, 1.0), ui.Color.srgb(46, 46, 50, 1.0)) }
+    let made = s.gallery.metal.caps[if day { 2 } else { 0 } + if up { 0 } else { 1 }]
     let cap = v.style(ui.Style { radius: 6.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to: foot, vertical: true, rim_alpha: if day { 0.0 } else { 0.22 } }), border: .Some(ui.Color.srgb(0, 0, 0, if day { 0.16 } else { 0.5 })), border_w: 0.5, shadow_blur: 8.0, shadow_dy: 3.0, shadow_alpha: if day { 0.22 } else { 0.55 } })
     v.col("at", ui.Box { pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
-        v.row("cap", ui.Box { w: .Fixed { pt: cw }, h: .Fixed { pt: ch }, align: .Center, justify: .Center, style: cap }) { mut v =>
+        v.stack("cap", ui.Box { w: .Fixed { pt: cw }, h: .Fixed { pt: ch }, style: cap }) { mut v =>
+            if !made.is_none() { v.image("made", ui.Size { w: cw, h: ch }, made) }
             let line = v.style(ui.Style { radius: 1.0, bg: .Some(if held { ui.Color.srgb(255, 92, 100, 1.0) } else if day { ui.Color.srgb(40, 40, 44, 1.0) } else { ui.Color.srgb(255, 255, 255, 0.92) }) })
-            v.rect("line", ui.Box { w: .Fixed { pt: if up { cw - 12.0 } else { 2.0 } }, h: .Fixed { pt: if up { 2.0 } else { ch - 12.0 } }, style: line })
+            v.row("mid", ui.Box { w: .Fixed { pt: cw }, h: .Fixed { pt: ch }, align: .Center, justify: .Center }) { mut v => v.rect("line", ui.Box { w: .Fixed { pt: if up { cw - 12.0 } else { 2.0 } }, h: .Fixed { pt: if up { 2.0 } else { ch - 12.0 } }, style: line }) }
         }
     }
 }

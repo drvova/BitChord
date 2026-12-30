@@ -124,6 +124,7 @@ pub enum Msg {
     Covers { mobile: bool }
     /// One of the switches in `switches.blood`.
     Flip { what: Switch }
+    Wording { to: Wording }
     /// Opens the system's page where the player over the lock screen is allowed.
     LockAsk
     /// The pictures of a music video: `clip.blood`.
@@ -357,7 +358,7 @@ pub struct State {
     pub radio: bool = true
     priv ahead: Asked = Asked {}
     priv suggested: Vec<u64> = []
-    priv words: Asked = Asked {}
+    pub words: Words = Words {}
     /// The lyrics found last, as they came, and the song they are for.
     priv found: str = ""
     priv found_for: str = ""
@@ -424,6 +425,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
     feel(s, felt)
     match move msg {
         .Flip { what } => flip(mut s, what)
+        .Wording { to } => word_it(mut s, to)
         .LockAsk => s.wrist.orders.push("lock")
         .Tick => {
             s.ticking = false
@@ -432,7 +434,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             s.coming.turn(me)
             tend_exact(mut s)
             if s.wrist.on { tend_wrist(mut s, bitchord.net.Line.now()) } else { tick(mut s); find_place(mut s); tend_studies(mut s); tend_plan(mut s) }
-            tend_words(mut s)
+            tend_words(mut s, bitchord.net.Line.now())
             tend_meaning(mut s)
             tend_ahead(mut s)
             tend_saving(mut s)

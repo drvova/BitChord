@@ -57,6 +57,7 @@ pub fn State.feel_of(s: State, msg: Msg) -> Option<Feel> {
         .SaveOnWifi => flips(s.away.wifi_only)
         .Lean { mobile } => flips(if mobile { s.lean_mobile } else { s.lean })
         .Flip { what } => flips(s.has(what))
+        .Wording { .. } => .Some(.Select)
         _ => .None
     }
 }

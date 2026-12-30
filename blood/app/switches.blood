@@ -13,12 +13,14 @@ pub enum Switch {
     LockClock
     LockButtons
     LockAwake
+    /// Lyrics with whole lines give way to some that light up each word.
+    WordByWord
 }
-priv const SWITCHES: [Switch; 7] = [.Feels, .Nerds, .Lock, .LockPaused, .LockClock, .LockButtons, .LockAwake]
+priv const SWITCHES: [Switch; 8] = [.Feels, .Nerds, .Lock, .LockPaused, .LockClock, .LockButtons, .LockAwake, .WordByWord]
 
 /// As it is in the settings, so it has to stay what it is.
 priv fn Switch.key(c: Switch) -> str {
-    match c { .Feels => "feels", .Nerds => "nerds", .Lock => "lock", .LockPaused => "lock-paused", .LockClock => "lock-clock", .LockButtons => "lock-buttons", .LockAwake => "lock-awake" }
+    match c { .Feels => "feels", .Nerds => "nerds", .Lock => "lock", .LockPaused => "lock-paused", .LockClock => "lock-clock", .LockButtons => "lock-buttons", .LockAwake => "lock-awake", .WordByWord => "word-by-word" }
 }
 /// How it is until somebody touches it.
 priv fn Switch.at_first(c: Switch) -> bool { c == .Feels || c == .LockClock || c == .LockButtons }

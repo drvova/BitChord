@@ -1,4 +1,4 @@
-/// What the playing song leads to: its lyrics, and more songs like it for the end of the queue.
+/// What the playing song leads to: more songs like it for the end of the queue.
 namespace bitchord.app
 
 /// One question about a song at a time.
@@ -7,9 +7,6 @@ priv struct Asked {
     video: str = ""
     request: u32 = 0
     tries: u64 = 0
-    /// Lyrics: which of the places in `ask_words` is asked, and where the first of KuGou's two answers led.
-    step: u64 = 0
-    link: str = ""
     done: bool = false
 }
 
@@ -25,47 +22,6 @@ fn turn_to(mut a: Asked, video: str, mut dropped: Vec<u32>) {
     if a.video == video { return }
     if a.request != 0 { dropped.push(a.request) }
     a = Asked { video: video.clone() }
-}
-
-/// Those that know each word first, then LRCLIB, exactly and then widely, and KuGou, whose lines are rougher.
-priv fn ask_words(one: bitchord.library.Song, asked: Asked, seconds: f64) -> str {
-    match asked.step {
-        0 => bitchord.words.plus(one.title, one.artist, seconds)
-        1 => bitchord.lrclib.exact(one.title, one.artist, seconds)
-        2 => bitchord.lrclib.search(one.title, one.artist)
-        _ => if asked.link.is_empty() { bitchord.words.kugou(one.title, one.artist, seconds) } else { asked.link.clone() }
-    }
-}
-
-/// Finds the lyrics of an online song that is playing. Files that came from elsewhere are not asked
-/// about: what is in someone's own library stays there.
-fn tend_words(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
-    let .Some(song) = s.song() else { return }
-    turn_to(mut s.words, if of_addon(s.songs[song].far) { s.songs[song].far.clone() } else { number(s.songs[song]) }, mut s.online.dropped)
-    // The length tells versions apart, so it waits for that.
-    if s.words.video.is_empty() || s.words.done || s.loading || s.now.live || s.now.duration <= 0.0 || s.lyrics.len() > 0 { return }
-    let one = s.songs[song]
-    if s.words.request == 0 {
-        s.words.request = bitchord.net.Net.start(ask_words(one, s.words, s.now.duration), "", "")
-        return
-    }
-    let body = match bitchord.net.Net.check(s.words.request) { .Waiting => return, .Failed => [], .Back { body } => body }
-    s.words.request = 0
-    let found = match s.words.step {
-        0 => bitchord.words.read_plus(body)
-        3 => {
-            // The words are a second question away.
-            if s.words.link.is_empty() { s.words.link = bitchord.words.found(body, s.now.duration); if !s.words.link.is_empty() { return } }
-            bitchord.words.read_kugou(body)
-        }
-        _ => bitchord.lrclib.synced(body, s.now.duration)
-    }
-    if found.is_empty() { s.words.step += 1; s.words.done = s.words.step == 4; return }
-    s.words.done = true
-    s.lyrics = bitchord.lyrics.parse(found)
-    s.found_for = s.words.video.clone()
-    s.found = found
-    keep_words(s)
 }
 
 /// Puts songs like the ones in it at the end of an online queue, before it runs out.

@@ -411,6 +411,11 @@ It goes from YouTube Music too, everywhere.
 Sleep timer
 What you hear
 From the file to the output
+Lyrics sources
+Asked from the top until one has the song
+Choose lyrics
+They are asked for this song
+Lyrics timing
 Songs keep their pitch
 Language
 Translate lyrics
@@ -447,6 +452,7 @@ Play the music video
 Share
 Copy link
 Song details
+Ask {} earlier
 Rename playlist
 Cancel
 Keep on this device
@@ -548,7 +554,11 @@ look footer
 The player keeps the colours of the cover.
 lyrics heading
 LYRICS
+Look on for word by word
+Timing
 Translate to
+lyrics footer
+The first place that has the song is taken. Each one asked gets its title, artist and length. Looking on finds more songs that light up word by word, and asks more places.
 history heading
 WHAT YOU LISTEN TO
 Remember what I play
@@ -845,6 +855,17 @@ Pairing code
 Look again
 Install
 Done
+As written
+{} has no lyrics for this song
+Not asked
+Asking…
+On show now
+Has none for this song
+Half a second later
+A tenth later
+A tenth earlier
+Half a second earlier
+None
 No watch connected
 A party plays on the phone
 A live broadcast plays on the phone

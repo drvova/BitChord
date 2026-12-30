@@ -1,0 +1,180 @@
+/// The lyrics of the playing song: where they are asked for, in which order, and how far they are shifted.
+namespace bitchord.app
+
+pub struct Words {
+    /// The places in the order they are asked, and how much later than written lines are shown, in milliseconds.
+    pub turns: Vec<bitchord.sources.Turn> = bitchord.sources.usual()
+    pub shift: i64 = 0
+    /// The song it is about, "" for none.
+    video: str = ""
+    request: u32 = 0
+    since: i64 = 0
+    /// Which of the places is asked, how often it has been, and where its first answer led.
+    at: u64 = 0
+    step: u64 = 0
+    link: str = ""
+    done: bool = false
+    /// The one the listener wants them from, and the one they are from.
+    only: Option<bitchord.sources.Source> = .None
+    pub from: Option<bitchord.sources.Source> = .None
+    /// Whole lines are on show, and one that knows each word is looked for.
+    spare: bool = false
+    missed: Vec<bitchord.sources.Source> = []
+}
+
+@derive(Copy, Eq, Show)
+pub enum Wording {
+    /// Asks this place for the playing song.
+    From { source: bitchord.sources.Source }
+    /// Whether a place is asked at all, and that it is asked before the one above it.
+    Ask { source: bitchord.sources.Source }
+    Raise { source: bitchord.sources.Source }
+    Later { by: i64 }
+    OnTime
+}
+/// `MIN_LYRICS_OFFSET_MS` to `MAX_LYRICS_OFFSET_MS`.
+priv const MOST_SHIFT: i64 = 5000
+/// How long a place may take. The next one may know them too.
+priv const PATIENCE_MS: i64 = 8000
+
+fn word_it(mut s: State, to: Wording) needs { bitchord.net.Net, std.sys.Fs } {
+    match to {
+        .From { source } => {
+            if s.words.request != 0 { s.online.dropped.push(s.words.request) }
+            s.words = Words { turns: s.words.turns.clone(), shift: s.words.shift, video: s.words.video.clone(), from: s.words.from, missed: s.words.missed.clone(), only: .Some(source) }
+            return
+        }
+        .Ask { source } => for i in 0..s.words.turns.len() { if s.words.turns[i].source == source { s.words.turns[i].on = !s.words.turns[i].on } }
+        .Raise { source } => for i in 1..s.words.turns.len() { if s.words.turns[i].source == source {
+            let above = s.words.turns[i - 1]
+            s.words.turns[i - 1] = s.words.turns[i]
+            s.words.turns[i] = above
+            break
+        } }
+        .Later { by } => s.words.shift = std.num.clamp(s.words.shift + by, 0 - MOST_SHIFT, MOST_SHIFT)
+        .OnTime => s.words.shift = 0
+    }
+    keep(s)
+}
+
+fn State.save_words(s: State) -> str {
+    let order = bitchord.sources.save(s.words.turns)
+    "${if order == bitchord.sources.save(bitchord.sources.usual()) { "" } else { " lyrics=$order" }}${if s.words.shift == 0 { "" } else { " lyrics-shift=${s.words.shift}" }}"
+}
+fn State.shift_words(mut s: State, ms: i64) { if ms >= 0 - MOST_SHIFT && ms <= MOST_SHIFT { s.words.shift = ms } }
+
+/// Where in the lyrics the song is, in milliseconds.
+pub fn State.sung_at(s: State) -> u64 { std.num.max((s.now.position * 1000.0).to_i64() - s.words.shift, 0).to_u64() }
+/// Where in the song a line is, from 0 to 1.
+fn State.place_of(s: State, time_ms: u64) -> f32 { (std.num.max(time_ms.to_i64() + s.words.shift, 0).to_f64() / 1000.0 / std.num.max(s.now.duration, 1.0)).to_f32() }
+/// "+0.5 s", which is later.
+fn State.shift_name(s: State) -> str {
+    let x = s.words.shift
+    if x == 0 { return "As written" }
+    let far = if x < 0 { 0 - x } else { x }
+    "${if x < 0 { "−" } else { "+" }}${far / 1000}.${far % 1000 / 100} s"
+}
+
+/// Finds the lyrics of an online song that is playing. Files that came from elsewhere are not asked
+/// about: what is in someone's own library stays there.
+fn tend_words(mut s: State, now: i64) needs { bitchord.net.Net, std.sys.Fs } {
+    let .Some(song) = s.song() else { return }
+    let video = if of_addon(s.songs[song].far) { s.songs[song].far.clone() } else { number(s.songs[song]) }
+    if video != s.words.video {
+        if s.words.request != 0 { s.online.dropped.push(s.words.request) }
+        s.words = Words { turns: s.words.turns.clone(), shift: s.words.shift, video }
+    }
+    // The length tells versions apart, so it waits for that.
+    if s.words.video.is_empty() || s.loading || s.now.live || s.now.duration <= 0.0 { return }
+    let wanted = s.words.only is .Some(_)
+    if s.lyrics.len() == 0 && s.found_for == s.words.video && !s.found.is_empty() {
+        // The same song once more.
+        s.lyrics = bitchord.lyrics.parse(s.found)
+    }
+    if s.words.done || (s.lyrics.len() > 0 && !wanted && !s.words.spare) { return }
+    let .Some(source) = s.asked_now() else {
+        s.words.done = true
+        if s.words.only is .Some(x) { s.say("${x.name()} has no lyrics for this song") }
+        return
+    }
+    if s.words.spare && !source.fine() { s.words.at += 1; return }
+    let title = s.songs[song].title.clone()
+    let artist = s.songs[song].artist.clone()
+    if s.words.request == 0 {
+        let url = if s.words.link.is_empty() { bitchord.sources.ask(source, title, artist, s.now.duration, s.words.step > 0) } else { s.words.link.clone() }
+        s.words.request = bitchord.net.Net.start(url, "", "")
+        s.words.since = now
+        return
+    }
+    let body: Vec<u8> = []
+    match bitchord.net.Net.check(s.words.request) {
+        .Waiting => {
+            if now - s.words.since < PATIENCE_MS { return }
+            s.online.dropped.push(s.words.request)
+        }
+        .Failed => ()
+        .Back { body: got } => body = got
+    }
+    s.words.request = 0
+    match bitchord.sources.hear(source, s.words.step, body, title, artist, s.now.duration) {
+        .There { url } => { s.words.link = url; s.words.step += 1 }
+        .Again => s.words.step += 1
+        .Nothing => { s.words.missed.push(source); next_source(mut s) }
+        .Words { lrc } => {
+            let whole = !bitchord.sources.by_word(lrc)
+            if s.words.spare && whole { next_source(mut s); return }
+            s.lyrics = bitchord.lyrics.parse(lrc)
+            s.found_for = s.words.video.clone()
+            s.found = lrc
+            s.words.from = .Some(source)
+            keep_words(s)
+            if whole && !wanted && s.has(.WordByWord) { s.words.spare = true; next_source(mut s) } else { s.words.done = true }
+        }
+    }
+}
+priv fn next_source(mut s: State) { s.words.at += 1; s.words.step = 0; s.words.link = "" }
+/// The place whose turn it is.
+priv fn State.asked_now(s: State) -> Option<bitchord.sources.Source> {
+    if s.words.only is .Some(x) { return if s.words.at == 0 { .Some(x) } else { .None } }
+    let left = s.words.at
+    for t in s.words.turns { if t.on { if left == 0 { return .Some(t.source) }; left -= 1 } }
+    .None
+}
+/// Whether there is something to look after.
+fn State.asks_words(s: State) -> bool { s.words.request != 0 }
+
+/// Which places are asked, in their order.
+fn source_rows(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    for i in 0..s.words.turns.len() {
+        let t = s.words.turns[i]
+        out.push(Choice { glyph: if t.on { .Check } else { .TakeOut }, label: t.source.name(), plain: true, detail: if t.on { t.source.about() } else { "Not asked" }, msg: .Wording { to: .Ask { source: t.source } }, raise: if i == 0 { .None } else { .Some(.Wording { to: .Raise { source: t.source } }) } })
+    }
+    out
+}
+/// Where the playing song's lyrics are to come from.
+fn wording_rows(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    for t in s.words.turns {
+        let x = t.source
+        let here = s.words.from == .Some(x) && s.lyrics.len() > 0
+        let missing = false
+        for m in s.words.missed { if m == x { missing = true } }
+        let asked = !s.words.done && s.words.only == .Some(x)
+        out.push(Choice { glyph: if here { .Check } else if asked { .Again } else { .Lyrics }, label: x.name(), plain: true, detail: if asked { "Asking…" } else if here { "On show now" } else if missing { "Has none for this song" } else { x.about() }, msg: .Wording { to: .From { source: x } } })
+    }
+    out
+}
+fn shift_rows() -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    for x in [(500i64, "Half a second later"), (100, "A tenth later"), (-100, "A tenth earlier"), (-500, "Half a second earlier")] { out.push(Choice { glyph: if x.0 > 0 { .Down } else { .Up }, label: x.1.clone(), msg: .Wording { to: .Later { by: x.0 } } }) }
+    out.push(Choice { glyph: .Again, label: "As written", msg: .Wording { to: .OnTime } })
+    out
+}
+/// How many places are asked.
+fn State.sources_line(s: State) -> str {
+    let n: u64 = 0
+    for t in s.words.turns { if t.on { n += 1 } }
+    if n == 0 { "None" } else { "$n of ${s.words.turns.len()}" }
+}
+pub fn State.found_words(s: State) -> str { s.found.clone() }

@@ -30,7 +30,7 @@ priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
     let width = std.num.min(full, 640.0)
     let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.5)), overlay: true })
     v.stack("menu", ui.Box { h: .Fill, style: shade }) { mut v =>
-        v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure || ((s.menu.part == .Sleep || s.menu.part == .Tongue || s.menu.part == .Speed || s.menu.part == .Details || s.menu.part == .Sound) && s.menu.song is .Some(_)) { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .CloseMenu })
+        v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure || ((s.menu.part == .Sleep || s.menu.part == .Tongue || s.menu.part == .Speed || s.menu.part == .Details || s.menu.part == .Sound || s.menu.part == .Words || s.menu.part == .Shift) && s.menu.song is .Some(_)) { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .CloseMenu })
         arrows(mut v)
         let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
         v.button_box("away", "", .Fill, .Fill, clear, .CloseMenu)
@@ -67,6 +67,9 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Sure => ("Delete ${s.page().title}?", if s.local() is .Some(_) { "It is only on this device." } else { "It goes from YouTube Music too, everywhere." })
                 .Sleep => ("Sleep timer", s.sleep_line())
                 .Sound => ("What you hear", "From the file to the output")
+                .Sources => ("Lyrics sources", "Asked from the top until one has the song")
+                .Words => ("Choose lyrics", "They are asked for this song")
+                .Shift => ("Lyrics timing", s.shift_name())
                 .Speed => ("Playback speed", "Songs keep their pitch")
                 .Speech => ("Language", "")
                 .Tongue => ("Translate lyrics", "Lyrics you look at go to Google Translate for it")
@@ -85,7 +88,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
     }
 }
 
-priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg, plain: bool = false }
+priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg, plain: bool = false, raise: Option<Msg> = .None }
 
 priv fn menu_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
@@ -96,6 +99,9 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
         .WhichWatch => return which_watch(s)
         .Details => return detail_rows(s)
         .Sound => return sound_rows(s)
+        .Sources => return source_rows(s)
+        .Words => return wording_rows(s)
+        .Shift => return shift_rows()
         .Speech => {
             out.push(Choice { glyph: if s.speech.is_empty() { .Check } else { .Leave }, label: "System", detail: bitchord.phrases.name(bitchord.phrases.tag(s.native)), msg: .Speech { to: "" } })
             for t in bitchord.phrases.TONGUES { out.push(Choice { glyph: if s.speech == t.0 { .Check } else { .Lyrics }, label: t.1.clone(), msg: .Speech { to: t.0.clone() } }) }
@@ -161,6 +167,8 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
             }
             if playing { out.push(Choice { glyph: if s.sing { .Check } else { .RowMic }, label: "Take the voice out", msg: .Sing }) }
             if playing && s.lyrics.len() > 0 { out.push(Choice { glyph: .Lyrics, label: "Translate lyrics", detail: bitchord.translate.name(s.tongue), msg: .Pick { part: .Tongue } }) }
+            if playing && s.lyrics.len() > 0 { out.push(Choice { glyph: .Clock, label: "Lyrics timing", detail: if s.words.shift == 0 { "" } else { s.shift_name() }, msg: .Pick { part: .Shift } }) }
+            if playing && !s.now.live && !s.words.video.is_empty() { out.push(Choice { glyph: .TabSearch, label: "Choose lyrics", detail: if s.words.from is .Some(x) { "From ${x.name()}" } else { "" }, msg: .Pick { part: .Words } }) }
             out.push(Choice { glyph: .AddTo, label: "Add to playlist", msg: .MenuPart { part: .Lists } })
             if s.menu.from is .Page { shelf, at } { if s.editable() && shelf < s.page().shelves.len() && at < s.page().shelves[shelf].items.len() {
                 if s.can_shift(true) { out.push(Choice { glyph: .Up, label: "Move up", msg: .Shift { up: true } }) }
@@ -198,9 +206,10 @@ priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32) {
         v.describe_label("$label $detail")
         v.row("glyph", ui.Box { w: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, c.glyph, 0.92) }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
-            one_line(mut v, "label", label, 16.0, REGULAR, white(s, 1.0), width - 56.0)
+            one_line(mut v, "label", label, 16.0, REGULAR, white(s, 1.0), width - if c.raise is .Some(_) { 100.0 } else { 56.0 })
             if !detail.is_empty() { words(mut v, "detail", detail, 12.0, REGULAR, muted(s)) }
         }
+        if c.raise is .Some(m) { v.row("raise", ui.Box { w: .Hug }) { mut v => control(s, mut v, "up", "Ask $label earlier", .Up, 40.0, 0.8, m.clone()) } }
     }
 }
 

@@ -82,7 +82,7 @@ fn share_verse(mut s: State, to: Share) needs { std.sys.Fs } {
                 s.card.picking = true
                 s.card.picks = []
                 s.card.about = s.lyrics_key()
-                s.steer.see = .Some(line ?? (bitchord.lyrics.active(s.lyrics, (s.now.position * 1000.0).to_u64()) ?? 0))
+                s.steer.see = .Some(line ?? (bitchord.lyrics.active(s.lyrics, s.sung_at()) ?? 0))
             }
             if line is .Some(i) { share_verse(mut s, .Pick { line: i }) }
         }

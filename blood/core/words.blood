@@ -6,7 +6,7 @@ pub const PLUS: str = "https://lyricsplus.binimum.org/v2/lyrics/get"
 pub const KUGOU: str = "https://lyrics.kugou.com"
 
 /// The first of the artists: what the song is known by.
-priv fn first(artist: str) -> str {
+pub fn first(artist: str) -> str {
     let end = artist.len()
     for x in [", ", " & ", " feat", " x "] { end = std.num.min(end, artist.find(x) ?? end) }
     artist[0..end].clone()
@@ -19,7 +19,7 @@ pub fn kugou(title: str, artist: str, seconds: f64) -> str {
 }
 
 /// "[01:02.345]", between any two signs.
-priv fn stamp(ms: u64, open: str, close: str) -> str {
+pub fn stamp(ms: u64, open: str, close: str) -> str {
     let s = ms / 1000 % 60
     let f = ms % 1000
     "$open${if ms < 600000 { "0" } else { "" }}${ms / 60000}:${if s < 10 { "0" } else { "" }}$s.${if f < 10 { "00" } else if f < 100 { "0" } else { "" }}$f$close"

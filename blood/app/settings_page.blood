@@ -64,8 +64,15 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
         film_settings(s, mut v, card)
         heading(s, mut v, "lyrics heading", "LYRICS")
         v.col("lyrics", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+            line_to(s, mut v, "sources", "Lyrics sources", .TabSearch, s.sources_line(), .Pick { part: .Sources })
+            rule(s, mut v, 0, 56.0)
+            flip_row(s, mut v, "Look on for word by word", .RowMic, .WordByWord)
+            rule(s, mut v, 1, 56.0)
+            line_to(s, mut v, "shift", "Timing", .Clock, s.shift_name(), .Pick { part: .Shift })
+            rule(s, mut v, 2, 56.0)
             line_to(s, mut v, "tongue", "Translate to", .Lyrics, if s.tongue.is_empty() { "Off" } else { bitchord.translate.name(s.tongue) }, .Pick { part: .Tongue })
         } }
+        footer(s, mut v, "lyrics footer", "The first place that has the song is taken. Each one asked gets its title, artist and length. Looking on finds more songs that light up word by word, and asks more places.")
         heading(s, mut v, "history heading", "WHAT YOU LISTEN TO")
         v.col("history", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
             line_to(s, mut v, "replay", "Replay", .Star, "", .Story { to: .Page { span: .All } })

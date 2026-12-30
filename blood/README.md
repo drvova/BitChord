@@ -185,8 +185,10 @@ still the full one, and nothing here changes it.
     in the same way. This ran in tests of the Java and of the app's own part, and not yet on a phone.
   - On an iPhone, for as long as iOS allows, about half a minute, or as long as music plays. After that they wait until the app is opened again.
     This part passed only a syntax check.
-- Lyrics for online songs, from LyricsPlus, which knows many songs word by word, then [LRCLIB](https://lrclib.net), then
-  KuGou. Each gets the song's title, artist and length.
+- Lyrics for online songs, from six places: [lrc.red](https://lrc.red), BetterLyrics, LyricsPlus and Unison, which know many songs word by
+  word, then [LRCLIB](https://lrclib.net) and KuGou. Each one asked gets the song's title, artist and length. In the settings you choose which are asked and in
+  which order, and whether to look on past whole lines for lyrics that go word by word. The playing song's menu asks one of them for this song
+  only, and shifts all lyrics by up to five seconds, earlier or later.
 - Live broadcasts, also in MP4 pieces and encrypted with AES-128.
 - Playlists of up to 5000 songs, which load as you scroll and as they play.
 - A song YouTube Music refuses is asked for once more as you, when you are signed in.
@@ -235,6 +237,8 @@ still the full one, and nothing here changes it.
 - A song's likes and comments, which the Kotlin app reads off YouTube's web page by passing for a browser.
 - On the lock screen player: lyrics, moving and tall covers, and swiping to the next song. Xiaomi's phones have two more switches of their own
   for windows over the lock screen, which the app doesn't look at or lead you to.
+- Lyrics from BiniLyrics and QQ Music, which mostly repeat the others, from YouTube's captions and its *Lyrics* tab, which it gives with times only to its own phone app,
+  and from Genius, which has no times. The words of a second voice, where a source marks them, are left out.
 - On shared lyrics: the glow and the small lift that the Kotlin app gives the word being sung, and a moving cover behind them. Of Arabic, Hebrew
   and Indian scripts what is said above of Replay's pictures.
 - Songs that need YouTube's proof that a browser asked. YouTube also turns some networks away as bots, and then

@@ -46,6 +46,10 @@ pub enum Part {
     /// What is known of the song, and what its sound goes through.
     Details
     Sound
+    /// Where lyrics are asked for, where the song's are to come from, and when lines are shown.
+    Sources
+    Words
+    Shift
 }
 
 pub struct Menu {

@@ -949,7 +949,7 @@ priv fn strip(s: State, mut v: ui.View<Msg>, width: f32) {
         return
     }
     if s.lyrics.len() == 0 { gap(mut v, "strip", 14.0); return }
-    let on = bitchord.lyrics.active(s.lyrics, (s.now.position * 1000.0).to_u64())
+    let on = bitchord.lyrics.active(s.lyrics, s.sung_at())
     let text = if on is .Some(i) { s.lyrics[i].text.clone() } else { "" }
     v.row("strip", ui.Box { h: .Fixed { pt: 34.0 }, gap: 4.0, align: .Center, style: v.style(edged(s, ui.Style { radius: 10.0 })) }) { mut v =>
         v.on_click(.Turn { panel: .Lyrics })
@@ -1173,7 +1173,7 @@ priv fn lyrics(s: State, mut v: ui.View<Msg>, width: f32) {
         v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => words(mut v, "text", s.tr("No lyrics for this song"), 16.0, REGULAR, white(s, 0.55)) }
         return
     }
-    let ms = (s.now.position * 1000.0).to_u64()
+    let ms = s.sung_at()
     let on = bitchord.lyrics.active(s.lyrics, ms)
     let at = on ?? 0
     let first = if at > 0 { at - 1 } else { 0 }
@@ -1185,7 +1185,7 @@ priv fn lyrics(s: State, mut v: ui.View<Msg>, width: f32) {
             let away = if i > at { i - at } else { at - i }
             let faded = if live { 1.0 } else { UNSUNG * FALLOFF[std.num.min(away, 4)] }
             v.col_ix(i, ui.Box { gap: 0.0 }) { mut v =>
-                v.on_click(.Seek { to: (line.time_ms.to_f64() / 1000.0 / std.num.max(s.now.duration, 1.0)).to_f32() })
+                v.on_click(.Seek { to: s.place_of(line.time_ms) })
                 v.on_right_click(.Verse { to: .Begin { line: .Some(i) } })
                 v.describe_label(line.text)
                 if line.text.is_empty() { words(mut v, "rest", "• • •", LYRIC_PT, BOLD, white(s, faded)) } else { sung(s, mut v, line, if live { ms } else { 0 }, live, faded, BLUR[std.num.min(away, 4)], width) }

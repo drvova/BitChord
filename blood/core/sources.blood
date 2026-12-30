@@ -1,0 +1,216 @@
+/// The places lyrics come from, in the order they are asked. `LyricsSource.kt`, those that need no key and
+/// answer whoever asks. Two of them give Apple's timing, `LrcRed.kt` and `BetterLyrics.kt`, and one what its
+/// listeners wrote, `Unison.kt`.
+namespace bitchord.sources
+
+@derive(Copy, Eq, Show)
+pub enum Source { Red, Better, Plus, Unison, Lrclib, Kugou }
+/// The order until somebody chooses another: those that know each word first.
+pub const ALL: [Source; 6] = [.Red, .Better, .Plus, .Unison, .Lrclib, .Kugou]
+
+/// As it is in the settings, so it has to stay what it is.
+pub fn Source.key(s: Source) -> str { match s { .Red => "red", .Better => "better", .Plus => "plus", .Unison => "unison", .Lrclib => "lrclib", .Kugou => "kugou" } }
+pub fn Source.name(s: Source) -> str { match s { .Red => "lrc.red", .Better => "BetterLyrics", .Plus => "LyricsPlus", .Unison => "Unison", .Lrclib => "LRCLIB", .Kugou => "KuGou" } }
+pub fn Source.about(s: Source) -> str {
+    match s {
+        .Red => "Word by word, matched to the recording"
+        .Better => "Word by word"
+        .Plus => "Word by word, on servers that come and go"
+        .Unison => "Written by listeners"
+        .Lrclib => "Whole lines"
+        .Kugou => "Whole lines, strong outside English"
+    }
+}
+/// Whether it can know when each word is sung.
+pub fn Source.fine(s: Source) -> bool { s != .Lrclib && s != .Kugou }
+
+/// A place and whether it is asked.
+@derive(Copy, Eq, Show)
+pub struct Turn { pub source: Source, pub on: bool }
+pub fn usual() -> Vec<Turn> { let out: Vec<Turn> = []; for s in ALL { out.push(Turn { source: s, on: true }) }; out }
+
+/// "red,-plus,lrclib", with a "-" before those that aren't asked.
+pub fn save(turns: [Turn]) -> str {
+    let out = ""
+    for t in turns { out = "$out${if out.is_empty() { "" } else { "," }}${if t.on { "" } else { "-" }}${t.source.key()}" }
+    out
+}
+/// Reads that. One the text doesn't know goes behind the one it follows in `ALL`.
+pub fn read(text: str) -> Vec<Turn> {
+    let out: Vec<Turn> = []
+    for part in text.split(",") {
+        let on = !part.starts_with("-")
+        let key = if on { part.clone() } else { part[1..part.len()].clone() }
+        for s in ALL { if s.key() == key && place(out, s) is .None { out.push(Turn { source: s, on }) } }
+    }
+    for i in 0..ALL.len() {
+        if place(out, ALL[i]) is .Some(_) { continue }
+        let at = if i == 0 { 0 } else { (place(out, ALL[i - 1]) ?? 0) + 1 }
+        let more: Vec<Turn> = []
+        for j in 0..out.len() + 1 { if j == at { more.push(Turn { source: ALL[i], on: true }) }; if j < out.len() { more.push(out[j]) } }
+        out = more
+    }
+    out
+}
+priv fn place(turns: [Turn], s: Source) -> Option<u64> { for i in 0..turns.len() { if turns[i].source == s { return .Some(i) } }; .None }
+
+/// What a place is asked first, and where that has two ways to ask, second.
+pub fn ask(s: Source, title: str, artist: str, seconds: f64, second: bool) -> str {
+    let name = bitchord.lrclib.escaped(bitchord.lrclib.clean(title))
+    let by = bitchord.lrclib.escaped(bitchord.words.first(artist))
+    match s {
+        .Red => "$RED/search.json?q=$name%20$by"
+        .Better => "$BETTER?s=$name&a=$by&d=${seconds.to_u64()}"
+        .Plus => bitchord.words.plus(title, artist, seconds)
+        .Unison => "$UNISON?song=$name&artist=$by&duration=${seconds.to_u64()}"
+        .Lrclib => if second { bitchord.lrclib.search(title, artist) } else { bitchord.lrclib.exact(title, artist, seconds) }
+        .Kugou => bitchord.words.kugou(title, artist, seconds)
+    }
+}
+pub const RED: str = "https://lrc.red"
+pub const BETTER: str = "https://lyrics-api.boidu.dev/getLyrics"
+pub const UNISON: str = "https://unison.boidu.dev/lyrics"
+
+/// What came of a question.
+@derive(Eq, Show)
+pub enum Said {
+    /// Lyrics, as LRC.
+    Words { lrc: str }
+    /// They are at this address.
+    There { url: str }
+    /// Another question is worth a try.
+    Again
+    Nothing
+}
+/// Reads an answer. `step` counts the questions to this place, from 0.
+pub fn hear(s: Source, step: u64, body: [u8], title: str, artist: str, seconds: f64) -> Said {
+    let lrc = match s {
+        .Red => {
+            if step == 0 { let url = red(body, title, artist, seconds); return if url.is_empty() { .Nothing } else { .There { url } } }
+            bitchord.ttml.lrc(std.text.from_utf8_slice(body) ?? "")
+        }
+        .Kugou => {
+            if step == 0 { let url = bitchord.words.found(body, seconds); return if url.is_empty() { .Nothing } else { .There { url } } }
+            bitchord.words.read_kugou(body)
+        }
+        .Plus => bitchord.words.read_plus(body)
+        .Better | .Unison => wrapped(body)
+        .Lrclib => { let got = bitchord.lrclib.synced(body, seconds); if got.is_empty() && step == 0 { return .Again }; got }
+    }
+    if bitchord.lyrics.parse(lrc).len() == 0 { .Nothing } else { .Words { lrc } }
+}
+/// Whether each word has its time, in at least one line.
+pub fn by_word(lrc: str) -> bool { for l in bitchord.lyrics.parse(lrc) { if l.words.len() > 0 { return true } }; false }
+
+/// Lyrics in an envelope of JSON, whichever of the two ways they are written.
+priv fn wrapped(body: [u8]) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "" }
+    let root = doc.root()
+    let at = root.get("data") ?? root
+    let raw = ""
+    for key in ["ttml", "lyrics", "lrc"] { if raw.is_empty() { if at.get(key) is .Some(x) { raw = (x.as_str() ?? "").clone() } } }
+    if raw.contains("&lt;tt") { raw = bitchord.lyrics.decode_entities(raw) }
+    if raw.contains("<tt") { bitchord.ttml.lrc(raw) } else { raw }
+}
+
+/// Where lrc.red has this very recording, or "". A wrong one is worse than none, the next place may have it: the
+/// title is the same, so is what says that it is another version, an artist is shared, and the length is.
+priv fn red(body: [u8], title: str, artist: str, seconds: f64) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "" }
+    let .Some(hits) = doc.root().get("hits") else { return "" }
+    if !hits.is_array() { return "" }
+    let best = ""
+    let off: f64 = 3.0
+    let want = parts(bitchord.lrclib.clean(title))
+    let by = people(artist)
+    let it = hits.elems()
+    while it.next(hits) is .Some(hit) {
+        let isrc = said(hit, "isrc")
+        if !proper(isrc) { continue }
+        let name = parts(said(hit, "title"))
+        if name.0 != want.0 || name.1 != want.1 { continue }
+        let shared = by.len() == 0
+        for a in people(said(hit, "artist")) { for b in by { if a == b { shared = true } } }
+        let away = std.f64.abs((if hit.get("duration") is .Some(d) { d.as_f64() ?? seconds } else { seconds }) - seconds)
+        if !shared || away > off || (away == off && !best.is_empty()) { continue }
+        off = away
+        best = "$RED/s/$isrc.ttml"
+    }
+    best
+}
+priv fn said(n: std.json.DocNode, key: str) -> str { if n.get(key) is .Some(x) { (x.as_str() ?? "").clone() } else { "" } }
+/// It goes into an address, so it has to look like what it is.
+priv fn proper(isrc: str) -> bool {
+    if isrc.len() != 12 { return false }
+    for i in 0..12 { let b = isrc.byte(i); if !((b >= 'A' && b <= 'Z' && i < 5) || (b >= '0' && b <= '9' && i > 1)) { return false } }
+    true
+}
+
+/// "Song (Live) - 2011 Remaster" is "song", and "live".
+priv fn parts(title: str) -> (str, str) {
+    let core = ""
+    let rest = ""
+    let deep: u64 = 0
+    for c in title.chars() {
+        if c == '(' || c == '[' { deep += 1; rest.push(" "); continue }
+        if c == ')' || c == ']' { if deep > 0 { deep -= 1 }; core.push(" "); continue }
+        if deep > 0 { rest.push_char(c) } else { core.push_char(c) }
+    }
+    let dash = core.find(" - ") ?? core.len()
+    if dash < core.len() { rest = "$rest ${core[dash..core.len()]}" }
+    let name = bare(core[0..dash])
+    let kind = ""
+    for w in bare(rest).split(" ") { for x in VERSIONS { if w == x { kind = "$kind $w" } } }
+    (if name.is_empty() { bare(title) } else { name }, kind)
+}
+priv const VERSIONS: [str; 22] = ["live", "remix", "remixed", "mix", "acoustic", "unplugged", "instrumental", "karaoke", "cappella", "acapella", "demo", "edit", "version", "cover", "sped", "slowed", "reverb", "nightcore", "lofi", "orchestral", "extended", "revisited"]
+
+/// Small letters and digits only, with one space between words.
+priv fn bare(s: str) -> str {
+    let kept: Vec<str> = []
+    let word = ""
+    for c in s.lower().chars() {
+        if std.text.is_alphanumeric(c) { word.push_char(c); continue }
+        // "Don't" is one word.
+        if c == '\'' || c == '’' { continue }
+        if !word.is_empty() { kept.push(word.clone()); word = "" }
+    }
+    if !word.is_empty() { kept.push(word) }
+    std.text.join(kept, " ")
+}
+priv fn people(artist: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let all = artist.lower()
+    for x in [" & ", ";", "/", " and ", " x ", " with ", " feat. ", " feat ", " ft. ", " ft "] { all = all.replace(x, ",") }
+    for one in all.split(",") { let name = bare(one); if !name.is_empty() { out.push(name) } }
+    out
+}
+
+test "sources: their order is kept, and a new one finds its place" {
+    let all = usual()
+    assert save(all) == "red,better,plus,unison,lrclib,kugou"
+    assert save(read("lrclib,-red,nonsense,lrclib")) == "lrclib,kugou,-red,better,plus,unison"
+    assert read("") == all
+}
+
+priv fn hit(isrc: str, title: str, artist: str, long: str) -> str { "{\"isrc\":\"$isrc\",\"title\":\"$title\",\"artist\":\"$artist\",\"duration\":$long}" }
+test "sources: lrc.red is taken for the same recording only" {
+    let body = "{\"hits\":[${hit("GBUM71205813", "Song (Live)", "Queen", "354")},${hit("../../etc/ab", "Song", "Queen", "354")},${hit("GBUM71029605", "Song", "Other", "354")},${hit("GBUM71029604", "Song (Remastered 2011)", "Queen", "356.52")}]}"
+    assert hear(.Red, 0, std.bytes.of_str(body), "Song", "Queen & David Bowie", 354.0) == .There { url: "https://lrc.red/s/GBUM71029604.ttml" }
+    assert hear(.Red, 0, std.bytes.of_str(body), "Song (Live)", "Queen", 354.0) == .There { url: "https://lrc.red/s/GBUM71205813.ttml" }
+    assert hear(.Red, 0, std.bytes.of_str(body), "Song", "Queen", 340.0) == .Nothing && hear(.Red, 0, std.bytes.of_str(body), "Songs", "Queen", 354.0) == .Nothing && hear(.Red, 0, std.bytes.of_str(body), "Song (Remix)", "Queen", 354.0) == .Nothing
+    assert hear(.Red, 0, [], "Song", "Queen", 1.0) == .Nothing
+    assert ask_of(.Red) == "https://lrc.red/search.json?q=Song%20A" && ask_of(.Better).ends_with("getLyrics?s=Song&a=A&d=61") && ask_of(.Unison).ends_with("lyrics?song=Song&artist=A&duration=61")
+}
+priv fn ask_of(s: Source) -> str { ask(s, "Song (Official Video)", "A & B", 61.9, false) }
+
+priv fn of(s: Source, body: str) -> Said { hear(s, 1, std.bytes.of_str(body), "", "", 60.0) }
+test "sources: envelopes are opened, and what isn't timed is no lyrics" {
+    let tt = "<tt><p begin='1' end='2'><span begin='1' end='2'>Hi</span></p></tt>"
+    assert of(.Better, "{\"ttml\":\"$tt\"}") == .Words { lrc: "[00:01.000]<00:01.000>Hi<00:02.000>\n" }
+    assert of(.Red, tt) == of(.Better, "{\"ttml\":\"$tt\"}")
+    assert of(.Unison, "{\"success\":true,\"data\":{\"lyrics\":\"[00:01.00]Hi\",\"format\":\"lrc\"}}") == .Words { lrc: "[00:01.00]Hi" }
+    assert of(.Unison, "{\"success\":true,\"data\":{\"lyrics\":\"Hi\\nthere\",\"syncType\":\"plain\"}}") == .Nothing
+    assert of(.Lrclib, "[]") == .Nothing && hear(.Lrclib, 0, [], "", "", 60.0) == .Again
+    assert by_word("[00:01.000]<00:01.000>Hi<00:02.000>") && !by_word("[00:01.00]Hi")
+}

@@ -1,0 +1,103 @@
+/// Lyrics from several places, in the listener's order, and shown when the listener wants.
+namespace bitchord.app_tests
+
+/// LRCLIB knows whole lines, Unison each word, KuGou never answers, and the others nothing.
+layer Poets: bitchord.net.Net {
+    fn start(url: str, _body: str, _who: str) -> u32 { if url.contains("lrclib.net/api/get") { 1 } else if url.contains("unison.") { 2 } else if url.contains("kugou") { 3 } else { 9 } }
+    fn check(id: u32) -> bitchord.net.Reply {
+        match id {
+            1 => .Back { body: std.bytes.of_str("{\"syncedLyrics\":\"[00:01.00]Whole line\\n[00:04.00]Two\"}") }
+            2 => .Back { body: std.bytes.of_str("{\"data\":{\"format\":\"ttml\",\"lyrics\":\"<tt><p begin='1' end='2'><span begin='1' end='2'>Word</span></p></tt>\"}}") }
+            3 => .Waiting
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
+}
+priv fn words_of(s: bitchord.app.State) -> str { let out = ""; for l in s.lyrics { out = "$out${l.text}/" }; out }
+
+test "app: lyrics come from the places the listener wants, when the listener wants" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-poets")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        std.sys.Fs.write(std.path.join(dir, "Ann - Harbour.wav"), silence(60))?
+        note(dir, "now", "1000")
+        let line = dir.clone()
+        provide { bitchord.audio.Player, InParty(line), Poets } { poets(dir) }
+    }
+}
+
+priv fn poets(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
+    assert bitchord.audio.Player.open(false) == 1
+    let at = std.path.join(dir, "settings")
+    let s = bitchord.app.State.new(dir, at)
+    send(mut s, .Open)
+    // As if it had been downloaded.
+    s.songs[0].from = "abc"
+    send(mut s, .Wording { to: .Raise { source: .Lrclib } })
+    send(mut s, .Wording { to: .Raise { source: .Lrclib } })
+    send(mut s, .Wording { to: .Ask { source: .Red } })
+    let again = bitchord.app.State.new(dir, at)
+    send(mut again, .Open)
+    assert bitchord.sources.save(again.words.turns) == "-red,better,lrclib,plus,unison,kugou"
+
+    // BetterLyrics fails, and LRCLIB is next.
+    send(mut s, .Play { song: 0 })
+    ticks(mut s, 6)
+    assert words_of(s) == "Whole line/Two/" && s.words.from == .Some(.Lrclib)
+    // From another place, which has none, and from one that has.
+    send(mut s, .Wording { to: .From { source: .Plus } })
+    ticks(mut s, 4)
+    assert words_of(s) == "Whole line/Two/" && s.toast == "LyricsPlus has no lyrics for this song"
+    send(mut s, .Wording { to: .From { source: .Unison } })
+    ticks(mut s, 3)
+    assert words_of(s) == "Word/" && s.words.from == .Some(.Unison)
+    assert noted(dir, "Ann - Harbour.lrc") == s.found_words()
+    // One that doesn't answer is given up on.
+    send(mut s, .Wording { to: .From { source: .Kugou } })
+    ticks(mut s, 3)
+    send(mut s, .Pick { part: .Words })
+    assert s.sheet()[5] == "Asking…=KuGou" && s.sheet()[4] == "On show now=Unison"
+    note(dir, "now", "10000")
+    ticks(mut s, 3)
+    assert s.sheet()[5] == "Has none for this song=KuGou"
+    send(mut s, .CloseMenu)
+
+    // Later is later, and a line is where it is heard.
+    s.now.position = 1.2
+    let was = s.sung_at()
+    send(mut s, .Wording { to: .Later { by: 500 } })
+    assert was == 1200 && s.sung_at() == 700
+    for _ in 0..20 { send(mut s, .Wording { to: .Later { by: -500 } }) }
+    assert s.sung_at() == 6200 && s.words.shift == -5000
+    let again = bitchord.app.State.new(dir, at)
+    send(mut again, .Open)
+    assert again.words.shift == -5000
+    send(mut s, .Pick { part: .Shift })
+    send(mut s, .Wording { to: .OnTime })
+    assert drawn(s, (360.0, 640.0)).rect_of(ui.key("root")) is .Some(_) && s.words.shift == 0
+}
+
+test "app: whole lines give way to some that light up each word" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-poets")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        std.sys.Fs.write(std.path.join(dir, "Ann - Harbour.wav"), silence(60))?
+        provide { bitchord.audio.Player, Alone, Poets } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(dir, std.path.join(dir, "settings"))
+            send(mut s, .Open)
+            s.songs[0].from = "abc"
+            s.words.turns = bitchord.sources.read("lrclib,kugou,plus,unison,red,better")
+            send(mut s, .Flip { what: .WordByWord })
+            send(mut s, .Play { song: 0 })
+            ticks(mut s, 3)
+            assert words_of(s) == "Whole line/Two/"
+            ticks(mut s, 6)
+            assert words_of(s) == "Word/" && s.words.from == .Some(.Unison)
+        }
+    }
+}

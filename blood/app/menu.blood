@@ -35,28 +35,43 @@ priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
         // As much of it as fits, and the rest scrolls.
         let tall = std.num.min(rows.len().to_f32() * each, std.f32.floor((height - s.above - s.under - 130.0) / each) * each)
         let fits = tall >= rows.len().to_f32() * each
-        drawer(s, mut v, full, fits, ui.Box { pad: ui.Insets { left: 20.0, top: 10.0, right: 20.0, bottom: 14.0, specified: true } }) { mut v, width =>
-            menu_head(s, mut v, width - 40.0)
-            if rows.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: each }, align: .Center }) { mut v => words(mut v, "text", s.tr("Nothing here"), 16.0, REGULAR, muted(s)) } }
+        drawer(s, mut v, full, fits, ui.Box { pad: ui.Insets { left: MENU_SIDE, top: 10.0, right: MENU_SIDE, bottom: 14.0, specified: true } }) { mut v, width =>
+            menu_head(s, mut v, width - 2.0 * MENU_SIDE)
+            if rows.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: each }, align: .Center, pad: sides(MENU_IN, 0.0) }) { mut v => words(mut v, "text", s.tr("Nothing here"), 16.0, REGULAR, muted(s)) } }
+            let picks = s.menu.part.picks()
+            let slot = if s.heads_picture() { 48.0 } else { 28.0 }
             v.scroll("rows", ui.Box { h: .Fixed { pt: tall } }) { mut v =>
-                for i in 0..rows.len() { menu_row(s, mut v, i, rows[i], width - 40.0, each) }
+                for i in 0..rows.len() { menu_row(s, mut v, i, rows[i], width - 2.0 * MENU_SIDE, each, picks, slot) }
             }
         }
     }
 }
 priv const ROW: f32 = 50.0
+/// From the edge of a menu to the light behind a row, and from there to what is in it.
+priv const MENU_SIDE: f32 = 8.0
+priv const MENU_IN: f32 = 12.0
+/// Whether one of several is chosen here. Those need no picture each, and the one that is has a tick at its end.
+priv fn Part.picks(p: Part) -> bool {
+    match p {
+        .Sleep | .Speed | .Fade | .Speech | .Tongue | .Cloth | .HomeIcon | .Order | .OrderOwn => true
+        .Drive { what } => what == .Days
+        _ => false
+    }
+}
+/// Whether there is a cover beside what the menu is called.
+priv fn State.heads_picture(s: State) -> bool { ((s.menu.part == .Song || s.menu.part == .Details) && s.menu.song is .Some(_)) || (s.menu.part == .Thing && !s.menu.thing.art.is_empty()) }
 priv fn menu_line(s: State, two: bool) -> f32 { if !s.desk() { ROW } else if two { 46.0 } else { 38.0 } }
 
 /// The song, or the playlist, that the menu is about.
 priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
-    v.row("head", ui.Box { h: .Fixed { pt: 72.0 }, gap: 14.0, align: .Center }) { mut v =>
+    v.row("head", ui.Box { h: .Fixed { pt: 72.0 }, gap: 14.0, align: .Center, pad: sides(MENU_IN, 0.0) }) { mut v =>
         let high = v.height()
         grabbed(s, mut v, .Drawer, high)
         let pictured = (s.menu.part == .Song || s.menu.part == .Details) && s.menu.song is .Some(_)
         if pictured { if s.menu.song is .Some(i) { art(s, mut v, if s.song() == .Some(i) { s.gallery.stage.thumb } else { s.thumb(i) }, 48.0, 8.0) } }
         let shown = s.menu.part == .Thing && !s.menu.thing.art.is_empty()
         if shown { art(s, mut v, s.online.picture(s.menu.thing.art), 48.0, 8.0) }
-        let room = width - if pictured || shown { 62.0 } else { 0.0 }
+        let room = width - 2.0 * MENU_IN - if pictured || shown { 62.0 } else { 0.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
             let (title, under) = match s.menu.part {
                 .Lists => ("Add to playlist", if s.menu.song is .Some(i) { s.songs[i].title.clone() } else { "" })
@@ -197,7 +212,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                 out.push(Choice { glyph: .TakeOut, label: "Remove from queue", msg: .Dequeue { at } })
             }
             if playing {
-                out.push(Choice { glyph: .Clock, label: "Sleep timer", detail: if s.sleep == .Off { "" } else { s.sleep_line() }, msg: .Pick { part: .Sleep } })
+                out.push(Choice { glyph: .Moon, label: "Sleep timer", detail: if s.sleep == .Off { "" } else { s.sleep_line() }, msg: .Pick { part: .Sleep } })
                 if !s.now.live && !s.room.on() { out.push(Choice { glyph: .Speed, label: "Playback speed", detail: if s.speed == 1.0 { "" } else { pace_name(s.speed) }, msg: .Pick { part: .Speed } }) }
             }
             if playing { out.push(Choice { glyph: if s.sing { .Check } else { .RowMic }, label: "Karaoke", msg: .Choir { to: .Sheet } }) }
@@ -233,20 +248,22 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
     out
 }
 
-priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32, high: f32) {
+priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32, high: f32, picks: bool, slot: f32) {
     // What somebody else has written isn't one of ours to translate.
     let label = if c.plain { c.label.clone() } else { s.tr(c.label) }
     let detail = s.tr(c.detail)
     let style = v.style(edged(s, ui.Style { radius: 12.0, hover_bg: .Some(white(s, 0.06)), pressed_bg: .Some(white(s, if s.tv { 0.16 } else { 0.10 })) }))
-    v.row_ix(i, ui.Box { h: .Fixed { pt: high }, gap: 16.0, align: .Center, style, pad: sides(6.0, 0.0) }) { mut v =>
+    v.row_ix(i, ui.Box { h: .Fixed { pt: high }, gap: 14.0, align: .Center, style, pad: sides(MENU_IN, 0.0) }) { mut v =>
         v.on_click(c.msg.clone())
         v.describe_label("$label $detail")
-        v.row("glyph", ui.Box { w: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v => if c.glyph == .Play { v.image_styled("icon", ui.Size { w: 28.0, h: 28.0 }, s.gallery.icon(.Play), v.style(ui.Style { opacity: seen_as(s, 0.92) })) } else { icon(s, mut v, c.glyph, 0.92) } }
-        let room = width - if c.raise is .Some(_) { 128.0 } else { 60.0 }
+        let chosen = picks && c.glyph == .Check
+        if !picks { v.row("glyph", ui.Box { w: .Fixed { pt: slot }, align: .Center, justify: .Center }) { mut v => if c.glyph == .Play { v.image_styled("icon", ui.Size { w: 28.0, h: 28.0 }, s.gallery.icon(.Play), v.style(ui.Style { opacity: seen_as(s, 0.92) })) } else { icon(s, mut v, c.glyph, 0.92) } } }
+        let room = width - 2.0 * MENU_IN - 4.0 - if picks { 40.0 } else { slot + 14.0 } - if c.raise is .Some(_) { 60.0 } else { 0.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
-            one_line(mut v, "label", label, if s.desk() { 14.0 } else { 16.0 }, REGULAR, white(s, 1.0), room)
+            one_line(mut v, "label", label, if s.desk() { 14.0 } else { 16.0 }, if chosen { SEMIBOLD } else { REGULAR }, white(s, 1.0), room)
             if !detail.is_empty() { one_line(mut v, "detail", detail, 12.0, REGULAR, muted(s), room) }
         }
+        if chosen { v.row("tick", ui.Box { w: .Fixed { pt: 26.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, .Check, 1.0) } }
         if c.raise is .Some(m) { v.row("raise", ui.Box { w: .Hug }) { mut v => control(s, mut v, "up", if s.menu.part == .Home { "Move $label up" } else { "Ask $label earlier" }, .Up, 40.0, 0.8, m.clone()) } }
     }
 }
@@ -263,9 +280,10 @@ priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
             card_head(s, mut v, if fresh { "New playlist" } else { "Rename playlist" }, "Cancel", width - 40.0, .CloseMenu)
             let field = v.style(ui.Style { pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)), ..well(s) })
             v.field("text", s.tr("Name"), s.menu.text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .MenuName { text } }
-            if !fresh { pill(s, mut v, "go", "Rename", width - 40.0, .RenameList); return }
+            let named = !s.menu.text.trim().is_empty()
+            if !fresh { ready_pill(s, mut v, "go", "Rename", width - 40.0, named, .RenameList); return }
             let places = mix_places(s)
-            pill(s, mut v, "go", if s.who.on() || places.len() > 0 { "Keep on this device" } else { "Create" }, width - 40.0, .MakeList { online: false })
+            ready_pill(s, mut v, "go", if s.who.on() || places.len() > 0 { "Keep on this device" } else { "Create" }, width - 40.0, named, .MakeList { online: false })
             for p in places { pill(s, mut v, p.0, p.1, width - 40.0, .House { to: .Make { key: p.0.clone() } }) }
             // A file of one's own can't go there.
             let mine = if s.menu.song is .Some(i) { number(s.songs[i]).is_empty() } else { false }
@@ -317,7 +335,7 @@ priv fn form_sheet(s: State, mut v: ui.View<Msg>, full: f32, form: Form) {
                     _ => v.field(FIELDS[2], s.tr(form.hints[2]), text, spec) { move text => .MenuMore { at: 2, text } }
                 }
             }
-            pill(s, mut v, "go", form.go, width - 40.0, form.msg.clone())
+            ready_pill(s, mut v, "go", form.go, width - 40.0, form.hints.len() == 0 || !s.menu.field(0).trim().is_empty(), form.msg.clone())
         }
     }
 }

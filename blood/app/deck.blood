@@ -22,7 +22,7 @@ priv const ACTIONS: f32 = 70.0
 priv fn capsule(mut c: ui.canvas.Ctx, from: f32, to: f32, y: f32, width: f32, ink: ui.Color) { c.line(ui.canvas.Pt.new(from, y), ui.canvas.Pt.new(to, y), ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND }) }
 /// Small words: stronger over a cover's colours, which can be about as light as they are.
 priv fn small_ink(s: State) -> ui.Color { white(s, if s.plain() { 0.6 } else { 0.86 }) }
-/// A groove with a bead in it, and a line as far as the bead: where a song is, and how loud it is.
+/// A groove with a red bead in it, where a song is, or the place for a cap, how loud it is; and a line as far as that.
 priv fn groove(s: State, mut v: ui.View<Msg>, width: f32, high: f32, at: f32, hot: bool) {
     v.canvas_static("groove", ui.Size { w: width, h: high }) { mut c =>
         let y = high / 2.0
@@ -33,8 +33,9 @@ priv fn groove(s: State, mut v: ui.View<Msg>, width: f32, high: f32, at: f32, ho
         capsule(mut c, half, width - half, y + 0.0, GROOVE, if day { ui.Color.srgb(206, 206, 212, 1.0) } else if s.plain() { ui.Color.srgb(12, 12, 13, 1.0) } else { ui.Color.srgb(0, 0, 0, 0.5) })
         c.line(ui.canvas.Pt.new(half, y + 0.75), ui.canvas.Pt.new(width - half, y + 0.75), ui.canvas.StrokeStyle { width: GROOVE - 1.5, ink: if day { ui.Color.srgb(228, 228, 232, 1.0) } else if s.plain() { ui.Color.srgb(27, 27, 29, 1.0) } else { ui.Color.srgb(0, 0, 0, 0.12) }, caps: ui.CAP_ROUND })
         let x = half + (width - GROOVE) * at
-        if x - half > 8.0 { c.line(ui.canvas.Pt.new(half, y), ui.canvas.Pt.new(x - 9.0, y), ui.canvas.StrokeStyle { width: 3.0, ink: white(s, if hot { 0.92 } else { 0.5 }), caps: ui.CAP_ROUND }) }
-        let red = hot && s.plain()
+        if x - half > 8.0 { c.line(ui.canvas.Pt.new(half, y), ui.canvas.Pt.new(x - 9.0, y), ui.canvas.StrokeStyle { width: 3.0, ink: white(s, if hot { 0.92 } else { 0.6 }), caps: ui.CAP_ROUND }) }
+        if !hot { return }
+        let red = s.plain()
         capsule(mut c, x, x + 0.05, y + 0.0, GROOVE - 1.0, if red { ui.Color.srgb(176, 16, 28, 1.0) } else if day { ui.Color.srgb(58, 58, 62, 1.0) } else { ui.Color.srgb(150, 150, 154, 1.0) })
         capsule(mut c, x, x + 0.05, y - 0.75, GROOVE - 3.0, if red { ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0) } else if day { ui.Color.srgb(84, 84, 88, 1.0) } else { ui.Color.srgb(226, 226, 230, 1.0) })
     }
@@ -55,14 +56,23 @@ priv fn dial(s: State, mut v: ui.View<Msg>, width: f32) {
     }
 }
 
-/// How loud it is: the same groove with a grey bead.
-priv fn loud_line(s: State, mut v: ui.View<Msg>, width: f32) {
-    let at = std.f32.clamp(s.loudness(), 0.0, 1.0)
-    v.stack("level", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: LOUD } }) { mut v =>
-        grip(s, mut v, "Volume", at, true, true, .Volume { to: at }) { to => .Volume { to } }
-        groove(s, mut v, width, LOUD, at, false)
+/// The cap of a line that is slid along, ribbed as those of the equalizer are.
+priv const SLID: (f32, f32) = (18.0, 30.0)
+priv fn slid_cap(s: State, mut v: ui.View<Msg>, width: f32, high: f32, at: f32) {
+    let day = s.bright()
+    let (w, h) = SLID
+    let look = v.style(ui.Style { radius: 5.0, bg: .Some(even(if day { 236.0 } else { 84.0 })), shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: if day { 0.24 } else { 0.55 } })
+    v.col("at", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: high }, pad: ui.Insets { left: (width - w) * at, top: std.f32.max((high - h) / 2.0, 0.0), right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        v.stack("cap", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: look }) { mut v =>
+            let made = s.gallery.metal.caps[if day { 3 } else { 1 }]
+            if !made.is_none() { v.image("made", ui.Size { w, h }, made) }
+            let line = v.style(ui.Style { radius: 1.0, bg: .Some(even(if day { 44.0 } else { 240.0 })) })
+            v.row("mid", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center }) { mut v => v.rect("line", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: h - 12.0 }, style: line }) }
+        }
     }
 }
+/// How loud it is.
+priv fn loud_line(s: State, mut v: ui.View<Msg>, width: f32) { slider(s, mut v, "level", "Volume", s.loudness(), width, LOUD) { to => .Volume { to } } }
 
 /// A speaker, silent when nothing can be heard, the groove and how far it is along it.
 priv fn volume_line(s: State, mut v: ui.View<Msg>, width: f32) {

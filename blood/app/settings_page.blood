@@ -33,7 +33,7 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
             rule(s, mut v, 0, 56.0)
             switch_row(s, mut v, "skip", "Skip silence", .Silence, s.skip, .SkipSilence)
             rule(s, mut v, 1, 56.0)
-            line_to(s, mut v, "sleep", "Sleep timer", .Clock, s.sleep_line(), .Pick { part: .Sleep })
+            line_to(s, mut v, "sleep", "Sleep timer", .Moon, s.sleep_line(), .Pick { part: .Sleep })
         } }
         if s.room.on() { footer(s, mut v, "playback footer", "A party plays at one speed, with its silences.") }
         heading(s, mut v, "data heading", "SAVE DATA")

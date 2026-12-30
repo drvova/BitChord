@@ -105,14 +105,17 @@ test "app: the player and the drawers follow a finger, and go where it throws th
     }
 }
 /// How far down a text is, or -1.
-priv fn texts_at(scene: ui.Scene<bitchord.app.Msg>, what: str) -> f32 {
+priv fn texts_at(scene: ui.Scene<bitchord.app.Msg>, what: str) -> f32 { place_of_text(scene, what).y }
+/// Where a text is. "…" before or after `what` stands for more of it.
+priv fn place_of_text(scene: ui.Scene<bitchord.app.Msg>, what: str) -> ui.Rect {
     let d = scene.slab.v.decl
     for i in 0..d.len() {
         if d.text_len[i] == 0 { continue }
         let from = d.text_at[i].to_u64()
-        if (d.bytes.slice(from, from + d.text_len[i].to_u64()).to_str() ?? "") == what { return scene.slab.shown.presented[i].y }
+        let own = d.bytes.slice(from, from + d.text_len[i].to_u64()).to_str() ?? ""
+        if own == what || (what.starts_with("…") && own.ends_with(what.replace("…", ""))) || (what.ends_with("…") && own.starts_with(what.replace("…", ""))) { return scene.slab.shown.presented[i] }
     }
-    -1.0
+    ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
 }
 
 test "app: a spring keeps the speed it is let go with, and comes to rest" {
@@ -168,5 +171,17 @@ test "app: a finger takes hold of the equalizer's curve" {
             points(mut p, mut scene, dir, .Up { x: first, y: middle - 20.0 })
             assert p.state.shaper.at == 0 && p.state.shaper.now.bands[0].hz == 80.0 && p.state.shaper.now.bands[0].gain_db > 9.0 && p.state.shaper.now.bands[0].gain_db < 12.0
         }
+    }
+}
+
+test "app: what is in a menu begins where its name does" {
+    let s = sliding_phone().state
+    for (part, first) in [(bitchord.app.Part.Song, "Like"), (.Speed, "Normal")] {
+        s.menu = bitchord.app.Menu { on: true, song: .Some(5), part }
+        let scene = drawn(s, (390.0, 844.0))
+        let title = ui.key("root").child("menu").child("foot").child("drawer").child("head").child("text").child("title")
+        let .Some(r) = scene.rect_of(title) else { assert false; return }
+        let row = place_of_text(scene, first)
+        assert row.w > 0.0 && std.f32.abs(row.x - r.x) < 0.5
     }
 }

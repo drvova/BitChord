@@ -37,6 +37,8 @@ pub struct Stage {
     /// What stands in front on it, when something does and it was taken apart, and until then all of it: `Gallery.deepen`.
     pub front: ui.ImageId = ui.ImageId { raw: 0 }
     priv whole: Option<image.Image> = .None
+    /// The cover, small.
+    little: Option<image.Image> = .None
     pub thumb: ui.ImageId = ui.ImageId { raw: 0 }
     lead: [f32; 3] = [0.0; 3]
     /// The song's colours, for the whole player and for the right half of a wide one.
@@ -291,6 +293,7 @@ priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, clot
         hero: put(host, hero)
         whole: if covered { std.Option<image.Image>.Some(hero) } else { .None }
         thumb: put(host, thumb)
+        little: std.Option<image.Image>.Some(thumb)
         lead
         field: put(host, bitchord.cover.field(mesh, 0, bitchord.cover.MESH))
         right: put(host, bitchord.cover.field(mesh, bitchord.cover.MESH / 2, bitchord.cover.MESH))

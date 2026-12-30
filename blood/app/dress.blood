@@ -8,11 +8,11 @@ fn wear_cloth(mut s: State, to: bitchord.cover.Cloth) needs { std.sys.Fs } {
     for (c, kind) in [(Switch.BlurCloth, bitchord.cover.Cloth.Blur), (Switch.LightsCloth, bitchord.cover.Cloth.Lights), (Switch.ColourCloth, bitchord.cover.Cloth.Colours)] { if s.has(c) != (to == kind) { flip(mut s, c) } }
 }
 fn cloth_name(c: bitchord.cover.Cloth) -> str { match c { .Plain => "Plain", .Colours => "Colours", .Blur => "Blurred cover", .Lights => "Drifting lights" } }
+/// What the one that is chosen does.
+fn cloth_said(c: bitchord.cover.Cloth) -> str { match c { .Plain => "Black or white, and nothing else", .Colours => "The cover's own colours go on below it", .Blur => "A soft blur of the cover", .Lights => "Four lights in its colours, that move when a song starts" } }
 fn cloth_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
-    for (c, detail) in [(bitchord.cover.Cloth.Plain, "Black or white, and nothing else"), (.Colours, "The cover's own colours go on below it"), (.Blur, "A soft blur of the cover"), (.Lights, "Four lights in its colours, that move when a song starts")] {
-        out.push(Choice { glyph: if s.cloth() == c { .Check } else { .Sun }, label: cloth_name(c), detail: detail.clone(), msg: .Wear { cloth: c } })
-    }
+    for c in [bitchord.cover.Cloth.Plain, .Colours, .Blur, .Lights] { out.push(Choice { glyph: if s.cloth() == c { .Check } else { .Sun }, label: cloth_name(c), big: cloth_name(c), msg: .Wear { cloth: c } }) }
     out
 }
 

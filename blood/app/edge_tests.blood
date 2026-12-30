@@ -229,3 +229,18 @@ test "app: a playlist in a window has heads over its columns, and a phone has no
     let bare = drawn(s, (1100.0, 800.0))
     assert place_of_text(bare, "Title").w > 0.0 && std.f32.abs(place_of_text(bare, "Title").x - place_of_text(bare, "Song 9").x) < 0.6
 }
+
+test "app: the backgrounds of the player are chosen by what they look like, and lyrics are moved by keys" {
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.menu.on = true
+    s.menu.part = .Cloth
+    let scene = drawn(s, (390.0, 844.0))
+    let (plain, colours, blur) = (place_of_text(scene, "Plain"), place_of_text(scene, "Colours"), place_of_text(scene, "Blurred cover"))
+    assert plain.w > 0.0 && plain.y == colours.y && colours.x > plain.x + 100.0 && blur.y > plain.y + 100.0
+    assert place_of_text(scene, "Black or white, and nothing else").y < plain.y
+    s.menu.part = .Shift
+    let scene = drawn(s, (390.0, 844.0))
+    let (back, on) = (place_of_text(scene, "−0.1 s"), place_of_text(scene, "+0.1 s"))
+    assert back.w > 0.0 && back.y == on.y && on.x > back.x && place_of_text(scene, "Half a second later").w > 0.0
+    assert place_of_text(scene, "−0.5 s").y > back.y + 50.0
+}

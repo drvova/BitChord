@@ -55,15 +55,16 @@ priv const ROW: f32 = 50.0
 priv const MENU_SIDE: f32 = 8.0
 priv const MENU_IN: f32 = 12.0
 /// Whether what is chosen here is a number: those stand on keys, and what isn't one on a wide key under them.
-priv fn Part.padded(p: Part) -> bool { p == .Sleep || p == .Speed || p == .Fade }
-priv const PAD_COLS: u64 = 3
-priv fn numbered(c: Choice) -> bool { let b = std.bytes.of_str(c.label); b.len() > 0 && b[0] >= 48 && b[0] <= 57 }
+priv fn Part.padded(p: Part) -> bool { p == .Sleep || p == .Speed || p == .Fade || p == .Shift || p == .Cloth }
+priv fn pad_cols(s: State) -> u64 { if s.menu.part == .Shift || s.menu.part == .Cloth { 2 } else { 3 } }
+priv fn numbered(c: Choice) -> bool { if !c.big.is_empty() { return true }; let b = std.bytes.of_str(c.label); b.len() > 0 && b[0] >= 48 && b[0] <= 57 }
 /// How high a key with a number is, and a wide one.
-priv fn pad_key(s: State) -> (f32, f32) { if s.desk() { (58.0, 44.0) } else { (72.0, 54.0) } }
+priv fn pad_key(s: State) -> (f32, f32) { if s.menu.part == .Cloth { return if s.desk() { (112.0, 44.0) } else { (128.0, 54.0) } }; if s.desk() { (58.0, 44.0) } else { (72.0, 54.0) } }
 priv fn pad_high(s: State, rows: Vec<Choice>) -> f32 {
     let n = rows.count(|c| numbered(c))
+    let cols = pad_cols(s)
     let (high, low) = pad_key(s)
-    ((n + PAD_COLS - 1) / PAD_COLS).to_f32() * high + (rows.len() - n).to_f32() * low + 6.0
+    ((n + cols - 1) / cols).to_f32() * high + (rows.len() - n).to_f32() * low + 6.0
 }
 /// A number, and what it is a number of: "5 minutes" is 5 and "minutes".
 pub fn apart_number(text: str) -> (str, str) {
@@ -77,19 +78,22 @@ pub fn apart_number(text: str) -> (str, str) {
     (text[from..to].clone(), rest.trim().clone())
 }
 priv fn keypad(s: State, mut v: ui.View<Msg>, rows: Vec<Choice>, width: f32) {
+    let cols = pad_cols(s)
     let numbers: Vec<Choice> = []
     let others: Vec<Choice> = []
     for c in rows { if numbered(c) { numbers.push(c.clone()) } else { others.push(c.clone()) } }
     let (high, low) = pad_key(s)
-    let lines = (numbers.len() + PAD_COLS - 1) / PAD_COLS
+    let lines = (numbers.len() + cols - 1) / cols
     v.col("pad", ui.Box { pad: sides(MENU_IN, 0.0) }) { mut v =>
         for r in 0..lines { block(s, mut v, "line$r", width, high) { mut v, whole =>
-            for i in 0..PAD_COLS {
-                let at = r * PAD_COLS + i
+            for i in 0..cols {
+                let at = r * cols + i
                 if at >= numbers.len() { break }
                 let c = numbers[at]
-                let k = lighting(s, mut v, c.label, Key { dished: false, top: r == 0, foot: r + 1 == lines && others.len() == 0, ..kept(Key { w: whole / PAD_COLS.to_f32(), h: high }, place_of(i, PAD_COLS), c.glyph == .Check) })
-                block_key(s, mut v, "key$i", c.label, k, c.msg.clone()) { mut v => pad_face(s, mut v, k, s.tr(c.label)) }
+                let k = lighting(s, mut v, c.label, Key { dished: false, top: r == 0, foot: r + 1 == lines && others.len() == 0, ..kept(Key { w: whole / cols.to_f32(), h: high }, place_of(i, cols), c.glyph == .Check) })
+                // Those that only move something are never on.
+                let k = if s.menu.part == .Shift { Key { on: .None, ..k } } else { k }
+                block_key(s, mut v, "key$i", c.label, k, c.msg.clone()) { mut v => if s.menu.part == .Cloth { swatch_face(s, mut v, k, at, s.tr(c.label)) } else { pad_face(s, mut v, k, s.tr(c.label), c.big) } }
             }
         } }
         for i in 0..others.len() {
@@ -101,15 +105,34 @@ priv fn keypad(s: State, mut v: ui.View<Msg>, rows: Vec<Choice>, width: f32) {
         }
     }
 }
-priv fn pad_face(s: State, mut v: ui.View<Msg>, k: Key, text: str) {
+priv fn pad_face(s: State, mut v: ui.View<Msg>, k: Key, text: str, big: str) {
     let f = face_of(s, k)
-    let (number, unit) = apart_number(text)
+    let (number, unit) = if big.is_empty() { apart_number(text) } else { (big.clone(), text.clone()) }
     // A sign of one letter stays with its number.
     let (number, unit) = if unit.len() <= 2 { (text.clone(), "") } else { (number, unit) }
     let ink = key_ink(s, k, 1.0)
     v.col("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, align: .Center, justify: .Center }) { mut v =>
         one_line(mut v, "number", number, if s.desk() { 18.0 } else { 22.0 }, SEMIBOLD, ink, f.w - 14.0)
         if !unit.is_empty() { one_line(mut v, "unit", unit, if s.desk() { 11.0 } else { 12.0 }, REGULAR, key_ink(s, k, 0.62), f.w - 14.0) }
+    }
+}
+/// A window onto the player with the background number `at`, a cover in the middle of it, and what it is called.
+priv fn swatch_face(s: State, mut v: ui.View<Msg>, k: Key, at: u64, text: str) {
+    let f = face_of(s, k)
+    let (w, h) = (f.w - 14.0, f.h - 38.0)
+    let radius = 9.0 * h / 32.0
+    v.col("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, align: .Center, pad: ui.Insets { left: 0.0, top: 7.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        let ground = v.style(ui.Style { radius, clip_children: true, bg: .Some(if s.bright() { ui.Color.srgb(255, 255, 255, 1.0) } else { ui.Color.srgb(0, 0, 0, 1.0) }) })
+        v.stack("window", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: ground }) { mut v =>
+            if at > 0 && !s.panel_of.swatches[at - 1].is_none() { v.image_styled("cloth", ui.Size { w, h }, s.panel_of.swatches[at - 1], v.style(ui.Style { radius })) }
+            let side = h * 0.52
+            v.row("middle", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center }) { mut v => art(s, mut v, if s.song() is .Some(_) { s.gallery.stage.thumb } else { no_cover(s, side) }, side, 5.0) }
+            sunk(s, mut v, w, h)
+        }
+        v.row("name", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: 31.0 }, align: .Center, justify: .Center }) { mut v =>
+            let wide = v.measure_text(text, ui.Font.sized(13.0, SEMIBOLD))
+            one_line(mut v, "text", text, if wide > w { std.f32.max(13.0 * w / wide - 0.2, 10.0) } else { 13.0 }, SEMIBOLD, key_ink(s, k, 1.0), w)
+        }
     }
 }
 /// Whether one of several is chosen here. Those need no picture each, and the one that is has a tick at its end.
@@ -151,7 +174,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Bring => ("Import a playlist", "")
                 .Speed => ("Playback speed", "Songs keep their pitch")
                 .Speech => ("Language", "")
-                .Cloth => ("Background of the player", "")
+                .Cloth => ("Background of the player", cloth_said(s.cloth()))
                 .HomeIcon => ("App icon", if s.lock_may is .None { "" } else { "The home screen may take a moment" })
                 .Tongue => ("Translate lyrics", "Lyrics you look at go to Google Translate for it")
                 .Forget => ("Forget what you listened to?", if s.sends_totals() { "Google Drive forgets it later, ListenBrainz doesn't" } else { "ListenBrainz keeps what it was told." })
@@ -175,7 +198,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
     }
 }
 
-priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg, plain: bool = false, raise: Option<Msg> = .None, apart: bool = false }
+priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg, plain: bool = false, raise: Option<Msg> = .None, apart: bool = false, big: str = "" }
 /// What was added since there were `from` is of another kind than what is over it: a line goes between.
 priv fn part_from(mut out: Vec<Choice>, from: u64) { if from > 0 && from < out.len() { out[from].apart = true } }
 /// As much as such a line takes.
@@ -199,7 +222,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
         .Sound => return sound_rows(s)
         .Sources => return source_rows(s)
         .Words => return wording_rows(s)
-        .Shift => return shift_rows()
+        .Shift => return shift_rows(s)
         .Home => return home_choices(s)
         .Undownload => return drop_rows()
         .Order => return order_rows(s, false)

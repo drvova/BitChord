@@ -15,6 +15,10 @@ priv struct Board {
     went: f32 = 0.0
     /// What stands on the library's row of Liked Songs.
     star: ui.ImageId = ui.ImageId { raw: 0 }
+    /// What the backgrounds of the player look like with the song `of`, for who chooses one: all but the plain one.
+    swatches: [ui.ImageId; 3] = [ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }]
+    done: u64 = 0
+    of: str = ""
 }
 
 /// What the page on show has on it, if it has nothing else.
@@ -38,9 +42,10 @@ pub fn tuned_to(ms: f32) -> f32 {
 fn tend_panel(mut s: State, host: u64) -> i64 needs { ui.WindowHost } {
     if host == 0 { return 0 }
     let on = s.panelled()
-    if on != s.panel_of.on { s.panel_of = Board { on, star: s.panel_of.star } }
+    if on != s.panel_of.on { s.panel_of = Board { on, star: s.panel_of.star, swatches: s.panel_of.swatches, done: s.panel_of.done, of: s.panel_of.of.clone() } }
     let star = tend_star(mut s, host)
     if star > 0 { return star }
+    if tend_swatches(mut s, host) { return 1 }
     let most = match on { .Some(.Radio) => FOUND_MS, .Some(.Phones) => WALL_MS, _ => return 0 }
     // Who wants nothing to move finds it as it is in the end.
     if s.sway.calm || s.tv { s.panel_of.went = most }
@@ -48,6 +53,22 @@ fn tend_panel(mut s: State, host: u64) -> i64 needs { ui.WindowHost } {
     s.panel_of.went = std.f32.min(s.panel_of.went + TUNE_MS.to_f32(), most)
     TUNE_MS
 }
+
+/// Makes the next swatch, while the backgrounds are to choose from. True when it made one.
+priv fn tend_swatches(mut s: State, host: u64) -> bool needs { ui.WindowHost } {
+    if !s.menu.on || s.menu.part != .Cloth { return false }
+    let name = if s.song() is .Some(i) { s.songs[i].path.clone() } else { "" }
+    if s.panel_of.of != name { s.panel_of.of = name.clone(); s.panel_of.done = 0 }
+    let n = s.panel_of.done
+    if n >= 3 { return false }
+    let from = if s.gallery.stage.little is .Some(p) { p.clone() } else { bitchord.cover.stand_in(5, 96) }
+    let seed = if s.song() is .Some(i) { bitchord.mix.pair_hash(s.songs[i].title, "") } else { 5 }
+    let made = bitchord.cover.field(bitchord.cover.cloth(SWATCHED[n], from, seed, 0.0), 0, bitchord.cover.MESH)
+    if s.panel_of.swatches[n].is_none() { s.panel_of.swatches[n] = put(host, made) } else { redraw(host, s.panel_of.swatches[n], made) }
+    s.panel_of.done = n + 1
+    true
+}
+const SWATCHED: [bitchord.cover.Cloth; 3] = [.Colours, .Blur, .Lights]
 
 /// The star of Liked Songs, once a list with it is looked at.
 priv fn tend_star(mut s: State, host: u64) -> i64 needs { ui.WindowHost } {

@@ -165,10 +165,10 @@ fn wording_rows(s: State) -> Vec<Choice> {
     }
     out
 }
-fn shift_rows() -> Vec<Choice> {
+fn shift_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
-    for x in [(500i64, "Half a second later"), (100, "A tenth later"), (-100, "A tenth earlier"), (-500, "Half a second earlier")] { out.push(Choice { glyph: if x.0 > 0 { .Down } else { .Up }, label: x.1.clone(), msg: .Wording { to: .Later { by: x.0 } } }) }
-    out.push(Choice { glyph: .Again, label: "As written", msg: .Wording { to: .OnTime } })
+    for x in [(-100i64, "A tenth earlier", "−0.1 s"), (100, "A tenth later", "+0.1 s"), (-500, "Half a second earlier", "−0.5 s"), (500, "Half a second later", "+0.5 s")] { out.push(Choice { glyph: if x.0 > 0 { .Down } else { .Up }, label: x.1.clone(), big: x.2.clone(), msg: .Wording { to: .Later { by: x.0 } } }) }
+    out.push(Choice { glyph: if s.words.shift == 0 { .Check } else { .Again }, label: "As written", msg: .Wording { to: .OnTime } })
     out
 }
 /// How many places are asked.

@@ -561,7 +561,7 @@ priv fn feed(s: State, mut v: ui.View<Msg>, width: f32, name: str) {
                 over_board(mut v)
                 tuner(s, mut v, width)
                 v.col("say", ui.Box { align: .Center, pad: sides(22.0, 0.0) }) { mut v => words(mut v, "text", s.tr(if s.signing == .Asking { "Signing in…" } else if s.note.is_empty() { "Sign in for mixes made from what you play" } else { s.note }), 16.0, REGULAR, muted(s)) }
-                if s.signing != .Asking { pill(s, mut v, "in", "Sign in", 124.0, .SignIn) }
+                if s.signing != .Asking { main_pill(s, mut v, "in", "Sign in", 124.0, .SignIn) }
             }
             return
         }
@@ -602,17 +602,26 @@ priv fn opened(s: State, mut v: ui.View<Msg>, width: f32) {
 
 /// How many songs a page has, and the two ways to play them: Shuffle and Play of `DetailScreen.kt`.
 priv fn lead(s: State, mut v: ui.View<Msg>, p: Page) {
+    v.row("lead", ui.Box { h: .Fixed { pt: 64.0 }, gap: 8.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+        v.row("count", ui.Box {}) { mut v => count_line(s, mut v, p) }
+        plays(s, mut v, p)
+    }
+}
+priv fn songs_on(p: Page) -> u64 {
     let n: u64 = 0
     for x in p.shelves[0].items { if is_song(x) { n += 1 } }
-    v.row("lead", ui.Box { h: .Fixed { pt: 64.0 }, gap: 8.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
-        // Of a long one the rest is still to come.
-        v.row("count", ui.Box {}) { mut v => if !p.growing() { words(mut v, "text", s.tr(many_songs(n)), 14.0, REGULAR, white(s, 0.72)) } }
-        let many: f32 = if n > 1 { 2.0 } else { 1.0 }
-        block(s, mut v, "acts", many * 62.0, HEAD + 4.0) { mut v, whole =>
-            let k = Key { w: whole / many, h: HEAD + 4.0 }
-            if n > 1 { icon_key(s, mut v, "shuffle", "Shuffle", .Shuffle, Key { place: -1.0, ..k }, .PlayPage { shuffled: true }) }
-            play_key(s, mut v, "Play", Key { place: if n > 1 { 1.0 } else { 2.0 }, ..k }, .PlayPage { shuffled: false })
-        }
+    n
+}
+/// How many songs there are. Of a long one the rest is still to come.
+priv fn count_line(s: State, mut v: ui.View<Msg>, p: Page) { if !p.growing() { words(mut v, "text", s.tr(many_songs(songs_on(p))), 14.0, REGULAR, white(s, 0.72)) } }
+/// The keys that play it.
+priv fn plays(s: State, mut v: ui.View<Msg>, p: Page) {
+    let more = songs_on(p) > 1
+    let many: f32 = if more { 2.0 } else { 1.0 }
+    block(s, mut v, "acts", many * 62.0, HEAD + 4.0) { mut v, whole =>
+        let k = Key { w: whole / many, h: HEAD + 4.0 }
+        if more { icon_key(s, mut v, "shuffle", "Shuffle", .Shuffle, Key { place: -1.0, ..k }, .PlayPage { shuffled: true }) }
+        play_key(s, mut v, "Play", Key { place: if more { 1.0 } else { 2.0 }, ..k }, .PlayPage { shuffled: false })
     }
 }
 priv fn many_songs(n: u64) -> str { if n == 1 { "1 song" } else { "$n songs" } }
@@ -976,7 +985,8 @@ priv fn mini(s: State, mut v: ui.View<Msg>, song: u64, width: f32) {
             v.row("song", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 10.0, align: .Center, pad: sides(8.0, 0.0) }) { mut v =>
                 art(s, mut v, s.gallery.stage.thumb, 34.0, 6.0)
                 let room = f.w - 34.0 - 10.0 - 16.0 - 4.0
-                v.col("text", ui.Box { gap: 0.0 }) { mut v =>
+                // A little higher than the middle, for the line under it.
+                v.col("text", ui.Box { gap: 0.0, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: if s.now.duration > 0.0 { 5.0 } else { 0.0 }, specified: true } }) { mut v =>
                     one_line(mut v, "title", s.songs[song].title, 13.0, SEMIBOLD, white(s, 1.0), room)
                     one_line(mut v, "artist", s.songs[song].artist, 12.0, REGULAR, white(s, 0.7), room)
                 }
@@ -989,16 +999,16 @@ priv fn mini(s: State, mut v: ui.View<Msg>, song: u64, width: f32) {
         block_key(s, mut v, "next", "Next song", Key { place: 1.0, ..k }, .Next) { mut v => v.canvas_static("glyph", g) { mut c => skips(mut c, g.w, g.h, true, grey(s, on)) } }
     }
 }
-/// How far the song is, along the foot of its key: a line with a red end.
+/// How far the song is, under its name and as wide as that: a line that ends in the needle of the song's scale.
 priv fn played(s: State, mut v: ui.View<Msg>, f: ui.Size) {
     if s.now.duration <= 0.0 { return }
     let done = std.num.clamp((s.now.position / s.now.duration).to_f32(), 0.0, 1.0)
     v.canvas_static("heard", f) { mut c =>
-        let (from, to, y) = (14.0f32, f.w - 14.0, f.h - 3.5)
+        let (from, to, y) = (53.0f32, f.w - 13.0, f.h - 5.0)
         let at = from + (to - from) * done
         capsule(mut c, from, to, y, 2.0, white(s, 0.14))
         capsule(mut c, from, std.f32.max(at, from + 0.05), y, 2.0, white(s, 0.8))
-        capsule(mut c, at, at + 0.05, y, 4.0, ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0))
+        c.line(ui.canvas.Pt.new(at, y - 2.5), ui.canvas.Pt.new(at, y + 2.5), ui.canvas.StrokeStyle { width: 2.0, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0), caps: ui.CAP_ROUND })
     }
 }
 

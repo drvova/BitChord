@@ -32,7 +32,7 @@ priv fn greeting(s: State, mut v: ui.View<Msg>, full: f32) {
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 14.0 }) { mut v =>
             if tall > 600.0 { emblem(s, mut v, .Headphones); gap(mut v, "under emblem", 12.0) }
             if s.welcome == .Name {
-                welcome_title(s, mut v, "Millions of songs, stream on BitChord")
+                welcome_title(s, mut v, width, "Millions of songs, stream on BitChord")
                 gap(mut v, "after title", 14.0)
                 words(mut v, "ask", s.tr("What should we call you?"), 17.0, MEDIUM, white(s, 1.0))
                 party_field(s, mut v, "name", "Your name", s.room.name) { move text => .PartyName { text } }
@@ -41,7 +41,7 @@ priv fn greeting(s: State, mut v: ui.View<Msg>, full: f32) {
                 if s.room.name.trim().is_empty() { pill(s, mut v, "go", "Skip", width, .WelcomeOn) } else { main_pill(s, mut v, "go", "Next", width, .WelcomeOn) }
                 return
             }
-            welcome_title(s, mut v, "Connect your YouTube account")
+            welcome_title(s, mut v, width, "Connect your YouTube account")
             words(mut v, "why", s.tr("Bring your library, playlists and mixes with you. Everything else works without it."), 15.0, REGULAR, muted(s))
             gap(mut v, "before go", 14.0)
             if !s.note.is_empty() { words(mut v, "note", s.tr(s.note), 14.0, REGULAR, white(s, 1.0)) }
@@ -51,6 +51,11 @@ priv fn greeting(s: State, mut v: ui.View<Msg>, full: f32) {
         }
     }
 }
-priv fn welcome_title(s: State, mut v: ui.View<Msg>, text: str) {
-    v.row("title", ui.Box {}) { mut v => words(mut v, "text", s.tr(text), 32.0, BOLD, white(s, 1.0)); v.describe_heading() }
+priv fn welcome_title(s: State, mut v: ui.View<Msg>, width: f32, text: str) {
+    let lines = evened(mut v, s.tr(text), ui.Font.sized(32.0, BOLD), width)
+    v.col("title", ui.Box {}) { mut v =>
+        v.describe_label(s.tr(text))
+        v.describe_heading()
+        for i in 0..lines.len() { v.row_ix(i, ui.Box {}) { mut v => words(mut v, "text", lines[i], 32.0, BOLD, white(s, 1.0)) } }
+    }
 }

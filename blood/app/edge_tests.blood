@@ -110,3 +110,13 @@ test "app: the keys a remote starts on are where it looks for them, and what sta
         }
     }
 }
+
+test "app: in a window what plays a list stands beside its cover, under its name" {
+    let scene = drawn(album("VL1", "Playlist • Bo"), (1100.0, 800.0))
+    let front = ui.key("root").child("page").child("column").child("page1").child("fore").child("front")
+    let .Some(cover) = scene.rect_of(front.child("beside").child("frame")) else { assert false; return }
+    let .Some(name) = scene.rect_of(front.child("beside").child("told").child("said")) else { assert false; return }
+    let .Some(keys) = scene.rect_of(front.child("beside").child("told").child("keys").child("acts")) else { assert false; return }
+    assert std.f32.abs(keys.x - name.x) < 0.5 && keys.x > cover.x + cover.w && keys.y > name.y + name.h
+    assert keys.y + keys.h <= cover.y + cover.h + 0.5 && scene.rect_of(front.child("lead")) is .None
+}

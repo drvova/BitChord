@@ -281,13 +281,22 @@ priv fn foreword(s: State, mut v: ui.View<Msg>, p: Page, width: f32, height: f32
             let side = beside_side(height)
             v.row("beside", ui.Box { gap: 24.0, align: .End, pad: sides(GUTTER, 10.0) }) { mut v =>
                 sleeve(s, mut v, p, side)
-                v.col("told", ui.Box {}) { mut v => told(s, mut v, p, width - side - 24.0 - 2.0 * GUTTER) }
+                v.col("told", ui.Box {}) { mut v =>
+                    told(s, mut v, p, width - side - 24.0 - 2.0 * GUTTER)
+                    // Beside the cover there is room for the rest too, so that nothing is a window away from it.
+                    if s.plays_whole() {
+                        gap(mut v, "over count", 6.0)
+                        v.row("count", ui.Box {}) { mut v => count_line(s, mut v, p) }
+                        gap(mut v, "over keys", 16.0)
+                        v.row("keys", ui.Box {}) { mut v => plays(s, mut v, p) }
+                    }
+                }
             }
         } else {
             v.col("over", ui.Box { align: .Center, pad: ui.Insets { left: 0.0, top: 6.0, right: 0.0, bottom: 18.0, specified: true } }) { mut v => sleeve(s, mut v, p, std.f32.min(width * SLEEVE_WIDE, height * SLEEVE_HIGH)) }
         }
         v.col("name", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => if width < WIDE { told(s, mut v, p, width - 2.0 * GUTTER) } }
-        if s.plays_whole() { lead(s, mut v, p) } else { gap(mut v, "rest", 14.0) }
+        if s.plays_whole() && width < WIDE { lead(s, mut v, p) } else { gap(mut v, "rest", 14.0) }
     } }
 }
 /// The cover's, where its name stands beside it.

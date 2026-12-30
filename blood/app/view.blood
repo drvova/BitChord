@@ -173,7 +173,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
 // The pages, and the bars that float over them.
 
 priv fn page(s: State, mut v: ui.View<Msg>, full: f32) {
-    let width = std.num.min(if s.tv { full - 2.0 * (TV_SIDE - GUTTER) } else { full }, PAGE_MAX)
+    let width = std.num.min(if s.tv { full - 2.0 * (TV_SIDE - GUTTER) } else { full }, if s.tab == .Equalizer && s.online.opened.len() == 0 && !s.tv { BENCH_MAX } else { PAGE_MAX })
     // It steps back while the player comes, and aside for the next one.
     let back = if s.open { 1.0 - s.slide.player.at } else { 0.0 }
     let aside = s.slide.page.at

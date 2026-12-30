@@ -379,9 +379,11 @@ priv fn shape_band(s: State, mut v: ui.View<Msg>, inner: f32, card: ui.Style, b:
 }
 
 /// Under the screen of the device: a fader for each filter, and what else the chosen one has to set.
-priv fn shape_set(s: State, mut v: ui.View<Msg>, wide: f32) {
-    let n = s.shaper.now.bands.len()
-    if s.tv || (n + 1).to_f32() * 44.0 > wide { shape_chips(s, mut v, wide) } else { shape_faders(s, mut v, wide) }
+priv fn shape_set(s: State, mut v: ui.View<Msg>, wide: f32) { shape_gains(s, mut v, wide); shape_one(s, mut v, wide, faders_fit(s, wide), false) }
+priv fn faders_fit(s: State, wide: f32) -> bool { !s.tv && (s.shaper.now.bands.len() + 1).to_f32() * 44.0 <= wide }
+priv fn shape_gains(s: State, mut v: ui.View<Msg>, wide: f32) { if faders_fit(s, wide) { shape_faders(s, mut v, wide) } else { shape_chips(s, mut v, wide) } }
+/// The chosen one. `faders` says that its gain is to be set elsewhere already.
+priv fn shape_one(s: State, mut v: ui.View<Msg>, wide: f32, faders: bool, beside: bool) {
     if s.shaper.band() is .Some(b) {
         if s.tv {
             shape_slider(s, mut v, "hz", "Frequency", hertz_said(b.hz), bitchord.parametric.place(b.hz), wide) { to => .Shape { to: .Hz { to: bitchord.parametric.hertz(to) } } }
@@ -391,11 +393,11 @@ priv fn shape_set(s: State, mut v: ui.View<Msg>, wide: f32) {
             v.col("bars", ui.Box { gap: 6.0, pad: ui.Insets { left: 0.0, top: 10.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
                 value_bar(s, mut v, .Hz, "Frequency", hertz_said(b.hz), std.f32.clamp(bitchord.parametric.place(b.hz), 0.0, 1.0), wide)
                 // The faders have it, as long as there is room for them.
-                if b.kind.lifts() && (n + 1).to_f32() * 44.0 > wide { value_bar(s, mut v, .Gain, "Gain", decibels_said(b.gain_db), db_place(b), wide) }
+                if b.kind.lifts() && !faders { value_bar(s, mut v, .Gain, "Gain", decibels_said(b.gain_db), db_place(b), wide) }
                 value_bar(s, mut v, .Q, "Q", bitchord.parametric.decimal(b.q, 2), std.f32.clamp(q_place(b.q), 0.0, 1.0), wide)
             }
         }
-        kinds(s, mut v, wide, b.kind)
+        kinds(s, mut v, wide, b.kind, beside)
     }
     v.col("does", ui.Box { pad: ui.Insets { left: 0.0, top: 8.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v => shape_does(s, mut v, wide) }
 }
@@ -451,9 +453,9 @@ priv fn shape_fader(s: State, mut v: ui.View<Msg>, i: u64, b: bitchord.parametri
 }
 
 /// A key for each kind of filter, with what it does drawn on it.
-priv fn kinds(s: State, mut v: ui.View<Msg>, wide: f32, now: bitchord.parametric.Kind) {
+priv fn kinds(s: State, mut v: ui.View<Msg>, wide: f32, now: bitchord.parametric.Kind, beside: bool) {
     let all = bitchord.parametric.KINDS
-    let per: u64 = if wide >= 640.0 { 6 } else { 3 }
+    let per: u64 = if beside { 2 } else if wide >= 640.0 { 6 } else { 3 }
     let rows = all.len / per
     let room = wide / per.to_f32() - 52.0
     let size: f32 = 13.0

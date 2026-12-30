@@ -22,7 +22,15 @@ priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
         let look = ui.Style { opacity: if s.eq_on { 1.0 } else { 0.45 }, ..card }
         v.col("device", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(ui.Style { radius: 22.0, ..look }), pad: sides(RIM, RIM) }) { mut v =>
             let wide = inner - 2.0 * RIM
-            if s.tone.own { shape_graph(s, mut v, wide); target_keys(s, mut v, wide); shape_set(s, mut v, wide) } else {
+            if s.tone.own && !s.tv && wide >= BESIDE {
+                // The graph and the faders, and beside them all there is to the chosen one.
+                let right = std.f32.clamp(wide * 0.38, 300.0, 390.0)
+                let left = wide - right - 14.0
+                v.row("both", ui.Box { gap: 14.0 }) { mut v =>
+                    v.col("left", ui.Box { w: .Fixed { pt: left } }) { mut v => shape_graph(s, mut v, left); shape_gains(s, mut v, left) }
+                    v.col("right", ui.Box { w: .Fixed { pt: right }, h: if faders_fit(s, left) { .Fixed { pt: glass_of(s) + UNDER_GLASS } } else { .Hug }, justify: .SpaceBetween }) { mut v => target_keys(s, mut v, right, 0.0); shape_one(s, mut v, right, false, true) }
+                }
+            } else if s.tone.own { shape_graph(s, mut v, wide); target_keys(s, mut v, wide, 8.0); shape_set(s, mut v, wide) } else {
                 glass(s, mut v, wide) { mut v => curve(s, mut v, wide) }
                 tone_pad(s, mut v, wide)
             }
@@ -35,6 +43,12 @@ priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
         gap(mut v, "end", clearance(s))
     }
 }
+
+/// How wide the page gets in a large window, and from where on its device has two halves.
+priv const BENCH_MAX: f32 = 1080.0
+priv const BESIDE: f32 = 700.0
+/// How high the faders are with their numbers.
+priv const UNDER_GLASS: f32 = 195.0
 
 // The screen.
 

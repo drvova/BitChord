@@ -146,6 +146,7 @@ still the full one, and nothing here changes it.
 - Or a pad instead, to pull the sound warmer or brighter; and with either the balance between left and right.
 - What is heard now stands behind the curve, pitch by pitch, so one sees what a filter takes hold of. It is off for whoever wants
   less motion, and has nothing to show while sound goes out bit-perfect.
+- In a wide window the graph and the faders are on the left and all there is to the chosen filter is on the right, so nothing has to be scrolled to.
 - A target in the graph: the dashed line is what your headphones need. *Match it* makes your own filters do it, and can be undone.
 - Sound tuned for your headphones: *Settings, Equalizer, Tune for my headphones* looks a model up in
   [AutoEq](https://github.com/jaakkopasanen/AutoEq)'s list of several thousand, and puts the correction measured for it under your own equalizer. The list and

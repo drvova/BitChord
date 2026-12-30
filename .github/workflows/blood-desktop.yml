@@ -1,0 +1,102 @@
+# The Blood port's desktop app (blood/), built where it has to be: Windows needs Microsoft's SDK, and a Mac needs Apple's.
+name: Blood desktop
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'blood/**'
+      - '.github/workflows/blood-desktop.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: blood-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The version blood/workspace.blood names.
+  BLOOD: 0.0.26
+
+jobs:
+  desktop:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, on: windows-2025, as: BitChord-windows-x64 }
+          - { name: Mac, on: macos-15, as: BitChord-macos-arm64 }
+    defaults:
+      run:
+        shell: bash
+        working-directory: blood
+    steps:
+      - name: Keep line endings as they are
+        working-directory: .
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      # Both installers check what they fetch against the release's SHA-256 sums.
+      - name: Install Blood (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/v$env:BLOOD/tools/install/install.ps1" -OutFile "$env:RUNNER_TEMP\install.ps1"
+          & "$env:RUNNER_TEMP\install.ps1" -Version $env:BLOOD
+          "$env:LOCALAPPDATA\Programs\Blood\bin" | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Install Blood (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/install.sh" "https://raw.githubusercontent.com/anomalyco/blood/v$BLOOD/tools/install/install.sh"
+          sh "$RUNNER_TEMP/install.sh" --version "$BLOOD"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: What there is
+        run: |
+          blood --version
+          clang --version | head -1
+
+      - name: Build
+        run: sh desktop/build.sh "target/${{ matrix.as }}"
+
+      # The real program, without a window: it draws some frames and saves the last. Every request goes nowhere.
+      - name: Start it
+        env:
+          BITCHORD_RELAY: http://127.0.0.1:9
+        run: |
+          mkdir -p target/music target/seen
+          "target/${{ matrix.as }}/bitchord" target/music --headless-render target/seen/start.png --frames 20
+          test -s target/seen/start.png
+
+      # A tar, for a zip made here would forget that the program may be run.
+      - name: Pack
+        run: tar -C target -czf "target/${{ matrix.as }}.tar.gz" "${{ matrix.as }}"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.as }}
+          path: blood/target/${{ matrix.as }}.tar.gz
+          if-no-files-found: error
+
+      - name: Upload what it showed
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.as }}-picture
+          path: blood/target/seen/
+          if-no-files-found: ignore
+
+      # After the app is up, so that one that fails doesn't keep it back.
+      - name: Tests
+        run: |
+          failed=0
+          for part in bitchord.core bitchord.audio bitchord.app; do blood test $part || failed=1; done
+          exit $failed

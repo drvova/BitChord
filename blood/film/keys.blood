@@ -1,13 +1,15 @@
 /// Keys. The cover of BitChord's player as a real thing: nine dished keys, one of them red, then the app itself.
-/// 14 seconds, 120 BPM, 9:16. One unit is the way from one key to the next.
+/// 16 seconds, 120 BPM, 9:16. One unit is the way from one key to the next.
 namespace bloodshot.keys
 
 priv const FPS: u32 = 30u32
 priv const BEAT: f32 = 0.5
-priv const LONG_MS: u64 = 14000
+priv const LONG_MS: u64 = 16000
 /// Where the phone comes in, and where the wall is back.
 priv const PHONE_S: f32 = 4.0
-priv const END_S: f32 = 12.0
+priv const END_S: f32 = 14.0
+/// When the phone is seen whole, after three looks at its back from near.
+priv const WHOLE_S: f32 = 7.5
 
 priv fn p3(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
 
@@ -111,13 +113,40 @@ priv fn plate_mesh(foot: f32) -> bloodshot.Mesh3D {
     for i in 0..line.len() { m.triangle(0, 1 + i, 1 + (i + 1) % line.len()) }
     m
 }
+/// Letters stand out of the back: lines of points, 0 at their foot, in dots.
+priv fn letter(points: [(f32, f32)], hole: [Vec<bloodshot.Point2>], wide: f32) -> bloodshot.Mesh3D {
+    let line: Vec<bloodshot.Point2> = []
+    for (x, y) in points { line.push(bloodshot.Point2 { x: x * wide * DOT, y: y * DOT }) }
+    bloodshot.Mesh3D.extrude_polygon(line, hole, bloodshot.ExtrudeOptions { depth: 0.0065, bevel: 0.0016, bevel_segments: 3u32 })
+}
+priv const VEE: [(f32, f32); 10] = [(0.0, 17.8), (11.0, 1.5), (12.8, 0.0), (15.2, 0.0), (17.0, 1.5), (28.0, 17.8), (22.6, 17.8), (14.7, 5.3), (13.3, 5.3), (5.4, 17.8)]
+/// Where `u` along the name and `v` over its foot are, on the back.
+priv fn named(u: f32, v: f32) -> bloodshot.Transform3D { bloodshot.Transform3D { x: p3(0.0, 1.0, 0.0), y: p3(1.0, 0.0, 0.0), z: p3(0.0, 0.0, 0.0 - 1.0), origin: p3((117.8 + v) * DOT, (u - 328.3) * DOT, 0.0 - THICK * 0.5 - 0.0006) } }
+
+/// The smooth part of the ring at its top, where the words are.
+priv fn band_mesh(far: f32, high: f32) -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for z in [0.0f32, high] { for i in 0u64..65 {
+        let u = i.to_f32() / 64.0
+        let a = (u - 0.5) * 2.0 * BAND
+        let way = p3(std.f32.sin(a), std.f32.cos(a), 0.0)
+        m.vertex(way.mul(far).add(p3(0.0, 0.0, 0.0 - z)), way, u, z / high)
+    } }
+    for i in 0u64..64 { m.triangle(i, i + 1, 65 + i); m.triangle(i + 1, 66 + i, 65 + i) }
+    m
+}
+/// How far to each side of its middle that goes.
+priv const BAND: f32 = 0.46
+
 /// The ring round the camera, with its fine teeth: around Z, from 0 up to `high`.
 priv fn teeth_mesh(far: f32, high: f32) -> bloodshot.Mesh3D {
     let m = bloodshot.Mesh3D {}
     let n: u64 = 640
     for z in [0.0f32, high] { for i in 0..n {
-        let a = i.to_f32() / n.to_f32() * std.f32.PI * 2.0
-        let own = far - if i % 4 < 2 { 0.0 } else { 0.0042 }
+        let a = i.to_f32() / n.to_f32() * std.f32.PI * 2.0 + std.f32.PI * 0.5
+        // None where the words are, and a few wide ones next to them.
+        let off = std.f32.abs(std.f32.sin(a))
+        let own = far - if off > std.f32.cos(BAND + 0.015) || i % 4 < 2 { 0.0 } else { 0.0042 }
         m.vertex(p3(own * std.f32.cos(a), own * std.f32.sin(a), z), p3(std.f32.cos(a), std.f32.sin(a), 0.0), i.to_f32() / n.to_f32(), z)
     } }
     for i in 0..n { let j = (i + 1) % n; m.triangle(i, j, n + i); m.triangle(j, n + j, n + i) }
@@ -158,10 +187,17 @@ pub struct Wall {
     priv foot: bloodshot.MeshId
     priv teeth: bloodshot.MeshId
     priv edge: bloodshot.MeshId
-    priv glass: bloodshot.MeshId
     priv ring: bloodshot.MeshId
-    priv lens: bloodshot.MeshId
     priv eye: bloodshot.MeshId
+    priv print: bloodshot.MeshId
+    priv lip: bloodshot.MeshId
+    priv band: bloodshot.MeshId
+    priv dome: bloodshot.MeshId
+    /// The name: v, i, its dot, o.
+    priv name: [bloodshot.MeshId; 4]
+    priv badge: bloodshot.MeshId
+    priv seam: bloodshot.MeshId
+    priv printed: [bloodshot.Map3D; 3]
     priv screen: bloodshot.MeshId
     priv card: bloodshot.MeshId
     priv shots: [bloodshot.Map3D; 4]
@@ -173,7 +209,7 @@ pub struct Wall {
 /// The keys that go down while the camera draws back, and on which beat: column, row, beat.
 priv const PRESSED: [(u64, u64, f32); 11] = [
     (2, 1, 1.0), (0, 0, 4.0), (1, 1, 4.5), (2, 2, 5.0), (0, 2, 5.5), (1, 0, 6.0), (0, 1, 6.5), (1, 2, 7.0)
-    (2, 1, 24.0), (0, 1, 25.0), (1, 1, 26.0)
+    (2, 1, 28.0), (0, 1, 29.0), (1, 1, 30.0)
 ]
 /// How deep a key is `s` seconds after it was struck: down at once, up with a little spring.
 priv fn give(s: f32) -> f32 {
@@ -194,14 +230,35 @@ priv fn depth(col: u64, row: u64, t: f32) -> f32 {
 priv fn ease(t: f32, from: f32, to: f32) -> f32 { bloodshot.ease_at(bloodshot.Ease.Bezier { x1: 0.45, y1: 0.0, x2: 0.15, y2: 1.0 }, ui.clamp01((t - from) / (to - from))) }
 
 priv fn camera(t: f32) -> bloodshot.Camera3D {
-    if t >= PHONE_S && t < END_S {
-        let u = (t - PHONE_S) / (END_S - PHONE_S)
-        let come = 1.0 - std.f32.pow(1.0 - ui.clamp01((t - PHONE_S) / 0.9), 3.0)
-        let eye = p3(0.0, 0.0 - 0.1, 6.85 - 0.6 * come - 0.3 * u)
+    if t >= PHONE_S && t < 5.5 {
+        // Along the glass, from the main lens to the long one.
+        let u = (t - PHONE_S) / 1.5
+        let aim = p3(0.0 - 0.10 + 0.20 * u, 0.30 + 0.15 * u, 0.15)
+        let eye = p3(0.0 - 0.62 + 0.86 * u, 0.02 + 0.34 * u, 1.18)
+        return bloodshot.Camera3D.photograph(eye, aim, aim.sub(eye).length(), 0.036, 0.055, 11.0)
+    }
+    if t >= 5.5 && t < 6.5 {
+        // Over the edge of the ring, where it is engraved.
+        let u = t - 5.5
+        let aim = p3(0.20 - 0.26 * u, 0.354 + 0.39, 0.115)
+        let eye = p3(0.62 - 0.72 * u, 1.62, 0.90)
+        return bloodshot.Camera3D.photograph(eye, aim, aim.sub(eye).length(), 0.036, 0.085, 11.0).with_up(p3(0.0, 0.0, 1.0))
+    }
+    if t >= 6.5 && t < WHOLE_S {
+        // The name, from below.
+        let u = t - 6.5
+        let aim = p3(0.0 - 0.33, 0.0 - 1.02 + 0.10 * u, 0.06)
+        let eye = p3(0.10 - 0.22 * u, 0.0 - 1.62 + 0.20 * u, 0.98)
+        return bloodshot.Camera3D.photograph(eye, aim, aim.sub(eye).length(), 0.036, 0.062, 11.0)
+    }
+    if t >= WHOLE_S && t < END_S {
+        let u = (t - WHOLE_S) / (END_S - WHOLE_S)
+        let come = 1.0 - std.f32.pow(1.0 - ui.clamp01((t - WHOLE_S) / 0.7), 3.0)
+        let eye = p3(0.0, 0.0 - 0.1, 5.35 + 0.9 * come - 0.3 * u)
         return bloodshot.Camera3D.photograph(eye, p3(0.0, 0.0 - 0.07, 0.0), eye.z, 0.036, 0.075, 0.0)
     }
     if t >= END_S {
-        let u = ease(t, END_S - 0.3, 14.4)
+        let u = ease(t, END_S - 0.3, 16.4)
         let eye = p3(0.9 - 0.7 * u, 0.0 - 2.6 + 0.9 * u, 10.2 + 0.4 * u)
         return bloodshot.Camera3D.photograph(eye, p3(0.0, 0.42, 0.0), eye.length(), 0.036, 0.063, 0.0)
     }
@@ -244,24 +301,24 @@ priv fn put_wall(w: Wall, mut s: bloodshot.Scene3D, t: f32, over: f32) {
 }
 
 /// Which picture is on the phone, and since when.
-priv const CUTS: [f32; 3] = [6.5, 8.5, 10.5]
+priv const CUTS: [f32; 3] = [9.5, 11.0, 12.5]
 priv fn showing(t: f32) -> (u64, f32) {
     let n: u64 = 0
     for c in CUTS { if t >= c { n += 1 } }
-    (n, if n == 0 { 5.0 } else { CUTS[n - 1] })
+    (n, if n == 0 { 9.0 } else { CUTS[n - 1] })
 }
 
 /// It comes back first, and turns to its front.
 priv fn phone_at(t: f32) -> bloodshot.Transform3D {
-    let come = 1.0 - std.f32.pow(1.0 - ui.clamp01((t - PHONE_S) / 0.7), 3.0)
-    let turned = bloodshot.ease_at(bloodshot.Ease.Bezier { x1: 0.6, y1: 0.0, x2: 0.12, y2: 1.0 }, ui.clamp01((t - 4.7) / 1.1))
+    let turned = bloodshot.ease_at(bloodshot.Ease.Bezier { x1: 0.6, y1: 0.0, x2: 0.12, y2: 1.0 }, ui.clamp01((t - 8.0) / 1.1))
     let (n, since) = showing(t)
     // Each new picture gives it a push, one way and then the other.
     let push = if n == 0 { 0.0 } else { std.f32.exp(0.0 - (t - since) * 4.2) * if n % 2 == 0 { 1.0 } else { 0.0 - 1.0 } }
-    let sway = 0.17 * std.f32.sin((t - 5.6) * 1.1 + 0.6)
-    let drift = 0.0 - 0.34 + 0.22 * (t - PHONE_S)
+    let sway = 0.17 * std.f32.sin((t - 8.9) * 1.1 + 0.6)
+    let drift = if t < WHOLE_S { 0.0 } else { 0.0 - 0.30 + 0.22 * (t - WHOLE_S) }
     let way = std.f32.lerp(std.f32.PI + drift, sway, turned) + 0.24 * push
-    bloodshot.Transform3D.at(p3(0.0, 0.0 - 0.27 - 0.5 * (1.0 - come), 0.0)).yaw(way).pitch(0.0 - 0.05 + 0.03 * std.f32.cos(t * 0.9))
+    let lean = if t < WHOLE_S { 0.0 } else { 0.0 - 0.05 + 0.03 * std.f32.cos(t * 0.9) }
+    bloodshot.Transform3D.at(p3(0.0, 0.0 - 0.27, 0.0)).yaw(way).pitch(lean)
 }
 
 /// The parts of the phone all move with it.
@@ -276,10 +333,11 @@ priv fn put_phone(w: Wall, mut s: bloodshot.Scene3D, t: f32, over: f32) {
     let h = Held { open: phone_at(t), close: phone_at(t + over) }
     let (n, _) = showing(t)
     let half = THICK * 0.5
-    let green = bloodshot.V3.srgb(196u8, 218u8, 160u8)
+    let green = bloodshot.V3.srgb(203u8, 217u8, 178u8)
     let frame = bloodshot.Material3D { albedo: green, metallic: 0.75, roughness: 0.34 }
     let ink = bloodshot.Material3D { albedo: p3(0.003, 0.003, 0.0035), roughness: 0.07, base_ior: 1.45 }
-    let steel = bloodshot.Material3D { albedo: p3(0.80, 0.82, 0.78), metallic: 1.0, roughness: 0.2 }
+    let bright = bloodshot.Material3D { albedo: p3(0.88, 0.89, 0.87), metallic: 1.0, roughness: 0.09 }
+    let steel = bloodshot.Material3D { albedo: p3(0.74, 0.79, 0.66), metallic: 1.0, roughness: 0.24 }
     part(mut s, h, w.body, bloodshot.Transform3D {}, frame)
     // The front.
     part(mut s, h, w.front, bloodshot.Transform3D.at(p3(0.0, 0.0, half - 0.0008)), ink)
@@ -301,20 +359,47 @@ priv fn put_phone(w: Wall, mut s: bloodshot.Scene3D, t: f32, over: f32) {
     let y = 207.5 * DOT
     part(mut s, h, w.foot, behind(0.0, y, half), frame)
     part(mut s, h, w.teeth, turned_over(0.0, y, half + 0.036), steel)
-    part(mut s, h, w.edge, behind(0.0, y, half + 0.084), steel)
-    part(mut s, h, w.glass, behind(0.0, y, half + 0.084), ink)
-    let top = half + 0.0942
-    for (dx, dy) in [(0.0 - 56.0f32, 51.0f32), (56.0, 51.0), (0.0 - 48.0, 0.0 - 52.0), (48.0, 0.0 - 52.0)] {
+part(mut s, h, w.lip, behind(0.0, y, half + 0.085), bloodshot.Material3D { albedo: p3(0.012, 0.012, 0.013), roughness: 0.16, base_ior: 1.5 })
+    part(mut s, h, w.edge, behind(0.0, y, half + 0.085), bright)
+    let top = half + 0.0972
+    part(mut s, h, w.print, bloodshot.Transform3D { x: p3(0.0 - 1.0, 0.0, 0.0), y: p3(0.0, 0.0, 0.0 - 1.0), z: p3(0.0, 0.0 - 1.0, 0.0), origin: p3(0.0, y, 0.0 - top) }, bloodshot.Material3D {
+        albedo: p3(1.0, 1.0, 1.0), albedo_map: w.printed[0].clamp(), roughness: 0.055, base_ior: 1.45
+    })
+    let lettered = bloodshot.Material3D { roughness: 0.3, metallic: 0.8, ..steel }
+    part(mut s, h, w.band, bloodshot.Transform3D.at(p3(0.0, y, 0.0 - half - 0.0375)), bloodshot.Material3D { albedo_map: w.printed[1].clamp(), ..lettered.clone() })
+    part(mut s, h, w.band, bloodshot.Transform3D { x: p3(0.0 - 1.0, 0.0, 0.0), y: p3(0.0, 0.0 - 1.0, 0.0), origin: p3(0.0, y, 0.0 - half - 0.0375) }, bloodshot.Material3D { albedo_map: w.printed[2].clamp(), ..lettered.clone() })
+    // Glass stands over each lens, as wide as what is printed there.
+    for (dx, dy, wide) in [(0.0 - 56.0f32, 51.0f32, 0.62f32), (56.0, 51.0, 1.22), (0.0 - 48.0, 0.0 - 52.0, 1.05), (48.0, 0.0 - 52.0, 0.72)] {
         // The drawing is of the back, so its left is the other way.
         let (x, high) = (0.0 - dx * DOT, y + dy * DOT)
-        part(mut s, h, w.ring, behind(x, high, top), bloodshot.Material3D { albedo: p3(0.10, 0.10, 0.105), metallic: 1.0, roughness: 0.28 })
-        part(mut s, h, w.lens, behind(x, high, top), bloodshot.Material3D { albedo: p3(0.002, 0.003, 0.008), roughness: 0.03, base_ior: 1.6, film_thickness_nm: 330.0 })
+        let at = behind(x, high, top + 0.0004)
+        part(mut s, h, w.dome, bloodshot.Transform3D { x: at.x.mul(wide), y: at.y, z: at.z.mul(wide), origin: at.origin }, bloodshot.Material3D {
+            albedo: p3(1.0, 1.0, 1.0), ior: 1.52, roughness: 0.0, transparent_shadows: true, film_thickness_nm: 280.0
+        })
+        part(mut s, h, w.ring, behind(x, high, top - 0.0036), bloodshot.Material3D { albedo: p3(0.13, 0.13, 0.135), metallic: 1.0, roughness: 0.24 })
+    }
+    // The name: silver, and brushed enough to be light in a dark room.
+    let silver = bloodshot.Material3D { albedo: p3(0.86, 0.87, 0.86), metallic: 0.55, roughness: 0.36 }
+    for (n, u, v) in [(0u64, 0.0f32, 0.0f32), (1, 32.1, 0.0), (2, 34.05, 22.7), (0, 41.0, 0.0), (3, 83.2, 8.9)] { part(mut s, h, w.name[n], named(u, v), silver) }
+    part(mut s, h, w.badge, turned_over(144.5 * DOT, 328.7 * DOT, half + 0.0018), bloodshot.Material3D { albedo: p3(0.78, 0.76, 0.80), metallic: 0.5, roughness: 0.16, clearcoat: 1.0, coat_roughness: 0.05, film_thickness_nm: 420.0 })
+    // Where the aerials end.
+    for (side, high) in [(1.0f32, 305.5f32), (1.0, 128.0), (1.0, 0.0 - 49.5), (0.0 - 1.0, 305.5), (0.0 - 1.0, 128.0)] {
+        part(mut s, h, w.seam, bloodshot.Transform3D.at(p3(side * (BODY_W * 0.5 - 0.0047), high * DOT, 0.0)), bloodshot.Material3D { albedo: bloodshot.V3.srgb(228u8, 238u8, 212u8), roughness: 0.6 })
     }
 }
 
 priv fn lights(w: Wall, mut s: bloodshot.Scene3D, t: f32) {
     let up = p3(0.0, 1.0, 0.0)
     let o = p3(0.0, 0.0, 0.0)
+    if t >= PHONE_S && t < WHOLE_S {
+        // Near by: a long lamp that goes past, for its shine in the glass, and a wide soft one.
+        let u = t - PHONE_S
+        let at = p3(0.0, 0.0 - 0.1, 0.0)
+        s.area_light(w.card, p3(0.0 - 2.4 + 0.9 * u, 2.6, 2.6), at, up, 0.5, 3.4, p3(120.0, 120.0, 118.0))
+        s.area_light(w.card, p3(3.2, 0.8, 1.6), at, up, 1.4, 4.0, p3(110.0, 112.0, 118.0))
+        s.area_light(w.card, p3(0.0 - 0.8, 0.0 - 3.6, 1.4), at, up, 3.0, 0.7, p3(70.0, 70.0, 68.0))
+        return
+    }
     if t >= PHONE_S && t < END_S {
         s.area_light(w.card, p3(0.0 - 3.4, 1.8, 2.4), o, up, 1.3, 5.0, p3(300.0, 300.0, 296.0))
         s.area_light(w.card, p3(3.6, 0.3, 0.6), o, up, 1.5, 5.0, p3(420.0, 420.0, 430.0))
@@ -336,7 +421,7 @@ priv fn say(w: Wall, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.
     // The first words are there from the first frame.
     let u = if n == 0 { 1.0 } else { ui.clamp01((t - from) / 0.34) }
     let up = 1.0 - std.f32.pow(1.0 - u, 3.0)
-    let gone = if to >= 14.0 { 1.0 } else { ui.clamp01((to - t) / 0.12) }
+    let gone = if to >= 16.0 { 1.0 } else { ui.clamp01((to - t) / 0.12) }
     bloodshot.draw_text(mut v, mut stage, "said$n", SAID[n], bloodshot.TextSpec {
         x: 270.0 - w.words[n] * 0.5, y: y + 16.0 * (1.0 - up), size_pt: SIZE[n], face: ui.FACE_SEMIBOLD
         ink: ui.Color.srgb(255u8, 255u8, 255u8, up * gone * if n == 6 { 0.66 } else { 1.0 })
@@ -350,8 +435,8 @@ impl bloodshot.Painter for Wall {
             let over = stage.shutter_s
             let phone = t >= PHONE_S && t < END_S
             stage.scene3d.begin_shutter(camera(t), camera(t + over), bloodshot.Trace3D {
-                spp: 24u32, bounces: 4u32, sample_key: .Some(7u64), // It would soften the words on the phone, so only as long as that shows its back.
-                denoise_passes: if phone && t >= 5.07 { 0u32 } else { 3u32 }, coverage_filter: 0.6
+                spp: 24u32, bounces: if phone && t < WHOLE_S { 7u32 } else { 4u32 }, sample_key: .Some(7u64), // It would soften the words on the phone, so only as long as that shows its back.
+                denoise_passes: if phone && t >= 8.37 { 0u32 } else { 3u32 }, coverage_filter: 0.6
                 environment: if phone { p3(0.010, 0.008, 0.009) } else { p3(0.012, 0.012, 0.014) }, exposure: 1.0
             })
             lights(w, mut stage.scene3d, t)
@@ -359,11 +444,11 @@ impl bloodshot.Painter for Wall {
             stage.set_cinema_grade(bloodshot.gpu.CinemaGrade { log_contrast: 1.06, bloom_threshold: 1.5, bloom_intensity: 0.03, bloom_radius_px: 20.0, vignette: 0.14 })
             say(w, mut v, mut stage, 0, 112.0, t, 0.0, 3.85)
             say(w, mut v, mut stage, 1, 160.0, t, 0.5, 3.85)
-            say(w, mut v, mut stage, 2, 92.0, t, 6.5, 8.5)
-            say(w, mut v, mut stage, 3, 92.0, t, 8.5, 10.5)
-            say(w, mut v, mut stage, 4, 92.0, t, 10.5, 12.0)
-            say(w, mut v, mut stage, 5, 92.0, t, 12.0, 14.0)
-            say(w, mut v, mut stage, 6, 186.0, t, 12.5, 14.0)
+            say(w, mut v, mut stage, 2, 92.0, t, 9.5, 11.0)
+            say(w, mut v, mut stage, 3, 92.0, t, 11.0, 12.5)
+            say(w, mut v, mut stage, 4, 92.0, t, 12.5, 14.0)
+            say(w, mut v, mut stage, 5, 92.0, t, 14.0, 16.0)
+            say(w, mut v, mut stage, 6, 186.0, t, 14.5, 16.0)
         }
     }
 }
@@ -379,12 +464,12 @@ priv fn music() -> audio.Buffer {
     score.boom(audio.BoomSpec { at_ns: at_ns(0.5), midi: 38.0, vel: 0.62, decay_ms: 620.0, punch: 0.5, grit: 0.1, room: 0.3 })
     score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 1u32, 1u32, "....1..5..3.5...", "....6..4..4.5...", 4)
     score.boom(audio.BoomSpec { at_ns: at_ns(END_S), midi: 38.0, vel: 0.8, decay_ms: 1300.0, punch: 0.4, grit: 0.1, room: 0.5 })
-    score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 7u32, 7u32, "1..5..3.........", "7..5..5.........", 4)
+    score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 8u32, 8u32, "1..5..3.........", "7..5..5.........", 4)
     score.drums(kit, .Kick, 2u32, 2u32, "x...x...x...x...", "7...7...7...7...")
-    score.drums(kit, .Kick, 3u32, 6u32, "x...x...x...x...", "9...8...9...8...")
+    score.drums(kit, .Kick, 3u32, 7u32, "x...x...x...x...", "9...8...9...8...")
     score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 2u32, 2u32, "1...5...3...5...", "5...4...5...4...", 4)
-    score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 3u32, 6u32, "1..5..3...5.7.3.", "6..5..5...4.5.4.", 4)
-    score.bass(audio.Rack.warm_analog_sub(), 3u32, 6u32, "1~~~....1~~.3~..", "8.......7...7...", 2, 12.0)
+    score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 3u32, 7u32, "1..5..3...5.7.3.", "6..5..5...4.5.4.", 4)
+    score.bass(audio.Rack.warm_analog_sub(), 3u32, 7u32, "1~~~....1~~.3~..", "8.......7...7...", 2, 12.0)
     score.riser_ns(audio.Rack.tension_riser(), at_ns(3.0), at_ns(4.0), 0.0 - 16.0)
     let hard = audio.Rack.hardware_foley()
     for (c, _, beat) in PRESSED {
@@ -392,7 +477,7 @@ priv fn music() -> audio.Buffer {
         score.cue_ns(hard, .FoleyThock, at_ns(beat * BEAT), 0.0 - 1.0, 0.0 - 1.0, pan)
         score.cue_ns(hard, .FoleySwitch, at_ns(beat * BEAT + 0.1), 0.0 - 12.0, 2.0, pan)
     }
-    for cut in [4.75f32, 6.5, 8.5, 10.5] { score.cue_ns(hard, .FoleySwoosh, at_ns(cut), 0.0 - 8.0, 0.0, 0.0) }
+    for cut in [5.5f32, 6.5, 7.5, 8.1, 9.5, 11.0, 12.5] { score.cue_ns(hard, .FoleySwoosh, at_ns(cut), 0.0 - 8.0, 0.0, 0.0) }
     score.bounce(audio.KitBank.empty())
 }
 
@@ -405,6 +490,11 @@ priv fn build(sound: bool) -> Result<bloodshot.Scene<Wall>, bloodshot.Error> nee
             let bytes = try { std.sys.Fs.read("$from/$name.png")? } catch { _ => fail bloodshot.err(bloodshot.ErrorKind.Io, "no picture $from/$name.png") }
             shots[i] = g.encoded_image(bytes)?
         }
+        let printed: [bloodshot.Map3D; 3] = [bloodshot.Map3D {}; 3]
+        for (i, name) in [(0u64, "camera"), (1, "ring-top"), (2, "ring-foot")] {
+            let bytes = try { std.sys.Fs.read("$from/$name.png")? } catch { _ => fail bloodshot.err(bloodshot.ErrorKind.Io, "no picture $from/$name.png") }
+            printed[i] = g.encoded_image(bytes)?
+        }
         let words: [f32; 7] = [0.0; 7]
         for i in 0u64..7 { words[i] = bloodshot.exact_advance(SAID[i], SIZE[i], ui.FACE_SEMIBOLD) }
         let wall = Wall {
@@ -415,10 +505,17 @@ priv fn build(sound: bool) -> Result<bloodshot.Scene<Wall>, bloodshot.Error> nee
             button: [g.add(bloodshot.Mesh3D.slab_segs(p3(0.018, 93.0 * DOT, 0.036), 0.008, 4)), g.add(bloodshot.Mesh3D.slab_segs(p3(0.018, 56.0 * DOT, 0.036), 0.008, 4))]
             foot: g.add(round([(0.455, 0.0), (0.440, 0.006), (0.430, 0.018), (0.424, 0.040), (0.420, 0.044), (0.0, 0.044)]))
             teeth: g.add(teeth_mesh(0.426, 0.050))
-            edge: g.add(round([(0.420, 0.0), (0.428, 0.0), (0.428, 0.010), (0.425, 0.014), (0.416, 0.014), (0.413, 0.010), (0.413, 0.0)]))
-            glass: g.add(round([(0.414, 0.0), (0.414, 0.010), (0.0, 0.010)]))
+            edge: g.add(round([(0.4185, 0.0), (0.4185, 0.0140), (0.4170, 0.0158), (0.4125, 0.0158), (0.4110, 0.0140), (0.4110, 0.0)]))
+            lip: g.add(round([(0.426, 0.0), (0.426, 0.004), (0.420, 0.0135), (0.4185, 0.0145), (0.4180, 0.0)]))
+            print: g.add(bloodshot.Mesh3D.disc(0.4115, 160)), band: g.add(band_mesh(0.4264, 0.047))
+            dome: g.add(round([(0.0, 0.0), (0.0405, 0.0), (0.0405, 0.0015), (0.036, 0.0050), (0.026, 0.0086), (0.013, 0.0108), (0.0, 0.0114)]))
+            name: [
+                g.add(letter(VEE, [], 1.0)), g.add(letter([(0.0, 0.0), (3.9, 0.0), (3.9, 17.8), (0.0, 17.8)], [], 1.0)), g.add(letter([(0.0, 0.0 - 2.7), (2.7, 0.0), (0.0, 2.7), (0.0 - 2.7, 0.0)], [], 1.0))
+                g.add(bloodshot.Mesh3D.extrude_polygon(outline(27.7 * DOT, 17.8 * DOT, 7.6 * DOT), [outline(19.3 * DOT, 9.6 * DOT, 4.2 * DOT)], bloodshot.ExtrudeOptions { depth: 0.0065, bevel: 0.0016, bevel_segments: 3u32 }))
+            ]
+            badge: g.add(bloodshot.Mesh3D.extrude_polygon(outline(14.0 * DOT, 44.0 * DOT, 5.0 * DOT), [], bloodshot.ExtrudeOptions { depth: 0.004, bevel: 0.0014, bevel_segments: 3u32 }))
+            seam: g.add(bloodshot.Mesh3D.slab_segs(p3(0.010, 3.4 * DOT, THICK - 0.030), 0.0, 0)), printed
             ring: g.add(round([(0.104, 0.0), (0.104, 0.004), (0.102, 0.006), (0.099, 0.006), (0.097, 0.004), (0.097, 0.0)]))
-            lens: g.add(round([(0.074, 0.0), (0.070, 0.003), (0.052, 0.008), (0.026, 0.011), (0.0, 0.012)]))
             eye: g.add(round([(0.026, 0.0), (0.026, 0.002), (0.0, 0.002)]))
             screen: g.add(screen_mesh()), card: g.add(bloodshot.Mesh3D.panel()), shots, words
         }
@@ -433,7 +530,7 @@ priv fn build(sound: bool) -> Result<bloodshot.Scene<Wall>, bloodshot.Error> nee
         .Ok(bloodshot.Scene<Wall> {
             title: "Keys", duration_ns: bloodshot.ms(LONG_MS), rig: wall, geometry: move g, auto_glide: true, tl: seq.compile_timeline()?, audio: clips
             spec: bloodshot.CanvasSpec { fps: bloodshot.Fps(FPS), ..bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(1080u32), bloodshot.EvenPx(1920u32)) }
-            cuts: [at_ns(PHONE_S), at_ns(6.5), at_ns(8.5), at_ns(10.5), at_ns(END_S)]
+            cuts: [at_ns(PHONE_S), at_ns(5.5), at_ns(6.5), at_ns(WHOLE_S), at_ns(9.5), at_ns(11.0), at_ns(12.5), at_ns(END_S)]
         })
     } catch { e => .Err(e) }
 }

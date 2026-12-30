@@ -36,8 +36,8 @@ jobs:
             Get-Process bitchord -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1
             (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }
           }
-          Click "clean" $dir "bitchord.exe" $false
-          Click "marked" $dir "bitchord.exe" $true
+          Click "clean" $dir "bitchord" $false
+          Click "marked" $dir "bitchord" $true
           $s = (New-Object -ComObject WScript.Shell).CreateShortcut("C:\Try\Short.lnk"); $s.TargetPath = "$dir\bitchord.exe"; $s.WorkingDirectory = $dir; $s.Save()
           Click "shortcut" "C:\Try" "Short" $false
           exit 0

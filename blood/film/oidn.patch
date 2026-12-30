@@ -94,3 +94,16 @@ index a3ccaa8..0e063af 100644
    const float *c=e->world->c;
    unsigned passes=(unsigned)c[BS_CAM_DENOISE_PASSES];
    bool split=e->has_glossy && e->glossy!=NULL;
+diff --git a/src/linux/trace/vk/denoise.h b/src/linux/trace/vk/denoise.h
+index 4b70152..2b44743 100644
+--- a/src/linux/trace/vk/denoise.h
++++ b/src/linux/trace/vk/denoise.h
+@@ -57,6 +57,8 @@ static void vk_denoise_free(Vulkan *v, VkDenoise *dn) {
+ }
+ 
+ static bool vk_denoise_eligible(const Vulkan *v, const Exposure *e, unsigned samples) {
++  const char *oidn=getenv("BLOODSHOT_OIDN_LIB");
++  if (oidn && *oidn) return false; // the raw plate goes to Open Image Denoise instead
+   const float *c = e->world->c;
+   if (!(c[BS_CAM_DENOISE_PASSES] > 0.f)) return false;
+   unsigned passes = (unsigned)c[BS_CAM_DENOISE_PASSES];

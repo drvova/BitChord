@@ -220,6 +220,9 @@ test "app: the knob turns as far as the pointer goes, never by a click, and the 
             scene.prefer(.Instant)
             shows(mut p, mut scene)
             let knob = bitchord.app.dock_id().child("parts").child("right").child("volume").child("grip")
+            // It says how loud it is.
+            assert texts_at(scene, "50%") > 800.0
+            assert bitchord.app.loud_text(0.0) == "0%" && bitchord.app.loud_text(0.001) == "1%" && bitchord.app.loud_text(0.726) == "73%" && bitchord.app.loud_text(1.0) == "100%"
             clicks(mut p, mut scene, dir, knob)
             assert p.state.volume == 0.5
             let r = rect(scene, knob)

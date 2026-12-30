@@ -123,9 +123,7 @@ priv fn control(s: State, mut v: ui.View<Msg>, key: str, label: str, i: Icon, si
 priv fn art(s: State, mut v: ui.View<Msg>, picture: ui.ImageId, size: f32, radius: f32) {
     let tile = v.style(ui.Style { radius, bg: .Some(raised(s)), border: .Some(white(s, 0.10)), border_w: 0.5, clip_children: true })
     v.stack("art", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: tile }) { mut v =>
-        let round = v.style(ui.Style { radius })
-        if !picture.is_none() { v.image_styled("cover", ui.Size { w: size, h: size }, picture, round) }
-        else { v.col("bare", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => icon(s, mut v, if size > 110.0 { .Note } else { .RowDisc }, 0.28) } }
+        v.image_styled(if picture.is_none() { "bare" } else { "cover" }, ui.Size { w: size, h: size }, if picture.is_none() { no_cover(s, size) } else { picture }, v.style(ui.Style { radius }))
     }
 }
 
@@ -1176,11 +1174,7 @@ priv fn output_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
             }
             if speakers.len() == 0 && s.looks_for_speakers() { v.row("looking", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v => words(mut v, "text", s.tr("Looking for speakers on your network"), 13.0, REGULAR, muted(s)) } }
             gap(mut v, "a", 8.0)
-            v.row("volume", ui.Box { h: .Fixed { pt: LOUD }, gap: 14.0, align: .Center }) { mut v =>
-                horn(s, mut v, "quiet", false)
-                if s.straight() { own_volume(s, mut v) } else { loud_line(s, mut v, width - 40.0 - 64.0) }
-                horn(s, mut v, "loud", true)
-            }
+            volume_line(s, mut v, width - 40.0)
             gap(mut v, "b", 8.0)
             sheet_row(s, mut v, 98, .RowTogether, "Listen Together", if s.room.on() { party_line(s) } else { "" }, s.room.on(), .Together { on: true })
             sheet_row(s, mut v, 99, .RowTune, "Equalizer", if s.straight() { "Off for the DAC" } else if s.eq_on { "On" } else { "Off" }, false, .Show { tab: .Equalizer })

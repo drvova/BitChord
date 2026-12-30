@@ -185,6 +185,7 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
     }
 
     if g.dark != bright { g.ink(bright, host); return true }
+    if g.metal.sleeve(bright, host) { return true }
     let small = std.f32.ceil(THUMB * scale).to_u32()
     if current is .Some(song) && (songs[song].path != g.stage.path || g.stage.cloth != g.cloth || (!g.stage.posted && poster.len() > 0)) {
         g.drop_stage()

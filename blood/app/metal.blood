@@ -16,6 +16,8 @@ struct Metal {
     /// The edge of a window: its left end, what is between, and its right end.
     pit: [ui.ImageId; 3] = [ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }]
     glow: ui.ImageId = ui.ImageId { raw: 0 }
+    /// What is in the place of a cover that isn't there: a small one and a large one, dark, then both pale.
+    bare: [ui.ImageId; 4] = [ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }]
     grain: ui.ImageId = ui.ImageId { raw: 0 }
 }
 priv fn hex_of(c: u8) -> u8 { if c >= 97 { c - 87 } else { c - 48 } }
@@ -87,6 +89,19 @@ fn cast_metal(host: u64) -> Metal needs { ui.WindowHost } {
         pit: [put(host, pit_art(0)), put(host, pit_art(1)), put(host, pit_art(2))], glow: put(host, glow_art()), grain: put(host, grain_art()) }
 }
 
+/// Makes the next picture for the place of a cover, those of this time of day only. True when it made one.
+fn Metal.sleeve(mut m: Metal, bright: bool, host: u64) -> bool needs { ui.WindowHost } {
+    if m.knob.is_none() { return false }
+    let from: u64 = if bright { 2 } else { 0 }
+    for i in from..from + 2 {
+        if !m.bare[i].is_none() { continue }
+        m.bare[i] = put(host, bitchord.cover.no_cover(bright, if i == from { 112 } else { 400 }))
+        return !m.bare[i].is_none()
+    }
+    false
+}
+/// The picture in the place of a cover that isn't there, or not yet.
+priv fn no_cover(s: State, size: f32) -> ui.ImageId { s.gallery.metal.bare[if s.bright() { 2 } else { 0 } + if size > 64.0 { 1 } else { 0 }] }
 /// The place a finger sinks into, in the middle of a key: 0 is for a dark one, 1 for the red one, 2 for a pale one.
 priv fn dish(s: State, mut v: ui.View<Msg>, w: f32, h: f32, radius: f32, which: u64) {
     let picture = s.gallery.metal.dishes[which]
@@ -126,19 +141,25 @@ priv const KNOB_FROM: f32 = 2.356
 priv const KNOB_SPAN: f32 = 4.712
 /// Points a hand goes from silence to full.
 priv const KNOB_WAY: f32 = 150.0
-/// How loud it is, as a knob. It turns by how far the pointer goes, so that no click makes it loud at once.
+/// How loud it is, in words. What can be heard is never 0.
+fn loud_text(at: f32) -> str { let n = std.f32.round(std.f32.clamp(at, 0.0, 1.0) * 100.0).to_u64(); "${if n == 0 && at > 0.0 { 1 } else { n }}%" }
+/// The marks round the knob are 5 % apart, as far as a press of its key goes.
+priv const MARKS: u64 = 20
+/// How loud it is, as a knob, with the number where its marks leave a gap. It turns by how far the pointer goes, so that no click makes it loud at once.
 priv fn volume_knob(s: State, mut v: ui.View<Msg>) {
     let at = std.f32.clamp(s.loudness(), 0.0, 1.0)
     let day = s.bright()
     v.stack("volume", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB } }) { mut v =>
         v.canvas_static("marks", ui.Size { w: KNOB, h: KNOB }) { mut c =>
             let mid = KNOB / 2.0
-            for i in 0..25u64 {
-                let part = i.to_f32() / 24.0
+            for i in 0..MARKS + 1 {
+                let part = i.to_f32() / MARKS.to_f32()
                 let turn = KNOB_FROM + KNOB_SPAN * part
                 let (x, y) = (std.f32.cos(turn), std.f32.sin(turn))
-                let far: f32 = if i % 12 == 0 { 27.0 } else { 26.0 }
-                c.line(ui.canvas.Pt.new(mid + x * 23.0, mid + y * 23.0), ui.canvas.Pt.new(mid + x * far, mid + y * far), ui.canvas.StrokeStyle { width: 1.6, ink: white(s, if part <= at + 0.001 && at > 0.0 { 0.9 } else { 0.22 }), caps: ui.CAP_ROUND })
+                let far: f32 = if i % 5 == 0 { 27.5 } else { 25.5 }
+                // The one it is on its way to comes up with it.
+                let lit = if at <= 0.0 { 0.0 } else { std.f32.clamp(at * MARKS.to_f32() - i.to_f32() + 1.0, 0.0, 1.0) }
+                c.line(ui.canvas.Pt.new(mid + x * 23.0, mid + y * 23.0), ui.canvas.Pt.new(mid + x * far, mid + y * far), ui.canvas.StrokeStyle { width: 1.6, ink: white(s, 0.22 + 0.68 * lit), caps: ui.CAP_ROUND })
             }
         }
         v.row("body", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, align: .Center, justify: .Center }) { mut v =>
@@ -149,6 +170,7 @@ priv fn volume_knob(s: State, mut v: ui.View<Msg>) {
             let (x, y, mid) = (std.f32.cos(turn), std.f32.sin(turn), KNOB / 2.0)
             c.line(ui.canvas.Pt.new(mid + x * 7.5, mid + y * 7.5), ui.canvas.Pt.new(mid + x * 13.0, mid + y * 13.0), ui.canvas.StrokeStyle { width: 2.5, ink: ui.Color.srgb(255, 255, 255, 1.0), caps: ui.CAP_ROUND })
         }
+        v.col("number", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, align: .Center, pad: ui.Insets { left: 0.0, top: 46.5, right: 0.0, bottom: 0.0, specified: true } }) { mut v => words(mut v, "text", loud_text(at), 11.0, SEMIBOLD, white(s, 0.86)) }
         let clear = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() }))
         v.button_box("grip", "", .Fill, .Fill, clear, .Nothing)
         v.describe_label(s.tr("Volume"))

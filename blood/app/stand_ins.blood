@@ -99,7 +99,9 @@ priv fn standing(k: u64, x: f32, y: f32, px: f32) -> Spot {
         // Two that go into one another.
         10 => { let d = far(x - 0.24, y) - 0.5; Spot { high: std.f32.max(0.08 * up(far(x + 0.24, y) - 0.5, 0.06, px), 0.16 * up(d, 0.06, px)), red: within(d, px) } }
         // A dish half full.
-        _ => { let d = std.f32.max(r - 0.74, 0.0 - y); Spot { high: if y < 0.0 { bowl(r, 0.74) } else { 0.0 } + 0.08 * up(d, 0.05, px), red: within(d, px) } }
+        11 => { let d = std.f32.max(r - 0.74, 0.0 - y); Spot { high: if y < 0.0 { bowl(r, 0.74) } else { 0.0 } + 0.08 * up(d, 0.05, px), red: within(d, px) } }
+        // A record with nothing on it.
+        _ => Spot { high: 0.05 * up(r - 0.72, 0.05, px) - 0.03 * up(std.f32.abs(r - 0.49) - 0.006, 0.02, px) + 0.025 * up(r - 0.25, 0.04, px) - 0.03 * up(r - 0.05, 0.03, px), shine: within(r - 0.68, px) * within(0.28 - r, px) * 0.10 * streak(x, y, 0.95, 8) }
     }
 }
 
@@ -109,7 +111,11 @@ priv const DRAWN: u32 = 480
 pub fn stand_in(seed: u64, side: u32) -> image.Image {
     if side > DRAWN { return try { image.resize(stand_in(seed, DRAWN), side, side)? } catch { _ => starred(side) } }
     let k = seed % 12
-    let pale = k == 5 || k == 9
+    drawn(k, k == 5 || k == 9, side)
+}
+/// What is in the place of a cover that isn't there, or not yet. It has no red, so that nothing flashes when the cover comes.
+pub fn no_cover(pale: bool, side: u32) -> image.Image { drawn(12, pale, side) }
+priv fn drawn(k: u64, pale: bool, side: u32) -> image.Image {
     let fine: u64 = if side <= 256 { 2 } else { 1 }
     let n = side.to_u64() * fine
     let px = 2.0 / n.to_f32()

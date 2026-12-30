@@ -18,3 +18,13 @@ test "cover: a song without one has one of twelve pictures, each unlike the othe
     }
     assert bitchord.cover.stand_in(13, 8).pixels == bitchord.cover.stand_in(1, 8).pixels
 }
+test "cover: what is there before one comes is grey, by night and by day" {
+    for pale in [false, true] {
+        let p = bitchord.cover.no_cover(pale, 48)
+        assert p.w == 48 && p.pixels.len() == 48 * 48 * 4
+        for i in 0u64..48 * 48 {
+            let (r, g, b) = (p.pixels[i * 4], p.pixels[i * 4 + 1], p.pixels[i * 4 + 2])
+            assert r == g && b.to_i64() - r.to_i64() < 9 && (r > 128) == pale
+        }
+    }
+}

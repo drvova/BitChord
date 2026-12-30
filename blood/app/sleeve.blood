@@ -95,7 +95,7 @@ priv fn sleeve(s: State, mut v: ui.View<Msg>, p: Page, side: f32) {
         else if !small.is_none() { v.image_styled("small", ui.Size { w: side, h: side }, small, round) }
         else if cells.len() == 4 { v.col("four", ui.Box { h: .Fill }) { mut v => quarters(mut v, cells, side, SLEEVE_ROUND) } }
         else if cells.len() > 0 && !cells[0].is_none() { v.image_styled("one", ui.Size { w: side, h: side }, cells[0], round) }
-        else { v.col("bare", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => icon(s, mut v, .Note, 0.5) } }
+        else { v.image_styled("bare", ui.Size { w: side, h: side }, no_cover(s, side), round) }
         if s.film_now(false) is .Some((picture, much)) { v.image_styled("film", ui.Size { w: side, h: side }, picture, v.style(ui.Style { radius: SLEEVE_ROUND, opacity: much })) }
     }
 }

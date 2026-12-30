@@ -62,6 +62,18 @@ priv fn loud_line(s: State, mut v: ui.View<Msg>, width: f32) {
     }
 }
 
+/// A speaker, silent when nothing can be heard, the groove and how far it is along it.
+priv fn volume_line(s: State, mut v: ui.View<Msg>, width: f32) {
+    v.row("volume", ui.Box { h: .Fixed { pt: LOUD }, gap: 12.0, align: .Center }) { mut v =>
+        horn(s, mut v, "speaker", s.straight() || s.loudness() > 0.0)
+        if s.straight() { own_volume(s, mut v); return }
+        loud_line(s, mut v, width - 18.0 - 12.0 - 12.0 - LOUD_TEXT)
+        v.row("number", ui.Box { w: .Fixed { pt: LOUD_TEXT }, justify: .End }) { mut v => words(mut v, "text", loud_text(s.loudness()), 12.0, MEDIUM, small_ink(s)) }
+    }
+}
+/// As wide as "100%".
+priv const LOUD_TEXT: f32 = 34.0
+
 priv fn even(x: f32) -> ui.Color { let n = x.to_u8(); ui.Color.srgb(n, n, n, 1.0) }
 priv fn set_in(free: f32) -> ui.Insets { ui.Insets { left: free, top: free, right: 0.0, bottom: 0.0, specified: true } }
 
@@ -207,11 +219,7 @@ priv fn controls(s: State, mut v: ui.View<Msg>, width: f32, low: bool, loud: boo
     if low { return }
     if !loud { gap(mut v, "b", 14.0); return }
     gap(mut v, "b", 6.0)
-    v.row("volume", ui.Box { h: .Fixed { pt: LOUD }, gap: 14.0, align: .Center }) { mut v =>
-        horn(s, mut v, "quiet", false)
-        if s.straight() { own_volume(s, mut v) } else { loud_line(s, mut v, width - 64.0) }
-        horn(s, mut v, "loud", true)
-    }
+    volume_line(s, mut v, width)
     gap(mut v, "c", 2.0)
 }
 

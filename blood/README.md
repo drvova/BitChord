@@ -64,15 +64,17 @@ still the full one, and nothing here changes it.
   name is taken you say whether to keep both, overwrite or skip. It goes on while the app may run: Android and iOS stop an app
   out of sight that plays nothing.
 - Addons: music servers you add yourself, by pasting an address under Settings, Addons. BitChord comes with none and
-  suggests none. They are searched beside YouTube Music, each with its own rows or the reason it has none, and their songs
-  play, queue, go in playlists and download (into the folder "Addons") from there; the player names the addon. Whoever runs
-  one sees what you search and play. They can be ordered, switched off, renamed and removed, and asked for another quality.
-  A song comes here whole before it plays, up to 256 MB. When YouTube Music refuses a song, addons are asked for it, and
-  only a recording with the same title and singer whose length is known to be within two seconds takes its place. Outside
-  your own network an address must be HTTPS, also where an addon sends BitChord on to. An address can hold a key: it is
-  kept in a file only you can read, masked on screen, and in no backup. Not opened: streams in pieces (HLS, DASH),
-  encrypted ones, AC-4, addons that want proof from the phone's hardware, and lists of modules that run their
-  own code. Tried against a stand-in server, not with anyone's real addon.
+  suggests none. They are searched beside YouTube Music, each with its own rows or the reason it has none, and their
+  songs play, queue, go in playlists and download (into the folder "Addons") from there; the player names the addon.
+  Whoever runs one sees what you search and play. They can be ordered, switched off, renamed and removed, and asked
+  for another quality. A song comes here whole before it plays, up to 256 MB. When YouTube Music refuses a song,
+  addons are asked for it, and only a recording with the same title and singer whose length is known to be within two
+  seconds takes its place. Outside your own network an address must be HTTPS, also where an addon sends BitChord on
+  to. An address can hold a key: it is kept in a file only you can read, masked on screen, and in no backup. A song
+  that comes in pieces (HLS or DASH) is put together into one ordinary file first, also when its pieces are locked
+  with AES-128; the best version is taken, or the lightest when you save data. Not opened: live broadcasts from
+  addons, DRM, AC-4, addons that want proof from the phone's hardware, and lists of modules that run their own code.
+  Tried against a stand-in server, not with anyone's real addon.
 - Dolby Digital and Digital Plus in an MP4, folded down to stereo by FFmpeg's decoder. That is what a Dolby Atmos mix from an addon is;
   a switch under Settings, Addons asks for those. The sounds overhead are not heard: only Dolby's own decoder can read them, and
   unlike the Kotlin app this one doesn't use it on the phones that have it. The stereo mix is asked for unless you say otherwise.

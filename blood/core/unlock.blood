@@ -1,0 +1,116 @@
+/// Opens pieces of a song that are locked the simple way, AES-128 in CBC (RFC 8216, METHOD=AES-128). The key lies next to
+/// the pieces for whoever may have them. DRM is something else, and stays shut.
+namespace bitchord.unlock
+
+priv struct Way { keys: Vec<u32>, box: Vec<u8>, mixed: Vec<u32> }
+
+priv fn double(x: u32) -> u32 { ((x << 1) ^ (if x & 128 != 0 { 0x11b } else { 0 })) & 255 }
+priv fn back(x: u32, by: u32) -> u32 { x >> by | x << (32 - by) }
+
+priv fn way(key: [u8]) -> Way {
+    // The S-box, by walking through the field with 3 and its inverse at once, and the way back.
+    let there: Vec<u8> = std.Vec.filled<u8>(256, 0)
+    let box: Vec<u8> = std.Vec.filled<u8>(256, 0)
+    let p: u32 = 1
+    let q: u32 = 1
+    loop {
+        p = p ^ double(p)
+        q = q ^ (q << 1)
+        q = q ^ (q << 2)
+        q = (q ^ (q << 4)) & 255
+        if q & 128 != 0 { q = q ^ 9 }
+        there[p.to_u64()] = ((q ^ (q << 1 | q >> 7) ^ (q << 2 | q >> 6) ^ (q << 3 | q >> 5) ^ (q << 4 | q >> 4) ^ 0x63) & 255).to_u8()
+        if p == 1 { break }
+    }
+    there[0] = 0x63
+    for i in 0..256u64 { box[there[i].to_u64()] = i.to_u8() }
+    let mixed: Vec<u32> = std.Vec.filled<u32>(256, 0)
+    for i in 0..256u64 {
+        let s = i.to_u32()
+        let two = double(s)
+        let four = double(two)
+        let eight = double(four)
+        mixed[i] = (eight ^ four ^ two) << 24 | (eight ^ s) << 16 | (eight ^ four ^ s) << 8 | (eight ^ two ^ s)
+    }
+    let keys: Vec<u32> = []
+    for i in 0..4u64 { keys.push(std.bytes.load_u32_be(key, i * 4)) }
+    let round: u32 = 1
+    for i in 4..44u64 {
+        let t = keys[i - 1]
+        if i % 4 == 0 { t = boxed(there, t << 8 | t >> 24) ^ round << 24; round = double(round) }
+        keys.push(keys[i - 4] ^ t)
+    }
+    for i in 4..40u64 { keys[i] = mix(mixed, keys[i]) }
+    Way { keys, box, mixed }
+}
+priv fn boxed(box: [u8], x: u32) -> u32 { box[(x >> 24).to_u64()].to_u32() << 24 | box[(x >> 16 & 255).to_u64()].to_u32() << 16 | box[(x >> 8 & 255).to_u64()].to_u32() << 8 | box[(x & 255).to_u64()].to_u32() }
+@inline priv fn mix(m: [u32], x: u32) -> u32 { m[(x >> 24).to_u64()] ^ back(m[(x >> 16 & 255).to_u64()], 8) ^ back(m[(x >> 8 & 255).to_u64()], 16) ^ back(m[(x & 255).to_u64()], 24) }
+@inline priv fn from_four(a: u32, b: u32, c: u32, d: u32) -> u32 { (a & 0xff000000) | (b & 0xff0000) | (c & 0xff00) | (d & 255) }
+
+/// None when it isn't whole, or the key isn't the one.
+pub fn opened(locked: [u8], key: [u8], vector: [u8]) -> Option<Vec<u8>> {
+    if key.len != 16 || vector.len != 16 || locked.len == 0 || locked.len % 16 != 0 { return .None }
+    let w = way(key)
+    let out: Vec<u8> = []
+    out.reserve(locked.len)
+    let last: Vec<u32> = []
+    for i in 0..4u64 { last.push(std.bytes.load_u32_be(vector, i * 4)) }
+    let at: u64 = 0
+    while at < locked.len {
+        let (e, f, g, h) = (std.bytes.load_u32_be(locked, at), std.bytes.load_u32_be(locked, at + 4), std.bytes.load_u32_be(locked, at + 8), std.bytes.load_u32_be(locked, at + 12))
+        let a = e ^ w.keys[40]
+        let b = f ^ w.keys[41]
+        let c = g ^ w.keys[42]
+        let d = h ^ w.keys[43]
+        let r: u64 = 10
+        while r > 0 {
+            r -= 1
+            // Each row turns the other way than when it was locked.
+            let i = boxed(w.box, from_four(a, d, c, b))
+            let j = boxed(w.box, from_four(b, a, d, c))
+            let k = boxed(w.box, from_four(c, b, a, d))
+            let l = boxed(w.box, from_four(d, c, b, a))
+            if r > 0 { i = mix(w.mixed, i); j = mix(w.mixed, j); k = mix(w.mixed, k); l = mix(w.mixed, l) }
+            a = i ^ w.keys[r * 4]
+            b = j ^ w.keys[r * 4 + 1]
+            c = k ^ w.keys[r * 4 + 2]
+            d = l ^ w.keys[r * 4 + 3]
+        }
+        for x in [a ^ last[0], b ^ last[1], c ^ last[2], d ^ last[3]] { out.push((x >> 24).to_u8()); out.push((x >> 16 & 255).to_u8()); out.push((x >> 8 & 255).to_u8()); out.push((x & 255).to_u8()) }
+        last[0] = e
+        last[1] = f
+        last[2] = g
+        last[3] = h
+        at += 16
+    }
+    // What fills the last block says how long it is.
+    let fill = out[out.len() - 1].to_u64()
+    if fill == 0 || fill > 16 { return .None }
+    .Some(out[0..out.len() - fill].to_vec())
+}
+
+/// What has to be fetched for these pieces: the heads and keys, each once, and the pieces.
+pub fn errands(pieces: Vec<bitchord.hls.Piece>) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in pieces { for url in [p.head.clone(), p.head_lock.key.clone(), p.lock.key.clone()] { if !url.is_empty() && !out.contains(url) { out.push(url.clone()) } } }
+    for p in pieces { out.push(p.url.clone()) }
+    out
+}
+priv fn place_in(all: Vec<str>, url: str) -> u64 { for i in 0..all.len() { if all[i] == url { return i } }; 0 }
+/// The song, once all of that is here, in the same order. None when it doesn't fit together.
+pub fn put_together(pieces: Vec<bitchord.hls.Piece>, errands: Vec<str>, got: Vec<Vec<u8>>) -> Option<Vec<u8>> {
+    if got.len() != errands.len() || pieces.len() == 0 || errands.len() < pieces.len() { return .None }
+    let first = errands.len() - pieces.len()
+    let head: Vec<u8> = []
+    if !pieces[0].head.is_empty() {
+        head = got[place_in(errands, pieces[0].head)].clone()
+        let lock = pieces[0].head_lock.clone()
+        if !lock.key.is_empty() { head = opened(head, got[place_in(errands, lock.key)], lock.vector)? }
+    }
+    let open: Vec<Vec<u8>> = []
+    for i in 0..pieces.len() {
+        let lock = pieces[i].lock.clone()
+        if lock.key.is_empty() { open.push(got[first + i].clone()) } else { open.push(opened(got[first + i], got[place_in(errands, lock.key)], lock.vector)?) }
+    }
+    bitchord.fuse.fuse(head, open)
+}

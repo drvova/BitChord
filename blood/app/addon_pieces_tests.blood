@@ -1,0 +1,70 @@
+namespace bitchord.app_tests
+
+/// An addon whose songs come in pieces: "1" as a list of locked HLS pieces behind a list of versions, "2" as DASH, "3" as
+/// a list that never ends. The third piece of the first link is refused once.
+layer Bits(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, _body: str, who: str) -> u32 {
+        let n = noted(at, "asked").split("\n").len()
+        note(at, "asked", "${noted(at, "asked")}${if who.starts_with("Addon\n") { who.split("\n")[1].clone() } else { "-" }} $url\n")
+        n.to_u32()
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let line = noted(at, "asked").split("\n")[id.to_u64() - 1].clone()
+        let kinds = line.split(" ")
+        if kinds[0] != "part" && kinds[0] != "ask" { return .Failed }
+        let url = kinds[1].clone()
+        let (code, body): (u64, Vec<u8>) = if url.ends_with("/manifest.json") { (200, std.bytes.of_str("{\"id\":\"b\",\"name\":\"Bits\",\"resources\":[\"search\",\"stream\"]}")) }
+            else if url.contains("/search") { (200, std.bytes.of_str("{\"tracks\":[{\"id\":\"1\",\"title\":\"Locked\",\"artist\":\"Ann\",\"duration\":5},{\"id\":\"2\",\"title\":\"Dash\",\"artist\":\"Ann\",\"duration\":5},{\"id\":\"3\",\"title\":\"Live\",\"artist\":\"Ann\",\"duration\":5}]}")) }
+            else if url.contains("/stream/1") { (200, std.bytes.of_str("{\"url\":\"https://cdn.test/${noted(at, "asked").split("/stream/1").len()}/master\",\"manifest\":\"hls\"}")) }
+            else if url.contains("/stream/2") { (200, std.bytes.of_str("{\"url\":\"https://cdn.test/dash/a.mpd\",\"format\":\"flac\",\"manifest\":\"dash\"}")) }
+            else if url.contains("/stream/3") { (200, std.bytes.of_str("{\"url\":\"https://cdn.test/live\"}")) }
+            else if url.ends_with("/master") { (200, std.bytes.of_str("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9\nhls/a.m3u8\n")) }
+            else if url.ends_with("/live") { (200, std.bytes.of_str("#EXTM3U\n#EXTINF:2,\na.ts\n")) }
+            else if url.ends_with("/2/hls/a2.ts") { (403, []) }
+            else { try { (200, std.sys.Fs.read("audio/testdata/pieces/${if url.contains("/hls/") { "hls" } else { "dash" }}/${url.split("/")[url.split("/").len() - 1]}")?) } catch { _ => (404, []) } }
+        let out = std.bytes.of_str(bitchord.addon.say(bitchord.addon.Said { status: code, whole: body.len() }))
+        out.append_cloned(body)
+        .Back { body: out }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+
+test "app: an addon's song that comes in pieces is put together, played and kept" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-bits")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        provide { bitchord.audio.Player, MartClock(at.clone()), Bits(at.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            join_mart(mut s, "https://bits.test/KEY")
+            send(mut s, .Search { text: "ann" })
+            mart_ticks(mut s, 14)
+            assert mart_rows(s) == "Locked,Dash,Live"
+            send(mut s, .Follow { item: s.addons.rows[0].clone() })
+            mart_ticks(mut s, 60)
+            assert (s.problem ?? "") == ""
+            assert !s.loading && s.now.playing && title(s) == "Locked" && std.f64.abs(s.now.duration - 5.0) < 0.1
+            let one = s.queue.order[s.queue.at]
+            assert s.songs[one].path.ends_with(".m4a")
+            // The link ran out once, and what had come by then wasn't asked for again.
+            assert noted(at, "asked").split("/stream/1").len() == 3 && noted(at, "asked").split("hls/a0.ts").len() == 2 && noted(at, "asked").split("hls/a2.ts").len() == 3
+            send(mut s, .Next)
+            mart_ticks(mut s, 40)
+            assert title(s) == "Dash" && s.now.playing && std.f64.abs(s.now.duration - 5.0) < 0.01
+            assert s.songs[s.queue.order[s.queue.at]].path.ends_with(".flac")
+            send(mut s, .Next)
+            mart_ticks(mut s, 40)
+            assert !s.now.playing && (s.problem ?? "").contains("live broadcast")
+
+            // One that isn't here yet is fetched the same way to be kept.
+            std.sys.Fs.remove(s.songs[one].path)?
+            s.addons.links = []
+            send(mut s, .Addon { to: .Save { song: one } })
+            mart_ticks(mut s, 60)
+            assert mart_there(at, "Addons/Ann - Locked.m4a")
+        }
+    }
+}

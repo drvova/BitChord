@@ -2,7 +2,7 @@
 namespace bitchord.ttml
 
 /// The value of `name` in a tag, or "".
-priv fn attr(tag: str, name: str) -> str {
+fn attr(tag: str, name: str) -> str {
     for quote in ["\"", "'"] {
         let open = " $name=$quote"
         let .Some(at) = seek(tag, open, 0) else { continue }

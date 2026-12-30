@@ -42,7 +42,7 @@ pub struct Media {
 }
 
 /// The value of `name` in a tag's list of attributes, without its quotes.
-priv fn attribute(line: str, name: str) -> str {
+fn attribute(line: str, name: str) -> str {
     let i: u64 = 0
     while i < line.len() && line.byte(i) != ':' { i += 1 }
     i += 1
@@ -71,7 +71,7 @@ priv fn attribute(line: str, name: str) -> str {
 }
 
 /// `to` as seen from the playlist at `base`.
-priv fn resolve(base: str, to: str) -> str {
+fn resolve(base: str, to: str) -> str {
     if to.contains("://") { return to.clone() }
     let from = base[0..base.find("?") ?? base.len()].clone()
     let host = (from.find("://") ?? 0) + 3

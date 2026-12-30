@@ -1,0 +1,274 @@
+/// A song that comes in pieces: an HLS playlist (RFC 8216) that has an end, or a DASH manifest, `OfflineDash.kt`. Here is
+/// which of its versions to take and where the pieces are; `fuse.blood` makes one file of them.
+namespace bitchord.pieces
+
+/// What a list turned out to be.
+pub enum Listed {
+    /// It only leads to another one.
+    Further { url: str }
+    Here { pieces: Vec<bitchord.hls.Piece> }
+    No { why: str }
+}
+priv const MOST_PIECES: u64 = 5000
+priv const LOCKED: str = "it is locked, and BitChord doesn't open locks"
+priv const ODD: str = "it comes in pieces that BitChord can't put together"
+
+/// Whether an answer is one of these lists.
+pub fn is_list(b: [u8]) -> bool {
+    let text = std.text.from_utf8_slice(b[0..std.num.min(b.len, 512)]) ?? ""
+    let t = text.trim()
+    if t.starts_with("\u{feff}") { t = t[3..t.len()].trim() }
+    t.starts_with("#EXTM3U") || t.contains("<MPD")
+}
+/// `small` takes the lightest version, `rich` one with surround sound where there is one.
+pub fn read(text: str, base: str, small: bool, rich: bool) -> Listed {
+    if text.contains("#EXTM3U") { return hls(text, base, small, rich) }
+    dash(text, base, small, rich)
+}
+
+/// How good a version is, or -1 when the player doesn't know it. `least` turns that round.
+priv fn worth(codecs: str, rate: u64, small: bool, rich: bool) -> i64 {
+    let c = codecs.lower()
+    let r = std.num.min(rate, 100_000_000).to_i64()
+    let sound = false
+    let step: i64 = 0
+    for one in c.split(",") {
+        let x = one.trim()
+        if x.starts_with("flac") || x.starts_with("alac") { sound = true; step = 2 }
+        else if x.starts_with("ec-3") || x.starts_with("ac-3") { sound = true; step = if rich { 3 } else { 0 } }
+        else if (x.starts_with("mp4a") && !x.ends_with(".42")) || x == "mp3" { sound = true; step = 1 }
+    }
+    if !c.trim().is_empty() && !sound { return -1 }
+    if small { 1_000_000_000 - r } else { step * 200_000_000 + r }
+}
+
+priv fn hls(text: str, base: str, small: bool, rich: bool) -> Listed {
+    if text.contains("#EXTINF:") { return hls_pieces(text, base) }
+    let sounds: Vec<(str, str)> = []
+    let best: i64 = -1
+    let to = ""
+    let next: i64 = -1
+    let group = ""
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.starts_with("#EXT-X-MEDIA:") && bitchord.hls.attribute(line, "TYPE") == "AUDIO" {
+            let uri = bitchord.hls.attribute(line, "URI")
+            if !uri.is_empty() && (bitchord.hls.attribute(line, "DEFAULT") != "NO" || !sounds.any(|x| x.0 == bitchord.hls.attribute(line, "GROUP-ID"))) { sounds.push((bitchord.hls.attribute(line, "GROUP-ID"), uri)) }
+        } else if line.starts_with("#EXT-X-STREAM-INF:") {
+            next = worth(bitchord.hls.attribute(line, "CODECS"), std.num.parse_u64(bitchord.hls.attribute(line, "BANDWIDTH")) ?? 0, small, rich)
+            group = bitchord.hls.attribute(line, "AUDIO")
+        } else if !line.is_empty() && !line.starts_with("#") {
+            if next > best {
+                best = next
+                to = line.clone()
+                for x in sounds { if x.0 == group { to = x.1.clone() } }
+            }
+            next = -1
+        }
+    }
+    if to.is_empty() && sounds.len() > 0 { to = sounds[sounds.len() - 1].1.clone() }
+    if to.is_empty() { .No { why: ODD } } else { .Further { url: bitchord.hls.resolve(base, to) } }
+}
+priv fn hls_pieces(text: str, base: str) -> Listed {
+    for line in text.lines() {
+        let t = line.trim()
+        if t.starts_with("#EXT-X-KEY:") {
+            let how = bitchord.hls.attribute(t, "METHOD")
+            let form = bitchord.hls.attribute(t, "KEYFORMAT")
+            if how != "NONE" && (how != "AES-128" || (!form.is_empty() && form != "identity")) { return .No { why: LOCKED } }
+        }
+    }
+    if !text.contains("#EXT-X-ENDLIST") && !text.contains("#EXT-X-PLAYLIST-TYPE:VOD") { return .No { why: "it is a live broadcast" } }
+    if text.contains("BYTERANGE") {
+        // Parts of one file: the file does.
+        let one = ""
+        for line in text.lines() {
+            let t = line.trim()
+            let url = if t.starts_with("#EXT-X-MAP:") { bitchord.hls.resolve(base, bitchord.hls.attribute(t, "URI")) } else if t.is_empty() || t.starts_with("#") { "" } else { bitchord.hls.resolve(base, t) }
+            if t.starts_with("#EXT-X-KEY:") && bitchord.hls.attribute(t, "METHOD") != "NONE" { return .No { why: ODD } }
+            if url.is_empty() { continue }
+            if !one.is_empty() && one != url { return .No { why: ODD } }
+            one = url
+        }
+        if one.is_empty() { return .No { why: ODD } }
+        return .Here { pieces: [bitchord.hls.Piece { number: 0, url: one }] }
+    }
+    let .Some(m) = bitchord.hls.media(text, base) else { return .No { why: ODD } }
+    if m.pieces.len() == 0 || m.pieces.len() > MOST_PIECES { return .No { why: ODD } }
+    // An advertisement, or another song.
+    for p in m.pieces { if p.head != m.pieces[0].head { return .No { why: ODD } } }
+    .Here { pieces: m.pieces.clone() }
+}
+
+// DASH.
+
+/// How a manifest names its pieces. What a version doesn't say goes for all.
+priv struct Naming { base: str, template: bool = false, first: str = "", media: str = "", scale: u64 = 1, start: u64 = 1, each: u64 = 0, times: Vec<(u64, u64)> = [], list: Vec<str> = [] }
+priv struct Version { codecs: str = "", rate: u64 = 0, id: str = "", kind: str = "", naming: Naming, locked: bool = false }
+
+priv fn one_line(x: str) -> str { let a = x.replace("\n", " "); let b = a.replace("\t", " "); b.replace("\r", " ") }
+priv fn plain(x: str) -> str {
+    let out = x.clone()
+    for (from, to) in [("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&apos;", "'"), ("&amp;", "&")] { out = out.replace(from, to) }
+    out
+}
+priv fn told(tag: str, name: str, or: str) -> str { let x = plain(bitchord.ttml.attr(tag, name)); if x.is_empty() { or.clone() } else { x } }
+priv fn whole(tag: str, name: str, or: u64) -> u64 { std.num.parse_u64(bitchord.ttml.attr(tag, name)) ?? or }
+
+/// "PT3M20.5S" in seconds.
+priv fn span(text: str) -> f64 {
+    let out = 0.0
+    let from: u64 = 0
+    let clock = false
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b >= '0' && b <= '9' || b == '.' { continue }
+        let n = std.num.parse_f64(text[from..i]) ?? 0.0
+        if b == 'T' { clock = true }
+        else if b == 'D' { out += n * 86400.0 }
+        else if b == 'H' { out += n * 3600.0 }
+        else if b == 'M' && clock { out += n * 60.0 }
+        else if b == 'S' { out += n }
+        from = i + 1
+    }
+    out
+}
+
+priv fn dash(text: str, base: str, small: bool, rich: bool) -> Listed {
+    let seconds = 0.0
+    let periods: u64 = 0
+    let live = false
+    let locked = false
+    let all: Vec<Version> = []
+    // What holds for the manifest, the period, the set and the version, each within the one before.
+    let levels: Vec<Version> = [Version { naming: Naming { base: base.clone() } }]
+    let i: u64 = 0
+    while i < text.len() {
+        if text.byte(i) != '<' { i += 1; continue }
+        if text[i..text.len()].starts_with("<!--") { let n = text[i..text.len()].find("-->") ?? break; i += n + 3; continue }
+        let end = i + 1
+        let quote: u8 = 0
+        while end < text.len() && (quote != 0 || text.byte(end) != '>') { let b = text.byte(end); if quote != 0 { if b == quote { quote = 0 } } else if b == '"' || b == '\'' { quote = b }; end += 1 }
+        if end >= text.len() { break }
+        let tag = one_line(text[i + 1..end].clone())
+        i = end + 1
+        let closes = tag.starts_with("/")
+        let empty = tag.ends_with("/")
+        let from: u64 = if closes { 1 } else { 0 }
+        let to = from
+        while to < tag.len() && tag.byte(to) > ' ' && tag.byte(to) != '/' { if tag.byte(to) == ':' { from = to + 1 }; to += 1 }
+        let name = tag[from..to].clone()
+        let top = levels.len() - 1
+        if name == "Period" || name == "AdaptationSet" || name == "Representation" {
+            if closes {
+                if levels.len() < 2 { continue }
+                let done = levels.pop() ?? break
+                if name == "Representation" { all.push(done) }
+                continue
+            }
+            if name == "Period" { periods += 1 }
+            let one = Version { codecs: told(tag, "codecs", levels[top].codecs), rate: whole(tag, "bandwidth", levels[top].rate), id: told(tag, "id", ""), kind: told(tag, "mimeType", told(tag, "contentType", levels[top].kind)), naming: levels[top].naming.clone(), locked: levels[top].locked }
+            if name == "Representation" && empty { all.push(one) } else if !empty { levels.push(one) }
+            continue
+        }
+        if closes { continue }
+        match name {
+            "MPD" => { seconds = span(told(tag, "mediaPresentationDuration", "")); live = told(tag, "type", "static") == "dynamic" }
+            "ContentProtection" => { levels[top].locked = true; locked = true }
+            "BaseURL" => if !empty {
+                let n = text[i..text.len()].find("<") ?? break
+                levels[top].naming.base = bitchord.hls.resolve(levels[top].naming.base, plain(text[i..i + n].trim()))
+            }
+            "SegmentTemplate" | "SegmentList" => {
+                let was = levels[top].naming.clone()
+                was.template = name == "SegmentTemplate"
+                was.first = told(tag, "initialization", was.first)
+                was.media = told(tag, "media", was.media)
+                was.scale = std.num.max(whole(tag, "timescale", was.scale), 1)
+                was.start = whole(tag, "startNumber", was.start)
+                was.each = whole(tag, "duration", was.each)
+                levels[top].naming = was
+            }
+            "SegmentTimeline" => levels[top].naming.times = []
+            // How long one takes, and how often that comes again.
+            "S" => {
+                let d = whole(tag, "d", 0)
+                let r = whole(tag, "r", 0)
+                if d == 0 || r > MOST_PIECES || bitchord.ttml.attr(tag, "r").starts_with("-") { return .No { why: ODD } }
+                if bitchord.ttml.attr(tag, "t") != "" && levels[top].naming.times.len() == 0 { levels[top].naming.times.push((whole(tag, "t", 0), 0)) }
+                levels[top].naming.times.push((d, r + 1))
+            }
+            "Initialization" => levels[top].naming.first = told(tag, "sourceURL", "")
+            "SegmentURL" => { if levels[top].naming.list.len() < MOST_PIECES { levels[top].naming.list.push(told(tag, "media", "")) } }
+            _ => ()
+        }
+    }
+    if live { return .No { why: "it is a live broadcast" } }
+    if periods > 1 { return .No { why: ODD } }
+    let best: i64 = -1
+    let pick: u64 = 0
+    for k in 0..all.len() {
+        let v = all[k]
+        if v.locked || v.kind.starts_with("video") || v.kind.starts_with("text") || v.kind.starts_with("image") || v.kind.starts_with("application") { continue }
+        let w = worth(v.codecs, v.rate, small, rich)
+        if w > best { best = w; pick = k }
+    }
+    if best < 0 { return .No { why: if locked { LOCKED } else { ODD } } }
+    named(all[pick], seconds)
+}
+
+/// The pieces of the version that was taken.
+priv fn named(v: Version, seconds: f64) -> Listed {
+    let n = v.naming
+    let urls: Vec<str> = []
+    if n.template {
+        if n.media.is_empty() { return .No { why: ODD } }
+        let time: u64 = 0
+        let number = n.start
+        for t in n.times {
+            // The first says only when it starts.
+            if t.1 == 0 { time = t.0; continue }
+            for _ in 0..t.1 {
+                if urls.len() >= MOST_PIECES { return .No { why: ODD } }
+                urls.push(filled(n.media, v, number, time))
+                time += t.0
+                number += 1
+            }
+        }
+        if n.times.len() == 0 {
+            if n.each == 0 || seconds <= 0.0 { return .No { why: ODD } }
+            let count = std.f64.ceil(seconds * n.scale.to_f64() / n.each.to_f64() - 0.001)
+            if count < 1.0 || count > MOST_PIECES.to_f64() { return .No { why: ODD } }
+            for _ in 0..count.to_u64() { urls.push(filled(n.media, v, number, time)); time += n.each; number += 1 }
+        }
+    } else if n.list.any(|x| !x.is_empty()) {
+        for x in n.list { if x.is_empty() { return .No { why: ODD } }; urls.push(x.clone()) }
+    } else {
+        // Its pieces are parts of one file.
+        return .Here { pieces: [bitchord.hls.Piece { number: 0, url: n.base.clone() }] }
+    }
+    if n.first.is_empty() || urls.len() == 0 { return .No { why: ODD } }
+    let head = bitchord.hls.resolve(n.base, filled(n.first, v, 0, 0))
+    let out: Vec<bitchord.hls.Piece> = []
+    for i in 0..urls.len() { out.push(bitchord.hls.Piece { number: i, url: bitchord.hls.resolve(n.base, urls[i]), head: head.clone() }) }
+    .Here { pieces: out }
+}
+/// A template with the names between "$" put in, as "$Number%05d$".
+priv fn filled(text: str, v: Version, number: u64, time: u64) -> str {
+    let parts = text.split("$")
+    let out = parts[0].clone()
+    let i: u64 = 1
+    while i < parts.len() {
+        // Words, each with what comes after it. Two "$" stand for one.
+        let word = parts[i]
+        let key = word[0..word.find("%") ?? word.len()]
+        let wide: u64 = 0
+        if key.len() < word.len() { for k in key.len()..word.len() { let b = word.byte(k); if b >= '0' && b <= '9' { wide = wide * 10 + (b - '0').to_u64() } } }
+        let put = match key { "Number" => "$number", "Time" => "$time", "RepresentationID" => v.id.clone(), "Bandwidth" => "${v.rate}", "" => "$", _ => "" }
+        while put.len() < std.num.min(wide, 20) { put = "0$put" }
+        out.push(put)
+        if i + 1 < parts.len() { out.push(parts[i + 1]) }
+        i += 2
+    }
+    out
+}

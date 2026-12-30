@@ -1,0 +1,59 @@
+namespace bitchord.core_tests
+
+priv fn listed(text: str, small: bool, rich: bool) -> str {
+    match bitchord.pieces.read(text, "https://x.test/a/list?k=1", small, rich) {
+        .Further { url } => "> $url"
+        .No { why } => why.clone()
+        .Here { pieces } => { let out: Vec<str> = []; for p in pieces { out.push(if p.head.is_empty() { p.url.clone() } else { "${p.head}+${p.url}" }) }; std.text.join(out, " ") }
+    }
+}
+
+test "pieces: the version that fits is taken from an HLS list" {
+    let all = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"hi\",NAME=\"a\",DEFAULT=YES,URI=\"hi/a.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=900000,CODECS=\"flac\",AUDIO=\"hi\"\nother.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=300000,CODECS=\"mp4a.40.2\"\n/mid.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=90000,CODECS=\"mp4a.40.2\"\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=700000,CODECS=\"ec-3\"\nround.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=9900000,CODECS=\"ac-4\"\nodd.m3u8\n"
+    assert listed(all, false, false) == "> https://x.test/a/hi/a.m3u8"
+    assert listed(all, true, false) == "> https://x.test/a/low.m3u8"
+    assert listed(all, false, true) == "> https://x.test/a/round.m3u8"
+    assert listed("#EXTM3U\n#EXTINF:2,\n1.ts\n#EXTINF:2,\n2.ts\n#EXT-X-ENDLIST", false, false) == "https://x.test/a/1.ts https://x.test/a/2.ts"
+    assert listed("#EXTM3U\n#EXTINF:2,\n1.ts\n", false, false).contains("live")
+    assert listed("#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n#EXTINF:2,\n1.ts\n#EXT-X-ENDLIST", false, false).contains("locked")
+    assert listed("#EXTM3U\n#EXT-X-MAP:URI=\"a.mp4\",BYTERANGE=\"9@0\"\n#EXTINF:2,\n#EXT-X-BYTERANGE:9@9\na.mp4\n#EXT-X-ENDLIST", false, false) == "https://x.test/a/a.mp4"
+    assert listed("#EXTM3U\n#EXTINF:2,\n#EXT-X-BYTERANGE:9@9\na.mp4\n#EXTINF:2,\n#EXT-X-BYTERANGE:9@9\nb.mp4\n#EXT-X-ENDLIST", false, false).contains("put together")
+}
+
+test "pieces: a DASH manifest says where they are in several ways" {
+    let one = "<?xml version='1.0'?>\n<!-- <Period> --><MPD type=\"static\"\n mediaPresentationDuration=\"PT0M7.0S\"><Period><AdaptationSet mimeType=\"audio/mp4\">"
+    let end = "</AdaptationSet></Period></MPD>"
+    let timed = "${one}<SegmentTemplate timescale=\"10\" initialization=\"$$RepresentationID$$/i.mp4?a=1&amp;b=2\" media=\"$$RepresentationID$$/$$Number%03d$$.mp4\" startNumber=\"4\"><SegmentTimeline><S t=\"0\" d=\"20\" r=\"1\"/><S d=\"5\"/></SegmentTimeline></SegmentTemplate><Representation id=\"lo\" bandwidth=\"96000\" codecs=\"mp4a.40.5\"/><Representation id=\"hi\" bandwidth=\"900000\" codecs=\"flac\"></Representation>$end"
+    assert listed(timed, false, false) == "https://x.test/a/hi/i.mp4?a=1&b=2+https://x.test/a/hi/004.mp4 https://x.test/a/hi/i.mp4?a=1&b=2+https://x.test/a/hi/005.mp4 https://x.test/a/hi/i.mp4?a=1&b=2+https://x.test/a/hi/006.mp4"
+    assert listed(timed, true, false).contains("a/lo/006.mp4")
+    let by_time = timed.replace("Number%03d", "Time")
+    assert listed(by_time, false, false).contains("a/hi/20.mp4") && listed(by_time, false, false).ends_with("a/hi/40.mp4")
+    // Without a timeline the length says how many.
+    let even = "${one}<Representation id=\"a\" codecs=\"mp4a.40.2\"><BaseURL>https://y.test/b/</BaseURL><SegmentTemplate timescale=\"1000\" duration=\"2000\" initialization=\"i\" media=\"$$Number$$\"/></Representation>$end"
+    assert listed(even, false, false).split(" ").len() == 4 && listed(even, false, false).ends_with("https://y.test/b/i+https://y.test/b/4")
+    let file = "${one}<Representation id=\"a\" codecs=\"mp4a.40.2\"><BaseURL>one.mp4</BaseURL><SegmentBase indexRange=\"9-99\"><Initialization range=\"0-8\"/></SegmentBase></Representation>$end"
+    assert listed(file, false, false) == "https://x.test/a/one.mp4"
+    for (bad, says) in [
+        (file.replace("<SegmentBase", "<ContentProtection schemeIdUri=\"urn:x\"/><SegmentBase"), "locked"), (file.replace("static", "dynamic"), "live"), (file.replace("</MPD>", "<Period></Period></MPD>"), "put together"),
+        (file.replace("audio/mp4", "video/mp4"), "put together"), (even.replace("PT0M7.0S", ""), "put together"), (timed.replace("r=\"1\"", "r=\"-1\""), "put together"), (timed.replace("r=\"1\"", "r=\"99999999\""), "put together"), ("<MPD", "put together"), ("", "put together"),
+    ] { assert listed(bad, false, false).contains(says) }
+}
+
+test "unlock: AES-128 in CBC opens, and only with its key" {
+    // NIST SP 800-38A, F.2.1, and a block of filling.
+    let raw: fn(str) -> Vec<u8> = |x| std.enc.hex_decode_vec(x) ?? []
+    let key = raw("000102030405060708090a0b0c0d0e0f")
+    let zero: Vec<u8> = std.Vec.filled<u8>(16, 0)
+    // FIPS 197, C.1, whose last byte would be 0xff: not a filling.
+    assert bitchord.unlock.opened(raw("69c4e0d86a7b0430d8cdb78070b4c55a"), key, zero) is .None
+    // The same, with a vector that makes the end say that 1 byte fills it.
+    let v = zero.clone()
+    v[15] = 0xfe
+    assert bitchord.unlock.opened(raw("69c4e0d86a7b0430d8cdb78070b4c55a"), key, v) == .Some(raw("00112233445566778899aabbccddee"))
+    assert bitchord.unlock.opened(raw("69c4"), key, zero) is .None && bitchord.unlock.opened([], key, zero) is .None && bitchord.unlock.opened(zero, [1], zero) is .None
+}
+
+test "fuse: broken pieces make no song and break nothing" {
+    let bits: Vec<Vec<u8>> = [[], [0, 0, 0, 0], std.bytes.of_str("....ftyp"), std.bytes.of_str("....moov....trak............"), [0, 0, 0, 1, 0x6d, 0x6f, 0x6f, 0x66, 255, 255, 255, 255, 255, 255, 255, 255], std.Vec.filled<u8>(376, 0x47), std.Vec.filled<u8>(500, 0x47), [255, 0xf1, 0x50, 0x80, 0, 0, 0, 0, 0]]
+    for a in bits { for b in bits { assert bitchord.fuse.fuse(a.clone(), [b.clone()]) is .None } }
+}

@@ -1,0 +1,101 @@
+/// Songs that an addon sends in pieces, HLS and DASH: the list first, then its pieces, and one file made of them all.
+namespace bitchord.app
+
+/// The song that is waited for has this many pieces under way.
+priv const PIECES_AT_ONCE: u64 = 3
+/// One piece fits in an answer. A few seconds of the largest FLAC there is take less.
+priv const PIECE_MOST: u64 = 7 << 20
+/// A list of the versions, one of its pieces, and one to spare.
+priv const LISTS_MOST: u64 = 3
+priv const APART: str = "it comes in pieces that BitChord can't put together"
+
+/// What was asked for is here as a whole: a list that leads on, or a file.
+fn all_of_it(s: State, mut b: Bring) -> Came {
+    if !bitchord.pieces.is_list(b.bytes) {
+        if b.lists == 0 && !bitchord.fuse.in_fragments(b.bytes) { return .Here { ending: bitchord.addon.ending(b.bytes) } }
+        let all = std.mem.replace(mut b.bytes, [])
+        return fused(mut b, bitchord.fuse.fuse([], [all]))
+    }
+    if b.lists >= LISTS_MOST { return .Lost { why: APART } }
+    let wish = s.wish()
+    let base = if b.at.is_empty() { b.url.clone() } else { b.at.clone() }
+    match bitchord.pieces.read(std.text.from_utf8_slice(b.bytes) ?? "", base, wish.small, wish.atmos) {
+        .No { why } => return .Lost { why }
+        .Further { url } => b.at = url.clone()
+        .Here { pieces } => {
+            let errands = bitchord.unlock.errands(pieces)
+            if errands.len() == 1 { b.at = errands[0].clone() } else {
+                // After a new link, what came by the old one still counts.
+                if b.got.len() != errands.len() {
+                    if b.got.len() > 0 { return .Lost { why: "the addon sends something else each time" } }
+                    b.got = []
+                    for _ in 0..errands.len() { b.got.push([]) }
+                }
+                b.pieces = pieces.clone()
+                b.errands = errands
+            }
+        }
+    }
+    b.lists += 1
+    b.bytes = []
+    b.size = 0
+    .Coming
+}
+priv fn fused(mut b: Bring, move song: Option<Vec<u8>>) -> Came {
+    let .Some(all) = song else { return .Lost { why: APART } }
+    let ending = bitchord.addon.ending(all)
+    if ending.is_empty() { return .Lost { why: APART } }
+    b.bytes = all
+    b.size = b.bytes.len()
+    b.errands = []
+    b.got = []
+    .Here { ending }
+}
+
+/// Fetches the pieces, a few at a time.
+fn bring_pieces(mut s: State, mut b: Bring, most: u64, now: i64) -> Came needs { bitchord.net.Net } {
+    let under: Vec<(u64, u32)> = []
+    let trouble = ""
+    let (again, late): (bool, i64) = (false, 0)
+    for x in b.asks {
+        let body = match bitchord.net.Net.check(x.1) { .Waiting => { under.push((x.0, x.1)); continue }, .Failed => [], .Back { body } => body }
+        let said = bitchord.addon.said(body)
+        let why = bitchord.addon.trouble(said)
+        let n = body.len() - said.from
+        if why.is_empty() && n > 0 && said.whole <= n { b.got[x.0] = body[said.from..body.len()].to_vec(); b.tries = 0; b.renewed = std.num.min(b.renewed, 1); continue }
+        if why.is_empty() { why = if n > 0 { APART } else { "the addon broke off" } }
+        if said.status == 401 || said.status == 403 || said.status == 404 || said.status == 410 { again = true }
+        else if n > 0 || (said.status == 429 && said.wait > PATIENCE) { b.tries = FAR_TRIES }
+        else { late = std.num.max(said.wait, 1) * 1000 }
+        trouble = why.clone()
+    }
+    b.asks = under
+    if again {
+        // Such links don't last. The way starts anew, but only for what is missing.
+        let old = Bring { far: b.far.clone(), asks: b.asks.clone() }
+        s.addons.let_go(old)
+        if b.own || b.renewed >= 2 { b.asks = []; return .Lost { why: "its link has run out. Search for it again" } }
+        b.asks = []
+        b.errands = []
+        b.lists = 0
+        b.url = ""
+        b.at = ""
+        b.renewed += 1
+        return .Coming
+    }
+    if late > 0 { b.tries += 1; b.after = now + late }
+    if b.tries >= FAR_TRIES { let old = Bring { asks: b.asks.clone() }; s.addons.let_go(old); return .Lost { why: trouble } }
+    let (missing, held): (u64, u64) = (0, 0)
+    for i in 0..b.got.len() {
+        held += b.got[i].len()
+        if b.got[i].len() > 0 { continue }
+        missing += 1
+        if late > 0 || b.asks.len() >= most || b.asks.any(|x| x.0 == i) { continue }
+        let id = bitchord.net.Net.start(b.errands[i], "", bitchord.net.addon_part(0, PIECE_MOST - 1, 60_000))
+        if id != 0 { b.asks.push((i, id)) }
+    }
+    if held > MOST_KEPT { let old = Bring { asks: b.asks.clone() }; s.addons.let_go(old); return .Lost { why: "it is too long" } }
+    if missing > 0 { return .Coming }
+    let song = bitchord.unlock.put_together(b.pieces, b.errands, b.got)
+    fused(mut b, move song)
+}

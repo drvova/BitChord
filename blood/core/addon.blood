@@ -358,13 +358,6 @@ pub fn sound(body: [u8]) -> Sound {
     if url.is_empty() { return .No { why: if said.is_empty() { "the addon doesn't have it" } else { "the addon says \"${short(said)}\"" } } }
     let lock = word(x, "encrypted").lower()
     if lock != "" && lock != "false" && lock != "none" && lock != "0" { return .No { why: "the addon only has it locked, and BitChord doesn't open locks" } }
-    let way = ""
-    for name in ["manifest", "mediaType", "format", "mimeType"] { let w = word(x, name).lower(); if way.is_empty() && w != "none" { way = w } }
-    let file = url[0..url.find("?") ?? url.len()].lower()
-    for w in ["hls", "m3u8", "application/x-mpegurl", "application/vnd.apple.mpegurl", "dash", "mpd", "application/dash+xml"] {
-        if way == w || word(x, "mimeType").lower() == w { return .No { why: "the addon sends it in pieces, which BitChord can't put together" } }
-    }
-    if file.ends_with(".m3u8") || file.ends_with(".mpd") { return .No { why: "the addon sends it in pieces, which BitChord can't put together" } }
     let said_so = "${word(x, "codec")} ${word(x, "fileCodec")} ${word(x, "format")} ${word(x, "quality")} ${word(x, "audioQuality")} ${word(x, "audioMode")}".lower()
     for w in ["ac-4", "ac4", "mha1", "mhm1"] { if said_so.contains(w) { return .No { why: "the addon only has it in a surround format BitChord can't play" } } }
     let good = link(url)

@@ -210,7 +210,7 @@ priv fn halo(mut c: ui.canvas.Ctx, at: [ui.canvas.Pt], side: f32) {
         let (dx, dy) = (b.x - a.x, b.y - a.y)
         let long = std.f32.max(std.f32.sqrt(dx * dx + dy * dy), 0.001)
         far.push(ui.canvas.Pt.new(at[i].x - side * dy / long * HALO, at[i].y + side * dx / long * HALO))
-        ink.push(glow_ink(0.34 * std.f32.min(std.num.min(i, last - i).to_f32() / 3.0, 1.0)))
+        ink.push(glow_ink(0.18 * std.f32.min(std.num.min(i, last - i).to_f32() / 3.0, 1.0)))
     }
     let none = glow_ink(0.0)
     for i in 0..last {

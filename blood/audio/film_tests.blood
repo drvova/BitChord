@@ -48,7 +48,8 @@ test "audio: a video keeps the song's time" {
             assert !bitchord.audio.Player.clip_open(9000, 54) && !bitchord.audio.Player.clip_feed(std.bytes.of_str(names[0]), 0, 1000)
             assert bitchord.audio.Player.clip_open(96, 54)
             // The song is in its second second already, so the first is passed over.
-            bitchord.audio.Player.clip_clock(1200, 100)
+            // It stands there until the first picture is here, as opening a decoder can take longer than the whole clip.
+            bitchord.audio.Player.clip_clock(1200, 0)
             for i in 0..3 { assert bitchord.audio.Player.clip_feed(std.bytes.of_str(names[i]), parts[i].start, parts[i].end) }
             let px = std.Vec.filled<u8>(96 * 54 * 4, 0)
             let wait: i64 = 0
@@ -59,6 +60,7 @@ test "audio: a video keeps the song's time" {
                 if size > 0 {
                     assert size == 54 << 16 | 96 && bitchord.audio.Player.film_take(mut px)
                     let now = if px[0] > 200 { "red " } else if px[1] > 200 { "green " } else { "blue " }
+                    if said.is_empty() { bitchord.audio.Player.clip_clock(1200, 100) }
                     if !said.ends_with(now) { said.push(now) }
                 }
                 if said.ends_with("blue ") { break }

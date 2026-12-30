@@ -1,4 +1,5 @@
-/// The player: black or paper white, the cover standing free on it, one thin line with a red mark for the song, and three keys. What the player stands on otherwise, `dress.blood`, has the same controls.
+/// The player: black or paper white, the cover standing free on it, one thin line with a red mark for the song, and a
+/// block of three keys. What the player stands on otherwise, `dress.blood`, has the same controls.
 namespace bitchord.app
 
 fn State.plain(s: State) -> bool { s.cloth() == .Plain }
@@ -13,7 +14,7 @@ priv fn red() -> ui.Color { ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0) 
 priv const DIAL: f32 = 44.0
 priv const LOUD: f32 = 44.0
 priv const CLOCKS: f32 = 12.0
-priv const KEYS: f32 = 72.0
+priv const KEYS: f32 = 88.0
 
 /// A thin line that is full as far as `at`.
 priv fn thin(s: State, mut v: ui.View<Msg>, width: f32, high: f32, at: f32, ink: f32, marked: bool) {
@@ -53,59 +54,109 @@ priv fn loud_line(s: State, mut v: ui.View<Msg>, width: f32) {
     }
 }
 
-/// Back or on: only its two triangles, until it is touched.
-priv fn skip_key(s: State, mut v: ui.View<Msg>, name: str, label: str, on: bool, w: f32, h: f32, alpha: f32, move msg: Msg) {
-    let style = v.style(edged(s, ui.Style { radius: h / 2.0, hover_bg: .Some(laid(s, 0.1)), pressed_bg: .Some(laid(s, 0.16)) }))
-    v.row(name, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center, style }) { mut v =>
-        v.on_click(move msg)
-        v.describe_label(s.tr(label))
-        // Two rounded triangles, as heavy as the bars of the key beside it.
-        v.canvas_static("glyph", ui.Size { w: 34.0, h: 34.0 }) { mut c =>
-            let ink = white(s, alpha)
-            let line = ui.canvas.StrokeStyle { width: 3.0, ink, caps: ui.CAP_ROUND }
-            for from in [5.0f32, 17.5] {
-                let root = if on { from } else { 34.0 - from }
-                let a = ui.canvas.Pt.new(root, 10.0)
-                let b = ui.canvas.Pt.new(root, 24.0)
-                let tip = ui.canvas.Pt.new(if on { root + 11.0 } else { root - 11.0 }, 17.0)
-                for l in [(a, b), (a, tip), (b, tip)] { c.line(l.0, l.1, line) }
-                c.tri_solid(a, tip, b, ink, 0)
-            }
+/// How far a key stands out of the block, and how much of the slot is left free round it.
+priv const LIP: f32 = 5.0
+priv const SECTORS: u64 = 24
+
+priv fn dyed(r: f32, g: f32, b: f32, down: f32) -> ui.Color { let k = 1.0 - 0.14 * down; ui.Color.srgb((r * k).to_u8(), (g * k).to_u8(), (b * k).to_u8(), 1.0) }
+priv fn set_in(free: f32, down: f32) -> ui.Insets { ui.Insets { left: free, top: free + down, right: 0.0, bottom: 0.0, specified: true } }
+priv fn bowl_at(w: f32, h: f32, r: f32, turn: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(w / 2.0 + std.f32.cos(turn) * r, h / 2.0 + std.f32.sin(turn) * r) }
+/// The light in a bowl, which is steepest shortly before its edge.
+priv fn bowl_ink(r: f32, turn: f32, dark: f32, light: f32) -> ui.Color {
+    let q = r * r
+    let x = q * q * (1.0 - q) * 6.75 * std.f32.sin(turn - 0.2) - 0.45 * (1.0 - q * q)
+    if x < 0.0 { ui.Color.srgb(0, 0, 0, std.f32.min(-x * dark, 1.0)) } else { ui.Color.srgb(255, 255, 255, std.f32.min(x * light, 1.0)) }
+}
+
+/// The place a finger sinks into: under its upper edge it is dark, the lower one catches the light, and the edge itself is
+/// as the key is. Two canvases, since one holds 128 triangles.
+priv fn dish(mut v: ui.View<Msg>, w: f32, h: f32, radius: f32, dark: f32, light: f32) {
+    let rings: [f32; 6] = [0.0, 0.5, 0.7, 0.82, 0.92, 1.0]
+    for half in 0..2u64 {
+        v.canvas_static(if half == 0 { "bowl" } else { "edge" }, ui.Size { w, h }) { mut c =>
+            for k in (if half == 0 { 0u64 } else { 3 })..(if half == 0 { 3u64 } else { 5 }) { for i in 0..SECTORS {
+                let a = std.f32.TAU * i.to_f32() / SECTORS.to_f32()
+                let b = std.f32.TAU * (i + 1).to_f32() / SECTORS.to_f32()
+                let (n, f) = (rings[k], rings[k + 1])
+                c.tri(bowl_at(w, h, radius * f, a), bowl_at(w, h, radius * f, b), bowl_at(w, h, radius * n, a), bowl_ink(f, a, dark, light), bowl_ink(f, b, dark, light), bowl_ink(n, a, dark, light), 0)
+                if k > 0 { c.tri(bowl_at(w, h, radius * n, a), bowl_at(w, h, radius * f, b), bowl_at(w, h, radius * n, b), bowl_ink(n, a, dark, light), bowl_ink(f, b, dark, light), bowl_ink(n, b, dark, light), 0) }
+            } }
         }
     }
 }
 
-/// Back, play and on. Only play has a ground; its bars and its triangle turn into each other.
+/// One key of the block. `down` is how far it is pushed in, 0 to 1; `place` is -1 for the leftmost, 1 for the rightmost.
+priv fn block_key(s: State, mut v: ui.View<Msg>, name: str, label: str, place: f32, w: f32, h: f32, down: f32, hot: bool, move msg: Msg, paint: |mut ui.canvas.Ctx| -> ()) {
+    let free: f32 = if s.handset && !s.tv { 1.0 } else { 3.0 }
+    let outer: f32 = 15.0
+    let inner: f32 = 5.0
+    let radii = ui.CornerRadii { tl: if place < 0.0 { outer } else { inner }, bl: if place < 0.0 { outer } else { inner }, tr: if place > 0.0 { outer } else { inner }, br: if place > 0.0 { outer } else { inner } }
+    let day = s.bright()
+    let (top, foot, side) = if hot { (dyed(236.0, 40.0, 52.0, down), dyed(206.0, 22.0, 34.0, down), dyed(116.0, 8.0, 16.0, down)) } else if day { (dyed(252.0, 252.0, 253.0, down), dyed(232.0, 232.0, 236.0, down), dyed(176.0, 176.0, 182.0, down)) } else { (dyed(38.0, 38.0, 40.0, down), dyed(27.0, 27.0, 29.0, down), dyed(12.0, 12.0, 13.0, down)) }
+    let fw = w - 2.0 * free
+    let fh = h - 2.0 * free - LIP
+    let sink = LIP * down
+    let slot = v.style(ui.Style { radii: .Some(radii), radius: inner, ..edged(s, ui.Style {}) })
+    v.stack(name, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: slot }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(s.tr(label))
+        let wall = v.style(ui.Style { bg: .Some(side), radii: .Some(radii), radius: inner })
+        v.col("under", ui.Box { pad: set_in(free, sink) }) { mut v => v.col("wall", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh + LIP - sink }, style: wall }) { mut _v => } }
+        let face = v.style(ui.Style { bg: .Some(top), gradient: .Some(ui.Gradient { from: top, to: foot, vertical: true, rim_alpha: if day && !hot { 0.0 } else { 0.1 } }), border_w: 0.5, radii: .Some(radii), radius: inner })
+        v.col("over", ui.Box { pad: set_in(free, sink) }) { mut v => v.stack("face", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, style: face }) { mut v =>
+            dish(mut v, fw, fh, std.f32.min(fw, fh) * 0.40, if day && !hot { 0.13 } else if hot { 0.34 } else { 0.6 }, if day && !hot { 0.8 } else if hot { 0.07 } else { 0.035 })
+            v.canvas_static("glyph", ui.Size { w: fw, h: fh }) { mut c => paint(mut c) }
+        } }
+        // Under a finger it is in the shade.
+        let shut = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, if day && !hot { 0.12 } else { 0.4 })), radii: .Some(radii), radius: inner, opacity: 0.0, hover_opacity: .Some(0.0), pressed_opacity: .Some(1.0), inherit_hover: true })
+        v.col("finger", ui.Box { pad: set_in(free, sink) }) { mut v => v.col("shade", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, style: shut }) { mut _v => } }
+    }
+}
+
+/// The two triangles of back and on, about the middle of a key.
+priv fn skips(mut c: ui.canvas.Ctx, w: f32, h: f32, on: bool, ink: ui.Color) {
+    let line = ui.canvas.StrokeStyle { width: 2.5, ink, caps: ui.CAP_ROUND }
+    for from in [-10.5f32, 0.5] {
+        let turn: f32 = if on { 1.0 } else { -1.0 }
+        let a = ui.canvas.Pt.new(w / 2.0 + from * turn, h / 2.0 - 6.0)
+        let b = ui.canvas.Pt.new(w / 2.0 + from * turn, h / 2.0 + 6.0)
+        let tip = ui.canvas.Pt.new(w / 2.0 + (from + 9.5) * turn, h / 2.0)
+        for l in [(a, b), (a, tip), (b, tip)] { c.line(l.0, l.1, line) }
+        c.tri_solid(a, tip, b, ink, 0)
+    }
+}
+/// Two bars that lean together into a triangle: `rest` is 0 for a song that plays and 1 for one that waits.
+priv fn pause_bars(mut c: ui.canvas.Ctx, w: f32, h: f32, rest: f32, ink: ui.Color) {
+    let bar = ui.canvas.StrokeStyle { width: 5.5 - 2.5 * rest, ink, caps: ui.CAP_ROUND }
+    let left = w / 2.0 - 5.0
+    let mid = h / 2.0
+    if rest < 0.5 {
+        let k = rest * 2.0
+        c.line(ui.canvas.Pt.new(left, mid - 8.0), ui.canvas.Pt.new(left, mid + 8.0), bar)
+        c.line(ui.canvas.Pt.new(left + 10.0, mid - 8.0 + 5.0 * k), ui.canvas.Pt.new(left + 10.0, mid + 8.0 - 5.0 * k), bar)
+        return
+    }
+    let k = rest * 2.0 - 1.0
+    let a = ui.canvas.Pt.new(left, mid - 8.0)
+    let b = ui.canvas.Pt.new(left, mid + 8.0)
+    let up = ui.canvas.Pt.new(left + 10.0 + 3.0 * k, mid - 3.0 + 3.0 * k)
+    let down = ui.canvas.Pt.new(left + 10.0 + 3.0 * k, mid + 3.0 - 3.0 * k)
+    for l in [(a, b), (a, up), (up, down), (down, b)] { c.line(l.0, l.1, bar) }
+    c.tri_solid(a, up, b, ink, 0)
+    c.tri_solid(b, up, down, ink, 0)
+}
+
+/// Back, play and on, as one block of a machine. Play is the red one, and stays pushed in for as long as a song plays.
 priv fn keys(s: State, mut v: ui.View<Msg>, width: f32, high: f32) {
-    v.row("transport", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: high }, gap: std.f32.min(36.0, (width - 3.0 * high) / 2.0), align: .Center, justify: .Center }) { mut v =>
-        skip_key(s, mut v, "back", "Previous song", false, high, high, 1.0, .Back)
-        let rest = std.f32.clamp(s.slide.pause.at, 0.0, 1.0)
-        let around = if s.handset && !s.tv { ui.Color.clear() } else { red() }
-        let style = v.style(ui.Style { pressed_border: .Some(around), ..edged(s, ui.Style { radius: high / 2.0, bg: .Some(white(s, 1.0)), pressed_opacity: if s.handset && !s.tv { .Some(0.72) } else { .None } }) })
-        v.row("toggle", ui.Box { w: .Fixed { pt: high }, h: .Fixed { pt: high }, align: .Center, justify: .Center, style }) { mut v =>
-            v.on_click(.Toggle)
-            v.describe_label(s.tr(if s.now.playing { "Pause" } else { "Play" }))
-            v.canvas_static("glyph", ui.Size { w: 34.0, h: 34.0 }) { mut c =>
-                let ink = black(s)
-                // Two bars that lean together into a triangle.
-                let bar = ui.canvas.StrokeStyle { width: 7.0 - 3.0 * rest, ink, caps: ui.CAP_ROUND }
-                if rest < 0.5 {
-                    let k = rest * 2.0
-                    c.line(ui.canvas.Pt.new(11.0, 7.0), ui.canvas.Pt.new(11.0, 27.0), bar)
-                    c.line(ui.canvas.Pt.new(23.0, 7.0 + 6.0 * k), ui.canvas.Pt.new(23.0, 27.0 - 6.0 * k), bar)
-                } else {
-                    let k = rest * 2.0 - 1.0
-                    let a = ui.canvas.Pt.new(11.0, 7.0)
-                    let b = ui.canvas.Pt.new(11.0, 27.0)
-                    let up = ui.canvas.Pt.new(23.0 + 4.0 * k, 13.0 + 4.0 * k)
-                    let down = ui.canvas.Pt.new(23.0 + 4.0 * k, 21.0 - 4.0 * k)
-                    for l in [(a, b), (a, up), (up, down), (down, b)] { c.line(l.0, l.1, bar) }
-                    c.tri_solid(a, up, b, ink, 0)
-                    c.tri_solid(b, up, down, ink, 0)
-                }
-            }
-        }
-        skip_key(s, mut v, "next", "Next song", true, high, high, if s.queue.next_at(true) is .Some(_) { 1.0 } else { 0.35 }, .Next)
+    let w = std.f32.min(high + 2.0, width / 3.0)
+    let fw = w - if s.handset && !s.tv { 2.0 } else { 6.0 }
+    let fh = high - LIP - if s.handset && !s.tv { 2.0 } else { 6.0 }
+    let rest = std.f32.clamp(s.slide.pause.at, 0.0, 1.0)
+    let on = if s.queue.next_at(true) is .Some(_) { 0.94 } else { 0.42 }
+    v.row("transport", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: high }, align: .Center, justify: .Center }) { mut v =>
+        block_key(s, mut v, "back", "Previous song", -1.0, w, high, 0.0, false, .Back) { mut c => skips(mut c, fw, fh, false, grey(s, 0.94)) }
+        block_key(s, mut v, "toggle", if s.now.playing { "Pause" } else { "Play" }, 0.0, w, high, 1.0 - rest, true, .Toggle) { mut c => pause_bars(mut c, fw, fh, rest, ui.Color.srgb(255, 255, 255, 1.0)) }
+        block_key(s, mut v, "next", "Next song", 1.0, w, high, 0.0, false, .Next) { mut c => skips(mut c, fw, fh, true, grey(s, on)) }
     }
 }
 

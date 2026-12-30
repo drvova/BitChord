@@ -59,7 +59,7 @@ priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
         ("home", [.Show { tab: .Home }]), ("explore", [.Show { tab: .Explore }]), ("radio", [.Show { tab: .Radio }])
         ("library", [.Show { tab: .Library }]), ("search", [.Show { tab: .Search }]), ("search-found", [.Show { tab: .Search }, .Search { text: "over" }])
         ("settings", [.Show { tab: .Settings }]), ("equalizer", [.Show { tab: .Equalizer }])
-        ("player", [.Expand]), ("player-colours", [.Wear { cloth: .Colours }, .Expand]), ("player-lyrics", [.Expand, .Turn { panel: .Lyrics }]), ("player-queue", [.Expand, .Turn { panel: .Queue }])
+        ("player", [.Expand]), ("player-waits", [.Expand, .Toggle]), ("player-colours", [.Wear { cloth: .Colours }, .Expand]), ("player-lyrics", [.Expand, .Turn { panel: .Lyrics }]), ("player-queue", [.Expand, .Turn { panel: .Queue }])
         ("list", [.Show { tab: .Library }, .OpenList { at: 0 }])
         ("list-menu", [.Show { tab: .Library }, .OpenList { at: 0 }, .ListMenu])
         ("song-menu", [.Show { tab: .Library }, .Menu { song: 3, from: .Library }])
@@ -161,7 +161,8 @@ priv fn points(x: str) -> f32 { try { std.num.parse_u64(x)?.to_f32() } catch { _
 
 /// `look reel FOLDER LANGUAGE W H THEME DEVICE NAME`: a picture every 32 ms of fingers on the app. A step is a finger from one place
 /// to another in so many pictures, one that rests there when both are the same, or no finger at all.
-priv const SHOWS: [(str, [(u64, f32, f32, f32, f32); 16]); 3] = [
+priv const SHOWS: [(str, [(u64, f32, f32, f32, f32); 16]); 4] = [
+    ("keys", [(1, 150.0, 710.0, 150.0, 710.0), (24, 0.0, 0.0, 0.0, 0.0), (7, 195.0, 650.0, 195.0, 650.0), (22, 0.0, 0.0, 0.0, 0.0), (7, 195.0, 650.0, 195.0, 650.0), (20, 0.0, 0.0, 0.0, 0.0), (8, 280.0, 650.0, 280.0, 650.0), (16, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0)])
     ("player", [(6, 0.0, 0.0, 0.0, 0.0), (9, 195.0, 710.0, 195.0, 330.0), (22, 0.0, 0.0, 0.0, 0.0), (14, 195.0, 260.0, 195.0, 430.0), (6, 195.0, 430.0, 195.0, 430.0), (18, 0.0, 0.0, 0.0, 0.0), (7, 195.0, 260.0, 195.0, 560.0), (24, 0.0, 0.0, 0.0, 0.0), (1, 150.0, 710.0, 150.0, 710.0), (24, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0)])
     ("deck", [(1, 150.0, 710.0, 150.0, 710.0), (24, 0.0, 0.0, 0.0, 0.0), (7, 300.0, 300.0, 90.0, 305.0), (22, 0.0, 0.0, 0.0, 0.0), (1, 195.0, 658.0, 195.0, 658.0), (18, 0.0, 0.0, 0.0, 0.0), (1, 195.0, 658.0, 195.0, 658.0), (14, 0.0, 0.0, 0.0, 0.0), (1, 85.0, 768.0, 85.0, 768.0), (24, 0.0, 0.0, 0.0, 0.0), (1, 85.0, 768.0, 85.0, 768.0), (24, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0)])
     ("drawer", [(1, 150.0, 710.0, 150.0, 710.0), (24, 0.0, 0.0, 0.0, 0.0), (1, 195.0, 768.0, 195.0, 768.0), (22, 0.0, 0.0, 0.0, 0.0), (12, 195.0, 420.0, 195.0, 300.0), (16, 0.0, 0.0, 0.0, 0.0), (10, 195.0, 420.0, 195.0, 620.0), (22, 0.0, 0.0, 0.0, 0.0), (1, 351.0, 467.0, 351.0, 467.0), (24, 0.0, 0.0, 0.0, 0.0), (1, 195.0, 60.0, 195.0, 60.0), (20, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0)])

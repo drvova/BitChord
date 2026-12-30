@@ -550,8 +550,8 @@ impl bloodshot.Painter for Wall {
             let over = open_for(t, stage.shutter_s / PACE)
             let phone = t >= PHONE_S && t < END_S
             stage.scene3d.begin_shutter(shaken(t), shaken(t + over), bloodshot.Trace3D {
-                spp: 24u32, bounces: if phone && t < WHOLE_S { 7u32 } else { 4u32 }, sample_key: .Some(7u64), // It would soften the words on the phone, so only as long as that shows its back.
-                denoise_passes: if phone && t >= 8.37 { 0u32 } else if phone { 1u32 } else { 3u32 }, coverage_filter: 0.6
+                spp: if phone && t < 8.37 { 20u32 } else { 14u32 }, bounces: if phone && t < WHOLE_S { 7u32 } else { 4u32 }, sample_key: .Some(7u64), // It would soften the words on the phone, so only as long as that shows its back.
+                denoise_passes: if phone && t >= 8.37 { 0u32 } else if phone { 2u32 } else { 3u32 }, coverage_filter: 0.6
                 environment: if phone { p3(0.010, 0.008, 0.009) } else { p3(0.012, 0.012, 0.014) }, exposure: 1.0
             })
             lights(w, mut stage.scene3d, t)

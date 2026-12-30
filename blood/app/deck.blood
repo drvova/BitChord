@@ -18,6 +18,8 @@ priv const SMALL: f32 = 48.0
 priv const ACTIONS: f32 = 70.0
 
 priv fn capsule(mut c: ui.canvas.Ctx, from: f32, to: f32, y: f32, width: f32, ink: ui.Color) { c.line(ui.canvas.Pt.new(from, y), ui.canvas.Pt.new(to, y), ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND }) }
+/// Small words: stronger over a cover's colours, which can be about as light as they are.
+priv fn small_ink(s: State) -> ui.Color { white(s, if s.plain() { 0.6 } else { 0.86 }) }
 /// A groove with a bead in it, and a line as far as the bead: where a song is, and how loud it is.
 priv fn groove(s: State, mut v: ui.View<Msg>, width: f32, high: f32, at: f32, hot: bool) {
     v.canvas_static("groove", ui.Size { w: width, h: high }) { mut c =>
@@ -46,8 +48,8 @@ priv fn dial(s: State, mut v: ui.View<Msg>, width: f32) {
     let at = bitchord.library.clock(s.now.position)
     let left = if s.has(.WholeLength) { bitchord.library.clock(s.now.duration) } else { "-${bitchord.library.clock(s.now.duration - s.now.position)}" }
     v.row("clocks", ui.Box { h: .Fixed { pt: CLOCKS }, justify: .SpaceBetween, align: .Center }) { mut v =>
-        words(mut v, "at", at, 12.0, MEDIUM, white(s, 0.6))
-        words(mut v, "left", if s.now.live { s.tr("Live") } else { left }, 12.0, MEDIUM, white(s, 0.6))
+        words(mut v, "at", at, 12.0, MEDIUM, small_ink(s))
+        words(mut v, "left", if s.now.live { s.tr("Live") } else { left }, 12.0, MEDIUM, small_ink(s))
     }
 }
 

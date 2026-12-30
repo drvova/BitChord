@@ -1119,7 +1119,7 @@ priv fn actions(s: State, mut v: ui.View<Msg>, width: f32) {
         v.row("output", ui.Box { h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center, style: v.style(edged(s, ui.Style { radius: 8.0 })) }) { mut v =>
             v.on_click(.Outputs)
             v.describe_label(s.tr("Audio output"))
-            one_line(mut v, "name", output_name(s), 11.0, REGULAR, white(s, 0.6), 230.0)
+            one_line(mut v, "name", output_name(s), 11.0, REGULAR, small_ink(s), 230.0)
         }
     }
 }

@@ -1,0 +1,174 @@
+/// Covers for what has none: twelve pictures of the things a player is made of, black or pale, lit from above, each with one
+/// part in red. They are drawn from how high everything on them stands.
+namespace bitchord.cover
+
+/// How high the picture is somewhere, how much of it is red there, and what shines on it besides.
+@derive(Copy)
+priv struct Spot { high: f32 = 0.0, red: f32 = 0.0, shine: f32 = 0.0 }
+
+priv fn eased(t: f32) -> f32 { let t = std.f32.clamp(t, 0.0, 1.0); t * t * (3.0 - 2.0 * t) }
+/// 1 inside an edge `d` away and 0 outside, over a slope `wide`, which is no less than a pixel and a half.
+priv fn up(d: f32, wide: f32, px: f32) -> f32 { eased(0.5 - d / std.f32.max(wide, 1.5 * px)) }
+priv fn within(d: f32, px: f32) -> f32 { std.f32.clamp(0.5 - d / px, 0.0, 1.0) }
+priv fn far(x: f32, y: f32) -> f32 { std.f32.sqrt(x * x + y * y) }
+/// How far it is to the edge of a box round 0 whose corners are as round as `c`.
+priv fn boxed(x: f32, y: f32, w: f32, h: f32, c: f32) -> f32 {
+    let u = std.f32.abs(x) - w + c
+    let v = std.f32.abs(y) - h + c
+    far(std.f32.max(u, 0.0), std.f32.max(v, 0.0)) + std.f32.min(std.f32.max(u, v), 0.0) - c
+}
+/// How deep a dish as wide as `q` is at `r` from its middle.
+priv fn bowl(r: f32, q: f32) -> f32 { let t = r / q; -std.f32.sqrt(std.f32.max(1.0 - t * t, 0.0)) * q * 0.45 }
+/// Light on something turned on a lathe.
+priv fn streak(x: f32, y: f32, at: f32, times: i32) -> f32 {
+    let c = std.f32.abs(std.f32.cos(std.f32.atan2(y, x) + at))
+    let out: f32 = 1.0
+    for _ in 0..times { out *= c }
+    out
+}
+
+/// Picture `k` at `x`, `y`, both from -1 to 1, with pixels `px` wide.
+priv fn standing(k: u64, x: f32, y: f32, px: f32) -> Spot {
+    let r = far(x, y)
+    match k {
+        // A record.
+        0 => {
+            let on = within(r - 0.76, px) * within(0.30 - r, px)
+            Spot { high: 0.07 * up(r - 0.80, 0.05, px) - 0.03 * up(r - 0.05, 0.03, px), red: within(r - 0.27, px), shine: on * (0.32 * streak(x, y, 0.95, 10) + 0.05 * std.f32.sin(r * 70.0) * std.f32.min(0.0125 / px, 1.0)) }
+        }
+        // A dish, and a stud in it.
+        1 => Spot { high: bowl(r, 0.78) + 0.10 * up(r - 0.15, 0.07, px), red: within(r - 0.15, px) }
+        // A knob.
+        2 => {
+            let u = x * 0.765 + y * 0.644
+            let v = y * 0.765 - x * 0.644
+            let d = far(u, std.f32.max(std.f32.abs(v + 0.33) - 0.13, 0.0)) - 0.06
+            Spot { high: 0.16 * up(r - 0.60, 0.08, px) - 0.05 * up(r - 0.80, 0.05, px) - 0.02 * up(d, 0.03, px), red: within(d, px), shine: 0.13 * within(r - 0.52, px) * streak(x, y, -0.6, 6) }
+        }
+        // Rings out of a corner.
+        3 => {
+            let q = far(x + 1.0, y - 1.0)
+            let high = 0.09 * up(q - 0.30, 0.07, px)
+            for a in [0.62f32, 1.06, 1.5] { high += 0.09 * up(std.f32.abs(q - a) - 0.13, 0.07, px) }
+            Spot { high, red: within(q - 0.30, px) }
+        }
+        // Slots, one of them filled.
+        4 => {
+            let high: f32 = 0.0
+            for c in [-0.66f32, -0.33, 0.0, 0.33, 0.66] { high -= 0.08 * up(boxed(x, y - c, 0.68, 0.105, 0.105), 0.06, px) }
+            let d = boxed(x + 0.30, y - 0.33, 0.38, 0.105, 0.105) + 0.02
+            Spot { high: high + 0.10 * up(d, 0.05, px), red: within(d, px) }
+        }
+        // Faders.
+        5 => {
+            let out = Spot {}
+            let all: [(f32, f32); 4] = [(-0.57, 0.22), (-0.19, -0.30), (0.19, 0.05), (0.57, -0.12)]
+            for i in 0u64..4 {
+                let d = boxed(x - all[i].0, y - all[i].1, 0.135, 0.085, 0.04)
+                let cap = up(d, 0.05, px)
+                out.high += 0.12 * cap - 0.05 * up(boxed(x - all[i].0, y, 0.035, 0.68, 0.035), 0.03, px) * (1.0 - cap)
+                if i == 1 { out.red = within(d, px) }
+            }
+            out
+        }
+        // A ring, and a stud in it.
+        6 => { let t = (r - 0.56) / 0.22; Spot { high: 0.18 * std.f32.sqrt(std.f32.max(1.0 - t * t, 0.0)) + 0.07 * up(r - 0.13, 0.06, px), red: within(r - 0.13, px) } }
+        // Keys.
+        7 => {
+            let col = std.f32.clamp(std.f32.round(x / 0.52), -1.0, 1.0)
+            let row = std.f32.clamp(std.f32.round(y / 0.52), -1.0, 1.0)
+            let d = boxed(x - col * 0.52, y - row * 0.52, 0.23, 0.23, 0.06)
+            Spot { high: 0.08 * up(d, 0.05, px) + 0.8 * bowl(far(x - col * 0.52, y - row * 0.52), 0.17), red: if col > 0.5 && std.f32.abs(row) < 0.5 { within(d, px) } else { 0.0 } }
+        }
+        // The sun over the sea.
+        8 => {
+            let w = y + 0.16 * std.f32.sin(x * 2.6 + 0.4)
+            let d = std.f32.max(far(x - 0.28, y + 0.42) - 0.27, w)
+            Spot { high: 0.055 * std.f32.sin(std.f32.max(w + 0.02, 0.0) * 17.0) * eased((w + 0.02) / 0.1) + 0.07 * up(d, 0.05, px), red: within(d, px) }
+        }
+        // Steps.
+        9 => {
+            let out = Spot {}
+            for q in [0.76f32, 0.57, 0.38, 0.19] {
+                let d = boxed(x, y - 0.76 + q, q, q, 0.09)
+                out.high += 0.05 * up(d, 0.05, px)
+                if q < 0.2 { out.red = within(d, px) }
+            }
+            out
+        }
+        // Two that go into one another.
+        10 => { let d = far(x - 0.24, y) - 0.5; Spot { high: std.f32.max(0.08 * up(far(x + 0.24, y) - 0.5, 0.06, px), 0.16 * up(d, 0.06, px)), red: within(d, px) } }
+        // A dish half full.
+        _ => { let d = std.f32.max(r - 0.74, 0.0 - y); Spot { high: if y < 0.0 { bowl(r, 0.74) } else { 0.0 } + 0.08 * up(d, 0.05, px), red: within(d, px) } }
+    }
+}
+
+priv const DRAWN: u32 = 480
+/// The picture for a song without a cover, `side` pixels across: one of twelve. A small one is drawn larger first, and
+/// a large one smaller, which nobody sees and takes half the time.
+pub fn stand_in(seed: u64, side: u32) -> image.Image {
+    if side > DRAWN { return try { image.resize(stand_in(seed, DRAWN), side, side)? } catch { _ => starred(side) } }
+    let k = seed % 12
+    let pale = k == 5 || k == 9
+    let fine: u64 = if side <= 256 { 2 } else { 1 }
+    let n = side.to_u64() * fine
+    let px = 2.0 / n.to_f32()
+    let row = n + 1
+    let all: Vec<Spot> = Vec.with_capacity(row * row)
+    for y in 0..row { for x in 0..row { all.push(standing(k, (x.to_f32() + 0.5) * px - 1.0, (y.to_f32() + 0.5) * px - 1.0, px)) } }
+    let (light, dark, cast): (f32, f32, f32) = if pale { (0.8, 0.30, 0.20) } else { (0.34, 0.72, 0.5) }
+    let out: Vec<u8> = Vec.with_capacity(side.to_u64() * side.to_u64() * 4)
+    for oy in 0..side.to_u64() { for ox in 0..side.to_u64() {
+        let sum: [f32; 3] = [0.0; 3]
+        for v in 0..fine { for u in 0..fine {
+            let x = ox * fine + u
+            let y = oy * fine + v
+            let at = y * row + x
+            let here = all[at]
+            // What stands above it and a little to the left throws its shadow on it.
+            let shade: f32 = 0.0
+            for j in 1u64..10 {
+                let off = j * n / 85
+                if off == 0 || y < off || x < off / 3 { continue }
+                shade = std.f32.max(shade, std.f32.clamp((all[(y - off) * row + x - off / 3].high - here.high) * 9.0 - 0.1 * j.to_f32(), 0.0, 1.0))
+            }
+            let slope = ((all[at + row].high - here.high) * 0.95 + (all[at + 1].high - here.high) * 0.4) / px * 1.1
+            let lit = slope / std.f32.sqrt(1.0 + slope * slope) + here.shine * 1.6
+            let down = y.to_f32() / n.to_f32()
+            for c in 0u64..3 {
+                let plain = if pale { [226.0f32, 226.0, 230.0][c] * (1.05 - 0.12 * down) } else { [26.0f32, 26.0, 28.0][c] * (1.18 - 0.42 * down) }
+                let red = [236.0f32, 40.0, 54.0][c] + ([184.0f32, 14.0, 28.0][c] - [236.0f32, 40.0, 54.0][c]) * down
+                let was = plain + (red - plain) * here.red
+                let was = if lit > 0.0 { was + (255.0 - was) * std.f32.min(lit, 1.0) * light } else { was * (1.0 + lit * dark) }
+                sum[c] += was * (1.0 - shade * cast)
+            }
+        } }
+        for c in 0u64..3 { out.push(byte(std.f32.clamp(sum[c] / (fine * fine).to_f32(), 0.0, 255.0))) }
+        out.push(255)
+    } }
+    image.Image { w: side, h: side, pixels: move out }
+}
+/// The star of Liked Songs, white on red lit from above.
+pub fn starred(side: u32) -> image.Image {
+    let n = side.to_u64()
+    let half = side.to_f32() / 2.0
+    let w = std.f32.PI / 5.0
+    let out: Vec<u8> = Vec.with_capacity(n * n * 4)
+    for y in 0..n { for x in 0..n {
+        let dx = (x.to_f32() + 0.5 - half) / half
+        let dy = (y.to_f32() + 0.5 - half) / half - 0.03
+        // How far its edge is that way: straight from a point to the notch beside it.
+        let a = std.f32.atan2(dx, -dy) + 2.0 * std.f32.PI
+        let in_two = std.f32.fract(a / (2.0 * w)) * 2.0 * w
+        let off = std.f32.min(in_two, 2.0 * w - in_two)
+        let edge = 0.56 * 0.27 * std.f32.sin(w) / (0.27 * std.f32.sin(w - off) + 0.56 * std.f32.sin(off))
+        let there = std.f32.clamp((edge - std.f32.sqrt(dx * dx + dy * dy)) * half * 0.8 + 0.5, 0.0, 1.0)
+        let down = y.to_f32() / side.to_f32()
+        for c in 0u64..3 {
+            let was = [238.0f32, 40.0, 54.0][c] + ([186.0f32, 14.0, 28.0][c] - [238.0f32, 40.0, 54.0][c]) * down
+            out.push(byte(was + (255.0 - was) * there))
+        }
+        out.push(255)
+    } }
+    image.Image { w: side, h: side, pixels: move out }
+}

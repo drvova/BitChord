@@ -1,20 +1,19 @@
 namespace bitchord.app_tests
 
-test "cover: a song without one has one of twelve pictures out of dots, each unlike the others" {
+test "cover: a song without one has one of twelve pictures, each unlike the others and with one part in red" {
     let seen: Vec<Vec<u8>> = []
     for seed in 0u64..12 {
         let p = bitchord.cover.stand_in(seed, 40)
         assert p.w == 40 && p.h == 40 && p.pixels.len() == 40 * 40 * 4
         for o in seen {
             let off: u64 = 0
-            for i in 0..o.len() { if (o[i].to_i64() - p.pixels[i].to_i64()).abs() > 60 { off += 1 } }
+            for i in 0..o.len() { if (o[i].to_i64() - p.pixels[i].to_i64()).abs() > 24 { off += 1 } }
             assert off > 400
         }
-        // One spot in red, or one in white on red.
         let large = bitchord.cover.stand_in(seed, 200)
         let red: u64 = 0
-        for i in 0u64..40000 { if large.pixels[i * 4] > 200 && large.pixels[i * 4 + 1] < 60 { red += 1 } }
-        assert red > 220 && red < 400 || red > 15000
+        for i in 0u64..40000 { if large.pixels[i * 4] > 150 && large.pixels[i * 4 + 1] < 90 { red += 1 } }
+        assert red > 250 && red < 10000
         seen.push(p.pixels.clone())
     }
     assert bitchord.cover.stand_in(13, 8).pixels == bitchord.cover.stand_in(1, 8).pixels

@@ -646,10 +646,11 @@ Now
 Preamp
 Makes everything quieter by as much as the filters lift, so that nothing distorts.
 YOUR CURVES
-Start over
 The files are the text that Equalizer APO, Room EQ Wizard and AutoEq use.
 THIS FILTER
 Remove this filter
+Undo
+Start over
 Add a filter
 Filter {}
 That isn't the address of a server

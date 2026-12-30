@@ -1,5 +1,5 @@
 /// The page of the equalizer: one device, with a black screen that shows what it does to the sound, and under that what
-/// sets it, which is three knobs and what kind of filter it is, or a pad.
+/// sets it, which is a fader for each filter, two bars and what kind it is, or a pad.
 namespace bitchord.app
 
 priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
@@ -141,6 +141,13 @@ priv fn drawn_curve(s: State, mut v: ui.View<Msg>, width: f32, does: Vec<f32>, m
             let y = mid + tall / 2.0 * (i.to_f32() - 2.0) * step / most
             c.line(ui.canvas.Pt.new(EDGE, y), ui.canvas.Pt.new(EDGE + wide, y), ui.canvas.StrokeStyle { width: 1.0, ink: dim_ink(if i == 2 { 0.34 } else { 0.09 }) })
         }
+        // As on paper for it: 30, 40, 50 and so on, then 200, 300.
+        for ten in [10.0f32, 100.0, 1000.0, 10000.0] { for n in 1..10u64 {
+            let hz = ten * n.to_f32()
+            if hz <= 20.0 || hz >= 20000.0 { continue }
+            let x = EDGE + wide * bitchord.parametric.place(hz)
+            c.line(ui.canvas.Pt.new(x, OVER), ui.canvas.Pt.new(x, OVER + tall), ui.canvas.StrokeStyle { width: 1.0, ink: dim_ink(0.022) })
+        } }
         for m in marks { let x = EDGE + wide * m.0; c.line(ui.canvas.Pt.new(x, OVER), ui.canvas.Pt.new(x, OVER + tall), ui.canvas.StrokeStyle { width: 1.0, ink: dim_ink(0.07) }) }
     }
     let on = s.eq_on
@@ -256,58 +263,41 @@ priv fn presets_part(s: State, mut v: ui.View<Msg>, inner: f32) {
     }
 }
 
-// The knobs.
+// The bars.
 
+/// What a finger turns on a filter.
 @derive(Copy, Eq, Show)
 pub enum Knob { Hz, Gain, Q }
 
-/// How far a finger goes from one end of a knob to the other.
-priv const TURN: f32 = 200.0
-priv const KNOB: f32 = 72.0
-priv const RING: f32 = 26.0
-
 priv fn turned(knob: Knob, at: f32, by: f32) -> Msg { .Shape { to: .Turn { knob, by, from: .Some(at) } } }
 
-/// A knob with a ring of marks round it, red as far as it is turned; from the middle where that is nothing. It turns with a
-/// finger that goes up or to the right, wherever that began.
-priv fn knob(s: State, mut v: ui.View<Msg>, which: Knob, label: str, value: str, at: f32, wide: f32, middle: bool) {
-    let side = std.f32.min(KNOB + RING, wide - 8.0)
-    let across = side - RING
-    let day = s.bright()
-    v.col(label, ui.Box { w: .Fixed { pt: wide }, gap: 0.0, align: .Center }) { mut v =>
-        v.stack("knob", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
-            let clear = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() }))
-            v.button_box("grip", "", .Fill, .Fill, clear, .Nothing)
-            v.describe_label(s.tr(label))
-            v.describe_range(at, 0.0, 1.0, true, true)
-            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> { if ev.kind == .Cancel { .None } else { .Some(.Shape { to: .Turn { knob: which, by: (ev.dx - ev.dy) / TURN, from: if ev.kind == .Start { .Some(at) } else { .None } } }) } })
-            v.on_key(.Left, ui.Mods {}, turned(which, at, -0.02))
-            v.on_key(.Down, ui.Mods {}, turned(which, at, -0.02))
-            v.on_key(.Right, ui.Mods {}, turned(which, at, 0.02))
-            v.on_key(.Up, ui.Mods {}, turned(which, at, 0.02))
-            v.canvas_static("ring", ui.Size { w: side, h: side }) { mut c =>
-                for i in 0..31u64 {
-                    let f = i.to_f32() / 30.0
-                    let turn = std.f32.TAU * (0.375 + 0.75 * f)
-                    let lit = if middle { (f >= 0.499 && f <= at + 0.001) || (f <= 0.501 && f >= at - 0.001) } else { f <= at + 0.001 }
-                    let (a, b) = (side / 2.0 - 6.5, side / 2.0 - 1.5)
-                    c.line(bowl_at(side, side, a, turn), bowl_at(side, side, b, turn), ui.canvas.StrokeStyle { width: 2.0, ink: if lit { ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0) } else { white(s, 0.18) }, caps: ui.CAP_ROUND })
-                }
-            }
-            let edge = (side - across) / 2.0
-            let (from, to) = if day { (ui.Color.srgb(255, 255, 255, 1.0), ui.Color.srgb(214, 214, 220, 1.0)) } else { (ui.Color.srgb(70, 70, 74, 1.0), ui.Color.srgb(24, 24, 26, 1.0)) }
-            let body = v.style(ui.Style { corners: .Capsule, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: if day { 0.0 } else { 0.22 } }), border: .Some(ui.Color.srgb(0, 0, 0, if day { 0.12 } else { 0.6 })), border_w: 0.5, shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: if day { 0.22 } else { 0.6 } })
-            v.col("body", ui.Box { pad: set_in(edge) }) { mut v => v.rect("disc", ui.Box { w: .Fixed { pt: across }, h: .Fixed { pt: across }, style: body }) }
-            // Its top is hollow, so it is lit the other way round.
-            let (high, low) = if day { (ui.Color.srgb(226, 226, 231, 1.0), ui.Color.srgb(250, 250, 252, 1.0)) } else { (ui.Color.srgb(30, 30, 32, 1.0), ui.Color.srgb(52, 52, 55, 1.0)) }
-            let top = v.style(ui.Style { corners: .Capsule, bg: .Some(high), gradient: .Some(ui.Gradient { from: high, to: low, vertical: true, rim_alpha: 0.0 }) })
-            v.col("top", ui.Box { pad: set_in(edge + 9.0) }) { mut v => v.rect("disc", ui.Box { w: .Fixed { pt: across - 18.0 }, h: .Fixed { pt: across - 18.0 }, style: top }) }
-            v.canvas_static("pointer", ui.Size { w: side, h: side }) { mut c =>
-                let turn = std.f32.TAU * (0.375 + 0.75 * at)
-                c.line(bowl_at(side, side, across / 2.0 - 17.0, turn), bowl_at(side, side, across / 2.0 - 5.0, turn), ui.canvas.StrokeStyle { width: 3.0, ink: if day { ui.Color.srgb(28, 28, 31, 1.0) } else { ui.Color.srgb(255, 255, 255, 0.95) }, caps: ui.CAP_ROUND })
-            }
+priv const BAR: f32 = 50.0
+
+/// A bar as wide as the device with its name and what it is set to on it. It goes along with a finger from wherever that
+/// begins, so nothing jumps, and the page still scrolls under one that goes up.
+priv fn value_bar(s: State, mut v: ui.View<Msg>, which: Knob, label: str, value: str, at: f32, wide: f32) {
+    let (from, to) = (ui.Color.srgb(3, 3, 4, 1.0), ui.Color.srgb(17, 17, 19, 1.0))
+    let look = v.style(ui.Style { radius: 13.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: 0.0 }), border: .Some(ui.Color.srgb(255, 255, 255, 0.10)), border_w: 0.5, clip_children: true })
+    v.stack(label, ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: BAR }, style: look }) { mut v =>
+        let on = 5.0 + (wide - 10.0) * at
+        let (low, high) = if s.eq_on { (ui.Color.srgb(112, 10, 20, 1.0), ui.Color.srgb(190, 24, 38, 1.0)) } else { (ui.Color.srgb(34, 34, 36, 1.0), ui.Color.srgb(58, 58, 61, 1.0)) }
+        v.rect("fill", ui.Box { w: .Fixed { pt: on }, h: .Fixed { pt: BAR }, style: v.style(ui.Style { bg: .Some(low), gradient: .Some(ui.Gradient { from: low, to: high, vertical: false, rim_alpha: 0.0 }) }) })
+        v.col("at", ui.Box { pad: ui.Insets { left: on - 2.0, top: 8.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v => v.rect("mark", ui.Box { w: .Fixed { pt: 4.0 }, h: .Fixed { pt: BAR - 16.0 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(ui.Color.srgb(255, 255, 255, 1.0)), shadow_blur: 5.0, shadow_dy: 0.0, shadow_alpha: 0.5 }) }) }
+        v.button_box("grip", "", .Fill, .Fill, v.style(edged(s, ui.Style { radius: 13.0, bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })), .Nothing)
+        v.describe_label(s.tr(label))
+        v.describe_range(at, 0.0, 1.0, true, true)
+        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> { if ev.kind == .Cancel { .None } else { .Some(.Shape { to: .Turn { knob: which, by: ev.dx / (wide - 10.0), from: if ev.kind == .Start { .Some(at) } else { .None } } }) } })
+        v.on_key(.Left, ui.Mods {}, turned(which, at, -0.01))
+        v.on_key(.Down, ui.Mods {}, turned(which, at, -0.01))
+        v.on_key(.Right, ui.Mods {}, turned(which, at, 0.01))
+        v.on_key(.Up, ui.Mods {}, turned(which, at, 0.01))
+        // Neither word is ever under the mark: it goes to the other side of it.
+        let (lw, vw) = (v.measure_text(s.tr(label), ui.Font.sized(15.0, MEDIUM)) + 1.0, v.measure_text(value, ui.Font.sized(16.0, SEMIBOLD)) + 1.0)
+        let left = if on < 16.0 + lw + 10.0 { std.f32.max(16.0, on + 12.0) } else { 16.0 }
+        let right = if on > wide - 16.0 - vw - 10.0 { std.f32.max(16.0, wide - on + 12.0) } else { 16.0 }
+        v.row("said", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: BAR }, align: .Center, pad: ui.Insets { left, top: 0.0, right, bottom: 0.0, specified: true } }) { mut v =>
+            v.row("label", ui.Box {}) { mut v => words(mut v, "text", s.tr(label), 15.0, MEDIUM, dim_ink(0.86)) }
+            words(mut v, "value", value, 16.0, SEMIBOLD, dim_ink(1.0))
         }
-        one_line(mut v, "value", value, 14.0, SEMIBOLD, white(s, 1.0), wide - 6.0)
-        one_line(mut v, "label", s.tr(label), 12.0, REGULAR, muted(s), wide - 6.0)
     }
 }

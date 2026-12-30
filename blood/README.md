@@ -140,7 +140,7 @@ still the full one, and nothing here changes it.
   off, and so does the system's own setting for less motion.
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
 - A parametric equalizer: up to 20 filters, each a bell, a shelf, a pass or a notch. A graph shows what they do together and what each does; drag a point for
-  its frequency and gain and the grips beside it for its width, turn the knobs, or set it by number. BitChord's presets are curves to begin with.
+  its frequency and gain and the grips beside it for its width, use the faders and bars, or set it by number. BitChord's presets are curves to begin with.
   The preamp makes room by itself, or is yours to set. Curves are kept by name, and *Import filters* reads the text of Equalizer APO, Room EQ Wizard and AutoEq,
   as *Export as a file* writes it. Filters for one side only, all-pass filters and graphic curves in such a file are left out, and it says how many.
 - Or a pad instead, to pull the sound warmer or brighter; and with either the balance between left and right.

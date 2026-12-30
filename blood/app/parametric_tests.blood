@@ -90,6 +90,15 @@ test "app: filters of one's own are set on the graph, by number and by file" {
             send(mut bare, .Open)
             assert bare.shaper.now.bands.len() == 0
 
+            // Starting over can be taken back, once and right away.
+            let had = s.shaper.now.clone()
+            send(mut s, .Shape { to: .Take { at: 0 } })
+            let curve = s.shaper.now.clone()
+            send(mut s, .Shape { to: .Again })
+            assert s.flat() && s.shaper.undoes() && s.shaper.now != had
+            send(mut s, .Shape { to: .Again })
+            assert s.shaper.now == curve && !s.shaper.undoes()
+
             // Files: the one it writes, and somebody else's among others.
             send(mut s, .Shape { to: .Take { at: 0 } })
             send(mut s, .Shape { to: .Give })

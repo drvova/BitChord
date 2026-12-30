@@ -646,10 +646,11 @@ Actuel
 Préampli
 Baisse l'ensemble d'autant que les filtres amplifient, pour éviter toute distorsion.
 VOS COURBES
-Réinitialiser
 Les fichiers sont au format texte qu'utilisent Equalizer APO, Room EQ Wizard et AutoEq.
 CE FILTRE
 Retirer ce filtre
+Annuler
+Réinitialiser
 Ajouter un filtre
 Filtre {}
 Ce n'est pas l'adresse d'un serveur

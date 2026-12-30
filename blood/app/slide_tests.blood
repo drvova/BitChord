@@ -162,6 +162,11 @@ test "app: a finger takes hold of the equalizer's curve" {
             pulls(mut p, mut scene, dir, (x, up), (x + 30.0, up + 60.0), 12)
             points(mut p, mut scene, dir, .Up { x: x + 30.0, y: up + 60.0 })
             assert p.state.shaper.now.bands[2].hz > 1500.0 && p.state.shaper.now.bands[2].hz < 2500.0 && p.state.shaper.now.bands[2].gain_db < 0.0
+            // Under it each has a fader, which moves it from where it is and leaves its frequency alone.
+            let (first, middle) = (55.0f32, texts_at(scene, "10k") - 251.0 + 375.0)
+            pulls(mut p, mut scene, dir, (first, middle + 20.0), (first, middle - 20.0), 12)
+            points(mut p, mut scene, dir, .Up { x: first, y: middle - 20.0 })
+            assert p.state.shaper.at == 0 && p.state.shaper.now.bands[0].hz == 80.0 && p.state.shaper.now.bands[0].gain_db > 9.0 && p.state.shaper.now.bands[0].gain_db < 12.0
         }
     }
 }

@@ -894,10 +894,10 @@ test "app: a remote reaches everything, sets a filter, and Back leads to Home" {
         press(mut p, mut scene, .Up)
         press(mut p, mut scene, .Right)
         assert p.state.tone.lean > 0
-        // Over that, starting over.
+        // Over that, what can be done with the curve.
+        let balance = scene.focused()
         press(mut p, mut scene, .Up)
-        press(mut p, mut scene, .Enter)
-        assert p.state.shaper.at == 0 && !p.state.shaper.now.heard()
+        assert scene.focused() != balance
         press(mut p, mut scene, .Escape)
         assert p.state.tab == .Settings
         press(mut p, mut scene, .Escape)

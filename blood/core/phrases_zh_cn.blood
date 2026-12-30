@@ -204,6 +204,48 @@ BitChord
 
 
 
+No video version found for this song
+
+
+
+
+单声道
+立体声
+
+
+
+
+均衡器
+
+
+
+
+
+
+Format
+Bitrate
+
+Sample Rate
+
+Channels
+
+
+
+
+Loudness
+
+
+
+专辑
+
+
+
+
+
+
+
+
+
 
 
 
@@ -245,7 +287,6 @@ BitChord
 
 
 断开连接
-
 
 
 恢复
@@ -370,6 +411,7 @@ USB DAC
 睡眠定时器
 
 
+
 语言
 翻译歌词
 
@@ -394,7 +436,6 @@ USB DAC
 
 
 
-
 喜欢
 下一首播放
 添加到播放队列
@@ -402,7 +443,9 @@ USB DAC
 
 从此播放列表中移除
 开启电台
+
 分享
+
 
 重命名播放列表
 取消
@@ -476,9 +519,6 @@ Connecting…
 设置
 
 
-均衡器
-
-
 
 
 
@@ -497,6 +537,8 @@ Automix
 
 使用移动数据时
 仅通过 Wi-Fi 下载
+
+
 
 
 
@@ -545,7 +587,6 @@ SMB
 
 
 
-专辑
 单曲
 登录
 
@@ -577,6 +618,16 @@ SMB
 
 
 保存
+
+锁屏
+
+
+
+
+手电筒和 BitChord 按钮
+
+
+
 
 列表
 

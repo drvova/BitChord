@@ -45,6 +45,8 @@ pub struct Feed {
     priv key: Vec<u8> = []
     priv key_from: str = ""
     priv head: str = ""
+    /// The pictures there are to it, when it is a music video: `clip.blood`.
+    clip: Option<bitchord.moving.Moving> = .None
     /// It is being asked for as whoever is signed in, after it was refused to nobody in particular.
     priv signed: bool = false
 }
@@ -75,6 +77,8 @@ fn Feed.revive(mut f: Feed) {
 
 /// How much of a download is here, 0 to 1.
 fn Feed.part(f: Feed) -> f32 { if f.size == 0 { 0.0 } else { f.bytes.len().to_f32() / f.size.to_f32() } }
+/// Of a song from YouTube.
+fn Feed.length(f: Feed) -> u64 { f.size }
 fn Feed.whole(f: Feed) -> bool { f.size > 0 && f.bytes.len() == f.size }
 
 /// Whether something is still to come that a tick would bring.
@@ -109,6 +113,7 @@ fn Feed.turn(mut f: Feed, who: bitchord.account.Session) needs { bitchord.audio.
         match bitchord.catalog.sound(body, f.lean) {
             .Found { url, size, loud } => {
                 f.loud = loud
+                f.clip = if f.keeping { .None } else { bitchord.moving.pick(body, if f.lean { LEAN_LINES } else { MOST_LINES }) }
                 // Parts of another file would not fit the ones that are here.
                 if f.live || ((f.stream != 0 || f.bytes.len() > 0) && size != f.size) { f.trouble = UNREACHABLE; return }
                 if f.keeping {

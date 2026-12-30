@@ -94,6 +94,7 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
     let _ = update(mut p.state, move msg)
     let _ = tend_poster(mut p.state)
     rest_film(mut p.state)
+    rest_clip(mut p.state)
     // The surface's own ticks take over again when it is back.
     p.state.ticking = p.due
     if !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }
@@ -108,7 +109,7 @@ pub fn Phone.card(p: Phone) -> str {
     let .Some(song) = s.song() else { return "" }
     let bits: u64 = (if s.now.playing { 1 } else { 0 }) + (if s.loading || s.now.waiting { 2 } else { 0 }) + (if s.now.live { 4 } else { 0 })
         + (if s.queue.shuffled { 8 } else { 0 }) + (match s.queue.repeat { .Off => 0, .All => 16, .One => 32 }) + (if s.queue.next_at(true) is .Some(_) { 64 } else { 0 }) + (if s.liked(song) { 128 } else { 0 }) + (if s.wrist.on { 65536 } else { 0 })
-        + std.f64.round((if s.together || s.now.live || s.wrist.on || s.straight() { 1.0 } else { s.speed }) * 100.0).to_u64() * 256
+        + std.f64.round((if s.together || s.now.live || s.wrist.on || s.straight() { 1.0 } else { s.speed }) * 100.0).to_u64() * 256 + s.lock_bits() * 131072
     "${s.songs[song].title.replace("\n", " ")}\n${s.songs[song].artist.replace("\n", " ")}\n${s.now.position.to_u64()}\n${s.now.duration.to_u64()}\n$bits"
 }
 

@@ -30,7 +30,7 @@ priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
     let width = std.num.min(full, 640.0)
     let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.5)), overlay: true })
     v.stack("menu", ui.Box { h: .Fill, style: shade }) { mut v =>
-        v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure || ((s.menu.part == .Sleep || s.menu.part == .Tongue || s.menu.part == .Speed) && s.menu.song is .Some(_)) { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .CloseMenu })
+        v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure || ((s.menu.part == .Sleep || s.menu.part == .Tongue || s.menu.part == .Speed || s.menu.part == .Details || s.menu.part == .Sound) && s.menu.song is .Some(_)) { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .CloseMenu })
         arrows(mut v)
         let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
         v.button_box("away", "", .Fill, .Fill, clear, .CloseMenu)
@@ -58,7 +58,7 @@ priv const ROW: f32 = 50.0
 /// The song, or the playlist, that the menu is about.
 priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 72.0 }, gap: 14.0, align: .Center }) { mut v =>
-        let pictured = s.menu.part == .Song && s.menu.song is .Some(_)
+        let pictured = (s.menu.part == .Song || s.menu.part == .Details) && s.menu.song is .Some(_)
         if pictured { if s.menu.song is .Some(i) { art(s, mut v, if s.song() == .Some(i) { s.gallery.stage.thumb } else { s.thumb(i) }, 48.0, 8.0) } }
         let room = width - if pictured { 62.0 } else { 0.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
@@ -66,6 +66,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Lists => ("Add to playlist", if s.menu.song is .Some(i) { s.songs[i].title.clone() } else { "" })
                 .Sure => ("Delete ${s.page().title}?", if s.local() is .Some(_) { "It is only on this device." } else { "It goes from YouTube Music too, everywhere." })
                 .Sleep => ("Sleep timer", s.sleep_line())
+                .Sound => ("What you hear", "From the file to the output")
                 .Speed => ("Playback speed", "Songs keep their pitch")
                 .Speech => ("Language", "")
                 .Tongue => ("Translate lyrics", "Lyrics you look at go to Google Translate for it")
@@ -77,14 +78,14 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .WhichWatch => ("Which one is yours?", "The address is under the code on the watch")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
             }
-            let named = s.menu.part == .Song || s.menu.part == .List
+            let named = s.menu.part == .Song || s.menu.part == .Details || s.menu.part == .List
             one_line(mut v, "title", if named { title } else { s.tr(title) }, 17.0, SEMIBOLD, white(s, 1.0), room)
             if !under.is_empty() { one_line(mut v, "under", if named || s.menu.part == .Lists { under } else { s.tr(under) }, 14.0, REGULAR, muted(s), room) }
         }
     }
 }
 
-priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg }
+priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg, plain: bool = false }
 
 priv fn menu_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
@@ -93,6 +94,8 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
         .Drive { what } => return drive_rows(s, what)
         .Addon { what } => return addon_menu(s, what)
         .WhichWatch => return which_watch(s)
+        .Details => return detail_rows(s)
+        .Sound => return sound_rows(s)
         .Speech => {
             out.push(Choice { glyph: if s.speech.is_empty() { .Check } else { .Leave }, label: "System", detail: bitchord.phrases.name(bitchord.phrases.tag(s.native)), msg: .Speech { to: "" } })
             for t in bitchord.phrases.TONGUES { out.push(Choice { glyph: if s.speech == t.0 { .Check } else { .Lyrics }, label: t.1.clone(), msg: .Speech { to: t.0.clone() } }) }
@@ -130,12 +133,12 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
             out.push(Choice { glyph: .Add, label: "New playlist", msg: .MenuPart { part: .Name { fresh: true } } })
             for i in 0..s.lists.len() {
                 if s.lists[i].key == LIKED { continue }
-                out.push(Choice { glyph: .RowQueue, label: s.lists[i].name.clone(), detail: "On this device", msg: .AddHere { at: i } })
+                out.push(Choice { glyph: .RowQueue, label: s.lists[i].name.clone(), plain: true, detail: "On this device", msg: .AddHere { at: i } })
             }
             // A file of one's own can't go to YouTube.
             if number(s.songs[song]).is_empty() || !s.who.on() { return out }
             let mine = s.mine()
-            for i in 0..mine.len() { out.push(Choice { glyph: .RowQueue, label: mine[i].title.clone(), detail: "YouTube Music", msg: .AddThere { at: i } }) }
+            for i in 0..mine.len() { out.push(Choice { glyph: .RowQueue, label: mine[i].title.clone(), plain: true, detail: "YouTube Music", msg: .AddThere { at: i } }) }
             if s.mine_coming() { out.push(Choice { glyph: .Again, label: "Looking on YouTube Music…", msg: .Nothing }) }
         }
         .Song => {
@@ -166,6 +169,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
             } }
             if !number(s.songs[song]).is_empty() {
                 out.push(Choice { glyph: .Radio, label: "Start radio", msg: .SongRadio { song } })
+                if playing && !s.now.live && !s.room.on() && !(s.live.clip is .Some(_)) { out.push(Choice { glyph: .Film, label: "Play the music video", msg: .Video { to: .Find } }) }
                 out.push(Choice { glyph: .Share, label: if s.handset { "Share" } else { "Copy link" }, msg: .Link { song } })
                 if !(playing && s.now.live) {
                     let (glyph, label): (Icon, str) = match s.kept(song) {
@@ -177,13 +181,16 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                 }
             }
             addon_choices(s, song, mut out)
+            if !number(s.songs[song]).is_empty() && !(playing && s.now.live) { out.push(Choice { glyph: .Info, label: "Song details", msg: .MenuPart { part: .Details } }) }
+            if playing { out.push(Choice { glyph: .RowTune, label: "What you hear", detail: "From the file to the output", msg: .Pick { part: .Sound } }) }
         }
     }
     out
 }
 
 priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32) {
-    let label = s.tr(c.label)
+    // What somebody else has written isn't one of ours to translate.
+    let label = if c.plain { c.label.clone() } else { s.tr(c.label) }
     let detail = s.tr(c.detail)
     let style = v.style(edged(s, ui.Style { radius: 12.0, hover_bg: .Some(white(s, 0.06)), pressed_bg: .Some(white(s, if s.tv { 0.16 } else { 0.10 })) }))
     v.row_ix(i, ui.Box { h: .Fixed { pt: ROW }, gap: 16.0, align: .Center, style, pad: sides(6.0, 0.0) }) { mut v =>

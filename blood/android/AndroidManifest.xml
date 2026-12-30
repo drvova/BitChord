@@ -16,6 +16,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- To have a USB DAC opened at a song's own rate. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- On controls. The listener can switch it off, here and in the system. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- For the player over the lock screen, once the listener allows it in the system: Lock.java. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Discord's own app, which shows what plays: see Discord.java. -->
     <queries><package android:name="com.discord" /></queries>
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
@@ -104,6 +108,15 @@
             android:exported="false"
             android:label="Sign in to YouTube Music"
             android:theme="@android:style/Theme.Material" />
+        <activity
+            android:name=".LockActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".Unfit"
             android:exported="false"

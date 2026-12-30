@@ -205,6 +205,18 @@ still the full one, and nothing here changes it.
   A desktop shows them only on Linux or a Mac with the `ffmpeg` program installed, and goes on while its window is
   minimized; the few that are MPEG-TS stand still on an iPhone. Decoding on an Android phone and on an iPhone is written
   and compiles, or passes a syntax check, but has not been seen running there yet.
+- Music videos: when a song from YouTube Music is a video, its pictures play in place of the cover and keep the song's time, also after a
+  seek or at another speed. A touch shows them on the whole screen. *Play the music video* in the playing song's menu looks for the video
+  of a song that is only sound. Switches turn them off, allow them on mobile data, or have them fill the cover's place. The pictures have
+  up to 480 lines and there is no choice of quality. A desktop needs `ffmpeg` for them; Windows shows none. They were watched on Linux with a video of our
+  own; with YouTube's, and on a phone, nobody has yet.
+- *Song details* in a song's menu: album, day of release, plays on YouTube and who made it. *What you hear* shows what the sound goes through: the file's
+  format, rate and bitrate, what the app changes, the output, and the first thing that keeps it from being bit-perfect. A switch puts the
+  format on the player.
+- The phone vibrates on controls, with a rhythm of its own for each kind. A switch turns that off, and so does the system's own. Not yet felt on a phone.
+- On Android, the player over the lock screen, once you switch it on and let BitChord draw over other apps: a clock, the cover, a bar to seek
+  with, the buttons, a flashlight and a way into the app. It stands over the phone's own lock screen and doesn't replace it: swipe up or press Back to
+  get there. It ran in tests of the Java only.
 - The shelves of YouTube Music's pages move under a finger, with a trackpad, and with shift and the wheel, besides their buttons. One
   that is flung slows down as on Android and stops with a card in front. How it feels on a touch screen has not been tried: it
   was driven with a mouse on Linux and by tests. On Linux a trackpad moves the page only up and down, for Blood passes on
@@ -220,6 +232,9 @@ still the full one, and nothing here changes it.
   what Google documents and tested without a car: nobody has seen it in one yet.
 - In Replay's story: playing a piece of each song, and the taps that the Kotlin app lets you feel. In its shared pictures, Arabic, Hebrew
   and Indian scripts aren't joined up and ordered as they should be. Saving one to the photos needs Android 10; sharing doesn't.
+- A song's likes and comments, which the Kotlin app reads off YouTube's web page by passing for a browser.
+- On the lock screen player: lyrics, moving and tall covers, and swiping to the next song. Xiaomi's phones have two more switches of their own
+  for windows over the lock screen, which the app doesn't look at or lead you to.
 - On shared lyrics: the glow and the small lift that the Kotlin app gives the word being sung, and a moving cover behind them. Of Arabic, Hebrew
   and Indian scripts what is said above of Replay's pictures.
 - Songs that need YouTube's proof that a browser asked. YouTube also turns some networks away as bots, and then

@@ -43,6 +43,9 @@ pub enum Part {
     Forget
     /// Whether to send songs to a DAC at full volume.
     Exact
+    /// What is known of the song, and what its sound goes through.
+    Details
+    Sound
 }
 
 pub struct Menu {

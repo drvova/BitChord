@@ -13,6 +13,7 @@ import java.nio.ByteBuffer;
 /**
  * Rolls a short film for a moving cover, over and over, without its sound: `audio/film.h` says how the
  * window gets the pictures. The window draws everything itself, so they come as memory, not as a surface.
+ * Without a path it is a music video, which comes in pieces and keeps the song's time.
  */
 final class Film extends Thread {
     private static final long WAIT_US = 10_000;
@@ -27,11 +28,13 @@ final class Film extends Thread {
     // Where this round's times start, in the film's and in ours, and the last one and how far apart they are.
     private long first = -1, round, last, before, apart = 100_000;
     private boolean some;
+    private final boolean clip;
 
     Film(int id, String path) {
         super("film");
         this.id = id;
         this.path = path;
+        clip = path.isEmpty();
     }
 
     @Override
@@ -49,7 +52,8 @@ final class Film extends Thread {
     }
 
     /** Opens the file at its start. A new one each time, because films in fragments can't be wound back. */
-    private MediaFormat open() throws IOException {
+    private MediaFormat open() throws IOException { return open(path); }
+    private MediaFormat open(String path) throws IOException {
         if (from != null) from.release();
         from = new MediaExtractor();
         from.setDataSource(path);
@@ -63,8 +67,23 @@ final class Film extends Thread {
         throw new IOException("no pictures");
     }
 
+    /** Goes on to the clip's next piece: null when it isn't here yet. The song's times in microseconds, from `round` on. */
+    private MediaFormat next() throws IOException {
+        long[] at = new long[1];
+        String next = MainActivity.clipNext(id, at);
+        if (next == null) return null;
+        round = at[0] * 1000;
+        first = -1;
+        return open(next);
+    }
+
     private void roll() throws IOException {
-        MediaFormat f = open();
+        MediaFormat f = clip ? null : open();
+        while (f == null) {
+            if (MainActivity.filmWanted(id) < 0) return;
+            f = next();
+            if (f == null) pause(20_000);
+        }
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
         codec = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME));
         codec.configure(f, null, null, 0);
@@ -86,6 +105,16 @@ final class Film extends Thread {
             if (at < 0) continue;
             long time = info.presentationTimeUs;
             if (info.size > 0 && (shown < 0 || time - shown >= MOST_US)) {
+                if (clip) {
+                    shown = time;
+                    int when = MainActivity.clipWhen(id, time / 1000);
+                    if (when > 0) try (Image image = codec.getOutputImage(at)) {
+                        if (!show(image, 33)) throw new IOException("not a picture that can be read");
+                    }
+                    codec.releaseOutputBuffer(at, false);
+                    if (when < 0) return;
+                    continue;
+                }
                 long now = System.nanoTime() / 1000;
                 // One that is far behind, or the first, moves all that follow.
                 if (start < 0 || now - start - time > 100_000) start = now - time;
@@ -102,9 +131,16 @@ final class Film extends Thread {
 
     /** Gives the decoder what it has room for. */
     private void feed() throws IOException {
+        if (clip && from == null && next() == null) return;
         for (int at; (at = codec.dequeueInputBuffer(0)) >= 0; ) {
             ByteBuffer to = codec.getInputBuffer(at);
             int size = from.readSampleData(to, 0);
+            if (size < 0 && clip) {
+                // Its next piece may still be on the way. The room that was taken for it is given back empty.
+                if (next() == null) { from.release(); from = null; codec.queueInputBuffer(at, 0, 0, 0, 0); return; }
+                size = from.readSampleData(to, 0);
+                if (size < 0) throw new IOException("nothing in it");
+            }
             if (size < 0) {
                 if (!some) throw new IOException("nothing in it");
                 some = false;

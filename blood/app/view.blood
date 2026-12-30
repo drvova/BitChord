@@ -136,7 +136,8 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
         arrows(mut v)
         if s.open && s.song() is .Some(song) {
             v.key(.Escape, ui.Mods {}, .Fold)
-            if width >= WIDE && width > height { wide_player(s, mut v, song, width, height) } else { tall_player(s, mut v, song, width, height) }
+            if s.clip.full && s.clip_now() is .Some(_) { clip_full(s, mut v, width, height) }
+            else if width >= WIDE && width > height { wide_player(s, mut v, song, width, height) } else { tall_player(s, mut v, song, width, height) }
             if s.card.sheet { card_sheet(s, mut v, width) } else if s.sheet { output_sheet(s, mut v, width) }
         } else if s.story.told() {
             story(s, mut v, width, height)
@@ -834,6 +835,7 @@ priv fn hero(s: State, mut v: ui.View<Msg>, w: f32, h: f32, over: ui.ImageId) {
             let look = v.style(ui.Style { opacity: much })
             v.col("film", ui.Box { h: .Fill, align: .Center, justify: .Start }) { mut v => v.image_styled("picture", ui.Size { w: side, h: side }, picture, look) }
         }
+        clip_view(s, mut v, w, h, false)
         fill(mut v, "fade", over, w, h)
     }
 }
@@ -849,7 +851,8 @@ priv fn handle(s: State, mut v: ui.View<Msg>) {
         if !s.tv { v.on_click(.Fold); v.describe_label(s.tr("Close the player")) }
         let grip = v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.5)) })
         v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: grip })
-        words(mut v, "from", from, 12.0, MEDIUM, white(s, 0.75))
+        let nerds = s.nerd_line()
+        words(mut v, "from", if nerds.is_empty() { from } else { nerds }, 12.0, MEDIUM, white(s, 0.75))
     }
 }
 

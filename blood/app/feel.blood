@@ -1,0 +1,67 @@
+/// The phone vibrating on controls: a short rhythm for each kind of thing that happens. What each feels like is
+/// up to the phone: `Buzz.java` and `ios/buzz.m`.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum Feel { Tick, Tap, Select, On, Off, Next, Back, Resume, Pause, Slam }
+/// Its number for `Player.buzz`.
+priv fn Feel.number(f: Feel) -> u32 {
+    match f { .Tick => 1, .Tap => 2, .Select => 3, .On => 4, .Off => 5, .Next => 6, .Back => 7, .Resume => 8, .Pause => 9, .Slam => 10 }
+}
+
+priv fn flips(on: bool) -> Option<Feel> { .Some(if on { .Off } else { .On }) }
+
+/// What `msg` feels like, before it is carried out.
+pub fn State.feel_of(s: State, msg: Msg) -> Option<Feel> {
+    match msg {
+        .Toggle => .Some(if s.now.playing { .Pause } else { .Resume })
+        .Next => .Some(.Next)
+        .Back => .Some(.Back)
+        .Play { .. } => .Some(.Resume)
+        .Jump { .. } => .Some(.Resume)
+        .PlayAll { .. } => .Some(.Resume)
+        .SongRadio { .. } => .Some(.Resume)
+        .Show { tab } => if tab == s.tab { .None } else { .Some(.Select) }
+        .Turn { .. } => .Some(.Select)
+        .Preset { .. } => .Some(.Select)
+        .UseOutput { .. } => .Some(.Select)
+        .Cast { .. } => .Some(.Select)
+        .Speed { .. } => .Some(.Select)
+        .Fade { .. } => .Some(.Select)
+        .SleepIn { .. } => .Some(.Select)
+        .SleepAfter => .Some(.Select)
+        .SleepOff => .Some(.Off)
+        .Menu { .. } => .Some(.Tap)
+        .RowMenu { .. } => .Some(.Tap)
+        .ListMenu => .Some(.Tap)
+        .Outputs => .Some(.Tap)
+        .Reorder { .. } => .Some(.Tap)
+        .Dequeue { .. } => .Some(.Tap)
+        .PlayNext { .. } => .Some(.Tap)
+        .Enqueue { .. } => .Some(.Tap)
+        // A whole dB further.
+        .Band { band, db } => if band < s.bands.len() && std.f32.round(db) != std.f32.round(s.bands[band]) { .Some(.Tick) } else { .None }
+        .Like { song } => flips(s.liked(song))
+        .Shuffle => flips(s.queue.shuffled)
+        .Repeat => .Some(.Select)
+        .Blend => flips(s.blend)
+        .Bypass => flips(s.eq_on)
+        .SkipSilence => flips(s.skip)
+        .Level => flips(s.level)
+        .Sing => flips(s.sing)
+        .Widen => flips(s.wide)
+        .Theme => flips(s.light)
+        .Radio => flips(s.radio)
+        .KeepHistory => flips(s.keeps)
+        .KeepUpdates => flips(s.updates)
+        .SaveOnWifi => flips(s.away.wifi_only)
+        .Lean { mobile } => flips(if mobile { s.lean_mobile } else { s.lean })
+        .Flip { what } => flips(s.has(what))
+        _ => .None
+    }
+}
+
+fn feel(s: State, f: Option<Feel>) needs { bitchord.audio.Player } {
+    let .Some(x) = f else { return }
+    if s.handset && !s.tv && s.has(.Feels) { bitchord.audio.Player.buzz(x.number()) }
+}

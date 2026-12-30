@@ -40,6 +40,7 @@ public final class PlaybackService extends Service {
     /** Asked for, and not here yet. */
     static boolean starting;
 
+    private final Lock lock = new Lock();
     private MediaSession session;
     private AudioManager audio;
     private AudioFocusRequest focus;
@@ -103,6 +104,7 @@ public final class PlaybackService extends Service {
         wifi = getApplicationContext().getSystemService(WifiManager.class).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "BitChord:playback");
         wifi.setReferenceCounted(false);
         quiet = SystemClock.elapsedRealtime();
+        lock.listen(this);
         // Android wants this within seconds of the start, whatever has become of the song.
         foreground(notification(MainActivity.Card.read()));
         show(MainActivity.Card.read());
@@ -119,6 +121,8 @@ public final class PlaybackService extends Service {
         on = null;
         starting = false;
         hold(false, false);
+        unregisterReceiver(lock);
+        if (Lock.on != null) Lock.on.leave();
         audio.abandonAudioFocusRequest(focus);
         Controls.letGo();
         stopForeground(STOP_FOREGROUND_REMOVE);

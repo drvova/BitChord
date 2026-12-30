@@ -56,6 +56,10 @@ pub extern service Player {
     /// How much of the singing is taken out, from 0 to 1, and whether the sound is made wider.
     fn shape(cut: f32, wide: bool) = "bc_audio_shape"
     fn state(mut position: f64, mut duration: f64, mut handovers: u32) -> u32 = "bc_audio_state"
+    /// What the song is and how it leaves: see `facts`.
+    fn facts(mut out: [u32]) = "bc_audio_facts"
+    /// Has the phone vibrate a moment, in one of the ways of `bitchord.app.Feel`. Nothing where there is no motor.
+    fn buzz(how: u32) = "bc_audio_buzz"
     /// Looks for the outputs there are now, and says how many.
     fn outputs() -> u32 = "bc_audio_outputs"
     /// The length of an output's name; bit 30 is set when it is in use, bit 31 when it is the system's own.
@@ -85,9 +89,14 @@ pub extern service Player {
     /// Rolls a file over and over, without its sound, for as long as `film_look` is called.
     fn film_open(path: [u8]) -> bool = "bc_audio_film_open"
     fn film_close() = "bc_audio_film_close"
-    /// The side of its next picture, 0 while there is none, or -1 when there won't be; and in how many milliseconds to look again.
+    /// Makes ready for a music video whose pictures are to be so large, and says where the song is, in milliseconds, and how fast it
+    /// goes, in hundredths. Its pieces are files, each from one millisecond of the song to another. False when there is no room yet.
+    fn clip_open(wide: u32, high: u32) -> bool = "bc_audio_clip_open"
+    fn clip_clock(song: i64, pace: i32) = "bc_audio_clip_clock"
+    fn clip_feed(path: [u8], from: i64, to: i64) -> bool = "bc_audio_clip_feed"
+    /// The width of its next picture plus 65536 times the height, 0 while there is none, or -1 when there won't be; and in how many milliseconds to look again.
     fn film_look(mut wait: i64) -> i32 = "bc_audio_film_look"
-    /// That picture, a square of RGBA.
+    /// That picture, in RGBA.
     fn film_take(mut out: [u8]) -> bool = "bc_audio_film_take"
     fn render(mut out: [f32]) = "bc_audio_render"
 }
@@ -166,6 +175,24 @@ pub fn answer() -> Option<Vec<f64>> needs { Player } {
     .Some(all)
 }
 pub fn studied() -> Option<bitchord.mix.Study> needs { Player } { if answer() is .Some(n) { .Some(bitchord.mix.study(n)) } else { .None } }
+
+/// What a song's file is.
+@derive(Copy, Eq, Show)
+pub enum Kind { None, Flac, Wav, Mp3, Aac, Alac, Opus, Vorbis, Broadcast }
+pub fn Kind.name(k: Kind) -> str {
+    match k { .None => "", .Flac => "FLAC", .Wav => "WAV", .Mp3 => "MP3", .Aac => "AAC", .Alac => "Apple Lossless", .Opus => "Opus", .Vorbis => "Vorbis", .Broadcast => "AAC" }
+}
+pub fn Kind.whole(k: Kind) -> bool { k == .Flac || k == .Wav || k == .Alac }
+
+/// About the song that plays and the output, 0 for what isn't known.
+@derive(Copy, Eq, Show)
+pub struct Facts { pub kind: Kind = .None, pub rate: u32 = 0, pub sides: u32 = 0, pub bits: u32 = 0, pub out_rate: u32 = 0, pub out_sides: u32 = 0, pub kept: u32 = 0 }
+pub fn facts() -> Facts needs { Player } {
+    let n = std.Vec.filled<u32>(7, 0)
+    Player.facts(mut n)
+    let kind: Kind = match n[0] { 1 => .Flac, 2 => .Wav, 3 => .Mp3, 4 => .Aac, 5 => .Alac, 6 => .Opus, 7 => .Vorbis, 8 => .Broadcast, _ => .None }
+    Facts { kind, rate: n[1], sides: n[2], bits: n[3], out_rate: n[4], out_sides: n[5], kept: n[6] }
+}
 
 /// Whether songs go to a DAC as they are, or why not. In the order of `exact.h`.
 @derive(Copy, Eq, Show)

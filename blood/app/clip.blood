@@ -1,0 +1,253 @@
+/// The pictures of a music video, over the cover while the open player has one playing: `MusicVideoPlayer.kt`. The sound is the
+/// song's own, played as any other, so the pictures follow it and never the other way round. Whatever goes wrong leaves the cover.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum Viewing {
+    /// Whether there are any at all, also on mobile data, and whether they fill the place of the cover.
+    On, Mobile, Fill
+    /// All over the window, or not any more.
+    Full
+    /// Looks for the video of the playing song, and plays that.
+    Find
+}
+
+struct Clip {
+    on: bool = true
+    mobile: bool = false
+    fills: bool = false
+    full: bool = false
+    /// Whose pictures these are: the song's number.
+    song: str = ""
+    file: bitchord.moving.Moving = bitchord.moving.Moving {}
+    head: Vec<u8> = []
+    parts: Vec<bitchord.moving.Fragment> = []
+    /// The next one to fetch, and the files that were made of the ones before, with where in the song each ends.
+    next: u64 = 0
+    kept: Vec<(str, i64)> = []
+    made: u64 = 0
+    request: u32 = 0
+    tries: u64 = 0
+    /// Nothing more is tried for this song.
+    over: bool = false
+    rolls: bool = false
+    /// Where the song was, to tell a leap from going on.
+    was: i64 = -1
+    /// Ticks for which it counts as seen after it was drawn.
+    drawn: u64 = 0
+    picture: ui.ImageId = ui.ImageId { raw: 0 }
+    px: Vec<u8> = []
+    wide: u64 = 0
+    high: u64 = 0
+    seen: f32 = 0.0
+    /// The search for a song's video, and the song that is for.
+    hunt: u32 = 0
+    prey: str = ""
+}
+/// How many lines a video may have, also to save data. The pictures are no wider than `CLIP_SIDE`, so more would be lost.
+const MOST_LINES: u64 = 480
+const LEAN_LINES: u64 = 240
+priv const CLIP_SIDE: u32 = 768
+priv const CLIP_TRIES: u64 = 4
+/// How far ahead of the song pictures are fetched, and how many fragments wait at a time: fewer than the decoder has room for.
+priv const CLIP_AHEAD: i64 = 20_000
+priv const CLIP_WAIT: u64 = 5
+/// Further than this from where the song should be by now, it was moved.
+priv const LEAP: i64 = 900
+priv const CLIP_SEEN: u64 = 12
+
+/// The playing song has pictures that may be shown.
+fn clip_wanted(s: State) -> bool {
+    s.film.here && s.clip.on && (!s.metered || s.clip.mobile) && !s.settings.is_empty() && s.live.on() && s.live.clip is .Some(_) && !(s.clip.over && s.clip.song == s.live.video)
+}
+priv fn clip_on_show(s: State) -> bool { s.open && (s.panel == .Cover || s.clip.full) && !s.now.live && !s.loading }
+
+/// The picture there is now, how much of the cover it hides, and its size.
+fn State.clip_now(s: State) -> Option<(ui.ImageId, f32)> { if s.clip.picture.is_none() || !clip_wanted(s) || s.clip.song != s.live.video { .None } else { .Some((s.clip.picture, s.clip.seen)) } }
+
+fn view_clip(mut s: State, to: Viewing) needs { bitchord.audio.Player, std.sys.Fs, bitchord.net.Net } {
+    match to {
+        .On => s.clip.on = !s.clip.on
+        .Mobile => s.clip.mobile = !s.clip.mobile
+        .Fill => s.clip.fills = !s.clip.fills
+        .Full => s.clip.full = !s.clip.full
+        .Find => hunt(mut s)
+    }
+    if !clip_wanted(s) { drop_clip(mut s) }
+}
+
+/// Lets go of it all, and of the files.
+fn drop_clip(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    if s.clip.song.is_empty() { return }
+    stop_clip(mut s)
+    if s.clip.request != 0 { s.online.dropped.push(s.clip.request) }
+    if !s.clip.picture.is_none() { s.gallery.release(s.clip.picture) }
+    s.clip = Clip { on: s.clip.on, mobile: s.clip.mobile, fills: s.clip.fills, made: s.clip.made, hunt: s.clip.hunt, prey: s.clip.prey.clone() }
+}
+/// The decoder is given back, and what was fetched for it goes.
+priv fn stop_clip(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    if s.clip.rolls { bitchord.audio.Player.film_close(); s.clip.rolls = false }
+    for x in s.clip.kept { remove(x.0) }
+    s.clip.kept = []
+}
+/// Out of sight nothing is fetched or decoded.
+fn rest_clip(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } { if s.clip.drawn > 0 { s.clip.drawn -= 1 } else if s.clip.rolls { stop_clip(mut s) } }
+priv fn give_up_clip(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    let song = s.clip.song.clone()
+    drop_clip(mut s)
+    s.clip.song = song
+    s.clip.over = true
+}
+
+/// The next bit of fetching, and telling the decoder where the song is.
+fn tend_clip(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    tend_hunt(mut s)
+    if s.clip.song != s.live.video { drop_clip(mut s) }
+    if !clip_wanted(s) { if !s.clip.song.is_empty() && !s.clip.over { drop_clip(mut s) }; return }
+    if s.clip.song.is_empty() { s.clip.song = s.live.video.clone(); s.clip.file = s.live.clip.clone() ?? bitchord.moving.Moving {} }
+    let at = (s.now.position * 1000.0).to_i64()
+    let pace = if s.now.playing && !s.now.waiting { std.f64.round((if s.together { 1.0 } else { s.speed }) * 100.0).to_i64() } else { 0 }
+    let gone = at - s.clip.was
+    // A tick can come late, so forward it may go some further.
+    if s.clip.was >= 0 && s.clip.parts.len() > 0 && (gone < -LEAP / 3 || gone > LEAP + TICK_MS * 2) {
+        stop_clip(mut s)
+        s.clip.next = 0
+        if s.clip.request != 0 { s.online.dropped.push(s.clip.request); s.clip.request = 0 }
+    }
+    s.clip.was = at
+    bitchord.audio.Player.clip_clock(at, pace.to_i32())
+    if s.clip.drawn > 0 { s.clip.drawn -= 1 }
+    if !clip_on_show(s) || s.clip.drawn == 0 { return }
+
+    if s.clip.parts.len() == 0 {
+        let .Some(body) = clip_asks(mut s, 0, s.clip.file.index) else { return }
+        s.clip.parts = bitchord.moving.fragments(body, s.clip.file)
+        if s.clip.parts.len() == 0 { give_up_clip(mut s); return }
+        s.clip.head = body.slice(0, s.clip.file.head).clone()
+    }
+    // What the song is long past isn't needed any more, not even by a decoder that is late.
+    while s.clip.kept.len() > 0 && s.clip.kept[0].1 + 10_000 < at { remove(s.clip.kept[0].0); s.clip.kept = s.clip.kept.slice(1, s.clip.kept.len()).clone() }
+    if s.clip.request == 0 { s.clip.next = std.num.max(s.clip.next, bitchord.moving.fragment_at(s.clip.parts, at)) }
+    if s.clip.next >= s.clip.parts.len() { return }
+    let one = s.clip.parts[s.clip.next]
+    let waits: u64 = 0
+    for x in s.clip.kept { if x.1 > at { waits += 1 } }
+    if s.clip.request == 0 && (waits >= CLIP_WAIT || one.start > at + CLIP_AHEAD || at >= one.end) { return }
+    let .Some(body) = clip_asks(mut s, one.from, one.to) else { return }
+    let path = std.path.join(beside(s, "films"), "clip-${s.clip.made % 32}.mp4")
+    let whole = s.clip.head.clone()
+    whole.append_cloned(body)
+    let done = try { std.sys.Fs.make_dir_all(beside(s, "films"))?; std.sys.Fs.write_atomic(path, whole)?; true } catch { std.sys.IoError { .. } => false }
+    if !done { give_up_clip(mut s); return }
+    if !s.clip.rolls {
+        let (wide, high) = bitchord.moving.fitted(s.clip.file.wide, s.clip.file.high, CLIP_SIDE)
+        s.clip.rolls = bitchord.audio.Player.clip_open(wide, high)
+        if !s.clip.rolls { remove(path); give_up_clip(mut s); return }
+    }
+    let _ = bitchord.audio.Player.clip_feed(std.bytes.of_str(path), one.start, one.end)
+    s.clip.kept.push((path, one.end))
+    s.clip.made += 1
+    s.clip.next += 1
+}
+/// Those bytes of the file once they are here. Too often without them, and it is given up.
+priv fn clip_asks(mut s: State, from: u64, to: u64) -> Option<Vec<u8>> needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if s.clip.request == 0 { s.clip.request = bitchord.net.Net.start("${s.clip.file.url}&range=$from-${to - 1}", "", ""); return .None }
+    let body = match bitchord.net.Net.check(s.clip.request) { .Waiting => return .None, .Failed => [], .Back { body } => body }
+    s.clip.request = 0
+    if body.len() == to - from { s.clip.tries = 0; return .Some(body) }
+    s.clip.tries += 1
+    if s.clip.tries >= CLIP_TRIES { give_up_clip(mut s) }
+    .None
+}
+
+/// Puts the next picture in the window `host`. True while there will be more, in `film.nap` milliseconds.
+fn roll_clip(mut s: State, host: u64) -> bool needs { bitchord.audio.Player, ui.WindowHost } {
+    if host == 0 || !clip_on_show(s) { return false }
+    s.clip.drawn = CLIP_SEEN
+    s.film.nap = 100
+    if !s.clip.rolls { return s.now.playing }
+    let wait: i64 = 1
+    let size = bitchord.audio.Player.film_look(mut wait)
+    // The thread is over. The next leap or fragment starts another.
+    if size < 0 { s.clip.rolls = false; s.clip.next = 0; return s.now.playing }
+    s.film.nap = std.num.max(wait, 1)
+    if size == 0 { return s.now.playing || s.clip.picture.is_none() }
+    let (wide, high) = (size.to_u64() & 65535, size.to_u64() >> 16)
+    if s.clip.px.len() != wide * high * 4 { s.clip.px = std.Vec.filled<u8>(wide * high * 4, 0) }
+    if !bitchord.audio.Player.film_take(mut s.clip.px) { return true }
+    s.clip.wide = wide
+    s.clip.high = high
+    s.clip.picture = ui.ImageId { raw: ui.WindowHost.image(host, s.clip.picture.raw.to_u64(), s.clip.px, wide, high).to_u32() }
+    s.clip.seen = std.num.min(s.clip.seen + 0.1, 1.0)
+    true
+}
+
+/// How large the picture is in a box: all of it is seen, or it fills the box.
+priv fn clip_size(s: State, w: f32, h: f32, fills: bool) -> (f32, f32) {
+    let shape = std.num.max(s.clip.wide, 1).to_f32() / std.num.max(s.clip.high, 1).to_f32()
+    if (w / h > shape) == fills { (w, w / shape) } else { (h * shape, h) }
+}
+fn clip_view(s: State, mut v: ui.View<Msg>, w: f32, h: f32, full: bool) {
+    let .Some((picture, much)) = s.clip_now() else { return }
+    let fills = s.clip.fills && !full
+    let (wide, high) = clip_size(s, w, h, fills)
+    let back = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, if full { 1.0 } else { 0.55 * much })), clip_children: true })
+    let look = v.style(ui.Style { opacity: much })
+    v.col("clip", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center, style: back }) { mut v =>
+        v.on_click(.Video { to: .Full })
+        v.describe_label(s.tr(if full { "Back to the player" } else { "Show the video in full" }))
+        v.image_styled("picture", ui.Size { w: wide, h: high }, picture, look)
+    }
+}
+/// Nothing but the video. A touch brings the player back.
+fn clip_full(s: State, mut v: ui.View<Msg>, w: f32, h: f32) {
+    v.key(.Escape, ui.Mods {}, .Video { to: .Full })
+    v.key(.Space, ui.Mods {}, .Toggle)
+    clip_view(s, mut v, w, h, true)
+}
+
+fn clip_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
+    if !s.film.here { return }
+    heading(s, mut v, "videos heading", "MUSIC VIDEOS")
+    v.col("videos", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+        switch_row(s, mut v, "videos", "Show music videos", .Film, s.clip.on, .Video { to: .On })
+        if s.clip.on {
+            if s.handset && !s.tv { rule(s, mut v, 0, 56.0); switch_row(s, mut v, "mobile", "Also on mobile data", .Cell, s.clip.mobile, .Video { to: .Mobile }) }
+            rule(s, mut v, 1, 56.0)
+            switch_row(s, mut v, "fill", "Fill the place of the cover", .RowDisc, s.clip.fills, .Video { to: .Fill })
+        }
+    } }
+    footer(s, mut v, "videos footer", "When a song from YouTube Music is a video, its pictures play in place of the cover. The menu of the playing song looks for its video.")
+}
+
+/// Asks YouTube Music for the video of the playing song.
+priv fn hunt(mut s: State) needs { bitchord.net.Net } {
+    let .Some(song) = s.song() else { return }
+    if s.clip.hunt != 0 { return }
+    s.clip.prey = number(s.songs[song])
+    let (url, body) = bitchord.catalog.videos("${s.songs[song].title} ${s.songs[song].artist}", s.who.tongue)
+    s.clip.hunt = bitchord.net.Net.start(url, body, "")
+    s.say("Looking for the video")
+}
+priv fn tend_hunt(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if s.clip.hunt == 0 { return }
+    let body = match bitchord.net.Net.check(s.clip.hunt) { .Waiting => return, .Failed => [], .Back { body } => body }
+    s.clip.hunt = 0
+    let .Some(song) = s.song() else { return }
+    // Something else plays by now.
+    if number(s.songs[song]) != s.clip.prey || s.room.on() { return }
+    let want = bitchord.alike.Listing { title: s.songs[song].title.clone(), artist: s.songs[song].artist.clone() }
+    let best: Option<(i64, bitchord.catalog.Item)> = .None
+    if bitchord.catalog.read(body) is .Some(shelves) { for x in shelves { for i in x.items {
+        if i.video.is_empty() || i.video == s.clip.prey { continue }
+        if bitchord.alike.score(want, bitchord.alike.Listing { title: i.title.clone(), artist: bitchord.catalog.artist(i) }) is .Some(n) { if if best is .Some((m, _)) { n > m } else { true } { best = .Some((n, i.clone())) } }
+    } } }
+    let .Some((_, item)) = best else { s.say("No video version found for this song"); return }
+    s.clip.on = true
+    let video = adopt(mut s, item)
+    if s.queue.at >= s.queue.order.len() { return }
+    s.queue.order[s.queue.at] = video
+    start(mut s)
+    s.open = true
+    s.panel = .Cover
+}

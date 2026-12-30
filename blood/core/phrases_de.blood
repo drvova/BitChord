@@ -204,6 +204,48 @@ BitChord
 
 
 
+No video version found for this song
+
+
+
+
+Mono
+Stereo
+
+
+
+
+Equalizer
+
+
+
+
+
+
+Format
+Bitrate
+
+Sample Rate
+
+Channels
+
+
+
+
+Loudness
+
+
+
+Album
+
+
+
+
+
+
+
+
+
 
 
 
@@ -245,7 +287,6 @@ Nie
 
 
 Trennen
-
 
 
 Wiederherstellen
@@ -370,6 +411,7 @@ Zur Playlist hinzufügen
 Sleep-Timer
 
 
+
 Sprache
 Songtext übersetzen
 
@@ -394,7 +436,6 @@ Neue Playlist
 
 
 
-
 Gefällt mir
 Als Nächstes wiedergeben
 Zur Warteschlange hinzufügen
@@ -402,7 +443,9 @@ Aus der Warteschlange entfernen
 
 Aus dieser Playlist entfernen
 Radio starten
+
 Teilen
+
 
 Playlist umbenennen
 Abbrechen
@@ -476,9 +519,6 @@ Nach diesem Song
 Einstellungen
 
 
-Equalizer
-
-
 
 
 
@@ -497,6 +537,8 @@ Bei WLAN
 
 Bei mobilen Daten
 Nur über WLAN herunterladen
+
+
 
 
 
@@ -545,7 +587,6 @@ Woche
 
 
 
-Album
 Single
 Anmelden
 
@@ -577,6 +618,16 @@ Mein Replay teilen
 
 
 Speichern
+
+SPERRBILDSCHIRM
+
+
+
+
+Taschenlampen- und BitChord-Tasten
+
+
+
 
 LISTE
 

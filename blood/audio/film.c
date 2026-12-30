@@ -12,6 +12,9 @@ void bc_audio_film_close(void) {}
 bool bc_audio_film_open(const uint8_t *path, size_t len) { (void)path; (void)len; return false; }
 int32_t bc_audio_film_look(int64_t *wait) { *wait = 1000; return -1; }
 bool bc_audio_film_take(uint8_t *out, size_t len) { (void)out; (void)len; return false; }
+bool bc_audio_clip_open(uint32_t wide, uint32_t high) { (void)wide; (void)high; return false; }
+void bc_audio_clip_clock(int64_t song, int32_t pace) { (void)song; (void)pace; }
+bool bc_audio_clip_feed(const uint8_t *path, size_t len, int64_t from, int64_t to) { (void)path; (void)len; (void)from; (void)to; return false; }
 #else
 #define _GNU_SOURCE
 #include "film.h"
@@ -25,6 +28,8 @@ static bool film_start(uint32_t id, const char *path) { return bitchord_film(id,
 // What the thread that asks draws on.
 static _Thread_local uint8_t *back;
 int bitchord_film_wanted(uint32_t id) { return film_wanted(id); }
+int bitchord_clip_next(uint32_t id, char path[CLIP_PATH], int64_t *from) { return clip_next(id, path, from); }
+int bitchord_clip_when(uint32_t id, int64_t at) { return clip_when(id, at); }
 // The thread's last word: it is over, or there is no going on.
 void bitchord_film_end(uint32_t id, bool lost) {
     if (lost) film_lose(id);
@@ -44,9 +49,9 @@ bool bitchord_film_picture(uint32_t id, const uint8_t *const plane[3], const siz
     if (row[1] != row[2] || step[1] != step[2]) return false;
     if (!back && !(back = malloc((size_t)FILM_SIDE * FILM_SIDE * 4))) return false;
     FilmYuv in = {plane[0], plane[1], plane[2], (size_t)row[0], (size_t)step[0], (size_t)row[1], (size_t)step[1], (uint32_t)left, (uint32_t)top, (uint32_t)width, (uint32_t)height, sd, full};
-    uint32_t side = film_square(&in, back);
-    if (!side) return false;
-    film_show(id, &back, side, film_now() + next);
+    uint32_t across, down;
+    if (!film_fit(id, &in, back, &across, &down)) return false;
+    film_show(id, &back, across, down, film_now() + next);
     return back != NULL;
 }
 
@@ -85,7 +90,7 @@ static bool film_can(void) { return film_program() != NULL; }
 
 typedef struct { uint32_t id; char *path; } Roll;
 
-static pid_t film_run(const char *path, int *from) {
+static pid_t film_run(const char *path, const char *look, bool again, int *from) {
     const char *program = film_program();
     int ends[2];
     if (!program || pipe(ends) != 0) return -1;
@@ -97,8 +102,8 @@ static pid_t film_run(const char *path, int *from) {
     posix_spawn_file_actions_adddup2(&what, ends[1], 1);
     posix_spawn_file_actions_addopen(&what, 2, "/dev/null", O_WRONLY, 0);
     // The file came from somewhere, and may lead nowhere else.
-    char *const args[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-threads", "2", "-protocol_whitelist", "file,pipe", "-stream_loop", "-1", "-i", (char *)path,
-                          "-an", "-sn", "-dn", "-vf", ROLL_LOOK, "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1", NULL};
+    char *const args[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-threads", "2", "-protocol_whitelist", "file,pipe", "-stream_loop", again ? "-1" : "0", "-i", (char *)path,
+                          "-an", "-sn", "-dn", "-vf", (char *)look, "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1", NULL};
     pid_t pid = -1;
     if (posix_spawn(&pid, program, &what, NULL, args, environ) != 0) pid = -1;
     posix_spawn_file_actions_destroy(&what);
@@ -110,7 +115,7 @@ static pid_t film_run(const char *path, int *from) {
 static void *film_thread(void *p) {
     Roll *me = p;
     int from = -1;
-    pid_t pid = film_run(me->path, &from);
+    pid_t pid = film_run(me->path, ROLL_LOOK, true, &from);
     uint8_t *back = malloc((size_t)FILM_SIDE * FILM_SIDE * 4);
     size_t have = 0;
     // In 24ths of a second from `start`.
@@ -132,7 +137,7 @@ static void *film_thread(void *p) {
         if (now - at > 100) { start = now; shown = 0; at = now; }
         if (at > now) { film_sleep(at - now); continue; }
         shown++;
-        film_show(me->id, &back, ROLL_SIDE, start + shown * 1000 / 24);
+        film_show(me->id, &back, ROLL_SIDE, ROLL_SIDE, start + shown * 1000 / 24);
         have = 0;
     }
     if (want >= 0) film_lose(me->id);
@@ -146,12 +151,62 @@ static void *film_thread(void *p) {
     free(me);
     return NULL;
 }
+// The pieces of a music video, a run of the program for each. The next one starts while the last is still on, as that takes a moment.
+typedef struct { pid_t pid; int from; int64_t at, shown; } Reel;
+static void reel_end(Reel *r) {
+    if (r->pid <= 0) return;
+    close(r->from);
+    kill(r->pid, SIGKILL);
+    waitpid(r->pid, NULL, 0);
+    r->pid = 0;
+}
+static void reel_start(uint32_t id, const char *look, Reel *r) {
+    char path[CLIP_PATH];
+    if (r->pid > 0 || clip_next(id, path, &r->at) <= 0) return;
+    r->shown = 0;
+    r->pid = film_run(path, look, false, &r->from);
+}
+static void *clip_thread(void *p) {
+    Roll *me = p;
+    pthread_mutex_lock(&film.lock);
+    uint32_t wide = film.want_wide, high = film.want_high;
+    pthread_mutex_unlock(&film.lock);
+    char look[96];
+    snprintf(look, sizeof look, "scale=%u:%u,fps=24", wide, high);
+    size_t need = (size_t)wide * high * 4, have = 0;
+    uint8_t *back = malloc((size_t)FILM_SIDE * FILM_SIDE * 4);
+    Reel now = {0}, then = {0};
+    while (back && film_wanted(me->id) >= 0) {
+        if (now.pid <= 0) { now = then; then = (Reel){0}; have = 0; }
+        if (now.pid <= 0) reel_start(me->id, look, &now);
+        if (now.pid <= 0) { film_sleep(20); continue; }
+        if (now.shown > 24) reel_start(me->id, look, &then);
+        if (have < need) {
+            struct pollfd wait = {now.from, POLLIN, 0};
+            if (poll(&wait, 1, 50) == 0) continue;
+            ssize_t n = read(now.from, back + have, need - have);
+            if (n < 0 && errno == EINTR) continue;
+            // This piece is over, or couldn't be read, and then the next one may be.
+            if (n <= 0) reel_end(&now); else have += (size_t)n;
+            continue;
+        }
+        int when = clip_when(me->id, now.at + now.shown++ * 1000 / 24);
+        if (when > 0) film_show(me->id, &back, wide, high, film_now() + 1000 / 24);
+        have = 0;
+    }
+    reel_end(&now);
+    reel_end(&then);
+    free(back);
+    free(me->path);
+    free(me);
+    return NULL;
+}
 static bool film_start(uint32_t id, const char *path) {
     if (!film_can()) return false;
     Roll *me = malloc(sizeof *me);
     if (me) *me = (Roll){id, strdup(path)};
     pthread_t thread;
-    if (!me || !me->path || pthread_create(&thread, NULL, film_thread, me) != 0) {
+    if (!me || !me->path || pthread_create(&thread, NULL, *path ? film_thread : clip_thread, me) != 0) {
         if (me) free(me->path);
         free(me);
         return false;

@@ -37,7 +37,7 @@ final class Wrist {
     static int level, most;
     /** What the app hasn't heard yet. */
     private static String news = "";
-    private static String toldNear, toldPlaces;
+    private static String toldNear, toldPlaces, toldLock = "";
     /** An output, or 0 for the one Android picks. */
     private static int chosen;
     private static boolean asked, listening, moved = true, television;
@@ -57,6 +57,7 @@ final class Wrist {
     static void open(Context c) {
         news = "";
         toldNear = toldPlaces = null;
+        toldLock = "";
         chosen = 0;
         level = most = 0;
         moved = true;
@@ -109,6 +110,8 @@ final class Wrist {
             tell(all + "\nplaced");
             if (asked) outputs(c);
         }
+        String may = television ? "" : "lock\t" + (Lock.allowed(c) ? 1 : 0);
+        if (!may.equals(toldLock)) { toldLock = may; tell(may); }
         String said = news;
         byte[] raw = MainActivity.watch(said.getBytes(StandardCharsets.UTF_8));
         String[] lines = raw == null ? new String[0] : new String(raw, StandardCharsets.UTF_8).split("\n");
@@ -150,6 +153,7 @@ final class Wrist {
                 say(c, order[0], value.getBytes(StandardCharsets.UTF_8));
                 break;
             case "place": chosen = Integer.parseInt(value); if (asked) outputs(c); break;
+            case "lock": Lock.ask(c); break;
             case "look": WatchApp.look(c); break;
             case "update": WatchApp.send(c); break;
             case "install": WatchInstall.order(c, order); break;

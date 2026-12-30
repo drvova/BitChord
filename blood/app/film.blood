@@ -57,7 +57,7 @@ priv fn reel_key(s: State) -> str {
     let .Some(song) = s.song() else { return "" }
     if number(s.songs[song]).is_empty() { "" } else { "${s.songs[song].title}\n${s.songs[song].artist}" }
 }
-priv fn film_allowed(s: State) -> bool { s.film.here && s.film.on && (!s.metered || s.film.mobile) && !s.settings.is_empty() }
+priv fn film_allowed(s: State) -> bool { s.film.here && !clip_wanted(s) && s.film.on && (!s.metered || s.film.mobile) && !s.settings.is_empty() }
 priv fn film_on_show(s: State) -> bool { if s.open { s.panel == .Cover && s.now.playing } else { s.film.sleeve && !album_key(s).is_empty() } }
 /// There is something to look up for an album, which nothing else asks a `Tick` for.
 fn film_due(s: State) -> bool { !s.open && film_allowed(s) && film_on_show(s) && (s.film.step != .Over || reel_key(s) != s.film.song) }
@@ -224,7 +224,8 @@ fn roll_film(mut s: State, host: u64) -> bool needs { bitchord.audio.Player, ui.
     s.film.nap = std.num.max(wait, 1)
     s.film.waited += s.film.nap
     if side == 0 { return true }
-    let n = side.to_u64()
+    // A film is a square.
+    let n = side.to_u64() & 65535
     if s.film.px.len() != n * n * 4 { s.film.px = std.Vec.filled<u8>(n * n * 4, 0) }
     if !bitchord.audio.Player.film_take(mut s.film.px) { return true }
     s.film.picture = ui.ImageId { raw: ui.WindowHost.image(host, s.film.picture.raw.to_u64(), s.film.px, n, n).to_u32() }

@@ -37,6 +37,10 @@ public final class MainActivity extends NativeActivity {
     static native void lost();
     // These are for the thread of a `Film`: see audio/film.h.
     static native int filmWanted(int id);
+    /** The clip's next piece, with where in the song it begins, in milliseconds. Null while there is none. */
+    static native String clipNext(int id, long[] from);
+    /** Waits until the song is there: 1 to show the picture, 0 to leave it out, -1 when the film is over. */
+    static native int clipWhen(int id, long at);
     static native void filmEnd(int id, boolean lost);
     static native boolean filmPicture(int id, java.nio.ByteBuffer y, java.nio.ByteBuffer u, java.nio.ByteBuffer v, int[] shape, long next);
 
@@ -116,6 +120,9 @@ public final class MainActivity extends NativeActivity {
 
     /** Keeps a picture or a film among the photos, or lets the listener choose who gets it. Called from bridge.c. */
     boolean hand(String path, boolean keep) { return Hand.give(this, path, keep); }
+
+    /** Called from bridge.c. */
+    void buzz(int how) { Buzz.play(this, how); }
 
     /** For dac.h, on Android 14 and later. */
     byte[] dac() {
@@ -229,6 +236,8 @@ public final class MainActivity extends NativeActivity {
         float speed() { int n = bits >> 8 & 255; return n == 0 ? 1f : n / 100f; }
         /** The watch plays it, and the phone is silent. */
         boolean onWatch() { return (bits & 65536) != 0; }
+        /** The switches for the lock screen: 0 has the player there, 1 while paused too, 2 a large clock, 3 its two round buttons, 4 keeps the screen on. */
+        boolean lock(int which) { return (bits >> 17 + which & 1) != 0; }
         boolean liked() { return (bits & 128) != 0; }
         boolean hasNext() { return (bits & 64) != 0; }
 

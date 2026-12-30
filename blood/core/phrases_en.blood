@@ -194,10 +194,52 @@ didn't connect
 doesn't take it
 stopped listening
 didn't come for the sound
+Back to the player
+Show the video in full
+videos heading
+MUSIC VIDEOS
+Show music videos
+Also on mobile data
+Fill the place of the cover
+videos footer
+When a song from YouTube Music is a video, its pictures play in place of the cover. The menu of the playing song looks for its video.
+Looking for the video
+No video version found for this song
 PIC
 APIC
 RIFF
 fLaC
+Mono
+Stereo
+{} channels
+{} · {}-bit
+{} · {} kbps
+The voice is taken out
+Equalizer
+Spatial sound
+Same loudness for all songs
+Playback speed
+The volume in the app
+The output has another rate
+The system mixes it with other sounds
+Format
+Bitrate
+{} kbps
+Sample rate
+· {}-bit
+Channels
+Output
+Inside the app
+48 kHz · 32-bit float
+{} → 48 kHz · 32-bit float
+Loudness
+Every bit reaches the DAC as it is in the file
+Why it isn't bit-perfect
+Bit-perfect
+Album
+Released
+Plays on YouTube
+Looking on YouTube Music…
 The Discord app isn't on this phone.
 Discord didn't take it. It is asked again soon.
 Discord didn't take it. Open the Discord app and see that you are signed in.
@@ -247,7 +289,6 @@ Stop waiting for Google
 Disconnect
 Back up now
 By itself
-Also on mobile data
 Restore
 Restoring
 Your devices
@@ -368,7 +409,8 @@ Delete {}?
 It is only on this device.
 It goes from YouTube Music too, everywhere.
 Sleep timer
-Playback speed
+What you hear
+From the file to the output
 Songs keep their pitch
 Language
 Translate lyrics
@@ -393,7 +435,6 @@ Delete
 New playlist
 On this device
 YouTube Music
-Looking on YouTube Music…
 Remove from liked songs
 Like
 Play next
@@ -402,8 +443,10 @@ Remove from queue
 Take the voice out
 Remove from this playlist
 Start radio
+Play the music video
 Share
 Copy link
+Song details
 Rename playlist
 Cancel
 Keep on this device
@@ -476,9 +519,6 @@ Back to the library
 Settings
 sound heading
 SOUND
-Equalizer
-Same loudness for all songs
-Spatial sound
 sound footer
 Loudness is what YouTube measured, or a file's ReplayGain tag. Spatial sound is for headphones. Taking the voice out works where it is in the middle of the mix, and stays on until the app closes.
 between heading
@@ -502,6 +542,8 @@ Uses about a third of the data, and sounds a little duller. It goes for songs th
 look heading
 LOOK
 Light theme
+Sound format on the player
+Vibrate on touch
 look footer
 The player keeps the colours of the cover.
 lyrics heading
@@ -545,7 +587,6 @@ Week
 Month
 Year
 MPREb
-Album
 Single
 sign in
 page {} {}
@@ -577,6 +618,16 @@ Share this
 Share this card
 Making it…
 Save
+lock heading
+LOCK SCREEN
+Player over the lock screen
+Allow it in the system
+While paused too
+Large clock
+Flashlight and BitChord buttons
+Keep the screen on
+lock footer
+The player stands over the phone's own lock screen, whose PIN and fingerprint stay as they are. Swipe up or press Back to get there. Android asks you to let BitChord draw over other apps for it.
 OggS
 LIST
 INFO

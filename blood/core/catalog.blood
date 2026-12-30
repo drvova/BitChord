@@ -60,8 +60,11 @@ pub fn radio(video: str, who: bitchord.account.Session) -> (str, str) {
     ("$ORIGIN/youtubei/v1/next?prettyPrint=false", "{${context(who)},\"videoId\":${quoted(video)},\"playlistId\":${quoted("RDAMVM$video")},\"isAudioOnly\":true}")
 }
 /// Only songs: the filter behind the "Songs" chip.
-pub fn search(query: str, tongue: str) -> (str, str) {
-    ("$ORIGIN/youtubei/v1/search?prettyPrint=false", "{${context(bitchord.account.Session { tongue: tongue.clone() })},\"query\":${quoted(query)},\"params\":\"EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D\"}")
+pub fn search(query: str, tongue: str) -> (str, str) { sought(query, tongue, "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D") }
+/// Only music videos.
+pub fn videos(query: str, tongue: str) -> (str, str) { sought(query, tongue, "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D") }
+priv fn sought(query: str, tongue: str, of: str) -> (str, str) {
+    ("$ORIGIN/youtubei/v1/search?prettyPrint=false", "{${context(bitchord.account.Session { tongue: tongue.clone() })},\"query\":${quoted(query)},\"params\":\"$of\"}")
 }
 /// The song's own page, for a browser or the YouTube Music app.
 pub fn link(video: str) -> str { "$ORIGIN/watch?v=$video" }

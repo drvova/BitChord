@@ -1,0 +1,92 @@
+/// The pictures of a music video, and looking for one.
+namespace bitchord.app_tests
+
+priv fn video_row(title: str, id: str) -> str {
+    "{\"musicResponsiveListItemRenderer\":{\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"$title\"}]}}},{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"Video\"},{\"text\":\" • \"},{\"text\":\"Ann\"}]}}}],\"playlistItemData\":{\"videoId\":\"$id\"}}}"
+}
+/// YouTube with a song that has pictures, one by a channel that only has covers, and a search that finds the video of it.
+layer Cinema(move dir: str, move song: Vec<u8>, move film: Vec<u8>): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, _who: str) -> u32 {
+        if url.contains("/search") { return 5 }
+        if body.contains("still") { return 2 }
+        if !body.is_empty() { return 1 }
+        if url.contains("/film") {
+            note(dir, "asked", "${noted(dir, "asked")}${url[(url.rfind("=") ?? 0) + 1..url.len()]} ")
+            if !noted(dir, "down").is_empty() { return 9 }
+            let range = url[(url.rfind("=") ?? 0) + 1..url.len()].clone().split("-")
+            return 1000 + ((std.num.parse_u64(range[0]) ?? 0) * 10000 + (std.num.parse_u64(range[1]) ?? 0)).to_u32()
+        }
+        if url.contains("&range=0-") { 3 } else { 4 }
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        if id >= 1000 { let n = id.to_u64() - 1000; return .Back { body: film.slice(n / 10000, n % 10000 + 1).clone() } }
+        let formats = "\"streamingData\":{\"adaptiveFormats\":[{\"mimeType\":\"audio/webm; codecs=\\\"opus\\\"\",\"url\":\"https://a.googlevideo.com/v?x=1\",\"contentLength\":\"${song.len()}\"},{\"mimeType\":\"video/mp4; codecs=\\\"avc1.4d\\\"\",\"url\":\"https://a.googlevideo.com/film?x=1\",\"width\":96,\"height\":54,\"averageBitrate\":90000,\"initRange\":{\"start\":\"0\",\"end\":\"772\"},\"indexRange\":{\"start\":\"773\",\"end\":\"848\"}}]}"
+        match id {
+            1 => .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{\"author\":\"Ann\"},$formats}") }
+            2 => .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{\"author\":\"Ann - Topic\"},$formats}") }
+            3 => .Back { body: song.slice(0, bitchord.audio.PART) }
+            4 => .Back { body: song.slice(bitchord.audio.PART, song.len()) }
+            5 => {
+                .Back { body: std.bytes.of_str("{\"contents\":{\"musicShelfRenderer\":{\"contents\":[${video_row("Harbour (Live)", "live")},${video_row("Harbour (Official Video)", "moving")}]}}}") }
+            }
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
+}
+
+test "app: a music video's pictures are fetched as the song gets there, and a song's video is found" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-cinema")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        provide { bitchord.audio.Player, Alone, Cinema(dir.clone(), long_tone()?, std.sys.Fs.read("audio/testdata/clip.mp4")?) } {
+            let _ = bitchord.audio.Player.open(false)
+            let s = bitchord.app.State.new(dir, std.path.join(dir, "settings"))
+            s.film.here = true
+            s.radio = false
+            s.songs.push(bitchord.library.Song { path: "yt:still", title: "Harbour", artist: "Ann", video: "still" })
+            s.queue.order = [0]
+            send(mut s, .Jump { at: 0 })
+            s.open = true
+            for _ in 0..10 { s.clip.drawn = 9; send(mut s, .Tick) }
+            // A cover that stands still all along is no video.
+            assert !s.loading && s.now.playing && noted(dir, "asked") == "" && s.clip.song.is_empty()
+
+            // Its video takes its place in the queue, and the live one is another song.
+            send(mut s, .Video { to: .Find })
+            send(mut s, .Tick)
+            assert title(s) == "Harbour (Official Video)" && s.queue.order.len() == 1
+            for _ in 0..10 { s.clip.drawn = 9; send(mut s, .Tick) }
+            assert noted(dir, "asked") == "0-848 849-2241 2242-2946 2947-3651 " && s.clip.parts.len() == 3 && s.clip.kept.len() == 3
+            for x in s.clip.kept { assert there(x.0) }
+            let first = s.clip.kept[0].0.clone()
+            assert s.clip.rolls == bitchord.audio.Player.film_can()
+
+            // Moved back, it is fetched again from there; out of sight it is not, and nothing stays behind.
+            wait(mut s, 2)
+            note(dir, "asked", "")
+            s.clip.drawn = 9
+            send(mut s, .Seek { to: 0.0 })
+            s.clip.drawn = 9
+            wait(mut s, 1)
+            for _ in 0..3 { s.clip.drawn = 9; send(mut s, .Tick) }
+            assert noted(dir, "asked").starts_with("2242-2946 ") && !there(first)
+            s.panel = .Queue
+            for _ in 0..8 { send(mut s, .Tick) }
+            note(dir, "asked", "")
+            for _ in 0..8 { s.clip.drawn = 9; send(mut s, .Tick) }
+            assert noted(dir, "asked") == ""
+            send(mut s, .Video { to: .On })
+            assert !s.clip.on && s.clip.kept.len() == 0 && s.clip.song.is_empty() && std.sys.Fs.list(std.path.join(dir, "films"))?.len() == 0
+
+            // Without an answer it is given up, and not asked for again.
+            send(mut s, .Video { to: .On })
+            s.panel = .Cover
+            note(dir, "down", "yes")
+            for _ in 0..30 { s.clip.drawn = 9; send(mut s, .Tick) }
+            assert s.clip.over && noted(dir, "asked").split(" ").len() == 5
+        }
+    }
+}

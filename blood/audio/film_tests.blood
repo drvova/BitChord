@@ -12,12 +12,65 @@ test "audio: a short film goes round and round, and stops when nobody looks" {
             for _ in 0..4000 {
                 let side = bitchord.audio.Player.film_look(mut wait)
                 if side < 0 || seen >= 30 { break }
-                if side == 720 { assert bitchord.audio.Player.film_take(mut px); seen += 1 }
+                if side == 720 << 16 | 720 { assert bitchord.audio.Player.film_take(mut px); seen += 1 }
                 std.time.sleep(std.time.millis(wait))
             }
             assert seen == 30 && px[0] > 210 && px[1] < 60 && px[2] < 45 && px[3] == 255
             bitchord.audio.Player.film_close()
             assert bitchord.audio.Player.film_look(mut wait) == -1 && !bitchord.audio.Player.film_take(mut px)
+        }
+    }
+}
+
+/// Red, green and blue, a second each, in a file whose index is at 773 and says where each second is. The picture is the one the
+/// song has got to, also after it was moved, and stands still with it.
+test "audio: a video keeps the song's time" {
+    provide { std.sys.Host, bitchord.audio.Player } {
+        if bitchord.audio.Player.film_can() {
+            let dir = std.r#test.TempDir.with_prefix("bitchord-clip")?
+            defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+            let all = std.sys.Fs.read("audio/testdata/clip.mp4")?
+            let m = bitchord.moving.Moving { head: 773, index: 849 }
+            let parts = bitchord.moving.fragments(all, m)
+            assert parts.len() == 3 && parts[2].end == 3000
+            let names: Vec<str> = []
+            for i in 0..3 {
+                let one = all.slice(0, 773).clone()
+                one.append_cloned(all.slice(parts[i].from, parts[i].to))
+                names.push(std.path.join(dir.path(), "$i.mp4"))
+                std.sys.Fs.write_atomic(names[i], one)?
+            }
+            assert !bitchord.audio.Player.clip_open(9000, 54) && !bitchord.audio.Player.clip_feed(std.bytes.of_str(names[0]), 0, 1000)
+            assert bitchord.audio.Player.clip_open(96, 54)
+            // The song is in its second second already, so the first is passed over.
+            bitchord.audio.Player.clip_clock(1200, 100)
+            for i in 0..3 { assert bitchord.audio.Player.clip_feed(std.bytes.of_str(names[i]), parts[i].start, parts[i].end) }
+            let px = std.Vec.filled<u8>(96 * 54 * 4, 0)
+            let wait: i64 = 0
+            let said = ""
+            for _ in 0..4000 {
+                let size = bitchord.audio.Player.film_look(mut wait)
+                assert size >= 0
+                if size > 0 {
+                    assert size == 54 << 16 | 96 && bitchord.audio.Player.film_take(mut px)
+                    let now = if px[0] > 200 { "red " } else if px[1] > 200 { "green " } else { "blue " }
+                    if !said.ends_with(now) { said.push(now) }
+                }
+                if said.ends_with("blue ") { break }
+                std.time.sleep(std.time.millis(wait))
+            }
+            assert said == "green blue "
+            // Another place starts anew, and there it waits while the song does.
+            assert bitchord.audio.Player.clip_open(96, 54)
+            bitchord.audio.Player.clip_clock(500, 0)
+            assert bitchord.audio.Player.clip_feed(std.bytes.of_str(names[0]), 0, 1000)
+            let seen: u64 = 0
+            for _ in 0..60 {
+                if bitchord.audio.Player.film_look(mut wait) > 0 { assert bitchord.audio.Player.film_take(mut px) && px[0] > 200; seen += 1 }
+                std.time.sleep(std.time.millis(20))
+            }
+            assert seen > 0 && seen < 8
+            bitchord.audio.Player.film_close()
         }
     }
 }

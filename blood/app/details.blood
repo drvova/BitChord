@@ -1,0 +1,141 @@
+/// Two sheets about the playing song: what is known of it, and what its sound goes through on the way out.
+namespace bitchord.app
+
+pub struct Details {
+    /// The song they are about, by its number on YouTube.
+    video: str = ""
+    credits: Vec<bitchord.details.Credit> = []
+    about: bitchord.details.About = bitchord.details.About {}
+    /// What was asked for.
+    page: u32 = 0
+    said: u32 = 0
+    /// How the song is stored and played, the file it was measured for and how large that is.
+    pub facts: bitchord.audio.Facts = bitchord.audio.Facts {}
+    path: str = ""
+    size: u64 = 0
+}
+
+/// Asks YouTube about the menu's song.
+fn ask_details(mut s: State) needs { bitchord.net.Net } {
+    let .Some(song) = s.menu.song else { return }
+    let video = number(s.songs[song]).clone()
+    if video == s.details.video { return }
+    drop_details(mut s)
+    s.details.video = video.clone()
+    if video.is_empty() { return }
+    let (url, body) = bitchord.details.page(video, s.who)
+    s.details.page = bitchord.net.Net.start(url, body, if s.who.on() { s.who.save() } else { "" })
+    let (url, body) = bitchord.catalog.player(video, bitchord.account.Session { tongue: s.who.tongue.clone() })
+    s.details.said = bitchord.net.Net.start(url, body, "")
+}
+priv fn drop_details(mut s: State) {
+    for r in [s.details.page, s.details.said] { if r != 0 { s.online.dropped.push(r) } }
+    s.details = Details { facts: s.details.facts, path: s.details.path.clone(), size: s.details.size }
+}
+
+/// Takes in what came, and looks at the sound while it is on show.
+fn tend_details(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if s.details.page != 0 { match bitchord.net.Net.check(s.details.page) {
+        .Waiting => ()
+        .Failed => s.details.page = 0
+        .Back { body } => { s.details.page = 0; s.details.credits = bitchord.details.credits(body) }
+    } }
+    if s.details.said != 0 { match bitchord.net.Net.check(s.details.said) {
+        .Waiting => ()
+        .Failed => s.details.said = 0
+        .Back { body } => { s.details.said = 0; s.details.about = bitchord.details.about(body, s.details.video) }
+    } }
+    if (s.menu.on && s.menu.part == .Sound) || (s.open && s.has(.Nerds)) { look_at_sound(mut s) }
+}
+fn State.asks_details(s: State) -> bool { s.details.page != 0 || s.details.said != 0 || (s.menu.on && s.menu.part == .Sound && s.now.playing) }
+
+fn look_at_sound(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    s.details.facts = bitchord.audio.facts()
+    let path = if s.song() is .Some(i) { if s.songs[i].video.is_empty() { s.songs[i].path.clone() } else { "" } } else { "" }
+    if path == s.details.path { return }
+    s.details.size = if path.is_empty() { 0 } else { try { std.sys.Fs.stat(path)?.len } catch { std.sys.IoError { .. } => 0 } }
+    s.details.path = path
+}
+
+/// Thousands of bits a second, over the whole song, or 0.
+fn State.rate_of(s: State) -> u64 {
+    if s.now.live || s.now.duration < 1.0 { return 0 }
+    let size = if s.details.path.is_empty() { s.live.length() } else { s.details.size }
+    (size.to_f64() * 8.0 / s.now.duration / 1000.0 + 0.5).to_u64()
+}
+priv fn sides_name(n: u32) -> str { if n == 1 { "Mono" } else if n == 2 { "Stereo" } else { "$n channels" } }
+
+/// `NerdStats`, as one line on the player: "" while it isn't wanted.
+pub fn State.nerd_line(s: State) -> str {
+    let f = s.details.facts
+    if !s.has(.Nerds) || f.kind == .None || s.loading || s.wrist.on { return "" }
+    let out = f.kind.name()
+    if f.bits > 0 { out = "$out · ${f.bits}-bit" }
+    if f.rate > 0 { out = "$out · ${rate_name(f.rate.to_u64())}" }
+    let k = s.rate_of()
+    if k > 0 { out = "$out · $k kbps" }
+    out
+}
+
+/// What reaches the ear isn't what is in the file, and the first thing on the way that sees to that. "" when it is.
+priv fn changed_by(s: State) -> str {
+    let f = s.details.facts
+    if s.straight() { return "" }
+    if s.sing { "The voice is taken out" }
+    else if s.eq_on && !s.flat() { "Equalizer" }
+    else if s.wide { "Spatial sound" }
+    else if s.level && (if s.song() is .Some(i) { s.gain_of(i) != 1.0 } else { false }) { "Same loudness for all songs" }
+    else if s.speed != 1.0 { "Playback speed" }
+    else if s.volume < 1.0 { "The volume in the app" }
+    else if f.rate != f.out_rate && f.rate > 0 { "The output has another rate" }
+    else { "The system mixes it with other sounds" }
+}
+priv fn State.flat(s: State) -> bool { for b in s.bands { if b != 0.0 { return false } }; true }
+
+priv fn fact(glyph: Icon, label: str, move detail: str) -> Choice { Choice { glyph, label: move detail, detail: label.clone(), msg: .Nothing, plain: true } }
+
+/// `AudioPipelineDialog`: from the file to the output.
+fn sound_rows(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    let f = s.details.facts
+    if s.wrist.on || f.kind == .None { return out }
+    out.push(fact(.RowDisc, "Format", "${f.kind.name()}${if f.kind.whole() { ", ${s.tr("lossless")}" } else { "" }}"))
+    let k = s.rate_of()
+    if k > 0 { out.push(fact(.Level, "Bitrate", "$k kbps")) }
+    if f.rate > 0 { out.push(fact(.Speed, "Sample rate", "${rate_name(f.rate.to_u64())}${if f.bits > 0 { " · ${f.bits}-bit" } else { "" }}")) }
+    if f.sides > 0 { out.push(fact(.Headphones, "Channels", s.tr(sides_name(f.sides)))) }
+    if s.straight() {
+        out.push(fact(.Output, "Output", s.straight_name()))
+    } else {
+        out.push(fact(.RowTune, "Inside the app", if f.rate == 48000 || f.rate == 0 { "48 kHz · 32-bit float" } else { "${rate_name(f.rate.to_u64())} → 48 kHz · 32-bit float" }))
+        out.push(fact(.RowTune, "Equalizer", s.tr(if s.eq_on && !s.flat() { "On" } else { "Off" })))
+        if s.song() is .Some(i) { if s.level && s.gain_of(i) != 1.0 {
+            let db = std.f64.round(20.0 * std.f64.log10(s.gain_of(i).to_f64()) * 10.0).to_i64()
+            let far = if db < 0 { 0 - db } else { db }
+            out.push(fact(.Level, "Loudness", "${if db < 0 { "−" } else { "+" }}${far / 10}.${far % 10} dB"))
+        } }
+        if f.out_rate > 0 { out.push(fact(.Speaker, "Output", "${rate_name(f.out_rate.to_u64())} · ${s.tr(sides_name(f.out_sides))} · ${f.kept * 1000 / f.out_rate} ms")) }
+    }
+    let why = changed_by(s)
+    out.push(fact(if why.is_empty() { .Check } else { .Info }, if why.is_empty() { "Every bit reaches the DAC as it is in the file" } else { "Why it isn't bit-perfect" }, s.tr(if why.is_empty() { "Bit-perfect" } else { why })))
+    out
+}
+
+/// `SongInfoDialog`.
+fn detail_rows(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    let .Some(song) = s.menu.song else { return out }
+    let d = s.details
+    if !s.songs[song].album.is_empty() { out.push(fact(.RowDisc, "Album", s.songs[song].album.clone())) }
+    if !d.about.released.is_empty() { out.push(fact(.Clock, "Released", d.about.released.clone())) }
+    if d.about.views > 0 { out.push(fact(.Play, "Plays on YouTube", bitchord.details.short(d.about.views))) }
+    for c in d.credits { out.push(fact(.RowPerson, c.role, c.who.clone())) }
+    if s.details.page != 0 || s.details.said != 0 { out.push(Choice { glyph: .Again, label: "Looking on YouTube Music…", msg: .Nothing }) }
+    out
+}
+/// The rows of the open sheet, for the tests: "label=value".
+pub fn State.sheet(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    for c in menu_rows(s) { out.push("${c.detail}=${c.label}") }
+    out
+}

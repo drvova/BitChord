@@ -144,6 +144,17 @@ extern void bitchord_film_end(uint32_t id, bool lost);
 extern bool bitchord_film_picture(uint32_t id, const uint8_t *const plane[3], const size_t room[3], const int32_t row[3], const int32_t step[3],
                                   int32_t left, int32_t top, int32_t width, int32_t height, bool sd, bool full, int64_t next);
 static jint JNICALL film_wanted(JNIEnv *env, jclass c, jint id) { (void)env; (void)c; return bitchord_film_wanted((uint32_t)id); }
+extern int bitchord_clip_next(uint32_t id, char path[1024], int64_t *from);
+extern int bitchord_clip_when(uint32_t id, int64_t at);
+static jstring JNICALL clip_next(JNIEnv *env, jclass c, jint id, jlongArray from) {
+    (void)c;
+    char path[1024];
+    int64_t at;
+    if (bitchord_clip_next((uint32_t)id, path, &at) <= 0) return NULL;
+    (*env)->SetLongArrayRegion(env, from, 0, 1, &(jlong){at});
+    return (*env)->NewStringUTF(env, path);
+}
+static jint JNICALL clip_when(JNIEnv *env, jclass c, jint id, jlong at) { (void)env; (void)c; return bitchord_clip_when((uint32_t)id, at); }
 static void JNICALL film_end(JNIEnv *env, jclass c, jint id, jboolean lost) { (void)env; (void)c; bitchord_film_end((uint32_t)id, lost); }
 static jboolean JNICALL film_picture(JNIEnv *env, jclass c, jint id, jobject y, jobject u, jobject v, jintArray shape, jlong next) {
     (void)c;
@@ -204,7 +215,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
         {"poke", "()V", (void *)poke}, {"watch", "([B)[B", (void *)watch}, {"source", "(J)[B", (void *)source}, {"cover", "(I)[B", (void *)cover},
         {"work", "(I)[B", (void *)work}, {"discord", "(IJ)[B", (void *)discord}, {"car", "([B)[B", (void *)car}, {"carCover", "([B)[B", (void *)car_cover},
         {"pull", "(Ljava/nio/ByteBuffer;II)V", (void *)dac_pull}, {"lost", "()V", (void *)dac_lost},
-        {"filmWanted", "(I)I", (void *)film_wanted}, {"filmEnd", "(IZ)V", (void *)film_end},
+        {"filmWanted", "(I)I", (void *)film_wanted}, {"clipNext", "(I[J)Ljava/lang/String;", (void *)clip_next}, {"clipWhen", "(IJ)I", (void *)clip_when}, {"filmEnd", "(IZ)V", (void *)film_end},
         {"filmPicture", "(ILjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;[IJ)Z", (void *)film_picture},
         {"blind", "()Z", (void *)blind},
     };
@@ -290,6 +301,20 @@ static bool with_java(bool (*what)(JNIEnv *, const char *), const char *text) {
     }
     if (attached) (*vm)->DetachCurrentThread(vm);
     return ok;
+}
+
+// Buzz.play(activity, how), for audio/buzz.c
+static bool buzz(JNIEnv *env, const char *how) {
+    jclass here = (*env)->GetObjectClass(env, activity);
+    jmethodID way = here ? (*env)->GetMethodID(env, here, "buzz", "(I)V") : NULL;
+    if (!way) return false;
+    (*env)->CallVoidMethod(env, activity, way, (jint)atoi(how));
+    return !(*env)->ExceptionCheck(env);
+}
+void bitchord_buzz(uint32_t how) {
+    char text[12];
+    snprintf(text, sizeof text, "%u", how);
+    with_java(buzz, text);
 }
 
 bool bitchord_open_url(const char *url) { return with_java(view, url); }

@@ -1,0 +1,80 @@
+/// The switches that only choose how the app is. What has more to it than on and off has a place of its own.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum Switch {
+    /// The phone vibrates on controls.
+    Feels
+    /// What the song's file is, in small signs on the player.
+    Nerds
+    /// The player over the phone's lock screen, that also while paused, and how it looks there.
+    Lock
+    LockPaused
+    LockClock
+    LockButtons
+    LockAwake
+}
+priv const SWITCHES: [Switch; 7] = [.Feels, .Nerds, .Lock, .LockPaused, .LockClock, .LockButtons, .LockAwake]
+
+/// As it is in the settings, so it has to stay what it is.
+priv fn Switch.key(c: Switch) -> str {
+    match c { .Feels => "feels", .Nerds => "nerds", .Lock => "lock", .LockPaused => "lock-paused", .LockClock => "lock-clock", .LockButtons => "lock-buttons", .LockAwake => "lock-awake" }
+}
+/// How it is until somebody touches it.
+priv fn Switch.at_first(c: Switch) -> bool { c == .Feels || c == .LockClock || c == .LockButtons }
+
+pub fn State.has(s: State, c: Switch) -> bool {
+    for x in s.flipped { if x == c { return !c.at_first() } }
+    c.at_first()
+}
+fn flip(mut s: State, c: Switch) needs { std.sys.Fs } {
+    let rest: Vec<Switch> = []
+    let was = s.flipped.len()
+    for x in s.flipped { if x != c { rest.push(x) } }
+    if rest.len() == was { rest.push(c) }
+    s.flipped = rest
+    // The system has a page for that.
+    if c == .Lock && s.has(c) && s.lock_may == .Some(false) { s.wrist.orders.push("lock") }
+    keep(s)
+}
+
+/// Only those that aren't as they were at first.
+fn State.save_choices(s: State) -> str {
+    if s.flipped.len() == 0 { return "" }
+    let keys = ""
+    for c in s.flipped { keys = "$keys${if keys.is_empty() { "" } else { "," }}${c.key()}" }
+    " chosen=$keys"
+}
+fn State.restore_choices(mut s: State, saved: str) {
+    s.flipped = []
+    for key in saved.split(",") { for c in SWITCHES { if key == c.key() { s.flipped.push(c) } } }
+}
+priv fn flip_row(s: State, mut v: ui.View<Msg>, label: str, glyph: Icon, c: Switch) { switch_row(s, mut v, c.key(), label, glyph, s.has(c), .Flip { what: c }) }
+
+/// The switches for the lock screen as `Card.lock` in MainActivity.java reads them, one bit each.
+fn State.lock_bits(s: State) -> u64 {
+    if !s.has(.Lock) { return 0 }
+    let out: u64 = 1
+    let one: u64 = 2
+    for c in [Switch.LockPaused, Switch.LockClock, Switch.LockButtons, Switch.LockAwake] { if s.has(c) { out += one }; one *= 2 }
+    out
+}
+
+priv fn lock_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
+    let .Some(may) = s.lock_may else { return }
+    heading(s, mut v, "lock heading", "LOCK SCREEN")
+    v.col("lock", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+        flip_row(s, mut v, "Player over the lock screen", .Lock, .Lock)
+        if !s.has(.Lock) { return }
+        if !may { rule(s, mut v, 0, 56.0); line_to(s, mut v, "may", "Allow it in the system", .Settings, "", .LockAsk) }
+        rule(s, mut v, 1, 56.0)
+        flip_row(s, mut v, "While paused too", .Paused, .LockPaused)
+        rule(s, mut v, 2, 56.0)
+        flip_row(s, mut v, "Large clock", .Clock, .LockClock)
+        rule(s, mut v, 3, 56.0)
+        flip_row(s, mut v, "Flashlight and BitChord buttons", .Torch, .LockButtons)
+        rule(s, mut v, 4, 56.0)
+        flip_row(s, mut v, "Keep the screen on", .Sun, .LockAwake)
+    } }
+    footer(s, mut v, "lock footer", "The player stands over the phone's own lock screen, whose PIN and fingerprint stay as they are. Swipe up or press Back to get there. Android asks you to let BitChord draw over other apps for it.")
+}

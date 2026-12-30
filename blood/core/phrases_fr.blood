@@ -204,6 +204,48 @@ BitChord
 
 
 
+No video version found for this song
+
+
+
+
+Mono
+Stéréo
+
+
+
+
+Égaliseur
+
+
+
+
+
+
+Format
+Débit binaire
+
+Fréquence d'échantillonnage
+
+Canaux
+
+
+
+
+Loudness
+
+
+
+Album
+
+
+
+
+
+
+
+
+
 
 
 
@@ -245,7 +287,6 @@ Jamais
 
 
 Déconnecter
-
 
 
 Restaurer
@@ -370,6 +411,7 @@ Ajouter à la playlist
 Minuteur de veille
 
 
+
 Langue
 Traduire les paroles
 
@@ -394,7 +436,6 @@ Nouvelle playlist
 
 
 
-
 J'aime
 Lire ensuite
 Ajouter à la file d'attente
@@ -402,7 +443,9 @@ Retirer de la file d'attente
 
 Retirer de cette playlist
 Lancer la radio
+
 Partager
+
 
 Renommer la playlist
 Annuler
@@ -476,9 +519,6 @@ Après cette chanson
 Paramètres
 
 
-Égaliseur
-
-
 
 
 
@@ -497,6 +537,8 @@ En Wi-Fi
 
 En données mobiles
 Télécharger uniquement en Wi-Fi
+
+
 
 
 
@@ -545,7 +587,6 @@ semaine
 
 
 
-Album
 Single
 Se connecter
 
@@ -577,6 +618,16 @@ Partager mon Replay
 
 
 Enregistrer
+
+ÉCRAN DE VERROUILLAGE
+
+
+
+
+Boutons lampe torche et BitChord
+
+
+
 
 LISTE
 

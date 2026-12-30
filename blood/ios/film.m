@@ -5,10 +5,10 @@
 
 static bool film_can(void) { return true; }
 
-static uint32_t film_draw(CMSampleBufferRef sample, uint8_t *back) {
+static bool film_draw(uint32_t which, CMSampleBufferRef sample, uint8_t *back, uint32_t *wide, uint32_t *high) {
     CVPixelBufferRef image = CMSampleBufferGetImageBuffer(sample);
-    if (!image || CVPixelBufferGetPlaneCount(image) != 2 || CVPixelBufferLockBaseAddress(image, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) return 0;
-    uint32_t side = 0;
+    if (!image || CVPixelBufferGetPlaneCount(image) != 2 || CVPixelBufferLockBaseAddress(image, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) return false;
+    bool good = false;
     size_t width = CVPixelBufferGetWidth(image), height = CVPixelBufferGetHeight(image);
     const uint8_t *y = CVPixelBufferGetBaseAddressOfPlane(image, 0), *uv = CVPixelBufferGetBaseAddressOfPlane(image, 1);
     size_t rows = CVPixelBufferGetHeightOfPlane(image, 0), halves = CVPixelBufferGetHeightOfPlane(image, 1);
@@ -18,14 +18,14 @@ static uint32_t film_draw(CMSampleBufferRef sample, uint8_t *back) {
         FilmYuv in = {.y = y, .u = uv, .v = uv + 1, .y_row = row, .y_step = 1, .uv_row = half, .uv_step = 2, .width = (uint32_t)width, .height = (uint32_t)height,
                       .sd = matrix && CFEqual(matrix, kCVImageBufferYCbCrMatrix_ITU_R_601_4)};
         if (matrix) CFRelease(matrix);
-        side = film_square(&in, back);
+        good = film_fit(which, &in, back, wide, high);
     }
     CVPixelBufferUnlockBaseAddress(image, kCVPixelBufferLock_ReadOnly);
-    return side;
+    return good;
 }
 
-// Reads the file once. False when there was nothing to read.
-static bool film_round(uint32_t which, NSURL *file, uint8_t **back, int64_t *due) {
+// Reads the file once. False when there was nothing to read. A piece of a music video begins at `from` in the song; for a film that is -1.
+static bool film_round(uint32_t which, NSURL *file, uint8_t **back, int64_t *due, int64_t from) {
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:file options:nil];
     AVAssetTrack *track = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
     AVAssetReader *reader = track ? [AVAssetReader assetReaderWithAsset:asset error:nil] : nil;
@@ -37,10 +37,11 @@ static bool film_round(uint32_t which, NSURL *file, uint8_t **back, int64_t *due
     [reader addOutput:out];
     if (![reader startReading]) return false;
     bool some = false;
-    double last = -1, apart = 1.0 / 24;
+    double first = -1, last = -1, apart = 1.0 / 24;
     int want;
     while ((want = film_wanted(which)) >= 0) {
         if (!want) { film_sleep(30); *due = film_now(); continue; }
+        uint32_t wide, high;
         @autoreleasepool {
             CMSampleBufferRef sample = [out copyNextSampleBuffer];
             if (!sample) break;
@@ -49,13 +50,23 @@ static bool film_round(uint32_t which, NSURL *file, uint8_t **back, int64_t *due
             if (CMSampleBufferGetImageBuffer(sample) && isfinite(at) && (last < 0 || at - last > 1.0 / 31)) {
                 if (last >= 0) apart = at - last < .1 ? at - last : .1;
                 last = at;
-                uint32_t side = film_draw(sample, *back);
+                if (first < 0) first = at;
+                if (from >= 0) {
+                    // Drawn first, as that takes a moment too, and shown when the song gets there.
+                    if (film_draw(which, sample, *back, &wide, &high)) {
+                        some = true;
+                        if (clip_when(which, from + (int64_t)((at - first) * 1000)) > 0) film_show(which, back, wide, high, film_now() + (int64_t)(apart * 1000));
+                    }
+                    CFRelease(sample);
+                    continue;
+                }
+                bool good = film_draw(which, sample, *back, &wide, &high);
                 int64_t now = film_now();
                 // One that took too long moves all that follow.
                 if (now - *due > 100) *due = now;
                 film_sleep(*due - now);
                 *due += (int64_t)(apart * 1000 + .5);
-                if (side) { film_show(which, back, side, *due); some = true; }
+                if (good) { film_show(which, back, wide, high, *due); some = true; }
             }
             CFRelease(sample);
         }
@@ -73,7 +84,17 @@ static void *film_thread(void *p) {
         int64_t due = film_now();
         while (back && film_wanted(which) >= 0) {
             bool some;
-            @autoreleasepool { some = film_round(which, me[@"file"], &back, &due); }
+            if (!me[@"file"]) {
+                char path[CLIP_PATH];
+                int64_t from;
+                int got = clip_next(which, path, &from);
+                if (got < 0) break;
+                if (got == 0) { film_sleep(20); continue; }
+                // One that can't be read is passed over.
+                @autoreleasepool { film_round(which, [NSURL fileURLWithPath:@(path)], &back, &due, from); }
+                continue;
+            }
+            @autoreleasepool { some = film_round(which, me[@"file"], &back, &due, -1); }
             if (!some) break;
         }
         film_lose(which);
@@ -85,7 +106,7 @@ static void *film_thread(void *p) {
 static bool film_start(uint32_t which, const char *path) {
     NSString *name = [NSString stringWithUTF8String:path];
     if (!name) return false;
-    void *me = (void *)CFBridgingRetain(@{@"which": @(which), @"file": [NSURL fileURLWithPath:name]});
+    void *me = (void *)CFBridgingRetain(name.length > 0 ? @{@"which": @(which), @"file": [NSURL fileURLWithPath:name]} : @{@"which": @(which)});
     pthread_t thread;
     if (pthread_create(&thread, NULL, film_thread, me) != 0) { (void)CFBridgingRelease(me); return false; }
     pthread_detach(thread);

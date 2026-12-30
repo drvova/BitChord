@@ -395,6 +395,8 @@ fn State.news(mut s: State, line: str, now: i64) needs { bitchord.audio.Player, 
     let at = line.split("\t")
     match at[0] {
         "near" => if at.len() > 1 { s.wrist.name = at[1].clone() }
+        // Whether the system lets this phone's app open a window by itself: `Lock.java`.
+        "lock" => if at.len() > 1 { s.lock_may = .Some(number_at(at, 1) == 1) }
         // It may only be a moment. When it isn't, the watch doesn't answer.
         "far" => if !s.wrist.on { s.wrist.name = "" }
         "app" => if at.len() > 2 { s.wrist.fresher = number_at(at, 1) == 1; s.wrist.app = at[2].clone() }

@@ -830,6 +830,44 @@ uint32_t bc_audio_state(double *position, double *duration, uint32_t *handovers)
     return bits;
 }
 
+// What the song on the live deck is, for the curious: its kind, rate, channels and bits, and how the sound leaves: at which rate, to
+// how many channels, and how many frames the output keeps. 0 for what isn't known. The kinds are in `bitchord.audio.Kind`.
+void bc_audio_facts(uint32_t *out, size_t n) {
+    uint32_t f[7] = {0};
+    if (g.ready) {
+        ma_mutex_lock(&g.lock);
+        const Deck *d = &g.deck[g.live];
+        if (d->stream || d->live) {
+            // Opus always comes out at 48 kHz.
+            f[0] = d->stream ? 6 : 8;
+            f[1] = d->stream ? RATE : 0;
+            f[2] = d->stream ? 2 : 0;
+        } else if (d->packed) {
+            const Packed *p = d->packed;
+            f[0] = p->opus ? 6 : p->vorbis ? 7 : p->alac ? 5 : 4;
+            f[1] = p->opus ? RATE : p->alac ? p->alac->rate : p->rate;
+            f[2] = p->opus ? 2 : p->alac ? p->alac->channels : p->channels;
+            f[3] = p->alac ? p->alac->bits : 0;
+        } else if (d->decoder) {
+            ma_decoder *c = d->decoder;
+            ma_uint32 channels = 0, rate = 0;
+            ma_data_source_get_data_format(c->pBackend, NULL, &channels, &rate, NULL, 0);
+            f[1] = rate;
+            f[2] = channels;
+            if (c->pBackendVTable == &g_ma_decoding_backend_vtable_flac) { f[0] = 1; f[3] = ((ma_flac *)c->pBackend)->dr->bitsPerSample; }
+            else if (c->pBackendVTable == &g_ma_decoding_backend_vtable_wav) { f[0] = 2; f[3] = ((ma_wav *)c->pBackend)->dr.bitsPerSample; }
+            else f[0] = 3;
+        }
+        if (g.has_device) {
+            f[4] = g.device.playback.internalSampleRate;
+            f[5] = g.device.playback.internalChannels;
+            f[6] = g.device.playback.internalPeriodSizeInFrames * g.device.playback.internalPeriods;
+        }
+        ma_mutex_unlock(&g.lock);
+    }
+    for (size_t i = 0; i < n; i++) out[i] = i < 7 ? f[i] : 0;
+}
+
 #ifdef __SSE2__
 #include <xmmintrin.h>
 #endif

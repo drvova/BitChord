@@ -1,0 +1,84 @@
+/// What YouTube knows about a song besides its name: who made it, when it came out, and how often it was played.
+namespace bitchord.details
+
+@derive(Eq, Show)
+pub struct Credit { pub role: str = "", pub who: str = "" }
+
+/// "" and 0 for what it doesn't say.
+@derive(Eq, Show)
+pub struct About { pub released: str = "", pub views: u64 = 0 }
+
+/// The page with a song's credits.
+pub fn page(video: str, who: bitchord.account.Session) -> (str, str) { bitchord.catalog.page("MPTC$video", "", who) }
+
+priv const MOST_CREDITS: u64 = 60
+
+/// Out of the answer to `page`.
+pub fn credits(body: [u8]) -> Vec<Credit> {
+    let out: Vec<Credit> = []
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return out }
+    gather(doc.root(), 0, mut out)
+    out
+}
+priv fn gather(n: std.json.DocNode, depth: u64, mut out: Vec<Credit>) {
+    if depth > 24 || out.len() >= MOST_CREDITS { return }
+    if n.is_array() {
+        let it = n.elems()
+        while it.next(n) is .Some(x) { gather(x, depth + 1, mut out) }
+        return
+    }
+    let it = n.fields()
+    while it.next(n) is .Some(f) {
+        if !f.key_eq("dismissableDialogContentSectionRenderer") { gather(f.value, depth + 1, mut out); continue }
+        let c = Credit { role: runs(f.value, "title"), who: runs(f.value, "subtitle") }
+        if !c.role.is_empty() && !c.who.is_empty() && !out.contains(c) { out.push(c) }
+    }
+}
+/// A line in pieces. Names come under each other there, and stand beside each other here.
+priv fn runs(n: std.json.DocNode, key: str) -> str {
+    let .Some(x) = n.get(key) else { return "" }
+    let .Some(all) = x.get("runs") else { return "" }
+    let out = ""
+    let it = all.elems()
+    while it.next(all) is .Some(r) { if r.get("text") is .Some(t) { out.push(t.as_str() ?? "") } }
+    let line = ""
+    for part in out.split("\n") {
+        if part.trim().is_empty() { continue }
+        line = "$line${if line.is_empty() { "" } else { ", " }}${part.trim()}"
+    }
+    line
+}
+
+/// Out of the answer the player gets for the song `video`.
+pub fn about(body: [u8], video: str) -> About {
+    let out = About {}
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return out }
+    let .Some(d) = doc.root().get("videoDetails") else { return out }
+    if field(d, "videoId") != video { return out }
+    out.views = std.num.parse_u64(field(d, "viewCount")) ?? 0
+    // Only what the label gave has this line. The day it went up says nothing about the song.
+    for line in field(d, "shortDescription").split("\n") {
+        let l = line.trim()
+        if l.starts_with("Released on: ") && l.len() == 23 && l.byte(17) == '-' && l.byte(20) == '-' { out.released = l[13..23].clone(); break }
+    }
+    out
+}
+priv fn field(n: std.json.DocNode, key: str) -> str { if n.get(key) is .Some(x) { (x.as_str() ?? "").clone() } else { "" } }
+
+/// 1234567 as "1.2M".
+pub fn short(n: u64) -> str {
+    let (by, name): (u64, str) = if n >= 1_000_000_000 { (1_000_000_000, "B") } else if n >= 1_000_000 { (1_000_000, "M") } else if n >= 1000 { (1000, "K") } else { return "$n" }
+    let tenths = n / (by / 10)
+    if tenths >= 100 || tenths % 10 == 0 { "${tenths / 10}$name" } else { "${tenths / 10}.${tenths % 10}$name" }
+}
+
+test "details: a song's credits, day and count" {
+    let page = "{\"a\":[{\"dismissableDialogContentSectionRenderer\":{\"title\":{\"runs\":[{\"text\":\"Performed by\"}]},\"subtitle\":{\"runs\":[{\"text\":\"Ada\"},{\"text\":\"\\n\"},{\"text\":\"Bo\"}]}}},{\"dismissableDialogContentSectionRenderer\":{\"title\":{\"runs\":[{\"text\":\"Empty\"}]}}}]}"
+    let c = credits(std.bytes.of_str(page))
+    assert c.len() == 1 && c[0].role == "Performed by" && c[0].who == "Ada, Bo"
+    let said = "{\"videoDetails\":{\"videoId\":\"abcdefghijk\",\"viewCount\":\"1234567\",\"shortDescription\":\"Provided to YouTube\\n\\nReleased on: 2019-04-05\\nMain Artist: Ada\"}}"
+    assert about(std.bytes.of_str(said), "abcdefghijk") == About { released: "2019-04-05", views: 1234567 }
+    assert about(std.bytes.of_str(said), "other") == About {}
+    assert short(999) == "999" && short(1000) == "1K" && short(1234567) == "1.2M" && short(12_345_678) == "12M" && short(2_100_000_000) == "2.1B"
+    assert credits(std.bytes.of_str("no")).len() == 0
+}

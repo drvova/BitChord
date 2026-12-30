@@ -7,7 +7,7 @@ priv fn secret_field(s: State, mut v: ui.View<Msg>, i: u64, hint: str, text: str
     let veiled = !s.menu.shown && !text.is_empty()
     // With letters that are all as wide as each other the dots tell nothing but how many there are, and the caret stands between them.
     let font = ui.Font.sized(15.0, if veiled { ui.FACE_MONO } else { REGULAR })
-    let button: f32 = 84.0
+    let button = pill_wide(s, mut v, if s.menu.shown { "Hide" } else { "Show" }, 84.0)
     let wide = width - button - 8.0
     v.row_ix(i, ui.Box { h: .Fixed { pt: 44.0 }, gap: 8.0, align: .Center }) { mut v =>
         v.stack("secret", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 44.0 } }) { mut v =>

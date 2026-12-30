@@ -1,0 +1,21 @@
+# Looking at every page
+
+A program that walks through the app with a made-up library and no network, and a script that looks at the pictures with OpenCV. Neither is
+part of the app. No screen is needed. On Linux, with a Vulkan driver (Mesa's `lavapipe` will do) and `pip install opencv-python-headless numpy`:
+
+```sh
+blood build bitchord.look.main -o /tmp/look/look
+look/look.py walk /tmp/look/look /tmp/look/out          # --quick for two walks instead of all
+look/look.py check /tmp/look/out
+look/look.py diff /tmp/look/out /tmp/look/kept
+look/look.py keep /tmp/look/out /tmp/look/kept
+```
+
+- `walk` takes a picture of every page, menu and sheet: in English on five sizes of screen and a television, black and white, and in the other 19 languages
+  on a phone. `LOOK_ONLY=library,player` takes only those.
+- `check` says what is cut off, off the screen, hard to read, small for a finger, or on top of something else, in `report.txt`, and draws it
+  in the pictures in `marked`. It measures; whether it matters is for you to say.
+- `keep` keeps the English pictures as the ones that are right, and `diff` marks what has moved since, in `moved`. Compare pictures from
+  the same machine: another driver draws letters a little differently.
+
+The pages are in `pages` in `main.blood`. A new menu or sheet needs a line there.

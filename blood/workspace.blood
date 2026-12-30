@@ -1,5 +1,5 @@
 Workspace {
-    members: ["core", "audio", "net", "ink", "app", "desktop", "android", "ios"]
+    members: ["core", "audio", "net", "ink", "app", "desktop", "look", "android", "ios"]
     // What Blood's HTTP client, in `net`, takes from its own packages.
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }

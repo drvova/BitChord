@@ -176,7 +176,7 @@ priv fn balance(s: State, mut v: ui.View<Msg>, inner: f32, card: ui.Style) {
         }
         let wide = inner - 2.0 * GUTTER
         let at = (s.tone.lean.to_f32() + 100.0) / 200.0
-        v.stack("slider", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 34.0 } }) { mut v =>
+        v.stack("slider", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 36.0 } }) { mut v =>
             grip(s, mut v, "Balance", at, true, true, .Tone { to: .Lean { to: 0 } }) { to =>
                 let next = std.f32.round(to * 200.0).to_i64() - 100
                 // An arrow leaves the middle, which holds on to a finger.

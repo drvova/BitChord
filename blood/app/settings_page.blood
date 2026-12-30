@@ -150,12 +150,18 @@ priv fn line_to(s: State, mut v: ui.View<Msg>, key: str, label: str, glyph: Icon
     let label = s.tr(label)
     let value = s.tr(value)
     let edge = v.style(ui.Style { hover_bg: .Some(grey(s, 0.06)), pressed_bg: .Some(grey(s, if s.tv { 0.26 } else { 0.14 })) })
-    v.row(key, ui.Box { h: .Fixed { pt: 52.0 }, style: edge, gap: 16.0, align: .Center, pad: ends_on(.Chevron) }) { mut v =>
+    // Side by side while both have room. What a word is in another language can be three times as long.
+    let room = std.num.min(v.width(), PAGE_MAX) - 164.0
+    let beside = v.measure_text(label, ui.Font.sized(16.0, REGULAR)) + v.measure_text(value, ui.Font.sized(15.0, REGULAR)) <= room
+    v.row(key, ui.Box { h: .Hug, style: edge, gap: 16.0, align: .Center, pad: ends_on(.Chevron) }) { mut v =>
         v.on_click(move msg)
         v.describe_label(s.tr("$label: $value"))
-        v.row("glyph", ui.Box { w: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, glyph, 1.0) }
-        v.row("label", ui.Box {}) { mut v => words(mut v, "text", label, 16.0, REGULAR, white(s, 1.0)) }
-        v.row("value", ui.Box { w: .Hug }) { mut v => words(mut v, "text", value, 15.0, REGULAR, muted(s)) }
+        v.row("glyph", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, glyph, 1.0) }
+        v.col("label", ui.Box { gap: 1.0, pad: sides(0.0, 7.0) }) { mut v =>
+            words(mut v, "text", label, 16.0, REGULAR, white(s, 1.0))
+            if !beside && !value.is_empty() { words(mut v, "value", value, 14.0, REGULAR, muted(s)) }
+        }
+        if beside { v.row("value", ui.Box { w: .Hug }) { mut v => words(mut v, "text", value, 15.0, REGULAR, muted(s)) } }
         icon(s, mut v, .Chevron, 0.4)
     }
 }

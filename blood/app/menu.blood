@@ -244,9 +244,10 @@ priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32) {
         v.on_click(c.msg.clone())
         v.describe_label("$label $detail")
         v.row("glyph", ui.Box { w: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, c.glyph, 0.92) }
+        let room = width - if c.raise is .Some(_) { 100.0 } else { 56.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
-            one_line(mut v, "label", label, 16.0, REGULAR, white(s, 1.0), width - if c.raise is .Some(_) { 100.0 } else { 56.0 })
-            if !detail.is_empty() { words(mut v, "detail", detail, 12.0, REGULAR, muted(s)) }
+            one_line(mut v, "label", label, 16.0, REGULAR, white(s, 1.0), room)
+            if !detail.is_empty() { one_line(mut v, "detail", detail, 12.0, REGULAR, muted(s), room) }
         }
         if c.raise is .Some(m) { v.row("raise", ui.Box { w: .Hug }) { mut v => control(s, mut v, "up", if s.menu.part == .Home { "Move $label up" } else { "Ask $label earlier" }, .Up, 40.0, 0.8, m.clone()) } }
     }
@@ -261,10 +262,7 @@ priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
         let width = std.num.min(full - 2.0 * GUTTER, 520.0)
         let box = v.style(ui.Style { bg: .Some(raised(s)), radius: 24.0 })
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
-            v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
-                v.row("title", ui.Box {}) { mut v => words(mut v, "text", s.tr(if fresh { "New playlist" } else { "Rename playlist" }), 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
-                pill(s, mut v, "close", "Cancel", 84.0, .CloseMenu)
-            }
+            card_head(s, mut v, if fresh { "New playlist" } else { "Rename playlist" }, "Cancel", width - 40.0, .CloseMenu)
             let field = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
             v.field("text", s.tr("Name"), s.menu.text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .MenuName { text } }
             if !fresh { pill(s, mut v, "go", "Rename", width - 40.0, .RenameList); return }
@@ -306,10 +304,7 @@ priv fn form_sheet(s: State, mut v: ui.View<Msg>, full: f32, form: Form) {
         v.on_click(.Nothing)
         let width = std.num.min(full - 2.0 * GUTTER, 520.0)
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: v.style(ui.Style { bg: .Some(raised(s)), radius: 24.0 }), pad: ui.Insets.all(20.0) }) { mut v =>
-            v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
-                v.row("title", ui.Box {}) { mut v => words(mut v, "text", s.tr(form.title), 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
-                pill(s, mut v, "close", form.close, 84.0, .CloseMenu)
-            }
+            card_head(s, mut v, form.title, form.close, width - 40.0, .CloseMenu)
             if !form.how.is_empty() { words(mut v, "how", s.tr(form.how), 14.0, REGULAR, muted(s)) }
             if !form.news.is_empty() { words(mut v, "news", s.tr(form.news), 15.0, REGULAR, white(s, 1.0)) }
             if !form.code.is_empty() { v.row("code", ui.Box { h: .Fixed { pt: 60.0 }, align: .Center, justify: .Center }) { mut v => words(mut v, "text", form.code, 36.0, SEMIBOLD, white(s, 1.0)) } }

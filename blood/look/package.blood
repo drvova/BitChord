@@ -1,0 +1,15 @@
+/// `bitchord.look`: shows every page of the app and keeps a picture of each, for `look.py`. Not part of the app.
+Package {
+    name: "bitchord.look"
+    entry: "bitchord.look.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "bitchord.app", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true },
+        Dep { name: "bitchord.audio", allow_ffi: true },
+        Dep { name: "bitchord.core" },
+        Dep { name: "bitchord.ink", allow_ffi: true },
+        Dep { name: "bitchord.net", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true },
+        Dep { name: "image", source: .Blood },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+    ]
+}

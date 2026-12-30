@@ -65,3 +65,43 @@ test "cover: the mesh meets the cover at its bottom edge, and the fade ends soli
     let across = bitchord.cover.beside_cover(m)
     assert across.pixels[3] > 120 && across.pixels[16 * 96 * 4 + 3] == 0 && across.pixels[95 * 4 + 3] == 255
 }
+
+/// A grey picture, a little lighter to the right, with a chequered patch from `x`, `y`, as busy as letters.
+priv fn patched(w: u32, h: u32, x: u32, y: u32, wide: u32, high: u32) -> image.Image {
+    let pixels: Vec<u8> = Vec.with_capacity((w * h * 4).to_u64())
+    for j in 0..h { for i in 0..w {
+        let on = i >= x && i < x + wide && j >= y && j < y + high
+        let v = if on { if ((i / 6) + (j / 6)) % 2 == 0 { 240u8 } else { 10u8 } } else { (60 + i * 30 / w).to_u8() }
+        pixels.push(v); pixels.push(v); pixels.push(v); pixels.push(255)
+    } }
+    image.Image { w, h, pixels }
+}
+
+test "cover: the square goes to what there is to see, and stays in the middle when that is nowhere" {
+    let left = bitchord.cover.crop(patched(640, 360, 20, 130, 200, 90))
+    assert left.edge == 360 && left.top == 0 && left.left <= 20
+    let right = bitchord.cover.crop(patched(640, 360, 420, 130, 200, 90))
+    assert right.edge == 360 && right.left + 360 >= 620
+    let mid = bitchord.cover.crop(patched(640, 360, 220, 130, 200, 90))
+    assert mid == bitchord.cover.Cut { left: 140, top: 0, edge: 360 }
+    let top = bitchord.cover.crop(patched(360, 640, 80, 20, 200, 160))
+    assert top.edge == 360 && top.left == 0 && top.top <= 20
+    assert bitchord.cover.crop(patched(640, 360, 0, 0, 0, 0)) == bitchord.cover.Cut { left: 140, top: 0, edge: 360 }
+    // What is about a square stays as it is.
+    assert bitchord.cover.crop(patched(300, 306, 0, 0, 50, 50)) == bitchord.cover.Cut { left: 0, top: 3, edge: 300 }
+    for (w, h) in [(1u32, 1u32), (1, 90), (90, 1), (2, 3), (3000, 2)] {
+        let c = bitchord.cover.crop(patched(w, h, 0, 0, w, h))
+        assert c.edge == std.num.min(w, h) && c.left + c.edge <= w && c.top + c.edge <= h
+    }
+}
+
+test "cover: the bars round a picture aren't on its cover" {
+    // A wide picture in a 4:3 one, as a video's is, and a square one in a wide one.
+    let p = patched(480, 360, 0, 45, 480, 270)
+    for y in 0..360u64 { for x in 0..480u64 { if y < 45 || y >= 315 { for k in 0..3u64 { p.pixels[(y * 480 + x) * 4 + k] = 0 } } } }
+    let c = bitchord.cover.crop(p)
+    assert c.edge == 270 && c.top == 45
+    let q = patched(640, 360, 140, 0, 360, 360)
+    for y in 0..360u64 { for x in 0..640u64 { if x < 140 || x >= 500 { for k in 0..3u64 { q.pixels[(y * 640 + x) * 4 + k] = 30 } } } }
+    assert bitchord.cover.crop(q) == bitchord.cover.Cut { left: 140, top: 0, edge: 360 }
+}

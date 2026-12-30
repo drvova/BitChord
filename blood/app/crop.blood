@@ -1,0 +1,146 @@
+/// Which square of a picture that isn't one is the cover: a video's picture is wide, and what it is a picture of needn't be in its
+/// middle. Without the bars round it, towards what there is to see: detail, letters, what stands out, and skin. When that is about the
+/// same everywhere, the middle. Tried on photographs with OpenCV before it came here; `look/README.md`.
+namespace bitchord.cover
+
+/// How many cells the longer side is looked at in.
+priv const CELLS: u32 = 96
+/// What counts how much, next to detail.
+priv const STANDS_OUT: f32 = 0.7
+priv const SKIN: f32 = 1.2
+/// Away from the middle costs this much of what is seen, and has to show this much more than the middle does.
+priv const AWAY: f32 = 0.12
+priv const WORTH: f32 = 1.12
+priv const LEAST: f32 = 0.015
+/// A face is over the middle of a tall picture.
+priv const HIGHER: f32 = 0.4
+
+@derive(Eq, Show, Copy)
+pub struct Cut { left: u32, top: u32, edge: u32 }
+
+@derive(Copy)
+priv struct Part { x: u32, y: u32, w: u32, h: u32 }
+
+/// The square to show of `p`.
+pub fn crop(p: image.Image) -> Cut {
+    let whole = Part { x: 0, y: 0, w: p.w, h: p.h }
+    if squarish(whole) { return middle(whole) }
+    let up = bars(p, true)
+    let side = bars(p, false)
+    let part = Part { x: side, y: up, w: p.w - 2 * side, h: p.h - 2 * up }
+    let rest = middle(part)
+    if squarish(part) { return rest }
+    let wide = part.w > part.h
+    let line = weights(p, part)
+    let shown = std.num.min(cells(part, part.w), cells(part, part.h)).to_u64()
+    if line.len() <= shown { return rest }
+    let room = line.len() - shown
+    let half = room.to_f32() / 2.0
+    let sums: Vec<f32> = [0.0]
+    for x in line { sums.push(sums[sums.len() - 1] + x) }
+    let scores: Vec<f32> = []
+    for o in 0..room + 1 {
+        let far = (o.to_f32() - half) / half + if wide { 0.0 } else { HIGHER }
+        // An edge that goes through something is worse than one that goes through nothing.
+        let through = (if o > 0 { around(line, o) } else { 0.0 }) + (if o < room { around(line, o + shown - 1) } else { 0.0 })
+        scores.push((sums[o + shown] - sums[o] - through) * (1.0 - AWAY * std.f32.abs(far)))
+    }
+    let still = (half * if wide { 1.0 } else { 1.0 - HIGHER }).to_u64()
+    let best = still
+    for o in 0..scores.len() { if scores[o] > scores[best] { best = o } }
+    // A sky that gets lighter to one side is nothing to go after.
+    let least = LEAST * (shown * shown).to_f32()
+    if wide && (scores[best] <= scores[still] * WORTH || scores[best] - scores[still] < least) { return rest }
+    let to = ((part.w + part.h - 2 * rest.edge).to_f32() * best.to_f32() / room.to_f32()).to_u32()
+    if wide { Cut { left: part.x + to, top: part.y, edge: rest.edge } } else { Cut { left: part.x, top: part.y + to, edge: rest.edge } }
+}
+
+priv fn middle(p: Part) -> Cut {
+    let edge = std.num.min(p.w, p.h)
+    Cut { left: p.x + (p.w - edge) / 2, top: p.y + (p.h - edge) / 2, edge }
+}
+
+/// Within three in a hundred.
+priv fn squarish(p: Part) -> bool {
+    let long = std.num.max(p.w, p.h)
+    (long - std.num.min(p.w, p.h)) * 33 <= long
+}
+
+/// How many cells `n` pixels of `p` are.
+priv fn cells(p: Part, n: u32) -> u32 { std.num.max(1, (n * CELLS + std.num.max(p.w, p.h) / 2) / std.num.max(p.w, p.h)) }
+
+/// What is in the way at place `at`: three cells of what is around it.
+priv fn around(line: Vec<f32>, at: u64) -> f32 {
+    let from = if at > 2 { at - 2 } else { 0 }
+    let to = std.num.min(at + 3, line.len())
+    let sum: f32 = 0.0
+    for i in from..to { sum += line[i] }
+    3.0 * sum / (to - from).to_f32()
+}
+
+/// How far the bars go that are above and below the picture, or at its sides: of one colour, and as large as each other.
+priv fn bars(p: image.Image, level: bool) -> u32 {
+    let n = if level { p.h } else { p.w }
+    let first = bar(p, level, false)
+    let last = bar(p, level, true)
+    let more = std.num.max(first, last)
+    if first == 0 || last == 0 || more - std.num.min(first, last) > std.num.max(3, more / 10) || (first + last) * 10 > n * 6 { 0 } else { more }
+}
+
+priv fn bar(p: image.Image, level: bool, from_end: bool) -> u32 {
+    let (n, m) = if level { (p.h, p.w) } else { (p.w, p.h) }
+    let own = at(p, 0, 0)
+    for i in 0..n {
+        let line = if from_end { n - 1 - i } else { i }
+        let j: u32 = 0
+        while j < m {
+            let c = if level { at(p, j, line) } else { at(p, line, j) }
+            for k in 0..3u64 { if std.f32.abs(c[k] - own[k]) > 20.0 { return i } }
+            j += 4
+        }
+    }
+    n
+}
+
+priv fn at(p: image.Image, x: u32, y: u32) -> [f32; 3] {
+    let i = (y.to_u64() * p.w.to_u64() + x.to_u64()) * 4
+    [p.pixels[i].to_f32(), p.pixels[i + 1].to_f32(), p.pixels[i + 2].to_f32()]
+}
+
+/// How much there is to see in each column of `part`, or in each row when it is tall.
+priv fn weights(p: image.Image, part: Part) -> Vec<f32> {
+    let w = cells(part, part.w)
+    let h = cells(part, part.h)
+    let small: Vec<[f32; 3]> = []
+    let mean: [f32; 3] = [0.0, 0.0, 0.0]
+    let count = (w * h).to_f32()
+    for y in 0..h { for x in 0..w {
+        // Sixteen pixels spread over the cell stand for all of it.
+        let c: [f32; 3] = [0.0, 0.0, 0.0]
+        for i in 0..16u32 {
+            let q = at(p, part.x + (part.w * (x * 8 + (i % 4) * 2 + 1)) / (w * 8), part.y + (part.h * (y * 8 + (i / 4) * 2 + 1)) / (h * 8))
+            for k in 0..3u64 { c[k] += q[k] / 16.0 }
+        }
+        for k in 0..3u64 { mean[k] += c[k] / count }
+        small.push(c)
+    } }
+    let wide = part.w > part.h
+    let out = Vec.filled<f32>((if wide { w } else { h }).to_u64(), 0.0)
+    for y in 0..h { for x in 0..w {
+        let i = (y * w + x).to_u64()
+        let c = small[i]
+        let l = light(c)
+        let right = if x + 1 < w { std.f32.abs(light(small[i + 1]) - l) } else { 0.0 }
+        let down = if y + 1 < h { std.f32.abs(light(small[i + w.to_u64()]) - l) } else { 0.0 }
+        let detail = std.f32.clamp((right + down - 10.0) / 80.0, 0.0, 1.0)
+        let apart = std.f32.min((std.f32.abs(c[0] - mean[0]) + std.f32.abs(c[1] - mean[1]) + std.f32.abs(c[2] - mean[2])) / 300.0, 1.0)
+        let blue = 128.0 + 0.564 * (c[2] - l)
+        let red = 128.0 + 0.713 * (c[0] - l)
+        // Skin of any shade is about here, once how light it is is taken out. So is wood, which is why it counts for less where nothing is on it.
+        let skin = if blue > 80.0 && blue < 124.0 && red > 136.0 && red < 172.0 && l > 45.0 { std.f32.min(0.35 + detail * 2.0, 1.0) } else { 0.0 }
+        out[(if wide { x } else { y }).to_u64()] += detail + apart * apart * STANDS_OUT + skin * SKIN
+    } }
+    out
+}
+
+priv fn light(c: [f32; 3]) -> f32 { 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] }

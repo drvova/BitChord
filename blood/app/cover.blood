@@ -159,13 +159,14 @@ pub fn find(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
     } catch { std.sys.IoError { .. } => .None }
 }
 
-/// The middle square of a decoded cover, `side` pixels across and opaque.
+/// The square of a decoded cover that `crop` picks, `side` pixels across and opaque.
 pub fn square(bytes: [u8], side: u32) -> Option<image.Image> {
     let whole = try { image.decode(bytes, image.Caps.default())? } catch { _ => return .None }
-    let edge = std.num.min(whole.w, whole.h)
-    if edge == 0 { return .None }
-    let left = ((whole.w - edge) / 2).to_u64()
-    let top = ((whole.h - edge) / 2).to_u64()
+    if std.num.min(whole.w, whole.h) == 0 { return .None }
+    let cut = crop(whole)
+    let edge = cut.edge
+    let left = cut.left.to_u64()
+    let top = cut.top.to_u64()
     let pixels: Vec<u8> = Vec.with_capacity(edge.to_u64() * edge.to_u64() * 4)
     for y in 0..edge.to_u64() {
         let from = ((top + y) * whole.w.to_u64() + left) * 4

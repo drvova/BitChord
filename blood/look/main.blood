@@ -1,0 +1,198 @@
+/// Walks through the app with a library that is made up and a network where nothing answers, and keeps
+/// a picture of each page, and what is on it, in a folder:
+///
+///     look FOLDER LANGUAGE WIDTH HEIGHT dark|light [phone|tv]
+///
+/// `NAME.png` is the page and `pages.jsonl` has a line for each: its texts with their places, and what
+/// `ui.lint_layout` found.
+namespace bitchord.look
+
+/// A network where nothing answers.
+layer Offline: bitchord.net.Net {
+    fn start(_url: str, _body: str, _who: str) -> u32 { 1 }
+    fn check(_id: u32) -> bitchord.net.Reply { .Failed }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+/// No party to call, and always the same day.
+layer Alone: bitchord.net.Line {
+    fn dial(_url: str, _token: str) -> bool { false }
+    fn hang_up() {}
+    fn tone() -> bitchord.net.Tone { .Down }
+    fn say(_text: str) {}
+    fn hear() -> Option<(str, i64)> { .None }
+    fn now() -> i64 { 0 }
+    fn date() -> i64 { 1700000000 }
+    fn fresh() -> str { "d1" }
+}
+
+priv const SONGS: [(str, str); 12] = [
+    ("Salt and Static", "Isla Verne"), ("Second Summer", "Isla Verne"), ("Overpass", "Kite Season")
+    ("Overpass (Live at the Very Long Venue Name Festival, Second Night)", "Kite Season"), ("Copper Wire", "Marlow Finch"), ("Northbound", "Marlow Finch")
+    ("Low Tide", "Nova Lane"), ("Paper Satellites", "Nova Lane"), ("Glasshouse", "The Quiet Hours"), ("Half Past Blue", "The Quiet Hours")
+    ("Ember", "Oda Lind"), ("Halfway Home", "Oda Lind")
+]
+priv const LINES: [str; 8] = ["The harbour lights are coming on", "And every window is a star", "I left the engine running low", "To hear how far away you are", "Hold on", "Paper satellites above the bay", "Folding in the evening air", "They never fall, they only sway"]
+
+/// What the pages are called, and the messages that lead there from a fresh start.
+priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
+    let out: Vec<(str, Vec<bitchord.app.Msg>)> = [
+        ("home", [.Show { tab: .Home }]), ("explore", [.Show { tab: .Explore }]), ("radio", [.Show { tab: .Radio }])
+        ("library", [.Show { tab: .Library }]), ("search", [.Show { tab: .Search }]), ("search-found", [.Show { tab: .Search }, .Search { text: "over" }])
+        ("settings", [.Show { tab: .Settings }]), ("equalizer", [.Show { tab: .Equalizer }])
+        ("player", [.Expand]), ("player-lyrics", [.Expand, .Turn { panel: .Lyrics }]), ("player-queue", [.Expand, .Turn { panel: .Queue }])
+        ("list", [.Show { tab: .Library }, .OpenList { at: 0 }])
+        ("list-menu", [.Show { tab: .Library }, .OpenList { at: 0 }, .ListMenu])
+        ("song-menu", [.Show { tab: .Library }, .Menu { song: 3, from: .Library }])
+        ("sign-in", [.Show { tab: .Library }, .SignIn]), ("import", [.Show { tab: .Library }, .Import { on: true }])
+        ("outputs", [.Expand, .Outputs]), ("replay", [.Story { to: .Page { span: .Year } }])
+    ]
+    let parts: Vec<(str, bitchord.app.Part)> = [
+        ("lists", .Lists), ("new-list", .Name { fresh: true }), ("sleep", .Sleep), ("speed", .Speed), ("fade", .Fade), ("tongue", .Tongue), ("speech", .Speech)
+        ("cloth", .Cloth), ("listenbrainz", .Token), ("lastfm", .LastFm), ("proxy", .Proxy), ("server", .Server), ("share", .Share)
+        ("drive-steps", .Drive { what: .Steps }), ("drive-keys", .Drive { what: .Keys }), ("drive-days", .Drive { what: .Days }), ("drive-leave", .Drive { what: .Leave })
+        ("spotify-steps", .Spot { what: .Steps }), ("spotify-id", .Spot { what: .Id }), ("headphones", .Tune { what: .Look })
+        ("bands", .Shape { what: .Kinds }), ("bands-exact", .Shape { what: .Exact }), ("bands-files", .Shape { what: .Files })
+        ("jellyfin", .House { jelly: true }), ("subsonic", .House { jelly: false }), ("addon", .Addon { what: .Add }), ("computer-name", .Pc { what: .Name })
+        ("forget", .Forget), ("exact", .Exact), ("sources", .Sources), ("words", .Words), ("shift", .Shift), ("home-rows", .Home), ("order", .OrderOwn), ("bring", .Bring)
+    ]
+    if !tv { for p in parts { out.push(("menu-${p.0}", [.Show { tab: .Library }, .Pick { part: p.1 }])) } }
+    out
+}
+
+priv fn shelf(title: str, list: bool, items: Vec<bitchord.catalog.Item>) -> bitchord.catalog.Shelf { bitchord.catalog.Shelf { title: title.clone(), list, items: items.clone() } }
+
+/// The app with something in it, its settings in `folder`.
+priv fn fresh(folder: str, tag: str, light: bool, phone: bool, tv: bool) -> bitchord.app.State {
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.hears(tag)
+    s.light = light
+    s.handset = phone
+    s.tv = tv
+    if phone && !tv { s.above = 24.0; s.under = 20.0 }
+    let items: Vec<bitchord.catalog.Item> = []
+    for i in 0..SONGS.len {
+        let (title, artist) = SONGS[i]
+        s.songs.push(bitchord.library.Song { path: "/nowhere/$i.mp3", title: title.clone(), artist: artist.clone() })
+        s.shown.push(i)
+        items.push(bitchord.catalog.Item { title: title.clone(), subtitle: artist.clone(), video: "video$i" })
+    }
+    s.lists.push(bitchord.app.List { name: "Liked Songs", key: "liked", items: items.clone() })
+    s.lists.push(bitchord.app.List { name: "A Playlist with a Name That Goes On and On", key: "k2", items: items.clone() })
+    s.online.home.shelves = [shelf("Quick picks", true, items), shelf("Listen again, and again, and once more after that", false, items), shelf("Mixed for you", false, items)]
+    s.online.home.along = [0, 0, 0]
+    s.online.home.load = .Ready
+    s.online.moods.shelves = [shelf("New releases", false, items)]
+    s.online.moods.along = [0]
+    s.online.moods.load = .Ready
+    s.online.radio.load = .Failed
+    s.queue.replace([0, 1, 2, 3, 4, 5, 6, 7], 3, 1)
+    s.now = bitchord.audio.Now { position: 74.0, duration: 251.0, playing: true }
+    for i in 0..LINES.len { s.lyrics.push(bitchord.lyrics.Line { time_ms: 60000 + i * 6000, text: LINES[i].clone() }) }
+    s
+}
+
+priv fn quoted(x: str) -> str { std.json.encode<str>(x) }
+priv fn place(r: ui.Rect) -> str { "[${r.x},${r.y},${r.w},${r.h}]" }
+
+/// What is on the page: each text with its place, its size and what cuts it off, and each thing that can be pressed.
+priv fn told(name: str, scene: ui.Scene<bitchord.app.Msg>, light: bool) -> str {
+    let d = scene.slab.v.decl
+    let shown = scene.slab.shown
+    let texts: Vec<str> = []
+    let taps: Vec<str> = []
+    // What hides something: a ground, or a picture that isn't just an icon.
+    let grounds: Vec<str> = []
+    let pictures = Vec.filled<bool>(d.len(), false)
+    for p in d.images { pictures[p.node.to_u64()] = true }
+    for i in 0..d.len() {
+        if shown.alpha[i] < 0.02 { continue }
+        let r = shown.presented[i]
+        let cut = if ui.engine.is_no_clip(shown.clip[i]) { "null" } else { place(shown.clip[i]) }
+        let solid = if shown.style[i].bg is .Some(c) { c.a * shown.alpha[i] >= 0.25 } else { false }
+        if solid || (pictures[i] && r.w > 56.0 && r.h > 56.0) { grounds.push("{\"n\":$i,\"end\":${d.end[i]},\"at\":${place(r)},\"clip\":$cut,\"over\":${shown.style[i].overlay}}") }
+        if d.text_len[i] > 0 {
+            let from = d.text_at[i].to_u64()
+            let text = d.bytes.slice(from, from + d.text_len[i].to_u64()).to_str() ?? ""
+            texts.push("{\"n\":$i,\"text\":${quoted(text)},\"at\":${place(r)},\"clip\":$cut,\"natural\":${scene.slab.laid.nat[i].w},\"pt\":${d.font[i].effective_pt()},\"over\":${shown.style[i].overlay}}")
+        }
+        if d.msg[i] is .Some(_) { taps.push("{\"n\":$i,\"at\":${place(r)},\"clip\":$cut,\"over\":${shown.style[i].overlay}}") }
+    }
+    let found: Vec<str> = []
+    let all = ui.lint_layout(scene, ui.LayoutLintConfig { theme: if light { .Light } else { .Dark } })
+    for f in all { found.push("{\"rule\":${quoted(f.rule.slug())},\"detail\":${quoted(f.detail)},\"at\":${place(f.rect)},\"to\":${place(f.target_rect)},\"measured\":${f.measured}}") }
+    "{\"name\":${quoted(name)},\"texts\":[${std.text.join(texts, ",")}],\"grounds\":[${std.text.join(grounds, ",")}],\"taps\":[${std.text.join(taps, ",")}],\"found\":[${std.text.join(found, ",")}]}"
+}
+
+/// Typefaces that have a language's letters: the ones of `desktop/main.blood`.
+priv const SCRIPTS: [(str, str); 12] = [
+    ("ja", "Noto Sans CJK JP"), ("ja", "IPAexGothic"), ("ja", "WenQuanYi Zen Hei"), ("ko", "Noto Sans CJK KR"), ("ko", "WenQuanYi Zen Hei"), ("zh-CN", "Noto Sans CJK SC")
+    ("zh-CN", "WenQuanYi Zen Hei"), ("zh-TW", "Noto Sans CJK TC"), ("zh-TW", "WenQuanYi Zen Hei"), ("hi", "Noto Sans Devanagari"), ("hi", "FreeSans"), ("th", "Loma")
+]
+priv fn dress(mut shell: ui.Window, s: bitchord.app.State) needs { std.sys.Env, ui.WindowHost, bitchord.ink.Ink } {
+    let folder = std.sys.Env.var("BITCHORD_FONTS") ?? "fonts"
+    bitchord.ink.Ink.folder(std.bytes.of_str(folder))
+    let other = ""
+    for x in SCRIPTS { if x.0 == s.spoken() && other.is_empty() && shell.font(bitchord.app.FACES[0].0, x.1, 0) { other = x.1.clone() } }
+    for f in s.faces() { if other.is_empty() || !shell.font(f.0, other, f.2) { let _ = shell.font(f.0, std.path.join(folder, f.1), 0) } }
+}
+
+priv fn points(x: str) -> f32 { try { std.num.parse_u64(x)?.to_f32() } catch { _ => 390.0 } }
+
+pub fn main() -> u8 { provide { std.sys.Host } { provide { bitchord.audio.Player, Offline, Alone, ui.WindowHost, bitchord.ink.Ink, bitchord.ink.Reel } { walk() } } }
+priv fn walk() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, bitchord.ink.Ink, bitchord.ink.Reel, ui.WindowHost } {
+    let args = std.os.args()
+    if args.len() > 1 && args[0] == "crop" { return crops(args) }
+    if args.len() < 5 { return 2 }
+    let folder = args[0].clone()
+    let light = args[4] == "light"
+    let tv = args.len() > 5 && args[5] == "tv"
+    let phone = args.len() > 5 && args[5] == "phone"
+    let w = points(args[2])
+    let h = points(args[3])
+    let _ = bitchord.audio.Player.open(false)
+    let shell = ui.Window.open(w, h, "look", .Dark, .Standard {})
+    if !shell.is_open() { return 2 }
+    defer shell.close()
+    let host = shell.host_handle()
+    dress(mut shell, fresh(folder, args[1], light, phone, tv))
+    let lines: Vec<str> = []
+    // The pictures are the same on every page, and the window has room for only so many.
+    let last = fresh(folder, args[1], light, phone, tv)
+    let only = std.sys.Env.var("LOOK_ONLY") ?? ""
+    for (name, steps) in pages(tv) {
+        if !only.is_empty() && !only.split(",").contains(name) { continue }
+        let s = fresh(folder, args[1], light, phone, tv)
+        std.mem.swap(mut s.gallery, mut last.gallery)
+        for m in steps { let _ = bitchord.app.update(mut s, m.clone()) }
+        let scene = ui.Scene.new<bitchord.app.Msg>(w, h)
+        scene.prefer(.Instant)
+        // Until every picture is there, and the frost has seen what is under it.
+        let calm: u64 = 0
+        for _ in 0..80u64 {
+            let _ = bitchord.app.update(mut s, .Paint)
+            let more = s.tend(host)
+            scene.invalidate()
+            let kind = scene.step_host_with(s, mut shell, bitchord.app.draw)
+            let _ = shell.present(mut scene, kind, false)
+            let looked = s.look(mut scene, shell.core.fb, host)
+            if more || looked { calm = 0 } else { calm += 1 }
+            if calm > 2 { break }
+        }
+        if !shell.screenshot(std.path.join(folder, "$name.png")) { std.sys.Stdio.eprintln("no picture of $name") }
+        lines.push(told(name, scene, light))
+        std.mem.swap(mut s.gallery, mut last.gallery)
+    }
+    try { std.sys.Fs.write(std.path.join(folder, "pages.jsonl"), std.bytes.of_str("${std.text.join(lines, "\n")}\n"))?; 0 } catch { _ => 1 }
+}
+
+/// `look crop PICTURE...`: which square of each the app would show, as left, top and how large.
+priv fn crops(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    for i in 1..args.len() {
+        let bytes = try { std.sys.Fs.read_regular_bounded(args[i], 24_000_000)? } catch { std.sys.IoError { .. } => return 1 }
+        let p = try { image.decode(bytes, image.Caps.default())? } catch { _ => return 1 }
+        let c = bitchord.cover.crop(p)
+        std.sys.Stdio.eprintln("${args[i]} ${c.left} ${c.top} ${c.edge}")
+    }
+    0
+}

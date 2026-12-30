@@ -1,0 +1,96 @@
+diff --git a/src/linux/trace/filter.c b/src/linux/trace/filter.c
+index a3ccaa8..0e063af 100644
+--- a/src/linux/trace/filter.c
++++ b/src/linux/trace/filter.c
+@@ -4,6 +4,9 @@
+ // neutral reflections never divide by dark albedo and bleed shifted hues
+ // across painted textures. Mixed pixels are reconstructed in exposed light,
+ // never dividing partial coverage by one pigment.
++#include <dlfcn.h>
++#include <stdio.h>
++#include <stdlib.h>
+ #include "transport.h"
+ 
+ // Keep smooth_quad and smooth_scalar bit-identical under FMA targets (such as
+@@ -576,10 +579,81 @@ static void scalar_row(void *ptr,unsigned ri) {
+   for (unsigned x=x0;x<x1;x++) dispatch_one(f,y,x);
+ }
+ 
++// Open Image Denoise on the CPU, when BLOODSHOT_OIDN_LIB names its library:
++// the linear plate with its albedo and normal guides, before optics and grade.
++#pragma weak dlopen
++#pragma weak dlsym
++typedef struct {
++  void *(*filter)(void *,const char *);
++  void (*image)(void *,const char *,void *,int,size_t,size_t,size_t,size_t,size_t);
++  void (*flag)(void *,const char *,bool);
++  void (*commit)(void *);
++  void (*execute)(void *);
++  void (*release)(void *);
++  int (*error)(void *,const char **);
++  void *device;
++} Oidn;
++static Oidn *oidn_open(void) {
++  static Oidn o; static int state;
++  if (state) return state>0 ? &o : NULL;
++  state=-1;
++  const char *lib=getenv("BLOODSHOT_OIDN_LIB");
++  if (!lib || !*lib || !dlopen || !dlsym) return NULL;
++  void *m=dlopen(lib,RTLD_NOW|RTLD_LOCAL);
++  if (!m) { fprintf(stderr,"oidn: %s\n",dlerror()); abort(); }
++  void *(*make)(int)=(void *(*)(int))dlsym(m,"oidnNewDevice");
++  void (*ready)(void *)=(void (*)(void *))dlsym(m,"oidnCommitDevice");
++  o.filter=(void *(*)(void *,const char *))dlsym(m,"oidnNewFilter");
++  o.image=(void (*)(void *,const char *,void *,int,size_t,size_t,size_t,size_t,size_t))dlsym(m,"oidnSetSharedFilterImage");
++  o.flag=(void (*)(void *,const char *,bool))dlsym(m,"oidnSetFilterBool");
++  o.commit=(void (*)(void *))dlsym(m,"oidnCommitFilter");
++  o.execute=(void (*)(void *))dlsym(m,"oidnExecuteFilter");
++  o.release=(void (*)(void *))dlsym(m,"oidnReleaseFilter");
++  o.error=(int (*)(void *,const char **))dlsym(m,"oidnGetDeviceError");
++  if (!make || !ready || !o.filter || !o.image || !o.flag || !o.commit || !o.execute || !o.release || !o.error) abort();
++  o.device=make(1); // OIDN_DEVICE_TYPE_CPU
++  if (!o.device) abort();
++  ready(o.device);
++  state=1;
++  return &o;
++}
++static bool oidn_filter(const Exposure *e) {
++  Oidn *o=oidn_open();
++  if (!o || e->cropped || !e->guide) return false;
++  size_t n=(size_t)e->width*e->height;
++  float *b=malloc(n*12*sizeof(float));
++  if (!b) return false;
++  float *col=b,*alb=b+3*n,*nor=b+6*n,*done=b+9*n;
++  for (size_t j=0;j<n;j++) {
++    V4 v=e->output[j];
++    if (e->has_glossy && e->glossy) v+=e->glossy[j];
++    const Guide *g=&e->guide[j];
++    bool hit=g->id!=UINT32_MAX;
++    for (int k=0;k<3;k++) {
++      col[3*j+k]=v[k];
++      alb[3*j+k]=hit ? sat(g->tint[k]) : 0.f;
++      nor[3*j+k]=hit && isfinite(g->normal[k]) ? g->normal[k] : 0.f;
++    }
++  }
++  void *f=o->filter(o->device,"RT");
++  const char *names[4]={"color","albedo","normal","output"};
++  float *planes[4]={col,alb,nor,done};
++  for (int k=0;k<4;k++) o->image(f,names[k],planes[k],3,e->width,e->height,0,0,0); // OIDN_FORMAT_FLOAT3
++  o->flag(f,"hdr",true);
++  o->commit(f);
++  o->execute(f);
++  o->release(f);
++  const char *why=NULL;
++  if (o->error(o->device,&why)) { fprintf(stderr,"oidn: %s\n",why ? why : "failed"); abort(); }
++  for (size_t j=0;j<n;j++) e->output[j]=(V4){done[3*j],done[3*j+1],done[3*j+2],e->output[j].w};
++  free(b);
++  return true;
++}
+ void pt_filter(const Exposure *e,V4 *tmp) {
+   if (e->denoised) return;
+   size_t n=(size_t)e->width*e->height;
+   if (e->denoised_out) { memcpy(e->output,e->denoised_out,n*sizeof(V4)); return; }
++  if (oidn_filter(e)) return;
+   const float *c=e->world->c;
+   unsigned passes=(unsigned)c[BS_CAM_DENOISE_PASSES];
+   bool split=e->has_glossy && e->glossy!=NULL;

@@ -5,14 +5,23 @@ namespace bloodshot.keys
 
 priv const FPS: u32 = 30u32
 priv const BEAT: f32 = 0.5
-/// "3 Strikes" by Terror Jr goes at 107 BPM: 537 frames for 32 beats.
-priv const LONG_MS: u64 = 17900
+/// "3 Strikes" by Terror Jr goes at 107 BPM: 671 frames for 40 beats.
+priv const LONG_MS: u64 = 22367
 priv const PACE: f32 = 1.11875
 /// Where the phone comes in, and where the wall is back.
 priv const PHONE_S: f32 = 4.0
 priv const END_S: f32 = 14.0
 /// When the phone is seen whole, after three looks at its back from near.
 priv const WHOLE_S: f32 = 7.5
+
+/// From where the phone comes in, up to here, everything goes at half the pace: it is there to be looked at.
+priv const SLOW_END: f32 = 8.0
+/// When something is to be seen, from when it is in the story; and the other way round.
+priv fn seen_at(s: f32) -> f32 { s + ui.clamp01((s - PHONE_S) / (SLOW_END - PHONE_S)) * (SLOW_END - PHONE_S) }
+priv fn told_at(r: f32) -> f32 {
+    let long = 2.0 * (SLOW_END - PHONE_S)
+    r - ui.clamp01((r - PHONE_S) / long) * long * 0.5
+}
 
 priv fn p3(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
 
@@ -235,6 +244,8 @@ pub struct Wall {
     priv card: bloodshot.MeshId
     priv shots: [bloodshot.Map3D; 4]
     priv words: [f32; 7]
+    /// With a denoiser that knows what it looks at, the words on the phone stay sharp too.
+    priv clean: bool
 }
 
 // ---- When things happen ----
@@ -506,6 +517,9 @@ priv fn lights(w: Wall, mut s: bloodshot.Scene3D, t: f32) {
         // Near by: a long lamp that goes past, for its shine in the glass, and a wide soft one.
         let u = t - PHONE_S
         let at = p3(0.0, 0.0 - 0.1, 0.0)
+        // It comes out of the dark: first the lamp that goes past, then the rest.
+        let day = if t < 5.0 { ui.clamp01((u - 0.12) / 0.55) } else { 1.0 }
+        let rest = day * day * (3.0 - 2.0 * day)
         if t >= 6.5 && t < 7.0 {
             // The side by itself: a narrow lamp over it, so that each button has a bright edge and a dark one.
             s.area_light(w.card, p3(0.0 - 1.7, 3.0, 0.5), at, up, 1.0, 1.0, p3(120.0, 120.0, 118.0))
@@ -513,10 +527,10 @@ priv fn lights(w: Wall, mut s: bloodshot.Scene3D, t: f32) {
             s.area_light(w.card, p3(1.6, 2.2, 3.2), at, up, 1.2, 1.2, p3(60.0, 60.0, 60.0))
             return
         }
-        s.area_light(w.card, p3(0.0 - 2.4 + 0.9 * u, 2.6, 2.6), at, up, 0.5, 3.4, p3(145.0, 145.0, 142.0))
-        s.area_light(w.card, p3(3.2, 0.8, 1.6), at, up, 1.4, 4.0, p3(130.0, 131.0, 135.0))
+        s.area_light(w.card, p3(0.0 - 2.4 + 0.9 * u - 1.6 * (1.0 - rest), 2.6, 2.6), at, up, 0.5, 3.4, p3(145.0, 145.0, 142.0))
+        s.area_light(w.card, p3(3.2, 0.8, 1.6), at, up, 1.4, 4.0, p3(130.0, 131.0, 135.0).mul(rest))
         // Not while the ring is seen: it would lie right across the glass.
-        if t < 5.0 || t >= 6.0 { s.area_light(w.card, p3(0.0 - 0.8, 0.0 - 3.6, 1.4), at, up, 3.0, 0.7, p3(95.0, 95.0, 93.0)) }
+        if t < 5.0 || t >= 6.0 { s.area_light(w.card, p3(0.0 - 0.8, 0.0 - 3.6, 1.4), at, up, 3.0, 0.7, p3(95.0, 95.0, 93.0).mul(rest)) }
         // What the name is bright from.
         if t >= 7.0 { s.area_light(w.card, p3(0.0 - 1.5, 0.75, 2.9), p3(0.0 - 0.33, 0.0 - 1.0, 0.0), up, 1.3, 0.7, p3(60.0, 60.0, 59.0)) }
         return
@@ -560,12 +574,12 @@ priv fn shaken(t: f32) -> bloodshot.Camera3D { let c = camera(t); let k = knock(
 impl bloodshot.Painter for Wall {
     fn draw(w: Wall, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
         v.stack("film", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
-            let t = bloodshot.secs(sample.t_ns) / PACE
-            let over = open_for(t, stage.shutter_s / PACE)
+            let t = told_at(bloodshot.secs(sample.t_ns) / PACE)
+            let over = open_for(t, stage.shutter_s / PACE * if t >= PHONE_S && t < SLOW_END { 0.5 } else { 1.0 })
             let phone = t >= PHONE_S && t < END_S
             stage.scene3d.begin_shutter(shaken(t), shaken(t + over), bloodshot.Trace3D {
-                spp: if phone && t < 8.37 { 20u32 } else { 14u32 }, bounces: if phone && t < WHOLE_S { 7u32 } else { 4u32 }, sample_key: .Some(7u64), // It would soften the words on the phone, so only as long as that shows its back.
-                denoise_passes: if phone && t >= 8.37 { 0u32 } else if phone { 2u32 } else { 3u32 }, coverage_filter: 0.6
+                spp: if phone && t < 8.37 { if w.clean { 16u32 } else { 20u32 } } else if w.clean { 10u32 } else { 14u32 }, bounces: if phone && t < WHOLE_S { 7u32 } else { 4u32 }, sample_key: .Some(7u64), // It would soften the words on the phone, so only as long as that shows its back.
+                denoise_passes: if phone && t >= 8.37 && !w.clean { 0u32 } else if phone { 2u32 } else { 3u32 }, coverage_filter: 0.6
                 environment: if phone { p3(0.010, 0.008, 0.009) } else { p3(0.012, 0.012, 0.014) }, exposure: 1.0
             })
             lights(w, mut stage.scene3d, t)
@@ -590,24 +604,44 @@ impl bloodshot.Painter for Wall {
 
 // ---- What there is to hear ----
 
-priv fn at_ns(s: f32) -> u64 { (s * PACE * 1000.0).to_u64() * 1000000 }
+priv fn at_ns(s: f32) -> u64 { (seen_at(s) * PACE * 1000.0).to_u64() * 1000000 }
 
 /// With a song over it, only the keys and the cuts are to be heard.
 priv fn music(alone: bool) -> audio.Buffer {
     let score = audio.Score.new(audio.Groove.straight(120.0 / PACE.to_f64()), audio.Key.d_minor(), bloodshot.ms(LONG_MS))
     let kit = audio.Rack.braun_kit().tight(0.8)
-    // The red key starts the music: a few notes after it, then a beat to walk to, then all of it.
-    score.boom(audio.BoomSpec { at_ns: at_ns(0.5), midi: 38.0, vel: 0.62, decay_ms: 620.0, punch: 0.5, grit: 0.1, room: 0.3 })
-    score.boom(audio.BoomSpec { at_ns: at_ns(END_S), midi: 38.0, vel: 0.8, decay_ms: 1300.0, punch: 0.4, grit: 0.1, room: 0.5 })
+    let glass = audio.Rack.glass_fm_pluck().warm(0.75)
+    score.space(2.6, 24.0, 0.55, 1.1)
+    // A key, a few notes, and then nothing at all: the phone comes in on the silence.
+    score.boom(audio.BoomSpec { at_ns: at_ns(0.5), midi: 38.0, vel: 0.55, decay_ms: 620.0, punch: 0.5, grit: 0.05, room: 0.3 })
+    score.boom(audio.BoomSpec { at_ns: at_ns(PHONE_S), midi: 34.0, vel: 1.0, decay_ms: 1900.0, punch: 0.75, grit: 0.12, room: 0.7 })
+    score.boom(audio.BoomSpec { at_ns: at_ns(8.1), midi: 38.0, vel: 0.85, decay_ms: 900.0, punch: 0.7, grit: 0.1, room: 0.4 })
+    score.boom(audio.BoomSpec { at_ns: at_ns(END_S), midi: 38.0, vel: 0.9, decay_ms: 2000.0, punch: 0.5, grit: 0.05, room: 0.6 })
     if alone {
-    score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 1u32, 1u32, "....1..5..3.5...", "....6..4..4.5...", 4)
-    score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 8u32, 8u32, "1..5..3.........", "7..5..5.........", 4)
-    score.drums(kit, .Kick, 2u32, 2u32, "x...x...x...x...", "7...7...7...7...")
-    score.drums(kit, .Kick, 3u32, 7u32, "x...x...x...x...", "9...8...9...8...")
-    score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 2u32, 2u32, "1...5...3...5...", "5...4...5...4...", 4)
-    score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 3u32, 7u32, "1..5..3...5.7.3.", "6..5..5...4.5.4.", 4)
-    score.bass(audio.Rack.warm_analog_sub(), 3u32, 7u32, "1~~~....1~~.3~..", "8.......7...7...", 2, 12.0)
-    score.riser_ns(audio.Rack.tension_riser(), at_ns(3.0), at_ns(4.0), 0.0 - 16.0)
+    score.pluck(glass, 1u32, 1u32, "....1.....5.....", "....6.....5.....", 4)
+    score.pluck(glass, 2u32, 2u32, "3.....7...5.....", "6.....5...4.....", 4)
+    score.swell(audio.SwellCue { end_ns: at_ns(PHONE_S), len_ns: 480000000, midi: 46.0, gain_db: 0.0 - 17.0, breath: 0.7 })
+    // Near by: room to look. A chord for each two bars, a clap on the three, and the sub under it.
+    for (at, root) in [(4.0f32, 6i32), (6.0, 3), (7.0, 7)] { score.glass_chord_ns(glass, at_ns(at), audio.Chord.open_studio(audio.Key.d_minor(), root, 3), 0.42, 30.0, 2.2, 7.0, 26.0) }
+    score.pluck(glass, 3u32, 4u32, "......3...5...8.", "......5...4...4.", 4)
+    score.pluck(glass, 5u32, 5u32, "......3...5...7.", "......5...4...5.", 4)
+    score.pluck(glass, 6u32, 6u32, "......5...7.....", "......5...6.....", 4)
+    score.drums(kit, .Clap, 3u32, 6u32, "........x.......", "........5.......")
+    score.drums(kit, .ClosedHat, 5u32, 5u32, "..x...x...x...x.", "..3...3...3...4.")
+    score.drums(kit, .Kick, 5u32, 5u32, "x.........x.....", "7.........6.....")
+    score.drums(kit, .Kick, 6u32, 6u32, "x...............", "7...............")
+    score.bass(audio.Rack.warm_analog_sub(), 5u32, 5u32, "3~~~~~~~~~3~....", "7.........6.....", 2, 12.0)
+    // It turns round, and all of it plays.
+    score.drums(kit, .Kick, 7u32, 9u32, "x...x...x...x...", "9...7...9...7...")
+    score.drums(kit, .Clap, 7u32, 9u32, "....x.......x...", "....7.......7...")
+    score.drums(kit, .ClosedHat, 7u32, 9u32, "..x...x...x...x.", "..4...5...4...5.")
+    score.bass(audio.Rack.warm_analog_sub(), 7u32, 7u32, "1~~..1~~1~~..1~.", "8....6..8....6..", 2, 12.0)
+    score.bass(audio.Rack.warm_analog_sub(), 8u32, 8u32, "6~~..6~~6~~..6~.", "8....6..8....6..", 1, 12.0)
+    score.bass(audio.Rack.warm_analog_sub(), 9u32, 9u32, "3~~..3~~7~~..7~.", "8....6..8....6..", 1, 12.0)
+    score.pluck(glass, 7u32, 7u32, "1..5..8.7..5..3.", "7..5..6.5..5..4.", 4)
+    score.pluck(glass, 8u32, 8u32, "6..3..8.6..3..5.", "7..5..6.5..5..4.", 4)
+    score.pluck(glass, 9u32, 9u32, "3..5..7.7..5....", "7..5..6.6..5....", 4)
+    score.glass_chord_ns(glass, at_ns(END_S), audio.Chord.open_studio(audio.Key.d_minor(), 1, 3), 0.6, 8.0, 3.0, 7.0, 34.0)
     }
     let hard = audio.Rack.hardware_foley()
     for (c, _, beat) in PRESSED {
@@ -615,7 +649,8 @@ priv fn music(alone: bool) -> audio.Buffer {
         score.cue_ns(hard, .FoleyThock, at_ns(beat * BEAT), 0.0 - 1.0, 0.0 - 1.0, pan)
         score.cue_ns(hard, .FoleySwitch, at_ns(beat * BEAT + 0.1), 0.0 - 12.0, 2.0, pan)
     }
-    for cut in [5.0f32, 6.0, 6.5, 7.0, 7.5, 8.1, 9.5, 11.0, 12.5] { score.cue_ns(hard, .FoleySwoosh, at_ns(cut), 0.0 - 8.0, 0.0, 0.0) }
+    // Air that is drawn in up to a cut, and stops there.
+    for cut in [5.0f32, 6.0, 6.5, 7.0, 7.5, 8.55, 9.5, 11.0, 12.5] { score.swell(audio.SwellCue { end_ns: at_ns(cut), len_ns: 380000000, midi: 58.0, gain_db: 0.0 - 11.0, bright: 0.55, breath: 1.0, t60_s: 1.2 }) }
     score.bounce(audio.KitBank.empty())
 }
 
@@ -667,7 +702,7 @@ priv fn build(sound: bool) -> Result<bloodshot.Scene<Wall>, bloodshot.Error> nee
             seam: g.add(bloodshot.Mesh3D.slab_segs(p3(0.010, 3.4 * DOT, THICK - 0.030), 0.0, 0)), printed, worn, mote: g.add(bloodshot.Mesh3D.disc(1.0, 8))
             ring: g.add(round([(0.104, 0.0), (0.104, 0.004), (0.1035, 0.0046), (0.1018, 0.0046), (0.1013, 0.004), (0.1013, 0.0)]))
             eye: g.add(round([(0.026, 0.0), (0.026, 0.002), (0.0, 0.002)]))
-            screen: g.add(screen_mesh()), card: g.add(bloodshot.Mesh3D.panel()), shots, words
+            screen: g.add(screen_mesh()), card: g.add(bloodshot.Mesh3D.panel()), shots, words, clean: !(std.sys.Env.var("BLOODSHOT_OIDN_LIB") ?? "").is_empty()
         }
         let seq = bloodshot.Seq.new()
         for (name, s) in [("Red", 0.0f32), ("Wall", 2.0), ("Phone", PHONE_S), ("End", END_S)] { seq.seek(at_ns(s)); let _ = seq.beat(name) }

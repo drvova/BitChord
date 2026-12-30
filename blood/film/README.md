@@ -1,6 +1,6 @@
 # Keys, a film
 
-18 seconds, 9:16, 107 BPM: the keys of the player as real things, then the app itself. It is made with
+22 seconds, 9:16, 107 BPM: the keys of the player as real things, then the app itself. It is made with
 [Bloodshot](https://github.com/anomalyco/bloodshot), which has its own version of Blood, so it isn't part of this workspace.
 
 Copy `keys.blood` to `src/examples/flagship/` in a checkout of Bloodshot, and there:
@@ -8,6 +8,18 @@ Copy `keys.blood` to `src/examples/flagship/` in a checkout of Bloodshot, and th
     ./scripts/bloodshot build keys
     KEYS_SCREENS=…/blood/film/screens KEYS_TEXTURES=FOLDER ./target/keys --lint
     KEYS_SCREENS=…/blood/film/screens KEYS_TEXTURES=FOLDER ./target/keys --render keys.mp4
+
+## The best picture
+
+Bloodshot has [Open Image Denoise](https://www.openimagedenoise.org) on a Mac only. `oidn.patch` (`git apply` it before the
+build) gives it to the CPU renderer on Linux as well, for when `BLOODSHOT_OIDN_LIB` names `libOpenImageDenoise.so.2`; the
+one in the Python package `pyoidn` will do. Then `render.sh` makes every frame, and goes on where it stopped:
+
+    KEYS_SONG= ./target/keys --audio-out keys.wav
+    KEYS_WAV=$PWD/keys.wav BLOODSHOT_OIDN_LIB=… ./render.sh BLOODSHOT FRAMES
+    ffmpeg -framerate 30 -i FRAMES/f%d.png -i keys.wav -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" \
+        -c:v libx264 -preset slow -crf 13 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a aac -b:a 320k \
+        -movflags +faststart keys.mp4
 
 `screens/` has four pictures the app drew of itself, with made-up songs.
 
@@ -36,3 +48,4 @@ isn't in this repository, because part of it comes from pictures that are free t
 
 The cuts fall on the beats of "3 Strikes" by Terror Jr (107 BPM), which isn't in here either. With `KEYS_SONG=1` the film has
 only the sounds of its keys and cuts, to put the song over; without it, it has a score of its own.
+The phone comes in 4.5 seconds in, on a downbeat after a beat of silence: that is where the song's drop goes.

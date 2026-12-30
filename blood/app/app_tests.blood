@@ -867,6 +867,7 @@ test "app: a remote reaches everything, moves a band only while holding it, and 
         let s = bitchord.app.State.new("/nowhere", "")
         s.tv = true
         s.tab = .Equalizer
+        s.tone.pad = false
         let scene = drawn(s, (960.0, 540.0))
         let p = bitchord.app.phone_with(move s)
         settle(mut p, mut scene)
@@ -874,6 +875,8 @@ test "app: a remote reaches everything, moves a band only while holding it, and 
         press(mut p, mut scene, .Enter)
         assert !p.state.eq_on
         press(mut p, mut scene, .Enter)
+        // Past the choice of how to set it.
+        press(mut p, mut scene, .Down)
         press(mut p, mut scene, .Down)
         let on_band = scene.focused()
         press(mut p, mut scene, .Enter)
@@ -887,6 +890,10 @@ test "app: a remote reaches everything, moves a band only while holding it, and 
         press(mut p, mut scene, .Down)
         assert scene.focused() != on_band
         for _ in 0..40 { press(mut p, mut scene, .Down) }
+        // The balance is last, and moves sideways.
+        press(mut p, mut scene, .Right)
+        assert p.state.tone.lean > 0
+        press(mut p, mut scene, .Up)
         press(mut p, mut scene, .Enter)
         let all = bitchord.eq.presets()
         assert bitchord.eq.matching_preset(p.state.bands) == .Some(all.len() - 1)

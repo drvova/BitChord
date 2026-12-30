@@ -111,6 +111,7 @@ pub fn State.say(mut s: State, text: str) { s.toast = text.clone(); s.toast_left
 fn open_menu(mut s: State, song: Option<u64>, from: From) {
     if song is .Some(i) { if i >= s.songs.len() { return } }
     s.sheet = false
+    s.choir.sheet = false
     s.menu = Menu { on: true, song, from, part: if song is .None { .List } else { .Song } }
 }
 fn close_menu(mut s: State) { s.menu = Menu {} }

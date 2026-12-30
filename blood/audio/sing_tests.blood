@@ -1,0 +1,87 @@
+/// Karaoke, on the model that is part of the app where there is one, and without.
+namespace bitchord.audio_tests
+
+priv const PARTS: [f32; 4] = [1.0f32, 1.0f32, 1.0f32, 0.0f32]
+
+/// Until karaoke says one of these.
+priv fn until(bits: u32) needs { bitchord.audio.Player, std.sys.Clock } {
+    for _ in 0..4000 {
+        if bitchord.audio.Player.sings() & bits != 0 { return }
+        std.time.sleep(std.time.millis(5))
+    }
+    assert false
+}
+priv fn next_second() -> Vec<f32> needs { bitchord.audio.Player } {
+    let out: Vec<f32> = Vec.filled(RATE * 2, 0.0f32)
+    bitchord.audio.Player.render(mut out)
+    out
+}
+
+/// Part of the player's test, for there is one player. `low` is a song in mono.
+fn sung_along(dir: str, low: str) needs { bitchord.audio.Player, std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
+    let sung = std.path.join(dir, "sung.wav")
+    std.sys.Fs.write(sung, sides([60.0, 1000.0, 2500.0], [60.0, 1000.0, 3500.0], 12.0))?
+    assert bitchord.audio.load(false, sung, 0.0) is .Some(_)
+    bitchord.audio.Player.play(true)
+    let _ = heard(1000.0, 0.5)
+    // By pretending: all above 2 kHz is the voice.
+    bitchord.audio.Player.hear_pretend(120.0, 0.0, 1.0)
+    bitchord.audio.Player.sing(true, PARTS)
+    until(8)
+    let before = bitchord.audio.now().position
+    let _ = heard(1000.0, 0.5)
+    // It goes without a jump, and the clock with it.
+    assert std.f64.abs(bitchord.audio.now().position - before - 0.5) < 0.001
+    let alone = next_second()
+    assert std.f64.abs(tone(alone, 1000.0) - 0.2) < 0.005 && std.f64.abs(tone(alone, 60.0) - 0.2) < 0.005
+    assert tone(alone, 2500.0) < 0.005
+    // Up again, and it is there again; and off, with nothing lost or said twice.
+    bitchord.audio.Player.sing(true, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let _ = heard(1000.0, 0.5)
+    assert std.f64.abs(tone(next_second(), 2500.0) - 0.2) < 0.005
+    bitchord.audio.Player.sing(false, PARTS)
+    assert bitchord.audio.Player.sings() == 0
+    let off = next_second()
+    assert std.f64.abs(tone(off, 2500.0) - 0.2) < 0.005 && std.f64.abs(tone(off, 1000.0) - 0.2) < 0.005
+    // Elsewhere in the song, to its end: it is as long as ever.
+    bitchord.audio.Player.sing(true, PARTS)
+    bitchord.audio.Player.seek(10.0)
+    until(8)
+    let rest: Vec<f32> = Vec.filled(RATE * 2 * 3, 0.0f32)
+    bitchord.audio.Player.render(mut rest)
+    assert bitchord.audio.now().ended && std.f64.abs(bitchord.audio.now().position - 12.0) < 0.001
+    let last = RATE * 2 * 2
+    assert tone(rest[0..RATE * 2], 2500.0) < 0.02 && rest[last..rest.len()].all(|x| x == 0.0)
+    assert std.f64.abs(tone(rest[last - 9600..last], 1000.0) - 0.2) < 0.02
+    bitchord.audio.Player.sing(false, PARTS)
+    bitchord.audio.Player.hear_pretend(0.0, 0.0, 0.0)
+    if bitchord.audio.Player.hears() == 0 { return }
+
+    // With the model, or without: then a voice in the middle goes, and what is on one side stays, and so does the bass.
+    assert bitchord.audio.load(false, sung, 0.0) is .Some(_)
+    bitchord.audio.Player.play(true)
+    bitchord.audio.Player.sing(true, PARTS)
+    until(8 | 16)
+    if bitchord.audio.Player.sings() & 16 == 0 { bitchord.audio.Player.sing(false, PARTS); return }
+    bitchord.audio.Player.sing(false, PARTS)
+    let _ = heard(1000.0, 0.5)
+    assert std.f64.abs(heard(1000.0, 0.5) - 0.2) < 0.01
+    bitchord.audio.Player.sing(true, PARTS)
+    let _ = heard(1000.0, 0.5)
+    let middle = next_second()
+    assert tone(middle, 1000.0) < 0.01 && std.f64.abs(tone(middle, 2500.0) - 0.2) < 0.01
+    assert std.f64.abs(tone(middle, 60.0) - 0.2) < 0.01 && tone(middle, 3500.0) < 0.01
+    // What is said to be heard is what is heard: 2048 frames behind.
+    assert std.f64.abs(bitchord.audio.now().position - (2.5 - 2048.0 / 48000.0)) < 0.001
+    // Hardly turned down, it changes nothing.
+    bitchord.audio.Player.sing(true, [1.0f32, 1.0f32, 1.0f32, 0.999f32])
+    let _ = heard(1000.0, 0.5)
+    assert std.f64.abs(heard(1000.0, 1.0) - 0.2) < 0.005
+    // A song in mono is all in the middle, and is left alone.
+    bitchord.audio.Player.sing(true, PARTS)
+    assert bitchord.audio.load(false, low, 0.0) is .Some(_)
+    bitchord.audio.Player.play(true)
+    let _ = heard(400.0, 1.0)
+    assert std.f64.abs(heard(400.0, 0.5) - 0.25) < 0.01
+    bitchord.audio.Player.sing(false, PARTS)
+}

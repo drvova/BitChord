@@ -55,8 +55,17 @@ pub extern service Player {
     fn level(waiting: bool, gain: f32) = "bc_audio_level"
     /// How fast songs go, from 0.5 to 2 at the same pitch, and whether silences are left out.
     fn pace(speed: f64, skip: bool) = "bc_audio_pace"
-    /// How much of the singing is taken out, from 0 to 1, and whether the sound is made wider.
-    fn shape(cut: f32, wide: bool) = "bc_audio_shape"
+    /// Whether the sound is made wider.
+    fn widen(wide: bool) = "bc_audio_widen"
+    /// Karaoke: how loud the drums, the bass, the rest and the voice are, from 0 to 1.
+    fn sing(on: bool, level: [f32]) = "bc_audio_sing"
+    /// Where the larger model is, that tells them all apart, or ""; and whether it was too slow here before.
+    fn sing_model(path: [u8], slow: bool) = "bc_audio_sing_model"
+    /// Whether this machine may be fast enough for it.
+    fn sing_strong() -> bool = "bc_audio_sing_strong"
+    /// What karaoke is doing: 1 it has all four parts, 2 the larger model was too slow, 4 it isn't ready for this place yet, 8 it is,
+    /// 16 there are no models and the middle is turned down instead, 32 it can't read this song.
+    fn sings() -> u32 = "bc_audio_sings"
     fn state(mut position: f64, mut duration: f64, mut handovers: u32) -> u32 = "bc_audio_state"
     /// What the song is and how it leaves: see `facts`.
     fn facts(mut out: [u32]) = "bc_audio_facts"

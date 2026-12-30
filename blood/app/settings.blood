@@ -22,7 +22,7 @@ pub const NAPS: [u64; 6] = [5, 15, 30, 45, 60, 90]
 priv fn bit(on: bool) -> str { if on { "1" } else { "0" } }
 /// The settings that came after the first ones, each by its name.
 fn State.save_more(s: State) -> str {
-    " speed=${(s.speed * 100.0).to_u64()} skip=${bit(s.skip)} fade=${s.fade} level=${bit(s.level)} lean=${bit(s.lean)} lean-mobile=${bit(s.lean_mobile)} history=${bit(s.keeps)} tell=${bit(s.tells)} light=${bit(s.light)} wide=${bit(s.wide)} updates=${bit(s.updates)} covers=${bit(s.film.on)} covers-mobile=${bit(s.film.mobile)} videos=${bit(s.clip.on)} videos-mobile=${bit(s.clip.mobile)} videos-fill=${bit(s.clip.fills)} saves-wifi=${bit(s.away.wifi_only)}${if s.story.genres { "" } else { " genres=0" }}${if s.card.logo { "" } else { " card-logo=0" }}${if s.exact.on { " exact=1" } else { "" }}${if s.tongue.is_empty() { "" } else { " tongue=${s.tongue}" }}${if s.speech.is_empty() { "" } else { " speech=${s.speech}" }}${s.save_choices()}${s.save_words()}${s.save_orders()}${s.save_tone()}"
+    " speed=${(s.speed * 100.0).to_u64()} skip=${bit(s.skip)} fade=${s.fade} level=${bit(s.level)} lean=${bit(s.lean)} lean-mobile=${bit(s.lean_mobile)} history=${bit(s.keeps)} tell=${bit(s.tells)} light=${bit(s.light)} wide=${bit(s.wide)} updates=${bit(s.updates)} covers=${bit(s.film.on)} covers-mobile=${bit(s.film.mobile)} videos=${bit(s.clip.on)} videos-mobile=${bit(s.clip.mobile)} videos-fill=${bit(s.clip.fills)} saves-wifi=${bit(s.away.wifi_only)}${if s.story.genres { "" } else { " genres=0" }}${if s.card.logo { "" } else { " card-logo=0" }}${if s.exact.on { " exact=1" } else { "" }}${if s.tongue.is_empty() { "" } else { " tongue=${s.tongue}" }}${if s.speech.is_empty() { "" } else { " speech=${s.speech}" }}${s.save_choices()}${s.save_words()}${s.save_orders()}${s.save_tone()}${s.save_choir()}"
 }
 fn State.restore_more(mut s: State, saved: str) {
     for part in saved.trim().split(" ") {
@@ -30,6 +30,7 @@ fn State.restore_more(mut s: State, saved: str) {
         if at == part.len() { continue }
         if part[0..at] == "speech" { let to = part[at + 1..part.len()].clone(); if !bitchord.phrases.name(to).is_empty() { s.speech = to; attune(mut s) }; continue }
         if part[0..at] == "tone" { s.restore_tone(part[at + 1..part.len()]); continue }
+        if part[0..at] == "karaoke" { s.restore_choir(part[at + 1..part.len()]); continue }
         if part[0..at] == "tongue" { let to = part[at + 1..part.len()].clone(); if !bitchord.translate.name(to).is_empty() { s.tongue = to }; continue }
         let n = std.num.parse_u64(part[at + 1..part.len()]) ?? 1000
         match part[0..at] {
@@ -73,8 +74,8 @@ fn set_pace(mut s: State) needs { bitchord.audio.Player } {
     bitchord.audio.Player.pace(if alone { s.speed } else { 1.0 }, s.skip && alone)
 }
 
-/// Takes the voice out, and makes the sound wider, as those are set.
-fn shape(s: State) needs { bitchord.audio.Player } { bitchord.audio.Player.shape(if s.sing { 1.0 } else { 0.0 }, s.wide) }
+/// Makes the sound wider, as that is set.
+fn shape(s: State) needs { bitchord.audio.Player } { bitchord.audio.Player.widen(s.wide) }
 
 /// Levels a song that was just put on a deck.
 fn set_level(s: State, waiting: bool, song: u64) needs { bitchord.audio.Player } { bitchord.audio.Player.level(waiting, s.gain_of(song)) }

@@ -81,7 +81,7 @@ pub fn State.nerd_line(s: State) -> str {
 priv fn changed_by(s: State) -> str {
     let f = s.details.facts
     if s.straight() { return "" }
-    if s.sing { "The voice is taken out" }
+    if s.sing { "Karaoke" }
     else if s.eq_on && !s.flat() { "Equalizer" }
     else if s.wide { "Spatial sound" }
     else if s.level && (if s.song() is .Some(i) { s.gain_of(i) != 1.0 } else { false }) { "Same loudness for all songs" }

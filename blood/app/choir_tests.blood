@@ -1,0 +1,56 @@
+/// Fetching karaoke's larger model, from a server that is there and has something else.
+namespace bitchord.app_tests
+
+/// Sends parts of nothing but zeros, each as long as was asked for.
+layer Zeros: bitchord.net.Net {
+    fn start(url: str, _body: str, who: str) -> u32 {
+        // The app asks for this and that besides.
+        if !url.starts_with("https://github.com/TeamBitChord/BitChord/releases/") { return 0 }
+        let lines = who.split("\n")
+        let ends = lines[lines.len() - 1].split("-")
+        ((std.num.parse_u64(ends[1]) ?? 0) + 1 - (std.num.parse_u64(ends[0]) ?? 0)).to_u32()
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let body = std.bytes.of_str(bitchord.addon.say(bitchord.addon.Said { status: 206, whole: 26844182 }))
+        body.append_cloned(Vec.filled(id.to_u64(), 0u8))
+        .Back { body }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+
+test "app: karaoke's larger model is only taken when it is the right one, and can be called off" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-choir")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        assert bitchord.audio.Player.open(false) == 1
+        let s = bitchord.app.State.new(dir.path(), std.path.join(dir.path(), "settings"))
+        provide { Zeros } {
+            send(mut s, .Choir { to: .Fetch })
+            for _ in 0..3 { send(mut s, .Tick) }
+            assert s.choir.busy() && s.toast.is_empty()
+            send(mut s, .Choir { to: .Drop })
+            send(mut s, .Tick)
+            assert !s.choir.busy() && s.toast.is_empty()
+            send(mut s, .Choir { to: .Fetch })
+            for _ in 0..8 { send(mut s, .Tick) }
+            assert !s.choir.busy() && !s.choir.whole && s.toast.starts_with("The model didn't come")
+        }
+        // Nobody there: it tries a few times and says so.
+        provide { Offline } {
+            s.toast = ""
+            send(mut s, .Choir { to: .Fetch })
+            for _ in 0..4 { send(mut s, .Tick) }
+            assert !s.choir.busy() && !s.toast.is_empty()
+            // The mic turns it on, and a part that is out comes back.
+            send(mut s, .Choir { to: .Sheet })
+            assert s.sing && s.choir.sheet && !s.choir.four()
+            send(mut s, .Choir { to: .Mute { part: 0 } })
+            assert s.choir.level[0] == 0
+            send(mut s, .Choir { to: .Mute { part: 0 } })
+            assert s.choir.level[0] == 100
+            send(mut s, .Sing)
+            assert !s.sing
+        }
+    } }
+}

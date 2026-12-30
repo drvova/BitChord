@@ -54,7 +54,7 @@ pub fn State.straight_name(s: State) -> str {
 pub fn State.exact_line(s: State) -> str {
     let e = s.exact.now
     match e.why {
-        .Off => "Sends songs to a USB DAC as they are, at their own rate and depth. It switches off the equalizer, equal loudness, spatial sound, taking the voice out, speed, skipping silence, crossfades, Automix and BitChord's volume: the DAC gets the music at full volume."
+        .Off => "Sends songs to a USB DAC as they are, at their own rate and depth. It switches off the equalizer, equal loudness, spatial sound, karaoke, speed, skipping silence, crossfades, Automix and BitChord's volume: the DAC gets the music at full volume."
         .NoDac => "No USB DAC is plugged in, so songs play as usual."
         .Plays => "${e.name} · ${rate_name(e.rate)} · ${e.bits}-bit. ${if e.own == 0 { "Not bit-perfect: this song isn't lossless, so its sound is rounded to whole numbers, once." } else if e.own < e.bits { "Bit-perfect: the song's ${e.own} bits, and zeros after them." } else { "Bit-perfect." }} The rest of these settings, down to the speed, has no part in it."
         .Waits => "Songs go to ${e.name} as they are."

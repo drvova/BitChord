@@ -24,8 +24,8 @@
 
 enum {
     ORT_MESSAGE = 2, ORT_ENV = 3, ORT_NO_TELEMETRY = 6, ORT_SESSION = 8, ORT_RUN = 9, ORT_OPTIONS = 10, ORT_NO_PATTERN = 17,
-    ORT_NO_ARENA = 19, ORT_LEVEL = 23, ORT_THREADS = 24, ORT_TENSOR = 49, ORT_DATA = 51, ORT_COUNT = 64, ORT_SHAPE = 65,
-    ORT_MEMORY = 69, ORT_FREE_STATUS = 93, ORT_FREE_SESSION = 95, ORT_FREE_VALUE = 96, ORT_FREE_SHAPE = 99,
+    ORT_NO_ARENA = 19, ORT_LEVEL = 23, ORT_THREADS = 24, ORT_IN_NAME = 36, ORT_OUT_NAME = 37, ORT_TENSOR = 49, ORT_DATA = 51, ORT_COUNT = 64, ORT_SHAPE = 65,
+    ORT_MEMORY = 69, ORT_GIVE_BACK = 76, ORT_ALLOCATOR = 78, ORT_FREE_STATUS = 93, ORT_FREE_SESSION = 95, ORT_FREE_VALUE = 96, ORT_FREE_SHAPE = 99,
     ORT_FREE_OPTIONS = 100, ORT_CONFIG = 130,
     // The oldest library that will do: 1.17. It gives a table to whoever asks for that one or an older.
     ORT_WANTED = 17, ORT_FLOATS = 1, ORT_ALL = 99, ORT_BASIC = 1, ORT_ERRORS = 3,
@@ -99,8 +99,13 @@ static OrtBase *ort_find(void) {
 #endif
 }
 
-// Only the thread that hears songs is ever in here, one at a time. What it finds stays loaded.
-static bool ort_ready(void) {
+// Two threads load models: the one that hears songs for Automix, and the one of `sing.h`.
+static atomic_flag ort_taken = ATOMIC_FLAG_INIT;
+static void ort_enter(void) { while (atomic_flag_test_and_set(&ort_taken)) ma_sleep(5); }
+static void ort_leave(void) { atomic_flag_clear(&ort_taken); }
+
+// Only for who has entered. What it finds stays loaded.
+static bool ort_there(void) {
     if (atomic_load(&ort.gone)) return false;
     if (ort.memory) return true;
 #ifdef __GLIBC__
@@ -117,21 +122,22 @@ static bool ort_ready(void) {
     return false;
 }
 
+static bool ort_ready(void) {
+    ort_enter();
+    bool ok = ort_there();
+    ort_leave();
+    return ok;
+}
+
 // A model's file as it is, for as long as it is being read.
-typedef struct { const void *at; size_t len; void *keep; } ModelFile;
+typedef struct { const void *at; size_t len; void *keep; bool packed; } ModelFile;
 #ifdef __ANDROID__
 // In android/bridge.c: straight from the APK, where it isn't compressed.
 extern const void *bitchord_model(const char *name, size_t *len, void **keep);
 extern void bitchord_model_done(void *keep);
-static bool model_open(ModelFile *m, const char *name) { m->at = bitchord_model(name, &m->len, &m->keep); return m->at; }
-static void model_close(ModelFile *m) { bitchord_model_done(m->keep); }
-#else
-static bool model_open(ModelFile *m, const char *name) {
-    char path[4096], tail[128];
-    const char *own = getenv("BITCHORD_MODELS");
-    snprintf(tail, sizeof tail, "models/%s", name);
-    if (own) { if (snprintf(path, sizeof path, "%s/%s", own, name) >= (int)sizeof path) return false; }
-    else if (!beside_program(path, sizeof path, tail)) return false;
+#endif
+// One that isn't part of the app, by its whole path.
+static bool model_map(ModelFile *m, const char *path) {
 #ifdef _WIN32
     FILE *f = open_plain((const uint8_t *)path, strlen(path));
     long size = f && !fseek(f, 0, SEEK_END) ? ftell(f) : -1;
@@ -150,21 +156,39 @@ static bool model_open(ModelFile *m, const char *name) {
 #endif
     return m->at;
 }
+static bool model_open(ModelFile *m, const char *name) {
+    if (strchr(name, '/') || strchr(name, '\\')) return model_map(m, name);
+#ifdef __ANDROID__
+    m->at = bitchord_model(name, &m->len, &m->keep);
+    m->packed = true;
+    return m->at;
+#else
+    char path[4096], tail[128];
+    const char *own = getenv("BITCHORD_MODELS");
+    snprintf(tail, sizeof tail, "models/%s", name);
+    if (own) { if (snprintf(path, sizeof path, "%s/%s", own, name) >= (int)sizeof path) return false; }
+    else if (!beside_program(path, sizeof path, tail)) return false;
+    return model_map(m, path);
+#endif
+}
 static void model_close(ModelFile *m) {
+#ifdef __ANDROID__
+    if (m->packed) { bitchord_model_done(m->keep); return; }
+#endif
 #ifdef _WIN32
     free(m->keep);
 #else
     munmap(m->keep, m->len);
 #endif
 }
-#endif
 
 // Reads a model, for `threads` at once: NULL when it isn't there. As `BeatTracker.kt` has it: no block of memory is kept
 // from one run to the next, and once more with fewer liberties when the Android library lacks something for all of them.
 static void *ort_load(const char *name, int threads) {
     ModelFile file = {0};
-    if (!ort_ready() || !model_open(&file, name)) return NULL;
     void *session = NULL;
+    ort_enter();
+    if (!ort_there() || !model_open(&file, name)) { ort_leave(); return NULL; }
     for (int level = ORT_ALL; !session && level; level = level == ORT_ALL ? ORT_BASIC : 0) {
         void *options = NULL;
         if (!ort_ok(ORT(ORT_OPTIONS, void **)(&options))) break;
@@ -174,11 +198,23 @@ static void *ort_load(const char *name, int threads) {
         ort_ok(ORT(ORT_NO_PATTERN, void *)(options));
         // A thread with nothing to do sleeps, instead of asking for work in a circle.
         ort_ok(ORT(ORT_CONFIG, void *, const char *, const char *)(options, "session.intra_op.allow_spinning", "0"));
+        // Beyond two threads some land on slower cores: work is handed out in small pieces, as they come free.
+        if (threads > 2) ort_ok(ORT(ORT_CONFIG, void *, const char *, const char *)(options, "session.dynamic_block_base", "4"));
         if (!ort_ok(ORT(ORT_SESSION, const void *, const void *, size_t, const void *, void **)(ort.env, file.at, file.len, options, &session))) session = NULL;
         ort_free(ORT_FREE_OPTIONS, options);
     }
     model_close(&file);
+    ort_leave();
     return session;
+}
+// What a model calls its first input, or its first output.
+static bool ort_name(void *session, int place, char *out, size_t room) {
+    void *allocator = NULL;
+    char *name = NULL;
+    if (!ort_ok(ORT(ORT_ALLOCATOR, void **)(&allocator)) || !ort_ok(ORT(place, const void *, size_t, void *, char **)(session, 0, allocator, &name)) || !name) return false;
+    bool ok = snprintf(out, room, "%s", name) < (int)room;
+    ort_ok(ORT(ORT_GIVE_BACK, void *, void *)(allocator, name));
+    return ok;
 }
 
 // Runs it over one tensor. Its first `outs` answers are for `ort_answer`, and to be freed. False when it failed.

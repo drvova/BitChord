@@ -204,6 +204,25 @@ BitChord
 
 
 
+Sång
+Trummor
+Bas
+Instrument
+
+
+
+
+
+Karaoke kunde inte läsa den här låten
+
+Förbereder sången
+Stäng
+Karaoke
+
+
+
+
+
 
 
 
@@ -223,7 +242,6 @@ Ingen videoversion hittades för den här låten
 
 Mono
 Stereo
-
 
 
 
@@ -439,7 +457,6 @@ Kunde inte öppna den länken
 
 
 
-Stäng
 Lägg till i spellista
 
 
@@ -488,7 +505,6 @@ Gilla
 Spela nästa
 Lägg till i kö
 Ta bort från kön
-
 Ta bort från den här spellistan
 Starta radio
 
@@ -686,6 +702,7 @@ Knappar för ficklampa och BitChord
 
 
 LISTA
+
 
 Dynamisk
 Manuell

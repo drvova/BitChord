@@ -204,6 +204,25 @@ didn't connect
 doesn't take it
 stopped listening
 didn't come for the sound
+Vocals
+Drums
+Bass
+Instruments
+The model didn't come. Try again later
+Couldn't write that file
+Karaoke has all four parts now
+The DAC gets songs as they are, so karaoke can't change them
+Karaoke doesn't reach the watch
+Karaoke couldn't read this song
+No model can hear this, so what is in the middle of the mix is turned down instead
+Getting the vocals ready
+Close
+Karaoke
+Turn the vocals down
+Stop fetching the model, at {}%
+This device is too slow to tell the drums, the bass and the instruments apart while a song plays.
+Delete the model for drums, bass and instruments (27 MB)
+Drums, bass and instruments too (27 MB)
 Back to the player
 Show the video in full
 videos heading
@@ -226,7 +245,6 @@ Stereo
 {} channels
 {} · {}-bit
 {} · {} kbps
-The voice is taken out
 Equalizer
 Spatial sound
 Same loudness for all songs
@@ -354,7 +372,7 @@ Deleted {}
 {}.{} kHz
 · bit-perfect
 {} · {} · {}-bit{}
-Sends songs to a USB DAC as they are, at their own rate and depth. It switches off the equalizer, equal loudness, spatial sound, taking the voice out, speed, skipping silence, crossfades, Automix and BitChord's volume: the DAC gets the music at full volume.
+Sends songs to a USB DAC as they are, at their own rate and depth. It switches off the equalizer, equal loudness, spatial sound, karaoke, speed, skipping silence, crossfades, Automix and BitChord's volume: the DAC gets the music at full volume.
 No USB DAC is plugged in, so songs play as usual.
 Not bit-perfect: this song isn't lossless, so its sound is rounded to whole numbers, once.
 Bit-perfect: the song's {} bits, and zeros after them.
@@ -439,7 +457,6 @@ More for {}
 Normal
 Off, songs join without a gap
 {} seconds
-Close
 Add to playlist
 Delete {}?
 It is only on this device.
@@ -488,7 +505,6 @@ Like
 Play next
 Add to queue
 Remove from queue
-Take the voice out
 Remove from this playlist
 Start radio
 Play the music video
@@ -570,7 +586,7 @@ Settings
 sound heading
 SOUND
 sound footer
-Loudness is what YouTube measured, or a file's ReplayGain tag. Spatial sound is for headphones. Taking the voice out works where it is in the middle of the mix, and stays on until the app closes.
+Loudness is what YouTube measured, or a file's ReplayGain tag. Spatial sound is for headphones. Karaoke turns the vocals down until the app closes: the mic beside the lyrics has the rest of it.
 between heading
 BETWEEN SONGS
 Automix
@@ -687,6 +703,7 @@ The player stands over the phone's own lock screen, whose PIN and fingerprint st
 OggS
 LIST
 INFO
+above ways
 Dynamic
 Manual
 tone heading

@@ -47,6 +47,7 @@ fn welcome(mut s: State, text: str) -> bool needs { bitchord.audio.Player, bitch
 priv fn clear_view(mut s: State) {
     s.open = false
     s.sheet = false
+    s.choir.sheet = false
     s.import.sheet = false
     close_story(mut s)
     close_menu(mut s)

@@ -177,7 +177,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                 out.push(Choice { glyph: .Clock, label: "Sleep timer", detail: if s.sleep == .Off { "" } else { s.sleep_line() }, msg: .Pick { part: .Sleep } })
                 if !s.now.live && !s.room.on() { out.push(Choice { glyph: .Speed, label: "Playback speed", detail: if s.speed == 1.0 { "" } else { pace_name(s.speed) }, msg: .Pick { part: .Speed } }) }
             }
-            if playing { out.push(Choice { glyph: if s.sing { .Check } else { .RowMic }, label: "Take the voice out", msg: .Sing }) }
+            if playing { out.push(Choice { glyph: if s.sing { .Check } else { .RowMic }, label: "Karaoke", msg: .Choir { to: .Sheet } }) }
             if playing && s.lyrics.len() > 0 { out.push(Choice { glyph: .Lyrics, label: "Translate lyrics", detail: bitchord.translate.name(s.tongue), msg: .Pick { part: .Tongue } }) }
             if playing && s.lyrics.len() > 0 { out.push(Choice { glyph: .Clock, label: "Lyrics timing", detail: if s.words.shift == 0 { "" } else { s.shift_name() }, msg: .Pick { part: .Shift } }) }
             if playing && !s.now.live && !s.words.video.is_empty() { out.push(Choice { glyph: .TabSearch, label: "Choose lyrics", detail: if s.words.from is .Some(x) { "From ${x.name()}" } else { "" }, msg: .Pick { part: .Words } }) }

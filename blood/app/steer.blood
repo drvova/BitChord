@@ -123,7 +123,7 @@ priv fn screen(s: State) -> str {
     if s.import.sheet { return "import" }
     if s.room.sheet { return "party" }
     if s.signing == .Paste { return "sign in" }
-    if s.open { return if s.sheet { "outputs" } else if s.panel == .Queue { "queue" } else if s.card.sheet { "card" } else if s.card.picking { "picking" } else if s.panel == .Lyrics { "lyrics" } else { "player" } }
+    if s.open { return if s.choir.sheet { "choir" } else if s.sheet { "outputs" } else if s.panel == .Queue { "queue" } else if s.card.sheet { "card" } else if s.card.picking { "picking" } else if s.panel == .Lyrics { "lyrics" } else { "player" } }
     let n = s.online.opened.len()
     if n > 0 { "page $n ${s.online.opened[n - 1].title}" } else { "tab ${tab_name(s.tab)}${if s.tab == .Equalizer { " equalizer" } else if s.tab == .Settings { " settings" } else { "" }}" }
 }
@@ -199,7 +199,7 @@ pub fn State.follow(mut s: State, mut scene: ui.Scene<Msg>) -> bool {
         for b in s.steer.been { if b.0 == here { at = spot(r, b.1) } }
         if at is .None && s.open { at = spot(r, toggle_id()) }
         if at is .None { at = first(r, true) }
-        if at is .None && (s.menu.on || s.import.sheet || s.room.sheet || s.sheet || s.signing == .Paste) { at = first(r, false) }
+        if at is .None && (s.menu.on || s.import.sheet || s.room.sheet || s.sheet || s.choir.sheet || s.signing == .Paste) { at = first(r, false) }
         if at is .Some(h) { go(mut s, mut scene, r, h, true) }
     }
     let .Some(h) = at else { return s.steer.again is .Some(_) }

@@ -34,9 +34,13 @@ still the full one, and nothing here changes it.
 - Or a crossfade of up to 12 seconds, when Automix is off.
 - Songs made equally loud, by what YouTube measured or a file's ReplayGain tag. Speeds from half to double at the same
   pitch, and silences left out. A party has neither.
-- Spatial sound for headphones, as the Kotlin app makes it. And taking the voice out: not with the Kotlin app's model, but by
-  turning down what both sides have in common between the bass and the hiss. It works where the voice is in the middle
-  of the mix, takes other things there with it, and does nothing for a song in mono.
+- Spatial sound for headphones, as the Kotlin app makes it.
+- Karaoke: the microphone beside the lyrics turns the vocals down, as far as you like, with the Kotlin app's voice model, which is in
+  the app. On a test song, a spoken voice over synthesized music, 5% of the voice was left and 85% of the music. The Kotlin app's
+  larger model, for the drums, the bass and the instruments as well, is fetched when you ask for it (27 MB) on a device with enough
+  cores. That one has not been run here yet, only a stand-in of the same shape. Where the models or ONNX Runtime are missing, and for
+  broadcasts, what both sides have in common between the bass and the hiss is turned down instead: that takes other things in the
+  middle with it, and does nothing for a song in mono.
 - On Android, the music in the car: Home, what you heard lately, liked songs and the library with its playlists, moods and downloads, with
   covers, a search, the queue, and buttons to like, shuffle, repeat and start a radio. "Play so and so" works there and on the phone.
 - On Android, two widgets for the home screen, which are the Kotlin app's own layouts, and a tile among the quick settings.

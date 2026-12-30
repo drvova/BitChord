@@ -138,7 +138,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             v.key(.Escape, ui.Mods {}, .Fold)
             if s.clip.full && s.clip_now() is .Some(_) { clip_full(s, mut v, width, height) }
             else if width >= WIDE && width > height { wide_player(s, mut v, song, width, height) } else { tall_player(s, mut v, song, width, height) }
-            if s.card.sheet { card_sheet(s, mut v, width) } else if s.sheet { output_sheet(s, mut v, width) }
+            if s.card.sheet { card_sheet(s, mut v, width) } else if s.choir.sheet { choir_sheet(s, mut v, width) } else if s.sheet { output_sheet(s, mut v, width) }
         } else if s.welcome != .No {
             greeting(s, mut v, width)
             if s.signing == .Paste { cookie_sheet(s, mut v, width) }
@@ -932,12 +932,13 @@ priv fn name(s: State, mut v: ui.View<Msg>, song: u64, width: f32, small: bool) 
             v.describe_label(s.tr("Back to the cover"))
             art(s, mut v, s.gallery.stage.thumb, THUMB, 8.0)
         }
-        let room = width - if small { THUMB + 12.0 + if s.panel == .Lyrics { 56.0 } else { 0.0 } } else { 104.0 }
+        let room = width - if small { THUMB + 12.0 + if s.panel == .Lyrics { if s.lyrics.len() > 0 { 112.0 } else { 56.0 } } else { 0.0 } } else { 104.0 }
         let size: f32 = if small { 17.0 } else { 20.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
             one_line(mut v, "title", s.songs[song].title, size, SEMIBOLD, white(s, 1.0), room)
             one_line(mut v, "artist", s.songs[song].artist, size, REGULAR, white(s, 0.55), room)
         }
+        if small && s.panel == .Lyrics && !s.card.picking { control(s, mut v, "sing", "Karaoke", .RowMic, 44.0, if s.sing { 1.0 } else { 0.55 }, .Choir { to: .Sheet }) }
         if small && s.panel == .Lyrics && s.lyrics.len() > 0 && !s.card.picking { control(s, mut v, "share", "Share lyrics", .Share, 44.0, 0.92, .Verse { to: .Begin { line: .None } }) }
         if !small {
             v.row("buttons", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>

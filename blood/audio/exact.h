@@ -412,6 +412,7 @@ static void exact_settle(void) {
         exact.tail = 0;
         // Nothing stretched is left over.
         stretch_start(&g.stretch[live], 1, d->at);
+        cut_reset(&cuts[live], d->at);
     }
     bool next = g.live == live && on_deck(&g.deck[!live]);
     ma_mutex_unlock(&g.lock);

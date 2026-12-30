@@ -1,0 +1,225 @@
+/// Karaoke: how loud the voice, the drums, the bass and the instruments of a song are. `KaraokeControl.kt` and `KaraokeMix.kt`; the
+/// work is in `audio/sing.h`. The voice is found by a model that comes with the app. The larger one, that tells the rest apart too, is
+/// fetched when asked for, from the same place as the Kotlin app's.
+namespace bitchord.app
+
+pub struct Choir {
+    pub sheet: bool = false
+    /// The voice, the drums, the bass and the instruments, in percent.
+    pub level: [i64; 4] = [20, 100, 100, 100]
+    /// What `Player.sings` last said.
+    pub now: u32 = 0
+    /// Whether this machine may be fast enough for the larger model, whether that is here, and whether it was too slow after all.
+    pub strong: bool = false
+    pub whole: bool = false
+    pub slow: bool = false
+    /// While it is on its way.
+    fetching: bool = false
+    request: u32 = 0
+    got: std.bytes.Bytes = std.bytes.Bytes.new()
+    tries: u64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub enum Choiring {
+    Sheet
+    Level { part: u64, to: i64 }
+    /// Takes a part out, or brings it back.
+    Mute { part: u64 }
+    Fetch
+    /// Stops fetching the larger model, or deletes it.
+    Drop
+}
+
+pub const SINGERS: [str; 4] = ["Vocals", "Drums", "Bass", "Instruments"]
+priv const MODEL: str = "https://github.com/TeamBitChord/BitChord/releases/latest/download/model_stems_scnet_q8.onnx"
+priv const MODEL_SIZE: u64 = 26_844_182
+priv const MODEL_SUM: str = "2b7ea1b451dc18a4c51d25ffbd4e4b3d4570bd9a1798425ba421f05b29abede5"
+priv const MODEL_PART: u64 = 4 << 20
+
+priv fn model_file(s: State) -> str { std.path.join(std.path.parent(s.settings) ?? ".", "stems_scnet_q8.onnx") }
+
+/// All four parts have a slider: the larger model is here, and keeps up.
+pub fn Choir.four(c: Choir) -> bool { c.whole && !c.slow }
+
+/// Tells the player how it is set.
+fn tune_choir(s: State) needs { bitchord.audio.Player } {
+    let l = s.choir.level
+    let four = s.choir.four()
+    let level: [f32; 4] = [1.0f32, 1.0f32, 1.0f32, l[0].to_f32() / 100.0]
+    // The model has the voice last.
+    if four { for i in 1..4u64 { level[i - 1] = l[i].to_f32() / 100.0 } }
+    bitchord.audio.Player.sing(s.sing, level)
+}
+/// When the app opens.
+fn open_choir(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    s.choir.strong = bitchord.audio.Player.sing_strong()
+    s.choir.whole = here(model_file(s))
+    give_model(s)
+}
+priv fn give_model(s: State) needs { bitchord.audio.Player } {
+    let path = if s.choir.whole { model_file(s) } else { "" }
+    bitchord.audio.Player.sing_model(std.bytes.of_str(path), s.choir.slow)
+}
+
+fn choir(mut s: State, to: Choiring) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    match to {
+        .Sheet => {
+            s.choir.sheet = !s.choir.sheet
+            // The mic is there to sing.
+            if s.choir.sheet && !s.sing { s.sing = true; tune_choir(s) }
+        }
+        .Level { part, to } => {
+            if part >= 4 { return }
+            s.choir.level[part] = std.num.clamp(to, 0, 100)
+            s.sing = true
+            tune_choir(s)
+            keep(s)
+        }
+        .Mute { part } => { if part < 4 { choir(mut s, .Level { part, to: if s.choir.level[part] == 0 { 100 } else { 0 } }) } }
+        .Fetch => if !s.choir.busy() && !s.choir.whole { s.choir.fetching = true; s.choir.got = std.bytes.Bytes.new(); s.choir.tries = 0; ask_model(mut s) }
+        .Drop => {
+            s.choir.fetching = false
+            s.choir.got = std.bytes.Bytes.new()
+            if s.choir.whole { remove(model_file(s)); s.choir.whole = false; s.choir.slow = false; give_model(s); tune_choir(s); keep(s) }
+        }
+    }
+}
+priv fn ask_model(mut s: State) needs { bitchord.net.Net } {
+    let from = s.choir.got.len()
+    s.choir.request = bitchord.net.Net.start(MODEL, "", bitchord.net.addon_part(from, std.num.min(from + MODEL_PART, MODEL_SIZE) - 1, 90_000))
+}
+priv fn no_model(mut s: State) {
+    s.choir.fetching = false
+    s.choir.got = std.bytes.Bytes.new()
+    s.say("The model didn't come. Try again later")
+}
+
+fn Choir.busy(c: Choir) -> bool { c.fetching || c.request != 0 }
+
+/// Each tick.
+fn tend_choir(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if s.sing {
+        s.choir.now = bitchord.audio.Player.sings()
+        if s.choir.now & 2 != 0 && s.choir.whole && !s.choir.slow { s.choir.slow = true; tune_choir(s); keep(s) }
+    }
+    if !s.choir.busy() { return }
+    // Too much was under way for one more.
+    if s.choir.request == 0 { ask_model(mut s); return }
+    let body = match bitchord.net.Net.check(s.choir.request) { .Waiting => return, .Failed => [], .Back { body } => body }
+    s.choir.request = 0
+    // It was called off meanwhile.
+    if !s.choir.fetching { return }
+    let said = bitchord.addon.said(body)
+    let some = body.view_of()[said.from..body.len()]
+    if !bitchord.addon.trouble(said).is_empty() || some.is_empty() {
+        s.choir.tries += 1
+        if s.choir.tries > 3 { no_model(mut s) } else { ask_model(mut s) }
+        return
+    }
+    s.choir.tries = 0
+    s.choir.got.push_bytes(some)
+    if s.choir.got.len() < MODEL_SIZE { ask_model(mut s); return }
+    let all = std.bytes.Bytes.into_vec(std.mem.replace(mut s.choir.got, std.bytes.Bytes.new()))
+    if all.len() != MODEL_SIZE || std.enc.hex_str(std.crypto.sha256(all)) != MODEL_SUM { no_model(mut s); return }
+    s.choir.fetching = false
+    if !put_whole(model_file(s), move all) { s.say("Couldn't write that file"); return }
+    s.choir.whole = true
+    s.choir.slow = false
+    give_model(s)
+    tune_choir(s)
+    keep(s)
+    s.say("Karaoke has all four parts now")
+}
+/// Nobody finds half of it.
+priv fn put_whole(path: str, move bytes: Vec<u8>) -> bool needs { std.sys.Fs } {
+    let new = "$path.new"
+    try { std.sys.Fs.write(new, bytes)?; std.sys.Fs.rename(new, path)?; true } catch { std.sys.IoError { .. } => { remove(new); false } }
+}
+
+fn State.save_choir(s: State) -> str {
+    let l = s.choir.level
+    " karaoke=${l[0]},${l[1]},${l[2]},${l[3]},${bit(s.choir.slow)}"
+}
+fn State.restore_choir(mut s: State, saved: str) {
+    let n: Vec<i64> = []
+    for part in saved.split(",") { n.push(std.num.parse_i64(part) ?? -1) }
+    if n.len() != 5 || n.any(|x| x < 0 || x > 100) { return }
+    for i in 0..4u64 { s.choir.level[i] = n[i] }
+    s.choir.slow = n[4] == 1
+}
+
+/// Why nothing is to be heard of it, or "".
+fn State.choir_says(s: State) -> str {
+    if !s.sing { return "" }
+    if s.straight() { return "The DAC gets songs as they are, so karaoke can't change them" }
+    if s.on_watch() { return "Karaoke doesn't reach the watch" }
+    if s.choir.now & 32 != 0 { return "Karaoke couldn't read this song" }
+    if s.choir.now & 16 != 0 { return "No model can hear this, so what is in the middle of the mix is turned down instead" }
+    if s.choir.now & 4 != 0 { return "Getting the vocals ready" }
+    ""
+}
+
+priv fn choir_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
+    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.5)) })
+    v.stack("choir", ui.Box { h: .Fill, style: shade }) { mut v =>
+        v.key(.Escape, ui.Mods {}, .Choir { to: .Sheet })
+        arrows(mut v)
+        let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
+        v.button_box("away", "", .Fill, .Fill, clear, .Choir { to: .Sheet })
+        v.describe_label(s.tr("Close"))
+        v.col("foot", ui.Box { h: .Fill, align: .Center, justify: .End }) { mut v =>
+            let width = std.num.min(full, 640.0)
+            let drawer = v.style(ui.Style { bg: .Some(raised(s)), radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }) })
+            v.col("drawer", ui.Box { w: .Fixed { pt: width }, gap: 6.0, style: drawer, pad: ui.Insets { left: 20.0, top: 10.0, right: 20.0, bottom: 22.0 + s.under, specified: true } }) { mut v =>
+                v.on_click(.Nothing)
+                v.row("handle", ui.Box { h: .Fixed { pt: 5.0 }, justify: .Center }) { mut v =>
+                    v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.3)) }) })
+                }
+                v.row("title", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center }) { mut v =>
+                    words(mut v, "text", s.tr("Karaoke"), 20.0, SEMIBOLD, white(s, 1.0))
+                    v.describe_heading()
+                }
+                switch_row(s, mut v, "on", "Turn the vocals down", .RowMic, s.sing, .Sing)
+                let says = s.choir_says()
+                if !says.is_empty() { v.col("says", ui.Box { pad: sides(GUTTER, 4.0) }) { mut v => words(mut v, "text", s.tr(says), 13.0, REGULAR, muted(s)) } }
+                for i in 0..if s.choir.four() { 4u64 } else { 1u64 } { part_row(s, mut v, i, width - 40.0) }
+                gap(mut v, "a", 4.0)
+                if s.choir.fetching {
+                    row_to(s, mut v, 90, .Bin, "Stop fetching the model, at ${s.choir.got.len() * 100 / MODEL_SIZE}%", .Choir { to: .Drop })
+                } else if s.choir.whole {
+                    if s.choir.slow { v.col("slow", ui.Box { pad: sides(GUTTER, 4.0) }) { mut v => words(mut v, "text", s.tr("This device is too slow to tell the drums, the bass and the instruments apart while a song plays."), 13.0, REGULAR, muted(s)) } }
+                    row_to(s, mut v, 91, .Bin, "Delete the model for drums, bass and instruments (27 MB)", .Choir { to: .Drop })
+                } else if s.choir.strong {
+                    row_to(s, mut v, 92, .Save, "Drums, bass and instruments too (27 MB)", .Choir { to: .Fetch })
+                }
+                gap(mut v, "b", 8.0)
+            }
+        }
+    }
+}
+priv fn part_row(s: State, mut v: ui.View<Msg>, part: u64, width: f32) {
+    let at = s.choir.level[part]
+    v.row_ix(part, ui.Box { h: .Fixed { pt: 44.0 }, gap: 10.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+        let name = SINGERS[part]
+        let pressed = v.style(ui.Style { corners: .Capsule, pressed_bg: .Some(white(s, 0.08)) })
+        v.row("name", ui.Box { w: .Fixed { pt: 106.0 }, h: .Fixed { pt: 40.0 }, align: .Center, style: pressed }) { mut v =>
+            v.on_click(.Choir { to: .Mute { part } })
+            v.describe_label(s.tr(name))
+            v.describe_switch(at > 0)
+            one_line(mut v, "text", s.tr(name), 16.0, REGULAR, white(s, if at > 0 { 1.0 } else { 0.5 }), 104.0)
+        }
+        slider(s, mut v, "level", name, at.to_f32() / 100.0, width - 2.0 * GUTTER - 106.0 - 20.0 - 40.0, 32.0, 6.0) { to => .Choir { to: .Level { part, to: std.f32.round(to * 100.0).to_i64() } } }
+        words(mut v, "at", "$at%", 13.0, MEDIUM, muted(s))
+    }
+}
+
+test "app: karaoke's levels are kept, and nonsense isn't" {
+    let s = State.new("/nowhere", "")
+    s.choir.level = [0, 50, 100, 7]
+    s.choir.slow = true
+    let t = State.new("/nowhere", "")
+    t.restore(s.save())
+    assert t.choir.level == [0, 50, 100, 7] && t.choir.slow && !t.sing
+    for bad in ["", "1,2,3", "1,2,3,101,0", "a,2,3,4,0", "1,2,3,-4,0"] { t.restore_choir(bad); assert t.choir.level[3] == 7 }
+}

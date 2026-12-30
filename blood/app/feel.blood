@@ -55,6 +55,10 @@ pub fn State.feel_of(s: State, msg: Msg) -> Option<Feel> {
         .SkipSilence => flips(s.skip)
         .Level => flips(s.level)
         .Sing => flips(s.sing)
+        .Choir { to } => match to {
+            .Mute { part } => if part < 4 { flips(s.choir.level[part] > 0) } else { .None }
+            _ => .None
+        }
         .Widen => flips(s.wide)
         .Theme => flips(s.light)
         .Radio => flips(s.radio)

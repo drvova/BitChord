@@ -31,6 +31,7 @@ enum { RATE = 48000, CHUNK = 256, SLOTS = 10, CURVE = 65 };
 #include "mixer.h"
 #include "study.h"
 #include "voice.h"
+#include "stems.h"
 #include "plain.h"
 
 // A file, one of the kinds in `packed.h`, a stream or a broadcast.
@@ -41,6 +42,7 @@ typedef struct {
     Live *live;
     uint64_t at, frames;
     char *path;    // of a file, and its own samples, once `exact.h` wants them
+    char *name;    // where the file is, for `sing.h`
     Plain *plain;
     bool no_plain;
 } Deck;
@@ -91,13 +93,43 @@ static bool on_deck(const Deck *d) { return d->decoder || d->packed || d->stream
 static bool stalls(const Deck *d) { return d->stream ? d->stream->stalled : d->live && d->live->stalled; }
 
 // Reads up to `n` stereo frames of the song as it is.
-static uint32_t deck_raw(Deck *d, float *out, uint32_t n) {
+static uint32_t deck_song(Deck *d, float *out, uint32_t n) {
     ma_uint64 got = 0;
     if (d->stream && n) got = stream_read(d->stream, out, n);
     else if (d->live && n) got = live_read(d->live, out, n);
     else if (d->packed && n) got = packed_read(d->packed, out, n);
     else if (d->decoder && n) ma_decoder_read_pcm_frames(d->decoder, out, n, &got);
     return (uint32_t)got;
+}
+// The same, with its voice and instruments as loud as karaoke has them.
+static uint32_t deck_raw(Deck *d, float *out, uint32_t n) {
+    Cut *c = &cuts[d - g.deck];
+    cut_tend(c, d->live);
+    uint32_t done = cut_tail(c, out, n);
+    while (done < n && c->on) {
+        float in[CHUNK * 2];
+        uint32_t want = c->warm < CUT_FFT ? CUT_FFT - c->warm : n - done, got = 0;
+        if (want > CHUNK) want = CHUNK;
+        if (!c->over) {
+            got = deck_song(d, in, want);
+            c->owed += got;
+            if (got < want && !stalls(d)) c->over = true;
+        }
+        // Its last sound comes out when so much silence has gone in.
+        const bool waits = got < want && !c->over;
+        if (c->over && !c->owed) return done;
+        if (c->over) { memset(in + got * 2, 0, (want - got) * 2 * sizeof(float)); got = want; }
+        done += cut_run(c, in, got, out + done * 2);
+        if (waits) return done;
+        if (cut_leave(c)) done += cut_tail(c, out + done * 2, n - done);
+    }
+    if (done < n) {
+        uint32_t got = deck_song(d, out + done * 2, n - done);
+        c->pos += got;
+        c->fresh &= !got;
+        done += got;
+    }
+    return done;
 }
 
 static uint32_t deck_stretched(Deck *d, Stretch *s, float *out, uint32_t n) {
@@ -155,6 +187,7 @@ static uint32_t deck_read(int which, float *out, uint32_t n) {
     return got;
 }
 
+static void sing_choose(void);
 static void hand_over(void) {
     g.stretch[g.live].rate = 1;
     g.stretch[g.live].running = g.stretch[g.live].leaving = false;
@@ -163,6 +196,7 @@ static void hand_over(void) {
     if (g.mix.echo) echo.left = (uint64_t)echo.delay * ECHO_REPEATS;
     g.mix.armed = false;
     g.handovers++;
+    sing_choose();
 }
 
 static void render_chunk(float *out, uint32_t n) {
@@ -452,10 +486,18 @@ static ma_decoder *open_file(const uint8_t *path, size_t len) {
 static void close_deck(Deck old) {
     plain_free(old.plain);
     free(old.path);
+    free(old.name);
     if (old.decoder) { ma_decoder_uninit(old.decoder); free(old.decoder); }
     packed_free(old.packed);
     stream_free(old.stream);
     live_free(old.live);
+}
+
+static void sing_forget(int which), sing_follow(void);
+static char *kept_name(const uint8_t *path, size_t len) {
+    char *name = malloc(len + 1);
+    if (name) { memcpy(name, path, len); name[len] = 0; }
+    return name;
 }
 
 // Puts a song on the live deck, or on the waiting one, and disarms any handover.
@@ -465,6 +507,8 @@ static double put_on(bool waiting, Deck fresh) {
     Deck *d = &g.deck[which], old = *d;
     *d = fresh;
     stretch_start(&g.stretch[which], 1, fresh.at);
+    sing_forget(which);
+    cut_reset(&cuts[which], fresh.at);
     g.mix.armed = false;
     g.level[which] = g.leveled[which] = 1;
     if (!waiting) {
@@ -477,6 +521,7 @@ static double put_on(bool waiting, Deck fresh) {
     }
     ma_mutex_unlock(&g.lock);
     close_deck(old);
+    sing_follow();
     return (double)fresh.frames / RATE;
 }
 
@@ -532,21 +577,19 @@ double bc_audio_load(bool waiting, const uint8_t *path, size_t len, double at) {
         frames = (ma_uint64)(webm->seconds * RATE);
         if (start > frames) start = 0;
         if (start) stream_seek(webm, start);
-        return put_on(waiting, (Deck){ .stream = webm, .at = start, .frames = frames });
+        return put_on(waiting, (Deck){ .stream = webm, .at = start, .frames = frames, .name = kept_name(path, len) });
     }
     Packed *packed = open_packed(path, len);
     if (packed) {
         if (start > packed->frames) start = 0;
         packed_seek(packed, start);
-        return put_on(waiting, (Deck){ .packed = packed, .at = start, .frames = packed->frames });
+        return put_on(waiting, (Deck){ .packed = packed, .at = start, .frames = packed->frames, .name = kept_name(path, len) });
     }
     ma_decoder *fresh = open_file(path, len);
     if (!fresh) return -1;
     ma_decoder_get_length_in_pcm_frames(fresh, &frames);
     if (start && ma_decoder_seek_to_pcm_frame(fresh, start) != MA_SUCCESS) start = 0;
-    char *name = malloc(len + 1);
-    if (name) { memcpy(name, path, len); name[len] = 0; }
-    return put_on(waiting, (Deck){ .decoder = fresh, .at = start, .frames = frames, .path = name });
+    return put_on(waiting, (Deck){ .decoder = fresh, .at = start, .frames = frames, .path = kept_name(path, len), .name = kept_name(path, len) });
 }
 
 // Streams that are not on a deck yet. Only the window's thread adds, fills and removes streams, and
@@ -610,6 +653,7 @@ double bc_audio_stream_load(uint32_t id, bool waiting) {
         if (id && d->stream && d->stream->id == id) {
             s = d->stream;
             plain_free(d->plain);
+            free(d->name);
             *d = (Deck){0};
             stretch_start(&g.stretch[!g.live], 1, 0);
             g.mix.armed = false;
@@ -696,6 +740,7 @@ static void deck_seek(int which, uint64_t to) {
     else if (d->packed) { packed_seek(d->packed, to); d->at = to; }
     else if (d->decoder && ma_decoder_seek_to_pcm_frame(d->decoder, to) == MA_SUCCESS) d->at = to;
     stretch_start(&g.stretch[which], 1, d->at);
+    cut_reset(&cuts[which], d->at);
 }
 
 // Hands over to the waiting deck `start` seconds into the live song, across `length` seconds. The
@@ -816,11 +861,10 @@ void bc_audio_pace(double speed, bool skip) {
     ma_mutex_unlock(&g.lock);
 }
 
-// How much of the singing is taken out, from 0 to 1, and whether the sound is made wider.
-void bc_audio_shape(float cut, bool wide) {
-    if (!g.ready || !(cut >= 0) || cut > 1) return;
+// Whether the sound is made wider.
+void bc_audio_widen(bool wide) {
+    if (!g.ready) return;
     ma_mutex_lock(&g.lock);
-    voice_set(cut);
     room.on = wide;
     ma_mutex_unlock(&g.lock);
 }
@@ -1047,8 +1091,8 @@ void bc_audio_study_take(double *out, size_t len) {
 void bc_audio_study_drop(void) { atomic_store(&study.drop, true); }
 
 // Whether the models can hear a song: 0 when they or their library aren't there, as far as is known, 1 when they can, and 2
-// when the device is too warm just now.
-uint32_t bc_audio_hears(void) { return hear_pretend.on ? 1 : atomic_load(&ort.gone) ? 0 : too_warm() ? 2 : 1; }
+// when the device is too warm just now, or has karaoke to do.
+uint32_t bc_audio_hears(void) { return hear_pretend.on ? 1 : atomic_load(&ort.gone) ? 0 : too_warm() || sing.on ? 2 : 1; }
 void bc_audio_hear_pretend(double bpm, double first, double voice) {
     hear_pretend.on = bpm > 0;
     hear_pretend.bpm = bpm;
@@ -1056,6 +1100,7 @@ void bc_audio_hear_pretend(double bpm, double first, double voice) {
     hear_pretend.voice = voice;
 }
 
+#include "sing.h"
 #include "cut.h"
 
 // Renders without a device, for tests: `n` is samples, two to a frame.

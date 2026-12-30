@@ -272,40 +272,17 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         assert bitchord.audio.now().ended && beats(short, 1000.0).len() == 9
         bitchord.audio.Player.pace(1.0, false)
 
-        // A voice in the middle goes, and what is on one side stays, and so does the bass.
+        sung_along(dir.path(), low)?
         let sung = std.path.join(dir.path(), "sung.wav")
-        std.sys.Fs.write(sung, sides([60.0, 1000.0, 2500.0], [60.0, 1000.0, 3500.0], 12.0))?
-        assert bitchord.audio.load(false, sung, 0.0) is .Some(_)
-        bitchord.audio.Player.play(true)
-        let _ = heard(1000.0, 0.5)
-        assert std.f64.abs(heard(1000.0, 0.5) - 0.2) < 0.01
-        bitchord.audio.Player.shape(1.0, false)
-        let _ = heard(1000.0, 0.5)
-        let alone: Vec<f32> = Vec.filled(RATE * 2, 0.0f32)
-        bitchord.audio.Player.render(mut alone)
-        assert tone(alone, 1000.0) < 0.01 && std.f64.abs(tone(alone, 2500.0) - 0.2) < 0.01
-        assert std.f64.abs(tone(alone, 60.0) - 0.2) < 0.01 && tone(alone, 3500.0) < 0.01
-        // What is said to be heard is what is heard: 2048 frames behind.
-        assert std.f64.abs(bitchord.audio.now().position - (2.5 - 2048.0 / 48000.0)) < 0.001
-        // Turned down to nothing it changes nothing.
-        bitchord.audio.Player.shape(0.001, false)
-        let _ = heard(1000.0, 0.5)
-        assert std.f64.abs(heard(1000.0, 1.0) - 0.2) < 0.005
-        // A song in mono is all in the middle, and is left alone.
-        bitchord.audio.Player.shape(1.0, false)
-        assert bitchord.audio.load(false, low, 0.0) is .Some(_)
-        bitchord.audio.Player.play(true)
-        let _ = heard(400.0, 1.0)
-        assert std.f64.abs(heard(400.0, 0.5) - 0.25) < 0.01
         assert bitchord.audio.load(false, sung, 6.0) is .Some(_)
         bitchord.audio.Player.play(true)
         // Wider: what is on one side gets louder there, and what is in the middle stays there.
-        bitchord.audio.Player.shape(0.0, true)
+        bitchord.audio.Player.widen(true)
         let _ = heard(1000.0, 0.5)
         let wide: Vec<f32> = Vec.filled(RATE * 2, 0.0f32)
         bitchord.audio.Player.render(mut wide)
         assert tone(wide, 2500.0) > 0.25 && tone(wide, 1000.0) < 0.23
-        bitchord.audio.Player.shape(0.0, false)
+        bitchord.audio.Player.widen(false)
         let _ = heard(1000.0, 0.5)
         assert std.f64.abs(heard(2500.0, 0.5) - 0.2) < 0.005
 

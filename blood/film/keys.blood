@@ -139,21 +139,46 @@ priv fn band_mesh(far: f32, high: f32) -> bloodshot.Mesh3D {
     m
 }
 /// How far to each side of its middle that goes.
-priv const BAND: f32 = 0.46
+priv const BAND: f32 = 0.616
 
-/// The ring round the camera, with its fine teeth: around Z, from 0 up to `high`.
+/// The ring round the camera: around Z, from 0 up to `high`. Smooth where the words are, a few wide grooves next to
+/// them, and from there on 410 fine ones to a full turn.
 priv fn teeth_mesh(far: f32, high: f32) -> bloodshot.Mesh3D {
     let m = bloodshot.Mesh3D {}
-    let n: u64 = 640
+    let n: u64 = 3280
     for z in [0.0f32, high] { for i in 0..n {
         let a = i.to_f32() / n.to_f32() * std.f32.PI * 2.0 + std.f32.PI * 0.5
-        // None where the words are, and a few wide ones next to them.
-        let off = std.f32.abs(std.f32.sin(a))
-        let own = far - if off > std.f32.cos(BAND + 0.015) || i % 4 < 2 { 0.0 } else { 0.0042 }
-        m.vertex(p3(own * std.f32.cos(a), own * std.f32.sin(a), z), p3(std.f32.cos(a), std.f32.sin(a), 0.0), i.to_f32() / n.to_f32(), z)
+        let (c, s) = (std.f32.cos(a), std.f32.sin(a))
+        // How far it is from the middle of the words, over or under.
+        let off = std.f32.atan2(std.f32.abs(c), std.f32.abs(s))
+        let wide = (off - BAND) / 0.0234
+        let own = if off < BAND { far } else if wide < 5.0 { far - if wide - std.f32.floor(wide) < 0.32 { 0.0048 } else { 0.0 } } else { far - if i % 8 < 2 { 0.0034 } else { 0.0 } }
+        m.vertex(p3(own * c, own * s, z), p3(c, s, 0.0), i.to_f32() / n.to_f32(), z)
     } }
     for i in 0..n { let j = (i + 1) % n; m.triangle(i, j, n + i); m.triangle(j, n + j, n + i) }
     m.creased_normals(20.0)
+}
+/// The dark slots under it, one in each quarter.
+priv fn slots_mesh(far: f32, high: f32) -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for (mid, k0) in [(0.89f32, 0u64), (std.f32.PI - 0.89, 34), (std.f32.PI + 0.89, 68), (2.0 * std.f32.PI - 0.89, 102)] {
+        for z in [0.0f32, high] { for i in 0u64..17 {
+            let a = std.f32.PI * 0.5 + mid + (i.to_f32() / 16.0 - 0.5) * 0.34
+            let way = p3(std.f32.cos(a), std.f32.sin(a), 0.0)
+            m.vertex(way.mul(far).add(p3(0.0, 0.0, z)), way, 0.5, 0.5)
+        } }
+        for i in 0u64..16 { m.triangle(k0 + i, k0 + i + 1, k0 + 17 + i); m.triangle(k0 + i + 1, k0 + 18 + i, k0 + 17 + i) }
+    }
+    m
+}
+priv fn button(mut g: bloodshot.Geometry3D, long: f32, more: f32) -> bloodshot.MeshId {
+    let deep: f32 = if more > 0.0 { 0.0008 } else { 0.0105 }
+    let soft: f32 = if more > 0.0 { 0.0 } else { 0.0025 }
+    g.add(bloodshot.Mesh3D.extrude_polygon(outline((11.5 + more) * DOT, (long + more) * DOT, (11.5 + more) * DOT * 0.499), [], bloodshot.ExtrudeOptions { depth: deep, bevel: soft, bevel_segments: 3u32 }))
+}
+/// A shape with round ends, `wide` by `high` dots, that stands out `deep`.
+priv fn pill(mut g: bloodshot.Geometry3D, wide: f32, high: f32, deep: f32) -> bloodshot.MeshId {
+    g.add(bloodshot.Mesh3D.extrude_polygon(outline(wide * DOT, high * DOT, high * DOT * 0.499), [], bloodshot.ExtrudeOptions { depth: deep }))
 }
 priv fn round(path: Vec<(f32, f32)>) -> bloodshot.Mesh3D {
     let line: Vec<bloodshot.Profile3D> = []
@@ -185,7 +210,7 @@ pub struct Wall {
     priv front: bloodshot.MeshId
     priv back: bloodshot.MeshId
     priv upper: bloodshot.MeshId
-    priv button: [bloodshot.MeshId; 2]
+    priv button: [bloodshot.MeshId; 4]
     /// Of the camera: its foot, its teeth, the bright edge, the glass, and of one lens the ring, the glass and the eye.
     priv foot: bloodshot.MeshId
     priv teeth: bloodshot.MeshId
@@ -193,7 +218,10 @@ pub struct Wall {
     priv ring: bloodshot.MeshId
     priv eye: bloodshot.MeshId
     priv print: bloodshot.MeshId
-    priv lip: bloodshot.MeshId
+    priv rim: bloodshot.MeshId
+    priv slots: bloodshot.MeshId
+    /// Flat round-ended shapes: of the ports and holes, by how wide and high they are.
+    priv pill: [bloodshot.MeshId; 9]
     priv band: bloodshot.MeshId
     priv dome: bloodshot.MeshId
     /// The name: v, i, its dot, o.
@@ -235,19 +263,26 @@ priv fn depth(col: u64, row: u64, t: f32) -> f32 {
 priv fn ease(t: f32, from: f32, to: f32) -> f32 { bloodshot.ease_at(bloodshot.Ease.Bezier { x1: 0.45, y1: 0.0, x2: 0.15, y2: 1.0 }, ui.clamp01((t - from) / (to - from))) }
 
 priv fn camera(t: f32) -> bloodshot.Camera3D {
-    if t >= PHONE_S && t < 5.5 {
+    if t >= PHONE_S && t < 5.0 {
         // Along the glass, from the main lens to the long one.
-        let u = (t - PHONE_S) / 1.5
-        let aim = p3(0.0 - 0.10 + 0.20 * u, 0.30 + 0.15 * u, 0.15)
-        let eye = p3(0.0 - 0.62 + 0.86 * u, 0.02 + 0.34 * u, 1.18)
-        return bloodshot.Camera3D.photograph(eye, aim, aim.sub(eye).length(), 0.036, 0.055, 11.0)
+        let u = t - PHONE_S
+        let aim = p3(0.0 - 0.10 + 0.18 * u, 0.30 + 0.12 * u, 0.17)
+        let eye = p3(0.0 - 0.62 + 0.80 * u, 0.02 + 0.32 * u, 1.18)
+        return bloodshot.Camera3D.photograph(eye, aim, aim.sub(eye).length(), 0.036, 0.052, 11.0)
     }
-    if t >= 5.5 && t < 6.5 {
-        // Over the edge of the ring, where it is engraved.
-        let u = t - 5.5
-        let aim = p3(0.20 - 0.26 * u, 0.354 + 0.39, 0.115)
-        let eye = p3(0.62 - 0.72 * u, 1.62, 0.90)
-        return bloodshot.Camera3D.photograph(eye, aim, aim.sub(eye).length(), 0.036, 0.085, 11.0).with_up(p3(0.0, 0.0, 1.0))
+    if t >= 5.0 && t < 6.0 {
+        // Round the ring, from its teeth to where it is engraved.
+        let u = t - 5.0
+        let aim = p3(0.30 - 0.30 * u, 0.354 + 0.33 + 0.06 * u, 0.125)
+        let eye = p3(1.02 - 1.02 * u, 1.36 + 0.24 * u, 0.62)
+        return bloodshot.Camera3D.photograph(eye, aim, aim.sub(eye).length(), 0.036, 0.080, 13.0).with_up(p3(0.0, 0.0, 1.0))
+    }
+    if t >= 6.0 && t < 6.5 {
+        // Its foot.
+        let u = (t - 6.0) * 2.0
+        let aim = p3(0.0 - 0.04 - 0.16 * u, 0.0 - 1.40, 0.05)
+        let eye = p3(0.30 - 0.36 * u, 0.0 - 2.45, 0.62)
+        return bloodshot.Camera3D.photograph(eye, aim, aim.sub(eye).length(), 0.036, 0.058, 11.0).with_up(p3(0.0, 0.0, 1.0))
     }
     if t >= 6.5 && t < WHOLE_S {
         // The name, from below.
@@ -366,6 +401,10 @@ priv fn phone_at(t: f32) -> bloodshot.Transform3D {
     bloodshot.Transform3D.at(p3(0.0, 0.0 - 0.27, 0.0)).yaw(way).pitch(lean)
 }
 
+/// On its right side `y` dots over the middle, and on its foot `x` dots from that.
+priv fn on_side(y: f32) -> bloodshot.Transform3D { bloodshot.Transform3D { x: p3(0.0, 0.0, 0.0 - 1.0), y: p3(0.0, 1.0, 0.0), z: p3(1.0, 0.0, 0.0), origin: p3(BODY_W * 0.5 - 0.0004, y * DOT, 0.0) } }
+priv fn on_foot(x: f32, out: f32) -> bloodshot.Transform3D { bloodshot.Transform3D { x: p3(1.0, 0.0, 0.0), y: p3(0.0, 0.0, 1.0), z: p3(0.0, 0.0 - 1.0, 0.0), origin: p3(x * DOT, 0.0 - BODY_H * 0.5 - out, 0.0) } }
+
 /// The parts of the phone all move with it.
 @derive(Copy)
 priv struct Held { open: bloodshot.Transform3D, close: bloodshot.Transform3D }
@@ -378,12 +417,13 @@ priv fn put_phone(w: Wall, mut s: bloodshot.Scene3D, t: f32, over: f32) {
     let h = Held { open: phone_at(t), close: phone_at(t + over) }
     let (n, _) = showing(t)
     let half = THICK * 0.5
-    let green = bloodshot.V3.srgb(203u8, 217u8, 178u8)
+    let green = bloodshot.V3.srgb(205u8, 217u8, 180u8)
     let frame = bloodshot.Material3D { albedo: green, metallic: 0.75, roughness: 0.34 }
     let ink = bloodshot.Material3D { albedo: p3(0.003, 0.003, 0.0035), roughness: 0.07, base_ior: 1.45 }
     let bright = bloodshot.Material3D { albedo: p3(0.88, 0.89, 0.87), metallic: 1.0, roughness: 0.09 }
-    let steel = bloodshot.Material3D { albedo: p3(0.74, 0.79, 0.66), metallic: 1.0, roughness: 0.24 }
+    let steel = bloodshot.Material3D { albedo: bloodshot.V3.srgb(214u8, 222u8, 194u8), metallic: 0.85, roughness: 0.28 }
     part(mut s, h, w.body, bloodshot.Transform3D {}, frame)
+    let hollow = bloodshot.Material3D { albedo: p3(0.002, 0.002, 0.002), roughness: 0.6, base_ior: 1.2 }
     // The front.
     part(mut s, h, w.front, bloodshot.Transform3D.at(p3(0.0, 0.0, half - 0.0008)), ink)
     part(mut s, h, w.screen, bloodshot.Transform3D.at(p3(0.0, 0.0, half + 0.0018)), bloodshot.Material3D {
@@ -393,26 +433,42 @@ priv fn put_phone(w: Wall, mut s: bloodshot.Scene3D, t: f32, over: f32) {
     let hole = bloodshot.Transform3D { x: p3(0.31, 0.0, 0.0), y: p3(0.0, 0.0, 0.31), z: p3(0.0, 0.0 - 0.31, 0.0), origin: p3(0.0, 348.0 * DOT, half + 0.0022) }
     part(mut s, h, w.ring, hole, ink)
     part(mut s, h, w.eye, bloodshot.Transform3D { x: hole.x.mul(3.6), y: hole.y, z: hole.z.mul(3.6), origin: hole.origin }, ink)
-    // Its side.
-    part(mut s, h, w.button[0], bloodshot.Transform3D.at(p3(BODY_W * 0.5, 190.0 * DOT, 0.0)), frame)
-    part(mut s, h, w.button[1], bloodshot.Transform3D.at(p3(BODY_W * 0.5, 85.5 * DOT, 0.0)), frame)
+    // What is heard comes out over the screen.
+    part(mut s, h, w.pill[8], bloodshot.Transform3D.at(p3(0.0, 374.6 * DOT, half + 0.0009)), hollow.clone())
+    // Its side: the buttons, each in a gap of its own.
+    for (n, y) in [(0u64, 190.0f32), (1, 85.5)] {
+        part(mut s, h, w.button[n + 2], on_side(y), hollow.clone())
+        part(mut s, h, w.button[n], on_side(y), frame.clone())
+    }
+    // Its foot: the tray for the cards, what listens, the socket, and what is heard.
+    part(mut s, h, w.pill[4], on_foot(0.0 - 89.5, 0.0), hollow.clone())
+    part(mut s, h, w.pill[5], on_foot(0.0 - 89.5, 0.0), frame.clone())
+    part(mut s, h, w.pill[6], on_foot(0.0 - 119.0, 0.0), hollow.clone())
+    part(mut s, h, w.pill[7], on_foot(0.0, 0.0), bright.clone())
+    part(mut s, h, w.pill[0], on_foot(0.0, 0.0), hollow.clone())
+    part(mut s, h, w.pill[1], on_foot(0.0, 0.0), bloodshot.Material3D { albedo: p3(0.05, 0.05, 0.055), roughness: 0.4 })
+    for x in [0.0 - 46.5f32, 46.5] { part(mut s, h, w.pill[3], on_foot(x, 0.0), hollow.clone()) }
+    for x in [75.5f32, 87.0, 98.5, 110.0, 121.5] { part(mut s, h, w.pill[2], on_foot(x, 0.0), hollow.clone()) }
+    // Its head.
+    for x in [0.0 - 79.0f32, 0.0 - 68.6, 0.0 - 58.2] { part(mut s, h, w.pill[2], bloodshot.Transform3D { x: p3(0.85, 0.0, 0.0), y: p3(0.0, 0.0, 0.0 - 0.85), z: p3(0.0, 1.0, 0.0), origin: p3(x * DOT, BODY_H * 0.5, 0.0) }, hollow) }
     // The back, in two tones.
-    let paint = bloodshot.Material3D { albedo: green.mul(0.92), roughness: 0.42, base_ior: 1.5, normal_map: w.worn.grain, normal_strength: 0.16, uv_scale: 9.0, specular_aa: 1.0 }
-    part(mut s, h, w.back, turned_over(0.0, 0.0, half + 0.0008), bloodshot.Material3D { albedo: bloodshot.V3.srgb(226u8, 240u8, 200u8), roughness: 0.16, base_ior: 1.5 })
+    let paint = bloodshot.Material3D { albedo: bloodshot.V3.srgb(196u8, 212u8, 168u8), roughness: 0.42, base_ior: 1.5, normal_map: w.worn.grain, normal_strength: 0.16, uv_scale: 9.0, specular_aa: 1.0 }
+    part(mut s, h, w.back, turned_over(0.0, 0.0, half + 0.0008), bloodshot.Material3D { albedo: bloodshot.V3.srgb(229u8, 238u8, 206u8), roughness: 0.16, base_ior: 1.5 })
     part(mut s, h, w.upper, turned_over(0.0, 0.0, half + 0.0022), paint)
     // The camera.
     let y = 207.5 * DOT
     part(mut s, h, w.foot, behind(0.0, y, half), frame)
-    part(mut s, h, w.teeth, turned_over(0.0, y, half + 0.036), steel)
-part(mut s, h, w.lip, behind(0.0, y, half + 0.085), bloodshot.Material3D { albedo: p3(0.012, 0.012, 0.013), roughness: 0.16, base_ior: 1.5 })
-    part(mut s, h, w.edge, behind(0.0, y, half + 0.085), bright)
-    let top = half + 0.0972
+    part(mut s, h, w.teeth, turned_over(0.0, y, half + 0.0439), steel.clone())
+    part(mut s, h, w.slots, turned_over(0.0, y, half + 0.0370), hollow.clone())
+part(mut s, h, w.rim, behind(0.0, y, half + 0.0908), bloodshot.Material3D { albedo: p3(0.012, 0.012, 0.013), roughness: 0.16, base_ior: 1.5 })
+    part(mut s, h, w.edge, behind(0.0, y, half + 0.0908), bloodshot.Material3D { albedo: p3(0.94, 0.95, 0.93), metallic: 0.6, roughness: 0.28 })
+    let top = half + 0.1078
     part(mut s, h, w.print, bloodshot.Transform3D { x: p3(0.0 - 1.0, 0.0, 0.0), y: p3(0.0, 0.0, 0.0 - 1.0), z: p3(0.0, 0.0 - 1.0, 0.0), origin: p3(0.0, y, 0.0 - top) }, bloodshot.Material3D {
         albedo: p3(1.0, 1.0, 1.0), albedo_map: w.printed[0].clamp(), roughness: 0.5, roughness_map: w.worn.glass, base_ior: 1.45
     })
     let lettered = bloodshot.Material3D { roughness: 0.3, metallic: 0.8, ..steel }
-    part(mut s, h, w.band, bloodshot.Transform3D.at(p3(0.0, y, 0.0 - half - 0.0375)), bloodshot.Material3D { albedo_map: w.printed[1].clamp(), ..lettered.clone() })
-    part(mut s, h, w.band, bloodshot.Transform3D { x: p3(0.0 - 1.0, 0.0, 0.0), y: p3(0.0, 0.0 - 1.0, 0.0), origin: p3(0.0, y, 0.0 - half - 0.0375) }, bloodshot.Material3D { albedo_map: w.printed[2].clamp(), ..lettered.clone() })
+    part(mut s, h, w.band, bloodshot.Transform3D.at(p3(0.0, y, 0.0 - half - 0.0439)), bloodshot.Material3D { albedo_map: w.printed[1].clamp(), ..lettered.clone() })
+    part(mut s, h, w.band, bloodshot.Transform3D { x: p3(0.0 - 1.0, 0.0, 0.0), y: p3(0.0, 0.0 - 1.0, 0.0), origin: p3(0.0, y, 0.0 - half - 0.0439) }, bloodshot.Material3D { albedo_map: w.printed[2].clamp(), ..lettered.clone() })
     // Glass stands over each lens, as wide as what is printed there.
     for (dx, dy, wide) in [(0.0 - 56.0f32, 51.0f32, 0.62f32), (56.0, 51.0, 1.22), (0.0 - 48.0, 0.0 - 52.0, 1.05), (48.0, 0.0 - 52.0, 0.72)] {
         // The drawing is of the back, so its left is the other way.
@@ -421,13 +477,16 @@ part(mut s, h, w.lip, behind(0.0, y, half + 0.085), bloodshot.Material3D { albed
         part(mut s, h, w.dome, bloodshot.Transform3D { x: at.x.mul(wide), y: at.y, z: at.z.mul(wide), origin: at.origin }, bloodshot.Material3D {
             albedo: p3(1.0, 1.0, 1.0), ior: 1.52, roughness: 0.0, transparent_shadows: true, film_thickness_nm: 280.0
         })
-        part(mut s, h, w.ring, behind(x, high, top - 0.0036), bloodshot.Material3D { albedo: p3(0.13, 0.13, 0.135), metallic: 1.0, roughness: 0.24 })
+        part(mut s, h, w.ring, behind(x, high, top - 0.0036), bloodshot.Material3D { albedo: p3(0.09, 0.09, 0.095), metallic: 1.0, roughness: 0.34 })
     }
     // The name: silver, and brushed enough to be light in a dark room.
-    let silver = bloodshot.Material3D { albedo: p3(0.86, 0.87, 0.86), metallic: 0.55, roughness: 0.36 }
+    let silver = bloodshot.Material3D { albedo: p3(0.86, 0.87, 0.86), metallic: 0.9, roughness: 0.24 }
     for (n, u, v) in [(0u64, 0.0f32, 0.0f32), (1, 32.1, 0.0), (2, 34.05, 22.7), (0, 41.0, 0.0), (3, 83.2, 8.9)] { part(mut s, h, w.name[n], named(u, v), silver) }
     part(mut s, h, w.badge, turned_over(144.5 * DOT, 328.7 * DOT, half + 0.0018), bloodshot.Material3D { albedo: p3(0.78, 0.76, 0.80), metallic: 0.5, roughness: 0.16, clearcoat: 1.0, coat_roughness: 0.05, film_thickness_nm: 420.0 })
     // Where the aerials end.
+    for (x, up) in [(0.0 - 89.0f32, 1.0f32), (89.0, 1.0), (0.0 - 36.0, 0.0 - 1.0), (36.0, 0.0 - 1.0)] {
+        part(mut s, h, w.seam, bloodshot.Transform3D { x: p3(0.0, 0.0 - 1.0, 0.0), y: p3(1.0, 0.0, 0.0), origin: p3(x * DOT, up * (BODY_H * 0.5 - 0.0047), 0.0) }, bloodshot.Material3D { albedo: bloodshot.V3.srgb(236u8, 241u8, 224u8), roughness: 0.6 })
+    }
     for (side, high) in [(1.0f32, 305.5f32), (1.0, 128.0), (1.0, 0.0 - 49.5), (0.0 - 1.0, 305.5), (0.0 - 1.0, 128.0)] {
         part(mut s, h, w.seam, bloodshot.Transform3D.at(p3(side * (BODY_W * 0.5 - 0.0047), high * DOT, 0.0)), bloodshot.Material3D { albedo: bloodshot.V3.srgb(228u8, 238u8, 212u8), roughness: 0.6 })
     }
@@ -440,9 +499,12 @@ priv fn lights(w: Wall, mut s: bloodshot.Scene3D, t: f32) {
         // Near by: a long lamp that goes past, for its shine in the glass, and a wide soft one.
         let u = t - PHONE_S
         let at = p3(0.0, 0.0 - 0.1, 0.0)
-        s.area_light(w.card, p3(0.0 - 2.4 + 0.9 * u, 2.6, 2.6), at, up, 0.5, 3.4, p3(120.0, 120.0, 118.0))
-        s.area_light(w.card, p3(3.2, 0.8, 1.6), at, up, 1.4, 4.0, p3(110.0, 112.0, 118.0))
-        s.area_light(w.card, p3(0.0 - 0.8, 0.0 - 3.6, 1.4), at, up, 3.0, 0.7, p3(70.0, 70.0, 68.0))
+        s.area_light(w.card, p3(0.0 - 2.4 + 0.9 * u, 2.6, 2.6), at, up, 0.5, 3.4, p3(145.0, 145.0, 142.0))
+        s.area_light(w.card, p3(3.2, 0.8, 1.6), at, up, 1.4, 4.0, p3(130.0, 131.0, 135.0))
+        // Not while the ring is seen: it would lie right across the glass.
+        if t < 5.0 || t >= 6.0 { s.area_light(w.card, p3(0.0 - 0.8, 0.0 - 3.6, 1.4), at, up, 3.0, 0.7, p3(95.0, 95.0, 93.0)) }
+        // What the name is bright from.
+        if t >= 6.5 { s.area_light(w.card, p3(0.0 - 1.5, 0.75, 2.9), p3(0.0 - 0.33, 0.0 - 1.0, 0.0), up, 1.3, 0.7, p3(60.0, 60.0, 59.0)) }
         return
     }
     if t >= PHONE_S && t < END_S {
@@ -474,7 +536,7 @@ priv fn say(w: Wall, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.
 }
 
 /// How long the shutter is open at `t`: never into what comes after a cut.
-priv const JUMPS: [f32; 8] = [PHONE_S, 5.5, 6.5, WHOLE_S, 9.5, 11.0, 12.5, END_S]
+priv const JUMPS: [f32; 9] = [PHONE_S, 5.0, 6.0, 6.5, WHOLE_S, 9.5, 11.0, 12.5, END_S]
 priv fn open_for(t: f32, over: f32) -> f32 {
     for cut in JUMPS { if t < cut && t + over >= cut { return std.f32.max(cut - t - 0.0005, 0.0) } }
     over
@@ -489,7 +551,7 @@ impl bloodshot.Painter for Wall {
             let phone = t >= PHONE_S && t < END_S
             stage.scene3d.begin_shutter(shaken(t), shaken(t + over), bloodshot.Trace3D {
                 spp: 24u32, bounces: if phone && t < WHOLE_S { 7u32 } else { 4u32 }, sample_key: .Some(7u64), // It would soften the words on the phone, so only as long as that shows its back.
-                denoise_passes: if phone && t >= 8.37 { 0u32 } else { 3u32 }, coverage_filter: 0.6
+                denoise_passes: if phone && t >= 8.37 { 0u32 } else if phone { 1u32 } else { 3u32 }, coverage_filter: 0.6
                 environment: if phone { p3(0.010, 0.008, 0.009) } else { p3(0.012, 0.012, 0.014) }, exposure: 1.0
             })
             lights(w, mut stage.scene3d, t)
@@ -539,7 +601,7 @@ priv fn music(alone: bool) -> audio.Buffer {
         score.cue_ns(hard, .FoleyThock, at_ns(beat * BEAT), 0.0 - 1.0, 0.0 - 1.0, pan)
         score.cue_ns(hard, .FoleySwitch, at_ns(beat * BEAT + 0.1), 0.0 - 12.0, 2.0, pan)
     }
-    for cut in [5.5f32, 6.5, 7.5, 8.1, 9.5, 11.0, 12.5] { score.cue_ns(hard, .FoleySwoosh, at_ns(cut), 0.0 - 8.0, 0.0, 0.0) }
+    for cut in [5.0f32, 6.0, 6.5, 7.5, 8.1, 9.5, 11.0, 12.5] { score.cue_ns(hard, .FoleySwoosh, at_ns(cut), 0.0 - 8.0, 0.0, 0.0) }
     score.bounce(audio.KitBank.empty())
 }
 
@@ -571,20 +633,25 @@ priv fn build(sound: bool) -> Result<bloodshot.Scene<Wall>, bloodshot.Error> nee
             body: g.add(bloodshot.Mesh3D.extrude_polygon(outline(BODY_W, BODY_H, 0.152), [], bloodshot.ExtrudeOptions { depth: THICK, bevel: 0.016, bevel_segments: 5u32, centered: true }))
             front: g.add(bloodshot.Mesh3D.extrude_polygon(outline(BODY_W - 0.030, BODY_H - 0.030, 0.138), [], bloodshot.ExtrudeOptions { depth: 0.002 }))
             back: g.add(plate_mesh(0.0 - BODY_H)), upper: g.add(plate_mesh(0.0 - 208.0 * DOT))
-            button: [g.add(bloodshot.Mesh3D.slab_segs(p3(0.018, 93.0 * DOT, 0.036), 0.008, 4)), g.add(bloodshot.Mesh3D.slab_segs(p3(0.018, 56.0 * DOT, 0.036), 0.008, 4))]
-            foot: g.add(round([(0.455, 0.0), (0.440, 0.006), (0.430, 0.018), (0.424, 0.040), (0.420, 0.044), (0.0, 0.044)]))
-            teeth: g.add(teeth_mesh(0.426, 0.050))
-            edge: g.add(round([(0.4185, 0.0), (0.4185, 0.0140), (0.4170, 0.0158), (0.4125, 0.0158), (0.4110, 0.0140), (0.4110, 0.0)]))
-            lip: g.add(round([(0.426, 0.0), (0.426, 0.004), (0.420, 0.0135), (0.4185, 0.0145), (0.4180, 0.0)]))
-            print: g.add(bloodshot.Mesh3D.disc(0.4115, 160)), band: g.add(band_mesh(0.4264, 0.047))
+            button: [button(mut g, 93.0, 0.0), button(mut g, 56.0, 0.0), button(mut g, 93.0, 1.7), button(mut g, 56.0, 1.7)]
+            foot: g.add(round([(0.4620, 0.0006), (0.4567, 0.0010), (0.4515, 0.0023), (0.4466, 0.0044), (0.4420, 0.0072), (0.4380, 0.0108), (0.4345, 0.0149), (0.4317, 0.0196), (0.4297, 0.0246), (0.4284, 0.0300), (0.4280, 0.0354), (0.4265, 0.0362), (0.4240, 0.0366), (0.4240, 0.0430), (0.4200, 0.0434), (0.0, 0.0434)]))
+            teeth: g.add(teeth_mesh(0.4268, 0.0469)), slots: g.add(slots_mesh(0.4246, 0.0060))
+            // The black rim with its slope, and in it the bright line round the glass.
+            rim: g.add(round([(0.4200, 0.0), (0.4268, 0.0), (0.4268, 0.0012), (0.4256, 0.0022), (0.4256, 0.0120), (0.4212, 0.0172), (0.4196, 0.0175), (0.4196, 0.0100)]))
+            edge: g.add(round([(0.4194, 0.0), (0.4194, 0.0176), (0.4184, 0.0184), (0.4126, 0.0184), (0.4116, 0.0176), (0.4116, 0.0)]))
+            print: g.add(bloodshot.Mesh3D.disc(0.4115, 160)), band: g.add(band_mesh(0.4270, 0.0469))
             dome: g.add(round([(0.0, 0.0), (0.0405, 0.0), (0.0405, 0.0015), (0.036, 0.0050), (0.026, 0.0086), (0.013, 0.0108), (0.0, 0.0114)]))
             name: [
                 g.add(letter(VEE, [], 1.0)), g.add(letter([(0.0, 0.0), (3.9, 0.0), (3.9, 17.8), (0.0, 17.8)], [], 1.0)), g.add(letter([(0.0, 0.0 - 2.7), (2.7, 0.0), (0.0, 2.7), (0.0 - 2.7, 0.0)], [], 1.0))
                 g.add(bloodshot.Mesh3D.extrude_polygon(outline(27.7 * DOT, 17.8 * DOT, 7.6 * DOT), [outline(19.3 * DOT, 9.6 * DOT, 4.2 * DOT)], bloodshot.ExtrudeOptions { depth: 0.0065, bevel: 0.0016, bevel_segments: 3u32 }))
             ]
+            pill: [
+                pill(mut g, 40.0, 13.0, 0.0010), pill(mut g, 28.0, 3.4, 0.0014), pill(mut g, 7.6, 7.6, 0.0010), pill(mut g, 5.6, 5.6, 0.0010), pill(mut g, 70.0, 13.8, 0.0008)
+                pill(mut g, 69.0, 12.8, 0.0012), pill(mut g, 4.2, 4.2, 0.0016), pill(mut g, 41.8, 14.8, 0.0008), pill(mut g, 152.0, 1.8, 0.0008)
+            ]
             badge: g.add(bloodshot.Mesh3D.extrude_polygon(outline(14.0 * DOT, 44.0 * DOT, 5.0 * DOT), [], bloodshot.ExtrudeOptions { depth: 0.004, bevel: 0.0014, bevel_segments: 3u32 }))
             seam: g.add(bloodshot.Mesh3D.slab_segs(p3(0.010, 3.4 * DOT, THICK - 0.030), 0.0, 0)), printed, worn, mote: g.add(bloodshot.Mesh3D.disc(1.0, 8))
-            ring: g.add(round([(0.104, 0.0), (0.104, 0.004), (0.102, 0.006), (0.099, 0.006), (0.097, 0.004), (0.097, 0.0)]))
+            ring: g.add(round([(0.104, 0.0), (0.104, 0.004), (0.1035, 0.0046), (0.1018, 0.0046), (0.1013, 0.004), (0.1013, 0.0)]))
             eye: g.add(round([(0.026, 0.0), (0.026, 0.002), (0.0, 0.002)]))
             screen: g.add(screen_mesh()), card: g.add(bloodshot.Mesh3D.panel()), shots, words
         }
@@ -599,7 +666,7 @@ priv fn build(sound: bool) -> Result<bloodshot.Scene<Wall>, bloodshot.Error> nee
         .Ok(bloodshot.Scene<Wall> {
             title: "Keys", duration_ns: bloodshot.ms(LONG_MS), rig: wall, geometry: move g, auto_glide: true, tl: seq.compile_timeline()?, audio: clips
             spec: bloodshot.CanvasSpec { fps: bloodshot.Fps(FPS), ..bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(1080u32), bloodshot.EvenPx(1920u32)) }
-            cuts: [at_ns(PHONE_S), at_ns(5.5), at_ns(6.5), at_ns(WHOLE_S), at_ns(9.5), at_ns(11.0), at_ns(12.5), at_ns(END_S)]
+            cuts: [at_ns(PHONE_S), at_ns(5.0), at_ns(6.0), at_ns(6.5), at_ns(WHOLE_S), at_ns(9.5), at_ns(11.0), at_ns(12.5), at_ns(END_S)]
         })
     } catch { e => .Err(e) }
 }

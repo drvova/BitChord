@@ -15,14 +15,15 @@ import cv2
 import numpy as np
 
 LANGUAGES = "en de es fa fr he hi id it ja ko pl pt ru sv th tr vi zh-CN zh-TW".split()
-FULL = [("en", w, h, t, f) for w, h, f in [(320, 640, "phone"), (390, 844, "phone"), (844, 390, "phone"), (820, 1180, "phone"), (1280, 800, "desk"), (1280, 720, "tv")] for t in ("dark", "light")]
-WALKS = FULL + [(l, 360, 780, "dark", "phone") for l in LANGUAGES if l != "en"]
+FULL = [("en", w, h, t, f) for w, h, f in [(320, 640, "phone"), (390, 844, "phone"), (844, 390, "phone"), (820, 1180, "phone"), (960, 640, "desk"), (1440, 900, "desk"), (1920, 1080, "desk"), (1280, 720, "tv")] for t in ("dark", "light")]
+WALKS = FULL + [(l, 360, 780, "dark", "phone") for l in LANGUAGES if l != "en"] + [(l, 960, 640, "dark", "desk") for l in ("de", "ru")]
 QUICK = [("en", 390, 844, "dark", "phone"), ("de", 320, 640, "light", "phone")]
 # Pixels to a point.
 SCALE = 2
-FINGER = 36.0
+# How large a thing to press has to be, for a finger and for the pointer of a computer.
+FINGER, POINTER = 36.0, 28.0
 # What is meant to be so: a shelf goes on past the edge, and the lines that aren't sung are blurred.
-MEANT = {("home", "off the screen"), ("explore", "off the screen"), ("radio", "off the screen"), ("home", "cut off at the side"), ("explore", "cut off at the side"), ("radio", "cut off at the side"), ("player-lyrics", "hard to read"), ("player-lyrics", "words on words"),
+MEANT = {("home-queue", "off the screen"), ("home-queue", "cut off at the side"), ("library-lyrics", "hard to read"), ("library-lyrics", "words on words"), ("home", "off the screen"), ("explore", "off the screen"), ("radio", "off the screen"), ("home", "cut off at the side"), ("explore", "cut off at the side"), ("radio", "cut off at the side"), ("player-lyrics", "hard to read"), ("player-lyrics", "words on words"),
          # Each language by its own name, for which Linux needs a font it may not have. Blood draws bars for them then.
          ("menu-speech", "hard to read"), ("menu-tongue", "hard to read")}
 
@@ -62,7 +63,7 @@ def meet(a, b):
     return [x, y, max(0.0, min(a[0] + a[2], b[0] + b[2]) - x), max(0.0, min(a[1] + a[3], b[1] + b[3]) - y)]
 
 
-def judge(page, picture):
+def judge(page, picture, least=FINGER):
     """What is wrong with one page: (what, how much, where, text)."""
     high, wide = (x / SCALE for x in picture.shape[:2])
     whole = [0, 0, wide, high]
@@ -113,9 +114,9 @@ def judge(page, picture):
     for t in page["taps"]:
         r = t["at"]
         # What it says under a button, and does the same.
-        if any(b[3] >= FINGER and 0 <= r[1] - b[1] - b[3] < 8 and b[0] < r[0] + r[2] / 2 < b[0] + b[2] for b in places): continue
+        if any(b[3] >= least and 0 <= r[1] - b[1] - b[3] < 8 and b[0] < r[0] + r[2] / 2 < b[0] + b[2] for b in places): continue
         on = meet(meet(r, t["clip"]) if t["clip"] else r, whole)
-        if on[2] > 1 and on[3] > r[3] - 1 and on[2] > r[2] - 1 and min(r[2], r[3]) < FINGER and not hidden(t, on): out.append(("small for a finger", min(r[2], r[3]), r, ""))
+        if on[2] > 1 and on[3] > r[3] - 1 and on[2] > r[2] - 1 and min(r[2], r[3]) < least and not hidden(t, on): out.append(("small for a finger", min(r[2], r[3]), r, ""))
     for f in page["found"]:
         if f["rule"] in ("content_overflow", "zero_size_interactive", "text_below_6pt", "canvas_overflow") and meet(f["at"], whole)[2] > 0: out.append((f["rule"], f["measured"], f["at"], f["detail"]))
     return [x for x in out if (page["name"], x[0]) not in MEANT]
@@ -129,7 +130,7 @@ def check_folder(folder):
         if picture is None:
             lines.append((folder.name, page["name"], "no picture"))
             continue
-        wrong = judge(page, picture)
+        wrong = judge(page, picture, POINTER if folder.name.endswith("desk") else FINGER)
         for what, much, r, text in wrong:
             lines.append((folder.name, page["name"], what, f"{much:.1f}", str([round(x) for x in r]), text[:90]))
             x, y, w, h = (int(round(v * SCALE)) for v in r)

@@ -102,7 +102,7 @@ pub struct Slide {
 
 /// Nothing slides for who wants less motion, nor on a television.
 fn State.lively(s: State) -> bool { s.slide.lively && !s.sway.calm && !s.tv }
-fn State.sliding(s: State) -> bool { let x = s.slide; x.player.moves || x.drawer.moves || x.turn.moves || x.aside.moves || x.pause.moves || x.page.moves || x.tab.moves }
+fn State.sliding(s: State) -> bool { let x = s.slide; x.player.moves || x.drawer.moves || x.turn.moves || x.aside.moves || x.pause.moves || x.page.moves || x.tab.moves || s.desk.needle.moves }
 /// The page is to be seen beside the open player.
 pub fn State.lifted(s: State) -> bool { s.open && (s.slide.player.at > 0.0 || s.slide.player.held) }
 
@@ -170,6 +170,7 @@ fn pass_slide(mut s: State, now: i64) -> Option<Msg> {
     let _ = s.slide.pause.pass(now)
     let _ = s.slide.page.pass(now)
     let _ = s.slide.tab.pass(now)
+    let _ = s.desk.needle.pass(now)
     out
 }
 

@@ -88,7 +88,7 @@ priv fn tile_face(s: State, mut v: ui.View<Msg>, side: f32, glyph: Icon) {
     let (from, to) = if day { (ui.Color.srgb(252, 252, 253, 1.0), ui.Color.srgb(230, 230, 235, 1.0)) } else { (ui.Color.srgb(42, 42, 44, 1.0), ui.Color.srgb(28, 28, 30, 1.0)) }
     let look = v.style(ui.Style { radius: 9.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: if day { 0.0 } else { 0.1 } }), border: .Some(white(s, if day { 0.10 } else { 0.05 })), border_w: 0.5 })
     v.stack("glyph", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, style: look }) { mut v =>
-        dish(mut v, side, side, side * 0.38, if day { 0.13 } else { 0.6 }, if day { 0.8 } else { 0.035 })
+        dish(s, mut v, side, side, side * 0.38, if day { 2 } else { 0 })
         v.row("sign", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, glyph, 0.92) }
     }
 }

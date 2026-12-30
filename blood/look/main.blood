@@ -61,6 +61,7 @@ priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
         ("settings", [.Show { tab: .Settings }]), ("equalizer", [.Shape { to: .Choose { at: 0 } }, .Shape { to: .Gain { to: 6.0 } }, .Shape { to: .Choose { at: 4 } }, .Shape { to: .Gain { to: 4.5 } }, .Shape { to: .Choose { at: 2 } }, .Shape { to: .Gain { to: -6.5 } }, .Shape { to: .Q { to: 2.2 } }, .Show { tab: .Equalizer }]), ("equalizer-preset", [.Preset { index: 9 }, .Show { tab: .Equalizer }]), ("equalizer-dynamic", [.Tone { to: .Pad }, .Tone { to: .At { x: 3, y: -2 } }, .Show { tab: .Equalizer }])
         ("equalizer-target", [.Show { tab: .Equalizer }])
         ("player", [.Expand]), ("player-waits", [.Expand, .Toggle]), ("player-colours", [.Wear { cloth: .Colours }, .Expand]), ("player-lyrics", [.Expand, .Turn { panel: .Lyrics }]), ("player-queue", [.Expand, .Turn { panel: .Queue }])
+        ("home-queue", [.Show { tab: .Home }, .Turn { panel: .Queue }]), ("library-lyrics", [.Show { tab: .Library }, .Turn { panel: .Lyrics }])
         ("list", [.Show { tab: .Library }, .OpenList { at: 0 }])
         ("list-menu", [.Show { tab: .Library }, .OpenList { at: 0 }, .ListMenu])
         ("song-menu", [.Show { tab: .Library }, .Menu { song: 3, from: .Library }])
@@ -84,12 +85,14 @@ priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
 priv fn shelf(title: str, list: bool, items: Vec<bitchord.catalog.Item>) -> bitchord.catalog.Shelf { bitchord.catalog.Shelf { title: title.clone(), list, items: items.clone() } }
 
 /// The app with something in it, its settings in `folder`.
-priv fn fresh(folder: str, tag: str, light: bool, phone: bool, tv: bool, covers: str) -> bitchord.app.State {
+priv fn fresh(folder: str, tag: str, light: bool, phone: bool, tv: bool, desk: bool, wide: f32, covers: str) -> bitchord.app.State {
     let s = bitchord.app.State.new("/nowhere", "")
     s.hears(tag)
     s.light = light
     s.handset = phone
     s.tv = tv
+    s.desk.on = desk
+    s.desk.across = wide
     if phone && !tv { s.above = 24.0; s.under = 20.0 }
     let items: Vec<bitchord.catalog.Item> = []
     for i in 0..SONGS.len {
@@ -98,6 +101,7 @@ priv fn fresh(folder: str, tag: str, light: bool, phone: bool, tv: bool, covers:
         s.shown.push(i)
         items.push(bitchord.catalog.Item { title: title.clone(), subtitle: artist.clone(), video: "video$i", art: if covers == "/nowhere" { "" } else { "$covers/$i/cover.jpg" } })
     }
+    if desk { for i in 0..SONGS.len { s.history.plays.push(bitchord.history.Play { at: 1700000000, heard: 200, title: SONGS[i].0.clone(), artist: SONGS[i].1.clone(), video: "video$i" }) } }
     s.lists.push(bitchord.app.List { name: "Liked Songs", key: "liked", items: items.clone() })
     s.lists.push(bitchord.app.List { name: "A Playlist with a Name That Goes On and On", key: "k2", items: items.clone() })
     s.online.home.shelves = [shelf("Quick picks", true, items), shelf("Listen again, and again, and once more after that", false, items), shelf("Mixed for you", false, items)]
@@ -189,7 +193,7 @@ priv fn reel(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.F
     if !shell.is_open() { return 2 }
     defer shell.close()
     let host = shell.host_handle()
-    let s = fresh(folder, args[2], light, args[6] == "phone", args[6] == "tv", std.sys.Env.var("LOOK_COVERS") ?? "/nowhere")
+    let s = fresh(folder, args[2], light, args[6] == "phone", args[6] == "tv", args[6] == "desk", points(args[3]), std.sys.Env.var("LOOK_COVERS") ?? "/nowhere")
     dress(mut shell, s)
     let _ = bitchord.app.update(mut s, .Show { tab: .Library })
     s.slide.lively = true
@@ -254,6 +258,7 @@ priv fn walk() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Std
     let light = args[4] == "light"
     let tv = args.len() > 5 && args[5] == "tv"
     let phone = args.len() > 5 && args[5] == "phone"
+    let desk = args.len() > 5 && args[5] == "desk"
     let w = points(args[2])
     let h = points(args[3])
     let _ = bitchord.audio.Player.open(false)
@@ -262,16 +267,16 @@ priv fn walk() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Std
     defer shell.close()
     let host = shell.host_handle()
     let covers = std.sys.Env.var("LOOK_COVERS") ?? "/nowhere"
-    dress(mut shell, fresh(folder, args[1], light, phone, tv, covers))
+    dress(mut shell, fresh(folder, args[1], light, phone, tv, desk, w, covers))
     let lines: Vec<str> = []
     // The pictures are the same on every page, and the window has room for only so many.
-    let last = fresh(folder, args[1], light, phone, tv, covers)
+    let last = fresh(folder, args[1], light, phone, tv, desk, w, covers)
     let only = std.sys.Env.var("LOOK_ONLY") ?? ""
     let sway = std.sys.Env.var("LOOK_SWAY") ?? ""
     let down = std.sys.Env.var("LOOK_DOWN") ?? ""
     for (name, steps) in pages(tv) {
         if !only.is_empty() && !only.split(",").contains(name) { continue }
-        let s = fresh(folder, args[1], light, phone, tv, covers)
+        let s = fresh(folder, args[1], light, phone, tv, desk, w, covers)
         std.mem.swap(mut s.gallery, mut last.gallery)
         for m in steps { let _ = bitchord.app.update(mut s, m.clone()) }
         if name == "welcome" { s.welcome = .Name }

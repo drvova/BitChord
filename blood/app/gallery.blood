@@ -64,6 +64,7 @@ pub struct Gallery {
     priv flips: Vec<ui.ImageId> = []
     /// The page's own colour, from nothing at the top to nearly all of it: what the bars stand on.
     pub fall: ui.ImageId = ui.ImageId { raw: 0 }
+    metal: Metal = Metal {}
     /// How they were drawn, white on nothing, and whether they are black now, for a white page.
     priv drawn: Vec<Drawn> = []
     priv dark: bool = false
@@ -176,6 +177,7 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
         // No surface to draw on yet, as on a phone before its first layout.
         if g.icons[0].is_none() { g.icons = []; g.flips = []; return true }
         g.fall = put(host, falling(g.dark))
+        if g.metal.knob.is_none() { g.metal = cast_metal(host) }
         g.clear()
         g.drop_stage()
         g.scale = scale

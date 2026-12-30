@@ -62,34 +62,8 @@ priv fn loud_line(s: State, mut v: ui.View<Msg>, width: f32) {
     }
 }
 
-priv const SECTORS: u64 = 24
-
 priv fn even(x: f32) -> ui.Color { let n = x.to_u8(); ui.Color.srgb(n, n, n, 1.0) }
 priv fn set_in(free: f32) -> ui.Insets { ui.Insets { left: free, top: free, right: 0.0, bottom: 0.0, specified: true } }
-priv fn bowl_at(w: f32, h: f32, r: f32, turn: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(w / 2.0 + std.f32.cos(turn) * r, h / 2.0 + std.f32.sin(turn) * r) }
-/// The light in a bowl, which is steepest shortly before its edge.
-priv fn bowl_ink(r: f32, turn: f32, dark: f32, light: f32) -> ui.Color {
-    let q = r * r
-    let x = q * q * (1.0 - q) * 6.75 * std.f32.sin(turn - 0.2) - 0.45 * (1.0 - q * q)
-    if x < 0.0 { ui.Color.srgb(0, 0, 0, std.f32.min(-x * dark, 1.0)) } else { ui.Color.srgb(255, 255, 255, std.f32.min(x * light, 1.0)) }
-}
-
-/// The place a finger sinks into: under its upper edge it is dark, the lower one catches the light, and the edge itself is
-/// as the key is. Two canvases, since one holds 128 triangles.
-priv fn dish(mut v: ui.View<Msg>, w: f32, h: f32, radius: f32, dark: f32, light: f32) {
-    let rings: [f32; 6] = [0.0, 0.5, 0.7, 0.82, 0.92, 1.0]
-    for half in 0..2u64 {
-        v.canvas_static(if half == 0 { "bowl" } else { "edge" }, ui.Size { w, h }) { mut c =>
-            for k in (if half == 0 { 0u64 } else { 3 })..(if half == 0 { 3u64 } else { 5 }) { for i in 0..SECTORS {
-                let a = std.f32.TAU * i.to_f32() / SECTORS.to_f32()
-                let b = std.f32.TAU * (i + 1).to_f32() / SECTORS.to_f32()
-                let (n, f) = (rings[k], rings[k + 1])
-                c.tri(bowl_at(w, h, radius * f, a), bowl_at(w, h, radius * f, b), bowl_at(w, h, radius * n, a), bowl_ink(f, a, dark, light), bowl_ink(f, b, dark, light), bowl_ink(n, a, dark, light), 0)
-                if k > 0 { c.tri(bowl_at(w, h, radius * n, a), bowl_at(w, h, radius * f, b), bowl_at(w, h, radius * n, b), bowl_ink(n, a, dark, light), bowl_ink(f, b, dark, light), bowl_ink(n, b, dark, light), 0) }
-            } }
-        }
-    }
-}
 
 /// A key of a block. `place` is -1 for the leftmost, 1 for the rightmost, 0 between and 2 for one alone; `on` is for one of
 /// which it is told whether it is on, and `lit` how far it has turned from dark to light, 0 to 1. None of them moves. In more
@@ -129,7 +103,7 @@ priv fn block_key(s: State, mut v: ui.View<Msg>, name: str, label: str, k: Key, 
         v.col("under", ui.Box { pad: set_in(free) }) { mut v => v.col("wall", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh + k.lip }, style: wall }) { mut _v => } }
         let face = v.style(ui.Style { bg: .Some(top), gradient: .Some(ui.Gradient { from: top, to: foot, vertical: true, rim_alpha: if pale { 0.0 } else { 0.1 } }), border_w: 0.5, radii: .Some(radii), radius: inner })
         v.col("over", ui.Box { pad: set_in(free) }) { mut v => v.stack("face", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, style: face }) { mut v =>
-            if k.dished { dish(mut v, fw, fh, std.f32.min(fw, fh) * 0.40, if pale { 0.13 } else if k.hot { 0.34 } else { 0.6 }, if pale { 0.8 } else if k.hot { 0.07 } else { 0.035 }) }
+            if k.dished { dish(s, mut v, fw, fh, std.f32.min(fw, fh) * 0.46, if pale { 2 } else if k.hot { 1 } else { 0 }) }
             body(mut v)
         } }
         // Under a finger it is in the shade.
@@ -324,6 +298,7 @@ priv fn wide_deck(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height: f
 
 /// The player, in its place or on its way between that and the bar it comes out of.
 priv fn risen(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height: f32) {
+    if s.desk() && !(s.clip.full && s.clip_now() is .Some(_)) { theatre(s, mut v, song, full, height); return }
     let k = std.f32.clamp(s.slide.player.at, 0.0, 1.0)
     let desk = s.desk()
     let bar = if desk { full } else { bar_wide(full) }

@@ -154,3 +154,85 @@ test "app: the button on a cover opens its page and plays it when it is there, u
         assert p.state.desk.starts == "" && p.state.queue.order.len() == 2
     } }
 }
+
+test "app: covers fill a wide page from edge to edge, and what was played last is there once" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-desk")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        note(dir, "ms", "1000")
+        provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
+            let p = seated(1920.0)
+            for width in [668.0f32, 1011.0, 1688.0, 2000.0] {
+                let (n, side) = p.state.cards(width)
+                assert std.f32.abs(n.to_f32() * side + (n - 1).to_f32() * 16.0 + 32.0 - width) < 0.1
+                assert side >= 130.0 && side <= 240.0
+            }
+            for (title, video) in [("A", "a"), ("B", "b"), ("A", "a"), ("C", "c")] { p.state.history.plays.push(bitchord.history.Play { at: 1, heard: 60, title: title.clone(), artist: "X", video: video.clone() }) }
+            // One whose file is gone.
+            p.state.history.plays.push(bitchord.history.Play { at: 1, heard: 60, title: "D", artist: "X", file: "/nowhere/d.mp3" })
+            let last = p.state.lately()
+            assert last.len() == 3 && last[0].title == "C" && last[1].title == "A" && last[2].title == "B"
+        }
+    }
+}
+
+test "app: the player of a computer has the cover beside the words over its bar, and leaves the page as it was" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-desk")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        note(dir, "ms", "1000")
+        provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
+            let p = seated(1440.0)
+            let scene = ui.Scene.open<bitchord.app.Msg>(1024, 1440.0, 900.0)
+            scene.prefer(.Instant)
+            shows(mut p, mut scene)
+            let song = ui.key("root").child("bars").child("mini").child("parts").child("left").child("song")
+            clicks(mut p, mut scene, dir, song)
+            // There are no lyrics, so it is the queue.
+            assert p.state.open && p.state.panel == .Queue
+            let cover = rect(scene, at(["flying", "look"]))
+            let words = rect(scene, at(["theatre", "beside", "in"]))
+            assert cover.w == cover.h && cover.w > 500.0 && cover.x >= 48.0 && cover.y + cover.h < 804.0
+            assert words.x >= cover.x + cover.w + 60.0 && words.x + words.w <= 1392.5 && words.y + words.h <= 804.0
+            // The same key takes the words away, and the cover goes to the middle.
+            let queue = at(["over", "bars", "mini", "parts", "right", "acts", "block", "queue"])
+            clicks(mut p, mut scene, dir, queue)
+            let alone = rect(scene, at(["flying", "look"]))
+            assert p.state.panel == .Cover && p.state.open && std.f32.abs(alone.x + alone.w / 2.0 - 720.0) < 1.0
+            clicks(mut p, mut scene, dir, at(["over", "bars", "mini", "parts", "left", "song"]))
+            assert !p.state.open && p.state.panel == .Cover && scene.rect_of(at(["aside", "sheet"])) is .None
+        }
+    }
+}
+
+test "app: the knob turns as far as the pointer goes, never by a click, and the wheel turns it too" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-desk")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        note(dir, "ms", "1000")
+        provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
+            let p = seated(1440.0)
+            p.state.volume = 0.5
+            let scene = ui.Scene.open<bitchord.app.Msg>(1024, 1440.0, 900.0)
+            scene.prefer(.Instant)
+            shows(mut p, mut scene)
+            let knob = bitchord.app.dock_id().child("parts").child("right").child("volume").child("grip")
+            clicks(mut p, mut scene, dir, knob)
+            assert p.state.volume == 0.5
+            let r = rect(scene, knob)
+            let (x, y) = (r.x + 28.0, r.y + 28.0)
+            points(mut p, mut scene, dir, .Down { x, y })
+            points(mut p, mut scene, dir, .Move { x, y: y - 30.0 })
+            shows(mut p, mut scene)
+            points(mut p, mut scene, dir, .Up { x, y: y - 30.0 })
+            shows(mut p, mut scene)
+            assert std.f32.abs(p.state.volume - 0.7) < 0.03
+            let was = p.state.volume
+            points(mut p, mut scene, dir, .Wheel { x, y, dy: 60.0 })
+            assert p.state.volume < was
+        }
+    }
+}

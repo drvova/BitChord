@@ -1,0 +1,102 @@
+/// What light does to a key, to the volume's knob and to glass: rendered once by `look/metal` and drawn here as pictures.
+namespace bitchord.app
+
+priv const DISH_PX: u64 = 80
+priv const KNOB_PX: u64 = 96
+/// The picture of a dish is so much wider than the dish.
+priv const DISH_OVER: f32 = 1.2
+
+/// Dishes for a dark key, for the red one and for a pale one.
+struct Metal {
+    dishes: [ui.ImageId; 3] = [ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }]
+    knob: ui.ImageId = ui.ImageId { raw: 0 }
+    glass: ui.ImageId = ui.ImageId { raw: 0 }
+}
+priv fn hex_of(c: u8) -> u8 { if c >= 97 { c - 87 } else { c - 48 } }
+priv fn byte_of(all: [u8], i: u64) -> u8 { hex_of(all[2 * i]) * 16 + hex_of(all[2 * i + 1]) }
+
+/// Darker is black over the key, and lighter a grey over it. Both are mixed as light is, not as numbers are.
+pub fn dish_art(light: u8, much: f32) -> image.Image {
+    let all = std.bytes.of_str(METAL_DISH)
+    let out: Vec<u8> = []
+    for i in 0..DISH_PX * DISH_PX {
+        let off = (byte_of(all, i).to_f32() - 128.0) / 255.0 / 0.9
+        let turned = std.f32.pow(std.f32.max(1.0 + off, 0.0), 2.2)
+        let (ink, a) = if off < 0.0 { (0u8, 1.0 - std.f32.pow(turned, 1.5)) } else { (light, (turned - 1.0) * much) }
+        out.append_cloned([ink, ink, ink, std.f32.round(255.0 * std.f32.clamp(a, 0.0, 1.0)).to_u8()])
+    }
+    image.Image { w: DISH_PX.to_u32(), h: DISH_PX.to_u32(), pixels: move out }
+}
+priv fn knob_art() -> image.Image {
+    let all = std.bytes.of_str(METAL_KNOB)
+    let out: Vec<u8> = []
+    for i in 0..KNOB_PX * KNOB_PX { let n = byte_of(all, 2 * i); out.append_cloned([n, n, n, byte_of(all, 2 * i + 1)]) }
+    image.Image { w: KNOB_PX.to_u32(), h: KNOB_PX.to_u32(), pixels: move out }
+}
+priv fn glass_art() -> image.Image {
+    let all = std.bytes.of_str(METAL_GLASS)
+    let out: Vec<u8> = []
+    for i in 0..256u64 * 32 { out.append_cloned([255, 255, 255, std.f32.round(255.0 * std.f32.pow(byte_of(all, i).to_f32() / 255.0, 1.5)).to_u8()]) }
+    image.Image { w: 256, h: 32, pixels: move out }
+}
+fn cast_metal(host: u64) -> Metal needs { ui.WindowHost } {
+    Metal { dishes: [put(host, dish_art(74, 0.55)), put(host, dish_art(255, 0.10)), put(host, dish_art(255, 0.9))], knob: put(host, knob_art()), glass: put(host, glass_art()) }
+}
+
+/// The place a finger sinks into, in the middle of a key: 0 is for a dark one, 1 for the red one, 2 for a pale one.
+priv fn dish(s: State, mut v: ui.View<Msg>, w: f32, h: f32, radius: f32, which: u64) {
+    let picture = s.gallery.metal.dishes[which]
+    if picture.is_none() { return }
+    let side = 2.0 * radius * DISH_OVER
+    v.row("dish", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center }) { mut v => v.image_styled("bowl", ui.Size { w: side, h: side }, picture, v.style(ui.Style { opacity: if which == 2 { 0.5 } else { 1.0 } })) }
+}
+
+priv const KNOB: f32 = 56.0
+/// From half past seven to half past four, in radians, the way a clock goes.
+priv const KNOB_FROM: f32 = 2.356
+priv const KNOB_SPAN: f32 = 4.712
+/// Points a hand goes from silence to full.
+priv const KNOB_WAY: f32 = 150.0
+/// How loud it is, as a knob. It turns by how far the pointer goes, so that no click makes it loud at once.
+priv fn volume_knob(s: State, mut v: ui.View<Msg>) {
+    let at = std.f32.clamp(s.loudness(), 0.0, 1.0)
+    let day = s.bright()
+    v.stack("volume", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB } }) { mut v =>
+        v.canvas_static("marks", ui.Size { w: KNOB, h: KNOB }) { mut c =>
+            let mid = KNOB / 2.0
+            for i in 0..25u64 {
+                let part = i.to_f32() / 24.0
+                let turn = KNOB_FROM + KNOB_SPAN * part
+                let (x, y) = (std.f32.cos(turn), std.f32.sin(turn))
+                let far: f32 = if i % 12 == 0 { 27.0 } else { 26.0 }
+                c.line(ui.canvas.Pt.new(mid + x * 23.0, mid + y * 23.0), ui.canvas.Pt.new(mid + x * far, mid + y * far), ui.canvas.StrokeStyle { width: 1.6, ink: white(s, if part <= at + 0.001 && at > 0.0 { 0.9 } else { 0.22 }), caps: ui.CAP_ROUND })
+            }
+        }
+        v.row("body", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, align: .Center, justify: .Center }) { mut v =>
+            v.image_styled("metal", ui.Size { w: 41.0, h: 41.0 }, s.gallery.metal.knob, v.style(ui.Style { radius: 20.5, shadow_blur: 7.0, shadow_dy: 3.0, shadow_alpha: if day { 0.3 } else { 0.7 } }))
+        }
+        v.canvas_static("mark", ui.Size { w: KNOB, h: KNOB }) { mut c =>
+            let turn = KNOB_FROM + KNOB_SPAN * at
+            let (x, y, mid) = (std.f32.cos(turn), std.f32.sin(turn), KNOB / 2.0)
+            c.line(ui.canvas.Pt.new(mid + x * 7.5, mid + y * 7.5), ui.canvas.Pt.new(mid + x * 13.0, mid + y * 13.0), ui.canvas.StrokeStyle { width: 2.5, ink: ui.Color.srgb(255, 255, 255, 1.0), caps: ui.CAP_ROUND })
+        }
+        let clear = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() }))
+        v.button_box("grip", "", .Fill, .Fill, clear, .Nothing)
+        v.describe_label(s.tr("Volume"))
+        v.describe_range(at, 0.0, 1.0, true, true)
+        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+            if ev.kind == .Cancel { return .None }
+            .Some(.Twist { start: ev.kind == .Start, by: ((ev.x - ev.start_x) - (ev.y - ev.start_y)) / KNOB_WAY })
+        })
+        let less = std.f32.max(at - 0.02, 0.0)
+        let more = std.f32.min(at + 0.02, 1.0)
+        v.on_key(.Left, ui.Mods {}, .Volume { to: less })
+        v.on_key(.Down, ui.Mods {}, .Volume { to: less })
+        v.on_key(.Right, ui.Mods {}, .Volume { to: more })
+        v.on_key(.Up, ui.Mods {}, .Volume { to: more })
+        v.on_input { move ev =>
+            let .Wheel { dy, .. } = ev.kind else { return .Pass }
+            if dy == 0.0 { .Pass } else { .Send(.Volume { to: std.f32.clamp(at - dy / 600.0, 0.0, 1.0) }) }
+        }
+    }
+}

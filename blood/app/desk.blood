@@ -21,6 +21,12 @@ pub struct Window {
     priv spot: Option<(f32, f32)> = .None
     /// The page that is to play when it is there.
     starts: str = ""
+    /// How loud it was when a hand took the knob.
+    held: f32 = 0.0
+    /// What was on the right of the page before the player opened.
+    before: Panel = .Cover
+    /// How far the needle still is from where the song was sent, in parts of it.
+    needle: Slip = Slip {}
 }
 
 pub fn State.desk(s: State) -> bool { s.desk.on && !s.tv && s.desk.across >= ROOMY }
@@ -168,8 +174,7 @@ priv fn side(s: State, mut v: ui.View<Msg>, height: f32) {
 priv fn dock(s: State, mut v: ui.View<Msg>, song: u64, full: f32) {
     let still = v.style(ui.Style { blocks_input: false })
     v.col("bars", ui.Box { h: .Fill, justify: .End, style: still }) { mut v =>
-        let come = if s.lifted() { std.f32.clamp(s.slide.player.at * 5.0 - 4.0, 0.0, 1.0) } else { 1.0 }
-        let ground = v.style(ui.Style { bg: .Some(grey(s, if s.bright() { 0.02 } else { 0.075 })), opacity: come })
+        let ground = v.style(ui.Style { bg: .Some(grey(s, if s.bright() { 0.02 } else { 0.075 })) })
         v.col("mini", ui.Box { h: .Fixed { pt: DOCK }, style: ground }) { mut v =>
             v.on_click(.Nothing)
             seam(s, mut v, "line", false)
@@ -179,19 +184,21 @@ priv fn dock(s: State, mut v: ui.View<Msg>, song: u64, full: f32) {
                 v.row("left", ui.Box { w: .Fixed { pt: ends }, gap: 4.0, align: .Center }) { mut v =>
                     let look = v.style(ui.Style { radius: 10.0, hover_bg: .Some(laid(s, 0.08)), pressed_bg: .Some(laid(s, 0.16)) })
                     let room = ends - 40.0 - 4.0 - 12.0
-                    let wide = 56.0 + 12.0 + 12.0 + std.f32.min(room - 80.0, std.f32.max(v.measure_text(s.songs[song].title, ui.Font.sized(14.0, SEMIBOLD)), v.measure_text(s.songs[song].artist, ui.Font.sized(13.0, REGULAR))) + 1.0)
+                    let wide = 56.0 + 12.0 + 12.0 + std.f32.min(room - 80.0, if s.open { room } else { std.f32.max(v.measure_text(s.songs[song].title, ui.Font.sized(14.0, SEMIBOLD)), v.measure_text(s.songs[song].artist, ui.Font.sized(13.0, REGULAR))) + 1.0 })
                     v.row("song", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 64.0 }, gap: 12.0, align: .Center, style: look, pad: sides(4.0, 0.0) }) { mut v =>
-                        v.on_click(.Expand)
+                        v.on_click(if s.open { .Away { on: .Player } } else { .Expand })
                         v.on_right_click(.Menu { song, from: .Player })
-                        v.describe_label(s.tr("Open the player"))
-                        art(s, mut v, s.gallery.stage.thumb, 56.0, 8.0)
+                        v.describe_label(s.tr(if s.open { "Close the player" } else { "Open the player" }))
+                        // The cover has left for the player: what is in its place brings it back.
+                        if s.open { tile_face(s, mut v, 56.0, .Down) } else { art(s, mut v, s.gallery.stage.thumb, 56.0, 8.0) }
                         v.col("text", ui.Box { gap: 2.0 }) { mut v =>
-                            one_line(mut v, "title", s.songs[song].title, 14.0, SEMIBOLD, white(s, 1.0), wide - 80.0)
-                            one_line(mut v, "artist", s.songs[song].artist, 13.0, REGULAR, muted(s), wide - 80.0)
+                            one_line(mut v, "title", if s.open { s.tr("Close the player") } else { s.songs[song].title }, 14.0, SEMIBOLD, white(s, 1.0), wide - 80.0)
+                            one_line(mut v, "artist", if s.open { s.tr(origin(s)) } else { s.songs[song].artist }, 13.0, REGULAR, muted(s), wide - 80.0)
                         }
                     }
+                    // The player has it beside the name.
                     let liked = s.liked(song)
-                    control(s, mut v, "like", if liked { "Remove from your liked songs" } else { "Like this song" }, if liked { .StarFill } else { .Star }, 40.0, if liked { 1.0 } else { 0.7 }, .Like { song })
+                    if !s.open { control(s, mut v, "like", if liked { "Remove from your liked songs" } else { "Like this song" }, if liked { .StarFill } else { .Star }, 40.0, if liked { 1.0 } else { 0.7 }, .Like { song }) }
                 }
                 v.col("middle", ui.Box { w: .Fixed { pt: mid }, gap: 6.0, align: .Center }) { mut v =>
                     dock_keys(s, mut v)
@@ -200,15 +207,11 @@ priv fn dock(s: State, mut v: ui.View<Msg>, song: u64, full: f32) {
                 v.row("right", ui.Box { w: .Fixed { pt: ends }, gap: 12.0, align: .Center, justify: .End }) { mut v =>
                     block(s, mut v, "acts", 132.0, 44.0) { mut v, whole =>
                         let k = Key { w: whole / 3.0, h: 44.0 }
-                        icon_key(s, mut v, "lyrics", "Lyrics", .Lyrics, kept(k, -1.0, s.panel == .Lyrics && !s.open), .Turn { panel: .Lyrics })
-                        icon_key(s, mut v, "queue", "Queue", .Queue, kept(k, 0.0, s.panel == .Queue && !s.open), .Turn { panel: .Queue })
+                        icon_key(s, mut v, "lyrics", "Lyrics", .Lyrics, kept(k, -1.0, s.panel == .Lyrics), .Turn { panel: .Lyrics })
+                        icon_key(s, mut v, "queue", "Queue", .Queue, kept(k, 0.0, s.panel == .Queue), .Turn { panel: .Queue })
                         icon_key(s, mut v, "output", "Audio output", .Output, Key { place: 1.0, ..k }, .Outputs)
                     }
-                    let room = std.f32.min(ends - 132.0 - 18.0 - 2.0 * 12.0, 130.0)
-                    if !s.straight() && !s.has(.NoVolume) {
-                        horn(s, mut v, "loud", true)
-                        loud_line(s, mut v, room)
-                    }
+                    if !s.straight() && !s.has(.NoVolume) { volume_knob(s, mut v) }
                 }
             }
         }
@@ -240,7 +243,7 @@ priv fn dock_line(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("line", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: GAUGE }, align: .Center }) { mut v =>
         v.row("at", ui.Box { w: .Fixed { pt: clock } }) { mut v => words(mut v, "text", bitchord.library.clock(s.now.position), 12.0, MEDIUM, muted(s)) }
         v.stack("seek", ui.Box { w: .Fixed { pt: width - 2.0 * clock }, h: .Fixed { pt: GAUGE } }) { mut v =>
-            gauge(s, mut v, width - 2.0 * clock, through)
+            gauge(s, mut v, width - 2.0 * clock, std.f32.clamp(through + s.desk.needle.at, 0.0, 1.0))
             grip(s, mut v, "Position", through, true, true, .Seek { to: through }) { to => .Seek { to } }
         }
         v.row("left", ui.Box { w: .Fixed { pt: clock }, justify: .End }) { mut v => words(mut v, "text", if s.now.live { s.tr("Live") } else { bitchord.library.clock(s.now.duration) }, 12.0, MEDIUM, muted(s)) }
@@ -273,7 +276,7 @@ priv fn aside(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
 fn State.pops(s: State) -> bool {
     if !s.desk() { return false }
     if s.menu.on { return form_of(s) is .None && !(s.menu.part is .Name { .. }) }
-    s.sheet && !s.open && !s.story.share
+    s.sheet && !s.story.share
 }
 /// How wide a drawer is, or the menu in its place.
 fn State.drawer_wide(s: State, full: f32) -> f32 { if !s.desk() { std.f32.min(full, 640.0) } else if s.menu.on { 320.0 } else if s.sheet { 400.0 } else { 520.0 } }
@@ -351,5 +354,6 @@ priv fn gauge(s: State, mut v: ui.View<Msg>, width: f32, at: f32) {
             for (wide, much) in [(13.0f32, 0.07f32), (8.0, 0.12), (4.5, 0.24)] { c.line(ui.canvas.Pt.new(x, 1.5 + wide / 2.0), ui.canvas.Pt.new(x, GAUGE - 1.5 - wide / 2.0), ui.canvas.StrokeStyle { width: wide, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], much), caps: ui.CAP_ROUND }) }
             c.line(ui.canvas.Pt.new(x, 5.5), ui.canvas.Pt.new(x, GAUGE - 5.5), ui.canvas.StrokeStyle { width: 2.5, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0), caps: ui.CAP_ROUND })
         }
+        if !s.gallery.metal.glass.is_none() { v.image_styled("glass", ui.Size { w: width, h: GAUGE }, s.gallery.metal.glass, v.style(ui.Style { radius: 9.0 })) }
     }
 }

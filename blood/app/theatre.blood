@@ -1,0 +1,79 @@
+/// The player on a computer: the cover large on the left, the lyrics or the queue on the right. The bar along the foot stays,
+/// as its keys play here too, and the cover comes out of it and goes back there.
+namespace bitchord.app
+
+/// The most the two halves take together, what is between them, and the most the words take.
+priv const HALVES: f32 = 1420.0
+priv const HALVES_TOP: f32 = 32.0
+priv const BETWEEN: f32 = 72.0
+priv const WORDS: f32 = 640.0
+/// The cover in the bar: where it is, and how large.
+priv const SMALL_X: f32 = 20.0
+priv const SMALL_SIDE: f32 = 56.0
+
+/// Where the cover is when it is on its own (0) or has the words beside it (1), and how wide those are: left, top, side, their left, their width.
+pub fn halves(full: f32, height: f32, above: f32, t: f32) -> (f32, f32, f32, f32, f32) {
+    let top = above + HALVES_TOP
+    let room = std.f32.max(height - DOCK - top - HEADER - 40.0, 80.0)
+    let both = std.f32.min(full - 2.0 * 48.0, HALVES)
+    let side = std.f32.min(room, (both - BETWEEN) * 0.52)
+    let words = std.f32.min(both - BETWEEN - side, WORDS)
+    let left = (full - side - BETWEEN - words) / 2.0
+    let y = top + std.f32.max((room - side) / 2.0, 0.0)
+    (between((full - side) / 2.0, left, t), y, side, left + side + BETWEEN, words)
+}
+
+/// What is on the right when the player opens and nothing was chosen: the lyrics if there are any.
+fn State.words_first(s: State) -> Panel { if s.lyrics.len() > 0 { .Lyrics } else { .Queue } }
+
+priv fn theatre(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height: f32) {
+    let k = std.f32.clamp(s.slide.player.at, 0.0, 1.0)
+    let t = std.f32.clamp(s.slide.turn.at, 0.0, 1.0)
+    let (x, y, side, words_x, wide) = halves(full, height, s.above, t)
+    // It is all there before the cover is, and gone after it left.
+    let come = std.f32.clamp(1.0 - k * 1.25, 0.0, 1.0)
+    let high = height - DOCK
+    v.stack("theatre", ui.Box { w: .Fixed { pt: full }, h: .Fixed { pt: high }, style: v.style(ui.Style { bg: .Some(black(s)), opacity: come, clip_children: true }) }) { mut v =>
+        if !s.plain() { fill(mut v, "right", s.gallery.stage.right, full, high) }
+        v.col("grab", ui.Box { h: .Fill }) { mut v => grabbed(s, mut v, .Player, s.rise(height)) }
+        let sunk = 28.0 * k
+        v.col("under", ui.Box { h: .Fill, pad: ui.Insets { left: x, top: y + side + 16.0 + sunk, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+            name(s, mut v, song, side, false)
+            if s.problem is .Some(_) { strip(s, mut v, side) }
+        }
+        if s.panel != .Cover {
+            let look = v.style(ui.Style { opacity: t })
+            // They come in from the right.
+            let from = words_x + 60.0 * (1.0 - t)
+            v.col("beside", ui.Box { h: .Fill, style: look, pad: ui.Insets { left: from, top: s.above + HALVES_TOP + sunk, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                v.col("in", ui.Box { w: .Fixed { pt: wide }, h: .Fill }) { mut v => beside_head(s, mut v); panel(s, mut v, wide) }
+            }
+        }
+    }
+    flying(s, mut v, full, height, k, (x, y + 28.0 * k, side))
+    v.col("over", ui.Box { h: .Fill, style: v.style(ui.Style { blocks_input: false }) }) { mut v => dock(s, mut v, song, full) }
+}
+priv fn beside_head(s: State, mut v: ui.View<Msg>) {
+    v.row("head", ui.Box { h: .Fixed { pt: SMALL }, gap: 12.0, align: .Center }) { mut v =>
+        v.row("title", ui.Box {}) { mut v => words(mut v, "text", s.tr(if s.panel == .Queue { "Queue" } else { "Lyrics" }), 24.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
+        if s.panel == .Lyrics && !s.card.picking {
+            let both = s.lyrics.len() > 0
+            let k = Key { w: SMALL, h: SMALL }
+            v.row("buttons", ui.Box { w: .Hug }) { mut v =>
+                icon_key(s, mut v, "sing", "Karaoke", .RowMic, kept(k, if both { -1.0 } else { 2.0 }, s.sing), .Choir { to: .Sheet })
+                if both { icon_key(s, mut v, "share", "Share lyrics", .Share, Key { place: 1.0, ..k }, .Verse { to: .Begin { line: .None } }) }
+            }
+        }
+    }
+}
+/// The cover on its way between the bar and its place, or in it.
+priv fn flying(s: State, mut v: ui.View<Msg>, full: f32, height: f32, k: f32, at: (f32, f32, f32)) {
+    let still = v.style(ui.Style { blocks_input: false })
+    let side = between(at.2, SMALL_SIDE, k)
+    let x = between(at.0, SMALL_X, k) + s.slide.aside.at * full * 0.35
+    let y = between(at.1, height - (DOCK + SMALL_SIDE) / 2.0, k)
+    let look = v.style(ui.Style { radius: between(18.0, 8.0, k), opacity: std.f32.max(1.0 - std.f32.abs(s.slide.aside.at) * 2.4, 0.0), shadow_blur: 40.0 * (1.0 - k), shadow_dy: 16.0 * (1.0 - k), shadow_alpha: 0.45 * (1.0 - k) })
+    v.row("flying", ui.Box { w: .Fixed { pt: full * 2.0 }, h: .Fixed { pt: height }, style: still, pad: ui.Insets { left: std.f32.max(x, 0.0), top: y, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        v.row("look", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, style: look }) { mut v => hero(s, mut v, side, side, ui.ImageId.none(), between(18.0, 8.0, k)) }
+    }
+}

@@ -268,6 +268,7 @@ fn play_online(mut s: State, item: bitchord.catalog.Item) needs { bitchord.audio
         if here && beside.len() == 0 { beside = s.in_order(i) }
     }
     if beside.len() == 0 { beside = addon_neighbours(s, item) }
+    if beside.len() == 0 && s.tab == .Home && s.online.opened.len() == 0 { let all = s.lately(); if all.any(|x| x == item) { beside = all } }
     if beside.len() == 0 { beside = [item.clone()] }
     if !line_up(mut s, beside, item) { return }
     // The rest of a long playlist joins the queue as it comes.

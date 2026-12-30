@@ -8,13 +8,18 @@ priv fn art_of(s: State, at: u64) -> ui.ImageId { if at < s.story.arts.len() { s
 priv fn season(s: State, mut v: ui.View<Msg>, width: f32) {
     v.col("season", ui.Box { pad: sides(GUTTER, 8.0) }) { mut v =>
         let look = v.style(ui.Style { radius: 18.0, gradient: .Some(ui.Gradient { from: ui.Color.srgb(236, 40, 52, 1.0), to: ui.Color.srgb(150, 14, 26, 1.0), vertical: true }), hover_bg: .Some(ui.Color.srgb(255, 70, 94, 1.0)), pressed_bg: .Some(ui.Color.srgb(220, 36, 62, 1.0)) })
-        v.row("card", ui.Box { h: .Fixed { pt: 76.0 }, gap: 14.0, align: .Center, style: look, pad: sides(18.0, 0.0) }) { mut v =>
+        // So much red is for a phone. On a computer it is one of the plates.
+        let desk = s.desk()
+        let ink = if desk { white(s, 1.0) } else { ui.Color.srgb(255, 255, 255, 1.0) }
+        let look = if desk { v.style(back_plate(s)) } else { look }
+        v.row("card", ui.Box { h: .Fixed { pt: if desk { 64.0 } else { 76.0 } }, gap: 14.0, align: .Center, style: look, pad: sides(18.0, 0.0) }) { mut v =>
             v.on_click(.Story { to: .Tell { year: true } })
             v.describe_label(s.tr("Your ${s.story.season} in BitChord"))
             v.col("text", ui.Box { gap: 2.0 }) { mut v =>
-                words(mut v, "title", s.tr("Your ${s.story.season} in BitChord"), 19.0, HEAVY, ui.Color.srgb(255, 255, 255, 1.0))
-                words(mut v, "line", s.tr("The songs, artists and days that made it"), 13.5, MEDIUM, ui.Color.srgb(255, 255, 255, 0.8))
+                words(mut v, "title", s.tr("Your ${s.story.season} in BitChord"), if desk { 16.0 } else { 19.0 }, if desk { SEMIBOLD } else { HEAVY }, ink)
+                words(mut v, "line", s.tr("The songs, artists and days that made it"), 13.5, MEDIUM, if desk { muted(s) } else { ui.Color.srgb(255, 255, 255, 0.8) })
             }
+            if desk { icon(s, mut v, .Chevron, 0.5) }
         }
     }
 }

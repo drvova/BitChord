@@ -30,6 +30,8 @@ pub enum Msg {
     /// There are pictures still to load. The shell answers it with `State.tend`.
     Paint
     Search { text: str }
+    /// Turns the volume's knob `by` so much from where it was at the `start`.
+    Twist { start: bool, by: f32 }
     /// Goes to the field for that.
     Find
     /// Opens a playlist or an album and plays it as soon as it is there.
@@ -701,8 +703,8 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
             uncast(mut s)
             use_output(mut s, index)
         }
-        .Expand => { s.open = s.song() is .Some(_); s.panel = .Cover; s.outputs = s.look_for_outputs() }
-        .Fold => { s.open = false; s.sheet = false; s.choir.sheet = false; s.card.picking = false }
+        .Expand => { if s.desk() && !s.open { s.desk.before = s.panel }; s.open = s.song() is .Some(_); s.panel = if !s.desk() { .Cover } else if s.panel == .Cover { s.words_first() } else { s.panel }; s.outputs = s.look_for_outputs() }
+        .Fold => { if s.desk() && s.open { s.panel = s.desk.before }; s.open = false; s.sheet = false; s.choir.sheet = false; s.card.picking = false }
         .Turn { panel } => s.panel = if s.panel == panel { .Cover } else { panel }
         .PlayAll { shuffled } => if s.shown.len() > 0 {
             forget_ahead(mut s); s.queue.replace(s.shown, if shuffled { s.seed * 7919 % s.shown.len() } else { 0 }, s.seed)
@@ -737,6 +739,7 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
         .Pick { part } => { if part == .Home { ask_for_home(mut s) }; if part == .Sound { look_at_sound(mut s) }; let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from, text: if part == .Proxy { s.proxy.clone() } else { "" } }; fill_shape(mut s) }
         .Paint => { s.painting = false; tend_glide(mut s, bitchord.net.Line.now()); pass_story(mut s, bitchord.net.Line.now()); pass_verse(mut s, bitchord.net.Line.now()) }
         .Start { item } => { if !is_song(item) { s.desk.starts = item.browse.clone() }; return update(mut s, .Follow { item }) }
+        .Twist { start, by } => { if start { s.desk.held = s.loudness() }; return update(mut s, .Volume { to: std.f32.clamp(s.desk.held + by, 0.0, 1.0) }) }
         .Find => { s.open = false; s.sheet = false; if s.desk() { s.steer.want = side_search_id() } else { show(mut s, .Search) } }
         .Search { text } => {
             if text == s.query { return false }
@@ -780,9 +783,11 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
             start(mut s)
         }
         .Seek { to } => if !s.loading {
+            let shown = if s.now.duration > 0.0 { (s.now.position / s.now.duration).to_f32() + s.desk.needle.at } else { to }
             bitchord.audio.Player.seek(to.to_f64() * s.now.duration)
             s.next = .None
             s.now = bitchord.audio.now()
+            if s.desk() && s.lively() && std.f32.abs(shown - to) > 0.01 { s.desk.needle.start(shown - to, true, bitchord.net.Line.now()) }
         }
         .Shuffle => { s.queue.toggle_shuffle(s.seed); forget_next(mut s) }
         .Repeat => { s.queue.cycle_repeat(); forget_next(mut s) }

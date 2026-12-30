@@ -11,7 +11,7 @@ look/look.py diff /tmp/look/out /tmp/look/kept
 look/look.py keep /tmp/look/out /tmp/look/kept
 ```
 
-- `walk` takes a picture of every page, menu and sheet: in English on five sizes of screen and a television, black and white, and in the other 19 languages
+- `walk` takes a picture of every page, menu and sheet: in English on four sizes of a phone's and a tablet's screen, three of a computer's window and a television, black and white, and in the other 19 languages
   on a phone. `LOOK_ONLY=library,player` takes only those.
 - `check` says what is cut off, off the screen, hard to read, small for a finger, or on top of something else, in `report.txt`, and draws it
   in the pictures in `marked`. It measures; whether it matters is for you to say.
@@ -24,6 +24,11 @@ look/look.py keep /tmp/look/out /tmp/look/kept
 what is behind it, to tune `app/crop.blood` and `app/depth.blood` by.
 
 The pages are in `pages` in `main.blood`. A new menu or sheet needs a line there.
+
+## Keys, the knob and the glass
+
+`look/metal/metal.sh OUT` renders what light does to the place for a finger in a key, to the volume's knob and to the glass over the song's
+scale with Baku, once, and writes the pictures down as numbers: `app/metal_art.blood`, drawn by `app/metal.blood`.
 
 ## The panel of dots
 

@@ -1,0 +1,90 @@
+/// The top of Home in a window on a computer: what was played last, to go on with, and how wide the covers under it are.
+namespace bitchord.app
+
+/// What is between two things there. As much as at the edge, so that nothing of the next cover peeks in.
+priv const DESK_GAP: f32 = 16.0
+fn State.card_gap(s: State) -> f32 { if s.desk() { DESK_GAP } else { CARD_GAP } }
+/// How high the row is, and the small tiles in it, of which two stand on each other.
+priv const BACK_IN: f32 = 148.0
+priv const BACK_TILE: f32 = 68.0
+priv const BACK_MOST: u64 = 9
+/// Plays that are looked through for them.
+priv const BACK_LOOKS: u64 = 200
+
+/// The songs last played, the newest first, each once.
+fn State.lately(s: State) -> Vec<bitchord.catalog.Item> {
+    let out: Vec<bitchord.catalog.Item> = []
+    let all = s.history.plays
+    let i = all.len()
+    let end = if i > BACK_LOOKS { i - BACK_LOOKS } else { 0 }
+    while i > end && out.len() < BACK_MOST {
+        i -= 1
+        let one = listed(all[i], all[i].artist)
+        // A file that is gone can't be gone on with.
+        if one.video.is_empty() && s.file_of(one) is .None { continue }
+        if !out.any(|x| x.video == one.video && x.browse == one.browse) { out.push(one) }
+    }
+    out
+}
+
+/// How many covers a page of `width` shows beside each other, and how wide they are. A computer's fill the width from edge
+/// to edge, and grow with the window. Elsewhere the last one runs off the page.
+fn State.cards(s: State, width: f32) -> (u64, f32) {
+    if !s.desk() { return (std.num.max(((width - GUTTER) / (CARD + CARD_GAP)).to_u64(), 1), CARD) }
+    let room = width - 2.0 * GUTTER + DESK_GAP
+    let want = std.f32.clamp(width / 8.0, CARD, 224.0)
+    let n = std.num.max(((room / (want + DESK_GAP)) + 0.35).to_u64(), 2)
+    (n, room / n.to_f32() - DESK_GAP)
+}
+
+/// The song last played, large, and those before it, small.
+priv fn back_in(s: State, mut v: ui.View<Msg>, width: f32) {
+    let all = s.lately()
+    if all.len() < 2 { return }
+    section(s, mut v, "back in", "Jump back in")
+    let room = width - 2.0 * GUTTER
+    let large = std.f32.clamp(room * 0.36, 320.0, 520.0)
+    let across = std.num.min(std.num.max(((room - large) / (220.0 + DESK_GAP)).to_u64(), 1), (all.len()) / 2)
+    let small = (room - large) / across.to_f32() - DESK_GAP
+    v.row("lately", ui.Box { h: .Fixed { pt: BACK_IN }, gap: DESK_GAP, pad: sides(GUTTER, 0.0) }) { mut v =>
+        back_first(s, mut v, all[0], large)
+        for col in 0..across {
+            v.col_ix(col, ui.Box { w: .Fixed { pt: small }, gap: CARD_GAP }) { mut v =>
+                for row in 0..2u64 { let at = 1 + col + row * across; if at < all.len() { back_tile(s, mut v, at, all[at], small) } }
+            }
+        }
+    }
+    gap(mut v, "after lately", 14.0)
+}
+priv fn own_cover(s: State, item: bitchord.catalog.Item) -> ui.ImageId { if bare(s, item) { s.blank(item.title) } else { face(s, item) } }
+priv fn back_plate(s: State) -> ui.Style { ui.Style { radius: 12.0, hover_border: .Some(white(s, 0.3)), pressed_opacity: .Some(0.8), ..plate(s) } }
+priv fn back_first(s: State, mut v: ui.View<Msg>, item: bitchord.catalog.Item, width: f32) {
+    let style = v.style(back_plate(s))
+    v.row("first", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: BACK_IN }, gap: 18.0, align: .Center, style, pad: sides(12.0, 0.0) }) { mut v =>
+        v.on_click(.Follow { item: item.clone() })
+        v.on_right_click(.RowMenu { item: item.clone(), shelf: 0, at: std.u64.MAX })
+        v.describe_label("${item.title}, ${item.subtitle}")
+        art(s, mut v, own_cover(s, item), BACK_IN - 24.0, 8.0)
+        let room = width - 24.0 - (BACK_IN - 24.0) - 18.0
+        v.col("text", ui.Box { gap: 3.0 }) { mut v =>
+            one_line(mut v, "title", item.title, 20.0, SEMIBOLD, white(s, 1.0), room)
+            one_line(mut v, "artist", item.subtitle, 14.0, REGULAR, muted(s), room)
+            gap(mut v, "over key", 11.0)
+            block(s, mut v, "acts", 64.0, 44.0) { mut v, whole => play_key(s, mut v, "Play ${item.title}", Key { w: whole, h: 44.0 }, .Follow { item: item.clone() }) }
+        }
+    }
+}
+priv fn back_tile(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item, width: f32) {
+    let style = v.style(back_plate(s))
+    v.row_ix(at, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: BACK_TILE }, gap: 12.0, align: .Center, style, pad: sides(8.0, 0.0) }) { mut v =>
+        v.on_click(.Follow { item: item.clone() })
+        v.on_right_click(.RowMenu { item: item.clone(), shelf: 0, at: std.u64.MAX })
+        v.describe_label("${item.title}, ${item.subtitle}")
+        art(s, mut v, own_cover(s, item), BACK_TILE - 16.0, 6.0)
+        let room = width - 16.0 - (BACK_TILE - 16.0) - 12.0
+        v.col("text", ui.Box { gap: 2.0 }) { mut v =>
+            one_line(mut v, "title", item.title, 14.0, MEDIUM, white(s, 1.0), room)
+            one_line(mut v, "artist", item.subtitle, 13.0, REGULAR, muted(s), room)
+        }
+    }
+}

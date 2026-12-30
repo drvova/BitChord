@@ -144,13 +144,13 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             if s.lifted() && s.bright() == s.light { glow(s, mut v, width); page(s, mut v, width); if s.desk() { side(s, mut v, height) } else { fall(s, mut v, width) } }
             else if s.lifted() { v.rect("blank", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.srgb(255, 255, 255, 1.0)) }) }) }
             if s.lifted() {
-                let dark = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.6 * (1.0 - s.slide.player.at))) })
+                let dark = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, if s.desk() { 0.0 } else { 0.6 * (1.0 - s.slide.player.at) })) })
                 v.col("dim", ui.Box { h: .Fill, style: dark }) { mut v => v.on_click(.Nothing) }
             }
             v.key(.Escape, ui.Mods {}, .Away { on: .Player })
             risen(s, mut v, song, width, height)
             // The finger that pulls the player out of its bar still holds that one.
-            if s.lifted() && (s.slide.player.held || s.slide.player.at > 0.4) { if s.desk() { dock(s, mut v, song, width) } else { bars(s, mut v, width) } }
+            if s.lifted() && (s.slide.player.held || s.slide.player.at > 0.4) { if !s.desk() { bars(s, mut v, width) } }
             if s.card.sheet { card_sheet(s, mut v, width) } else if s.choir.sheet { choir_sheet(s, mut v, width) } else if s.sheet { output_sheet(s, mut v, width) }
         } else if s.welcome != .No {
             greeting(s, mut v, width)
@@ -529,6 +529,7 @@ priv fn feed(s: State, mut v: ui.View<Msg>, width: f32, name: str) {
             return
         }
         if s.tab == .Home && !s.story.season.is_empty() { season(s, mut v, width) }
+        if s.tab == .Home && s.desk() { back_in(s, mut v, width) }
         contents(s, mut v, p, width, true)
         gap(mut v, "end", clearance(s))
     }
@@ -623,11 +624,11 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
                 if to < n { gap(mut v, "below", (n - to).to_f32() * each) }
             } else if shelf.grid {
                 if headed && !shelf.title.is_empty() { section(s, mut v, "head", shelf.title) }
-                let across = std.num.max(((width - 2.0 * GUTTER + CARD_GAP) / (CARD + CARD_GAP)).to_u64(), 2)
-                let side = (width - 2.0 * GUTTER - (across - 1).to_f32() * CARD_GAP) / across.to_f32()
+                let across = if s.desk() { s.cards(width).0 } else { std.num.max(((width - 2.0 * GUTTER + CARD_GAP) / (CARD + CARD_GAP)).to_u64(), 2) }
+                let side = (width - 2.0 * GUTTER - (across - 1).to_f32() * s.card_gap()) / across.to_f32()
                 let from: u64 = 0
                 while from < shelf.items.len() {
-                    v.row_ix(from, ui.Box { gap: CARD_GAP, pad: sides(GUTTER, 0.0) }) { mut v =>
+                    v.row_ix(from, ui.Box { gap: s.card_gap(), pad: sides(GUTTER, 0.0) }) { mut v =>
                         for at in from..std.num.min(from + across, shelf.items.len()) { let x = s.item_at(i, at); card(s, mut v, x, shelf.items[x], side, 1.0, (.None, .None)) }
                     }
                     gap(mut v, "after$from", 18.0)
@@ -641,12 +642,12 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
 
 /// `ShelfRow`: cards side by side, the last one running off the page. `glide.blood` moves it, and so do two buttons in the heading.
 priv fn row_of_cards(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.Shelf, along: u64, width: f32) {
-    let step = std.num.max(((width - GUTTER) / (CARD + CARD_GAP)).to_u64(), 1)
-    let r = cards_rail(shelf.items.len(), width)
+    let (step, side) = s.cards(width)
+    let r = cards_rail_of(shelf.items.len(), side, s.card_gap(), width)
     let on = r.along(along)
     shelf_heading(s, mut v, i, shelf, r, s.heading_for(i, r, along), step, width)
     rolling(s, mut v, i, r, on, width) { mut v, at =>
-        card(s, mut v, at, shelf.items[at], CARD, s.pressed_to(i, at), turning(i, shelf, on, step, at, true))
+        card(s, mut v, at, shelf.items[at], side, s.pressed_to(i, at), turning(i, shelf, on, step, at, true))
         swiped(s, mut v, i, r, at, false)
     }
 }
@@ -772,8 +773,8 @@ priv fn waiting(s: State, mut v: ui.View<Msg>, width: f32, cards: bool) {
             if cards {
                 v.col_ix(i, ui.Box { gap: 14.0, pad: ui.Insets { left: GUTTER, top: 12.0, right: 0.0, bottom: 14.0, specified: true } }) { mut v =>
                     v.rect("head", ui.Box { w: .Fixed { pt: 170.0 }, h: .Fixed { pt: 20.0 }, style: bar })
-                    v.row("cards", ui.Box { gap: CARD_GAP }) { mut v =>
-                        for at in 0..(width / (CARD + CARD_GAP)).to_u64() + 1 { v.col_ix(at, ui.Box { w: .Fixed { pt: CARD } }) { mut v => v.rect("tile", ui.Box { h: .Fixed { pt: CARD }, style: tile }) } }
+                    v.row("cards", ui.Box { gap: s.card_gap() }) { mut v =>
+                        for at in 0..s.cards(width).0 + 1 { v.col_ix(at, ui.Box { w: .Fixed { pt: s.cards(width).1 } }) { mut v => v.rect("tile", ui.Box { h: .Fixed { pt: s.cards(width).1 }, style: tile }) } }
                     }
                 }
             } else {
@@ -975,20 +976,25 @@ priv fn hero(s: State, mut v: ui.View<Msg>, w: f32, h: f32, over: ui.ImageId, ra
 }
 
 /// The handle to put the player away with, and where the song came from.
-priv fn handle(s: State, mut v: ui.View<Msg>) {
-    gap(mut v, "above", s.above)
+/// Where the song comes from, or what it waits for.
+priv fn origin(s: State) -> str {
     let online = if s.song() is .Some(i) { !s.songs[i].video.is_empty() } else { false }
     let addon = addon_line(s)
     let from = if !addon.is_empty() { addon } else if s.server.awaited is .Some(_) { "Coming from your server, ${(s.server_part() * 100.0).to_u64()}%" } else if s.loading || s.now.waiting { "Loading" } else if s.now.live { "Live on YouTube Music" } else if online { "Playing from YouTube Music" } else { "Playing from Library" }
+    let nerds = s.nerd_line()
+    if nerds.is_empty() { from } else { nerds }
+}
+priv fn handle(s: State, mut v: ui.View<Msg>) {
+    gap(mut v, "above", s.above)
     v.col("fold", ui.Box { h: .Fixed { pt: 44.0 }, gap: 8.0, align: .Center, style: v.style(edged(s, ui.Style { radius: 12.0 })), pad: sides(0.0, 9.0) }) { mut v =>
         // A remote has Back for that.
         if !s.tv { v.on_click(.Away { on: .Player }); v.describe_label(s.tr("Close the player")); let high = v.height(); grabbed(s, mut v, .Handle, s.rise(high)) }
         let grip = v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.5)) })
-        if s.desk() { icon(s, mut v, .Down, 0.8) } else if !s.has(.NoHandle) || s.tv { v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: grip }) }
+        if !s.has(.NoHandle) || s.tv { v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: grip }) }
         let nerds = s.nerd_line()
         // What it waits for is worth knowing all the same.
         if s.has(.NoOrigin) && nerds.is_empty() && !s.loading && !s.now.waiting && s.server.awaited is .None { return }
-        words(mut v, "from", if nerds.is_empty() { from } else { nerds }, 12.0, MEDIUM, white(s, 0.9))
+        words(mut v, "from", origin(s), 12.0, MEDIUM, white(s, 0.9))
     }
 }
 
@@ -1268,7 +1274,7 @@ priv const UNSUNG: f32 = 0.45
 priv const BLUR: [f32; 5] = [0.0, 0.85, 0.85, 1.35, 1.9]
 priv const LYRIC_PT: f32 = 30.0
 /// Smaller beside a page.
-priv fn lyric_pt(s: State) -> f32 { if s.desk() && !s.open { 22.0 } else { LYRIC_PT } }
+priv fn lyric_pt(s: State) -> f32 { if !s.desk() { LYRIC_PT } else if s.open { 30.0 } else { 22.0 } }
 
 /// `PlayerLyrics`. The page follows the singing: it starts one line above the one being sung.
 priv fn lyrics(s: State, mut v: ui.View<Msg>, width: f32) {

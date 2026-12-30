@@ -250,6 +250,7 @@ priv fn wanted(s: State) -> Vec<str> {
     }
     let p = s.page()
     if !p.art.is_empty() { out.push(p.art.clone()) }
+    if s.desk() && s.tab == .Home && s.online.opened.len() == 0 { for x in s.lately() { if !x.art.is_empty() && !has(out, x.art) { out.push(x.art.clone()) } } }
     // From what is on screen down, and then what is above it.
     let n = p.shelves.len()
     for step in 0..n {
@@ -258,7 +259,7 @@ priv fn wanted(s: State) -> Vec<str> {
         let whole = (p.shelves[i].list && !p.shelves[i].paged) || p.shelves[i].grid
         let passed = if step == 0 && whole { std.num.min(s.online.near_item, all.len()) } else { 0 }
         let from = if whole { if passed > 4 { passed - 4 } else { 0 } } else { p.along[i] }
-        for at in from..std.num.min(all.len(), from + if whole { 40 } else if p.shelves[i].paged { COLUMNS_LOADED } else { CARDS_LOADED }) {
+        for at in from..std.num.min(all.len(), from + if whole { 40 } else if p.shelves[i].paged { COLUMNS_LOADED } else { std.num.max(s.cards(s.column(s.desk.across)).0 + 2, CARDS_LOADED) }) {
             if out.len() >= MAX_ART { return out }
             let art = all[s.item_at(i, at)].art
             if !art.is_empty() && !has(out, art) { out.push(art.clone()) }

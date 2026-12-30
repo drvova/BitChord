@@ -1,0 +1,24 @@
+"""Two hex digits for each number. The dish: 80 is the face of the key, less is darker, more is lighter. The knob: grey and alpha. The glass: alpha."""
+import pathlib, sys
+import cv2, numpy as np
+
+out, app = map(pathlib.Path, sys.argv[1:])
+def got(name, w, h): return cv2.resize(cv2.imread(str(out / f"{name}.png"), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255, (w, h), interpolation=cv2.INTER_AREA)
+def hexed(x): return "".join(f"{n:02x}" for n in np.clip(np.round(x * 255), 0, 255).astype(int).ravel())
+
+# The face without the dish is what its left and right edges show.
+dish = got("dish", 80, 80)[..., :3].mean(2)
+face = (dish[:, 1:4].mean(1) + dish[:, -4:-1].mean(1)) / 2
+off = dish / face[:, None] - 1
+y, x = np.mgrid[0:80, 0:80] / 79 * 2 - 1
+off *= np.clip((0.97 - np.hypot(x, y)) / 0.07, 0, 1)
+dish = np.where(np.abs(off) < 0.012, 128 / 255, np.clip(off * 0.9 + 128 / 255, 0, 1))
+
+knob = got("knob", 96, 96)
+a = knob[..., 3]
+knob = np.stack([np.where(a > 0, knob[..., :3].mean(2), 0), a], 2)
+glass = got("glass", 256, 32)[..., :3].mean(2)
+glass = np.clip(glass / max(glass.max(), 1e-3) * 0.34, 0, 1)
+glass[glass < 0.012] = 0
+
+(app / "metal_art.blood").write_text("/// Written by `look/metal/metal.sh`: do not edit.\nnamespace bitchord.app\n" + "".join(f'priv const METAL_{n}: str = "{hexed(x)}"\n' for n, x in (("DISH", dish), ("KNOB", knob), ("GLASS", glass))))

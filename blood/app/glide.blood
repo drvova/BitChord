@@ -87,7 +87,8 @@ priv const GIVE: f32 = 0.3
 /// Points of a wheel for one card. A notch is 24 on Linux.
 priv const NOTCH: f32 = 24.0
 
-fn cards_rail(n: u64, width: f32) -> Rail { rail(n, CARD + CARD_GAP, GUTTER, CARD, 1, 2.0 * GUTTER - CARD_GAP, width) }
+fn cards_rail(n: u64, width: f32) -> Rail { cards_rail_of(n, CARD, CARD_GAP, width) }
+fn cards_rail_of(n: u64, side: f32, free: f32, width: f32) -> Rail { rail(n, side + free, GUTTER, side, 1, 2.0 * GUTTER - free, width) }
 /// `trackColumnWidth`, or the whole width for a single column. The rows bring their own room at the sides.
 fn tracks_rail(n: u64, width: f32) -> Rail {
     let across = (n + TRACKS - 1) / TRACKS

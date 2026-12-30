@@ -17,7 +17,8 @@ case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) kind=osx-arm64-$ort.tgz lib=libonnxruntime.$ort.dylib as=libonnxruntime.dylib sum=1268b359718099bde2cedb55787f182a130067bc4f31e8c88478c445b850d3d8 ;;
     MINGW*-x86_64 | MSYS*-x86_64) kind=win-x64-$ort.zip lib=onnxruntime.dll as=onnxruntime.dll sum=abef733dacbe2f571547a7150b479b5cb9cc0df22f96c24983a42cadb1b4f8bc ;;
 esac
-intact() { if command -v sha256sum > /dev/null; then sha256sum -c --status; else shasum -a 256 -c --status; fi 2> /dev/null; }
+# A Mac may have a sha256sum of its own, which goes by other rules.
+intact() { if [ "$(uname -s)" != Darwin ]; then sha256sum -c --status; else shasum -a 256 -c --status; fi 2> /dev/null; }
 runtime() {
     kept=target/onnxruntime file=$kept/onnxruntime-$kind dir=$kept/onnxruntime-${kind%.*}
     mkdir -p "$kept"

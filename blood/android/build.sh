@@ -27,8 +27,8 @@ unzip -p assets/onnxruntime-android-1.28.0-automix.aar jni/arm64-v8a/libonnxrunt
 libraries=$out/libraries
 mkdir -p "$libraries"
 jars= rules= tables=
-# A Mac may only have the other one.
-intact() { if command -v sha256sum > /dev/null; then sha256sum -c --status; else shasum -a 256 -c --status; fi 2> /dev/null; }
+# A Mac may have a sha256sum of its own, which goes by other rules.
+intact() { if [ "$(uname -s)" != Darwin ]; then sha256sum -c --status; else shasum -a 256 -c --status; fi 2> /dev/null; }
 while read -r sum path; do
     file=$libraries/${path##*/}
     if ! echo "$sum  $file" | intact; then

@@ -66,24 +66,33 @@ jobs:
       - name: Build
         run: sh desktop/build.sh "target/${{ matrix.as }}"
 
+      - name: Pack
+        run: |
+          sh desktop/pack.sh "target/${{ matrix.as }}" target/ship
+          # The build goes on without what runs Automix's models, but an app to hand out needs it.
+          [ -n "$(find target/ship -name '*onnxruntime.d*')" ] && [ -n "$(find target/ship -name 'vocals*.onnx')" ]
+
       # The real program, without a window: it draws some frames and saves the last. Every request goes nowhere.
       - name: Start it
         env:
           BITCHORD_RELAY: http://127.0.0.1:9
         run: |
           mkdir -p target/music target/seen
-          "target/${{ matrix.as }}/bitchord" target/music --headless-render target/seen/start.png --frames 20
+          app=target/ship/BitChord/bitchord
+          if [ "$RUNNER_OS" = macOS ]; then app=target/ship/BitChord.app/Contents/MacOS/bitchord; fi
+          "$app" target/music --headless-render target/seen/start.png --frames 20
           test -s target/seen/start.png
 
-      # A tar, for a zip made here would forget that the program may be run.
-      - name: Pack
-        run: tar -C target -czf "target/${{ matrix.as }}.tar.gz" "${{ matrix.as }}"
+      # What is uploaded loses which file may be run, and a Mac's app needs that: so it goes in a zip of its own.
+      - name: Zip the Mac app
+        if: runner.os == 'macOS'
+        run: cd target/ship && ditto -c -k --keepParent BitChord.app BitChord.zip && rm -r BitChord.app
 
       - name: Upload the app
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.as }}
-          path: blood/target/${{ matrix.as }}.tar.gz
+          path: blood/target/ship/
           if-no-files-found: error
 
       - name: Upload what it showed

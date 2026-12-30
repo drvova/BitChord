@@ -48,7 +48,7 @@ static bool ort_ok(void *status) {
 #define ORT(place, ...) ((void *(*)(__VA_ARGS__))ort.table[place])
 static void ort_free(int place, void *it) { if (it) ((void (*)(void *))ort.table[place])(it); }
 
-// `name` in the folder of this program, "" without one. Elsewhere in the system there may be another's library.
+// `name` in the folder of this program, or in Resources inside a Mac's app, "" without one. Elsewhere in the system there may be another's library.
 static bool beside_program(char *out, size_t room, const char *name) {
 #if defined(_WIN32)
     wchar_t wide[2048];
@@ -61,6 +61,11 @@ static bool beside_program(char *out, size_t room, const char *name) {
     int len = (int)readlink("/proc/self/exe", out, room - 1);
 #endif
     while (len > 0 && out[len - 1] != '/' && out[len - 1] != '\\') len--;
+#if defined(__APPLE__)
+    static const char in_app[] = "/Contents/MacOS/", kept[] = "/Contents/Resources/";
+    int cut = len - (int)sizeof in_app + 1;
+    if (cut > 0 && !strncmp(out + cut, in_app, sizeof in_app - 1) && (size_t)cut + sizeof kept <= room) { memcpy(out + cut, kept, sizeof kept); len = cut + (int)sizeof kept - 1; }
+#endif
     if (len <= 0 || (size_t)len + strlen(name) + 1 > room) return false;
     strcpy(out + len, name);
     return true;

@@ -419,7 +419,10 @@ an HTTP address to put in front of every request instead, for testing: `http://1
 On GitHub, the *Blood desktop* workflow builds it for Windows and for Macs with an Apple chip, starts it there once without a window, and runs the
 tests. The apps are at the end of each run's page. A fork has to turn its workflows on once, under *Actions*.
 
-Keep the `fonts` folder beside the program. Without it, text is in the system's typeface.
+`desktop/pack.sh target/desktop target/ship` makes it into `BitChord.app` on a Mac, and on Windows into a folder that also has Microsoft's
+runtime. Neither is signed, so both systems warn the first time.
+
+Keep the `fonts` folder beside the program, or in `Contents/Resources` of the Mac app. Without it, text is in the system's typeface.
 
 Automix's models go into `models` beside it, and ONNX Runtime, which the build fetches from its makers and checks, next to the program.
 The app does without them if they aren't there; `BITCHORD_NO_ONNXRUNTIME=1` builds it so. `BITCHORD_ONNXRUNTIME` and

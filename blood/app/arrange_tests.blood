@@ -6,7 +6,7 @@ test "app: lists sort, playlists are pinned, Home is arranged, and a new listene
         let kept = std.r#test.TempDir.with_prefix("bitchord-arranged")?
         defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
         let dir = kept.path().clone()
-        for name in ["Ann - Harbour", "Bo - Anchor", "Cy - \"Zebra\""] { std.sys.Fs.write(std.path.join(dir, "$name.wav"), silence(60))? }
+        for name in ["Ann - Harbour", "Bo - Anchor", "Cy - 'Zebra'"] { std.sys.Fs.write(std.path.join(dir, "$name.wav"), silence(60))? }
         note(dir, "now", "1000")
         let line = dir.clone()
         provide { bitchord.audio.Player, InParty(line), Offline } { arranged(dir) }
@@ -37,11 +37,11 @@ priv fn arranged(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.n
     assert s.welcome == .No
 
     // This device's songs.
-    assert own(s) == "Harbour/Anchor/\"Zebra\"/"
+    assert own(s) == "Harbour/Anchor/'Zebra'/"
     send(mut s, .Arrange { to: .By { to: .Title, own: true } })
-    assert own(s) == "Anchor/Harbour/\"Zebra\"/"
+    assert own(s) == "Anchor/Harbour/'Zebra'/"
     send(mut s, .Rescan)
-    assert own(s) == "Anchor/Harbour/\"Zebra\"/"
+    assert own(s) == "Anchor/Harbour/'Zebra'/"
 
     // A playlist: its rows are shown and played in another order, and stay what they are.
     for name in ["First", "Second"] {
@@ -55,12 +55,12 @@ priv fn arranged(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.n
     }
     send(mut s, .OpenList { at: 1 })
     let was = seen_rows(s)
-    assert was == "Harbour/Anchor/\"Zebra\"/"
+    assert was == "Harbour/Anchor/'Zebra'/"
     send(mut s, .Arrange { to: .By { to: .TitleBack, own: false } })
-    assert seen_rows(s) == "\"Zebra\"/Harbour/Anchor/"
+    assert seen_rows(s) == "'Zebra'/Harbour/Anchor/"
     let zebra = s.page().shelves[0].items[2].clone()
     send(mut s, .Follow { item: zebra })
-    assert s.queue.at == 0 && title(s) == "\"Zebra\""
+    assert s.queue.at == 0 && title(s) == "'Zebra'"
     send(mut s, .Next)
     assert title(s) == "Harbour"
     // Row 0 of the playlist is still Harbour, wherever it is shown, and moving rows has to wait.
@@ -68,7 +68,7 @@ priv fn arranged(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.n
     send(mut s, .RowMenu { item: harbour, shelf: 0, at: 0 })
     assert !s.can_shift(false)
     send(mut s, .TakeOut)
-    assert seen_rows(s) == "\"Zebra\"/Anchor/"
+    assert seen_rows(s) == "'Zebra'/Anchor/"
 
     // Pinned, and known by another name.
     send(mut s, .Arrange { to: .Pin })
@@ -96,7 +96,7 @@ priv fn arranged(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.n
     let again = bitchord.app.State.new(dir, at)
     send(mut again, .Open)
     assert again.welcome == .No && again.room.name == "Vera" && again.pinned(browse)
-    assert own(again) == "Anchor/Harbour/\"Zebra\"/" && again.shelving.by == .TitleBack
+    assert own(again) == "Anchor/Harbour/'Zebra'/" && again.shelving.by == .TitleBack
     fill_home(mut again, ["Picks", "New"])
     send(mut again, .Show { tab: .Home })
     assert heads(again) == "New/"

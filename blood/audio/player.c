@@ -10,6 +10,28 @@ typedef int bc_audio_in_player_m;
 #ifdef __linux__
 #define _GNU_SOURCE  // for what `onnx.h` asks of the system
 #endif
+#ifdef _WIN32
+// Windows deletes or renames a file that is open only if whoever opened it lets it: a song that plays may go too, as elsewhere.
+// So what miniaudio opens to read is opened here, or with that word added.
+#include <windows.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <io.h>
+#include <stdio.h>
+#undef FILE_SHARE_READ
+#define FILE_SHARE_READ (0x00000001 | FILE_SHARE_DELETE)
+static FILE *open_shared(const wchar_t *path) {
+    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) { errno = ENOENT; return NULL; }
+    int fd = _open_osfhandle((intptr_t)h, _O_RDONLY | _O_BINARY);
+    if (fd < 0) { CloseHandle(h); return NULL; }
+    FILE *f = _fdopen(fd, "rb");
+    if (!f) _close(fd);
+    return f;
+}
+#define _wfopen(path, mode) open_shared(path)
+#define _wfopen_s(out, path, mode) ((*(out) = open_shared(path)) ? 0 : ENOENT)
+#endif
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
 #define MA_NO_ENGINE
@@ -939,6 +961,10 @@ void bc_audio_facts(uint32_t *out, size_t n) {
 #include <xmmintrin.h>
 #endif
 #include "onnx.h"
+// The folder this program is in, with a slash at its end: its length, 0 when it isn't known.
+uint32_t bc_audio_home(uint8_t *out, size_t cap) {
+    return cap && beside_program((char *)out, cap, "") ? (uint32_t)strlen((char *)out) : 0;
+}
 #include "hear.h"
 
 // Studying a song takes a second or a few, so it has a thread of its own, for one song at a time.

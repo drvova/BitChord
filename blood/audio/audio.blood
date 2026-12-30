@@ -78,6 +78,8 @@ pub extern service Player {
     /// How much there is of each pitch in what is heard, in as many bands from 20 Hz to 20 kHz as `out` is long and in decibels under
     /// a full tone. It listens from the first time it is asked with true until it is asked with false.
     fn bands(on: bool, mut out: [f32]) -> bool = "bc_audio_bands"
+    /// The folder this program is in, with a slash at its end, and how long that is: 0 when it isn't known.
+    fn home(mut out: [u8]) -> u32 = "bc_audio_home"
     /// Looks for the outputs there are now, and says how many.
     fn outputs() -> u32 = "bc_audio_outputs"
     /// The length of an output's name; bit 30 is set when it is in use, bit 31 when it is the system's own.
@@ -260,6 +262,13 @@ pub struct Output {
     pub on: bool
     /// The one the system uses by itself.
     pub main: bool
+}
+
+/// The folder this program is in, however it was started.
+pub fn home() -> str needs { Player } {
+    let out = std.Vec.filled<u8>(4096, 0)
+    let len = Player.home(mut out).to_u64()
+    (std.text.from_utf8_slice(out[0..len]) ?? "").clone()
 }
 
 pub fn outputs() -> Vec<Output> needs { Player } {

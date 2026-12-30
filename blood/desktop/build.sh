@@ -23,7 +23,8 @@ runtime() {
     mkdir -p "$kept"
     echo "$sum  $file" | intact || curl -fsSL --retry 3 -o "$file" "https://github.com/microsoft/onnxruntime/releases/download/v$ort/onnxruntime-$kind" || return 1
     echo "$sum  $file" | intact || return 1
-    case $kind in *.zip) unzip -qo "$file" -d "$kept" ;; *) tar -xzf "$file" -C "$kept" ;; esac || return 1
+    # Git's shell has no unzip, but Windows' own tar opens a zip too.
+    case $kind in *.zip) if command -v unzip > /dev/null; then unzip -qo "$file" -d "$kept"; else "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$file" -C "$kept"; fi ;; *) tar -xzf "$file" -C "$kept" ;; esac || return 1
     mkdir -p "$out/models"
     # A new file each time: an app that is running has the old one open.
     rm -f "$out/$as"

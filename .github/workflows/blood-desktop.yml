@@ -98,5 +98,6 @@ jobs:
       - name: Tests
         run: |
           failed=0
-          for part in bitchord.core bitchord.audio bitchord.app; do blood test $part || failed=1; done
+          # The app's tests play the network with small files, hundreds of them, for which Windows takes its time.
+          for part in bitchord.core bitchord.audio bitchord.app; do blood test $part --timeout 240 --slowest 8 || failed=1; done
           exit $failed

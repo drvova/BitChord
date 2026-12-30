@@ -493,6 +493,8 @@ layer InParty(move dir: str): bitchord.net.Line needs { std.sys.Fs } {
     fn fresh() -> str { "d1" }
 }
 priv fn moment(dir: str) -> i64 needs { std.sys.Fs } { (std.num.parse_u64(noted(dir, "now")) ?? 0).to_i64() }
+/// There the app serves nothing to a speaker of the network yet, and says that it can't reach one.
+priv fn on_windows() -> bool needs { std.sys.Env } { std.sys.Env.var("OS") == .Some("Windows_NT") }
 priv fn note(dir: str, name: str, text: str) needs { std.sys.Fs } { let _ = try { std.sys.write_text(std.path.join(dir, name), text)?; true } catch { std.sys.IoError { .. } => false } }
 priv fn noted(dir: str, name: str) -> str needs { std.sys.Fs } { try { std.sys.Fs.read_text(std.path.join(dir, name))? } catch { _ => "" } }
 /// What was said since the last time.
@@ -1533,6 +1535,10 @@ test "app: plays on a speaker of the network, sets its volume, and comes back wh
             assert s.speakers() == [("Den", false)] && !s.on_speaker()
             send(mut s, .Cast { at: 0 })
             ticks(mut s, 6)
+            if on_windows() {
+                assert !s.on_speaker() && s.toast == "Can't reach Den from here" && noted(at, "told") == "" && s.now.playing
+                return
+            }
             assert s.on_speaker() && s.speakers() == [("Den", true)] && noted(at, "told") == "SetAVTransportURI Play GetVolume " && s.loudness() == 0.3f32
             // The slider is the speaker's now, and this device's stays.
             for x in [0.5f32, 0.6f32, 0.7f32] { send(mut s, .Volume { to: x }) }

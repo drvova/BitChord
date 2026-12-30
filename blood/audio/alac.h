@@ -19,7 +19,7 @@ static uint32_t bits_peek(const Bits *r, uint32_t n) {
     return n ? (uint32_t)(v >> (40 - r->at % 8 - n)) & (n == 32 ? UINT32_MAX : (1u << n) - 1) : 0;
 }
 static uint32_t bits_take(Bits *r, uint32_t n) { uint32_t v = bits_peek(r, n); r->at += n; return v; }
-static int32_t extend(uint32_t v, uint32_t bits) { return (int32_t)(v << (32 - bits)) >> (32 - bits); }
+static int32_t sign_wide(uint32_t v, uint32_t bits) { return (int32_t)(v << (32 - bits)) >> (32 - bits); }
 
 // One number of the entropy coder: up to eight ones and a zero, then a remainder; or nine ones and it plain.
 static uint32_t alac_number(Bits *r, uint32_t m, uint32_t k, uint32_t plain) {
@@ -63,15 +63,15 @@ static void alac_predict(const int32_t *in, int32_t *out, uint32_t n, int16_t *c
     out[0] = in[0];
     if (!order) { memmove(out, in, n * sizeof *out); return; }
     if (order == 31) {
-        for (uint32_t i = 1; i < n; i++) out[i] = extend((uint32_t)in[i] + (uint32_t)out[i - 1], bits);
+        for (uint32_t i = 1; i < n; i++) out[i] = sign_wide((uint32_t)in[i] + (uint32_t)out[i - 1], bits);
         return;
     }
-    for (uint32_t i = 1; i <= order && i < n; i++) out[i] = extend((uint32_t)in[i] + (uint32_t)out[i - 1], bits);
+    for (uint32_t i = 1; i <= order && i < n; i++) out[i] = sign_wide((uint32_t)in[i] + (uint32_t)out[i - 1], bits);
     for (uint32_t i = order + 1; i < n; i++) {
         int32_t top = out[i - order - 1], left = in[i];
         uint32_t sum = shift ? 1u << (shift - 1) : 0;
         for (uint32_t k = 0; k < order; k++) sum += (uint32_t)coef[k] * ((uint32_t)out[i - 1 - k] - (uint32_t)top);
-        out[i] = extend((uint32_t)left + (uint32_t)top + (uint32_t)((int32_t)sum >> shift), bits);
+        out[i] = sign_wide((uint32_t)left + (uint32_t)top + (uint32_t)((int32_t)sum >> shift), bits);
         int sign = (left > 0) - (left < 0);
         for (uint32_t k = order; sign && k-- > 0;) {
             int32_t d = (int32_t)((uint32_t)top - (uint32_t)out[i - 1 - k]);
@@ -120,7 +120,7 @@ static uint32_t alac_decode(Alac *a, const uint8_t *b, size_t len, float *out) {
         int32_t mix = 0;
         if (head & 1) {
             cut = 0;
-            for (uint32_t i = 0; i < n; i++) for (uint32_t s = 0; s < sides; s++) a->side[s][i] = extend(bits_take(&r, a->bits), a->bits);
+            for (uint32_t i = 0; i < n; i++) for (uint32_t s = 0; s < sides; s++) a->side[s][i] = sign_wide(bits_take(&r, a->bits), a->bits);
         } else {
             uint32_t bits = a->bits - cut + sides - 1;
             // Wider than 32 is nothing an encoder makes.

@@ -104,10 +104,24 @@ static pid_t film_run(const char *path, const char *look, bool again, int *from)
     return pid;
 }
 
+static void film_stop(pid_t pid, int from) {
+    close(from);
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+}
+// Whether it is a piece of a broadcast: the program stops at the end of one, whatever it is told, so it is run again each time.
+static bool film_pieces(const char *path) {
+    FILE *f = fopen(path, "rb");
+    int first = f ? fgetc(f) : EOF;
+    if (f) fclose(f);
+    return first == 0x47;
+}
+
 static void *film_thread(void *p) {
     Roll *me = p;
     int from = -1;
-    pid_t pid = film_run(me->path, ROLL_LOOK, true, &from);
+    bool pieces = film_pieces(me->path), some = false;
+    pid_t pid = film_run(me->path, ROLL_LOOK, !pieces, &from);
     uint8_t *back = malloc((size_t)FILM_SIDE * FILM_SIDE * 4);
     size_t have = 0;
     // In 24ths of a second from `start`.
@@ -120,10 +134,18 @@ static void *film_thread(void *p) {
             if (poll(&wait, 1, 50) == 0) continue;
             ssize_t n = read(from, back + have, ROLL_BYTES - have);
             if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) break;
+            if (n <= 0) {
+                if (!pieces || !some) break;
+                film_stop(pid, from);
+                pid = film_run(me->path, ROLL_LOOK, false, &from);
+                have = 0;
+                some = false;
+                continue;
+            }
             have += (size_t)n;
             continue;
         }
+        some = true;
         int64_t now = film_now(), at = start + shown * 1000 / 24;
         // One that took too long moves all that follow.
         if (now - at > 100) { start = now; shown = 0; at = now; }
@@ -133,11 +155,7 @@ static void *film_thread(void *p) {
         have = 0;
     }
     if (want >= 0) film_lose(me->id);
-    if (pid > 0) {
-        close(from);
-        kill(pid, SIGKILL);
-        waitpid(pid, NULL, 0);
-    }
+    if (pid > 0) film_stop(pid, from);
     free(back);
     free(me->path);
     free(me);
@@ -147,9 +165,7 @@ static void *film_thread(void *p) {
 typedef struct { pid_t pid; int from; int64_t at, shown; } Reel;
 static void reel_end(Reel *r) {
     if (r->pid <= 0) return;
-    close(r->from);
-    kill(r->pid, SIGKILL);
-    waitpid(r->pid, NULL, 0);
+    film_stop(r->pid, r->from);
     r->pid = 0;
 }
 static void reel_start(uint32_t id, const char *look, Reel *r) {

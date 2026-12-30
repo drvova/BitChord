@@ -115,11 +115,12 @@ OSStatus AudioDeviceDestroyIOProcID(AudioObjectID id, AudioDeviceIOProcID p) { (
 static void *run(void *own) {
     Fake *f = own;
     static uint8_t b[512 * 8];
-    while (f->runs) {
+    // It may be stopped at any moment, and this is the one that is running until it has come back.
+    for (AudioDeviceIOProc now; (now = __atomic_load_n(&f->runs, __ATOMIC_ACQUIRE));) {
         Form v = virtual_of(f);
         AudioBufferList l = { 1, {{ 2, 512 * v.mBytesPerFrame, b }} };
         memset(b, 0, sizeof b);
-        if (!f->dead) f->runs(f->id, NULL, NULL, NULL, &l, NULL, NULL);
+        if (!f->dead) now(f->id, NULL, NULL, NULL, &l, NULL, NULL);
         uint32_t wide = v.mBytesPerFrame / 2, least = 32 - f->is.mBitsPerChannel;
         for (int i = 0; i < 1024 && !f->dead; i++) {
             uint32_t s = 0;
@@ -144,7 +145,7 @@ static void *run(void *own) {
     return NULL;
 }
 OSStatus AudioDeviceStart(AudioObjectID id, AudioDeviceIOProcID p) { Fake *f = find(id); if (f->no_start) return 'nope'; f->runs = p; return pthread_create(&io, NULL, run, f); }
-OSStatus AudioDeviceStop(AudioObjectID id, AudioDeviceIOProcID p) { (void)p; Fake *f = find(id); if (f->runs) { f->runs = NULL; pthread_join(io, NULL); } return 0; }
+OSStatus AudioDeviceStop(AudioObjectID id, AudioDeviceIOProcID p) { (void)p; Fake *f = find(id); if (f->runs) { __atomic_store_n(&f->runs, NULL, __ATOMIC_RELEASE); pthread_join(io, NULL); } return 0; }
 
 static uint32_t plays(const Song *s) {
     bc_audio_play(false);
@@ -279,6 +280,7 @@ int main(void) {
     }
     int how = -1;
     waitpid(child, &how, 0);
+    if (how) printf("      ended by signal %d, or with %d\n", WIFSIGNALED(how) ? WTERMSIG(how) : 0, WEXITSTATUS(how));
     SEE(WIFEXITED(how) && WEXITSTATUS(how) == 0);
     SEE(plays(&lasts) == WHY_PLAYS && notes[0].is);
     AudioDeviceStop(8, NULL);    // gone in the middle of it: only the note is left, and the DAC as it was

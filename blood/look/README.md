@@ -25,7 +25,9 @@ what is behind it, to tune `app/crop.blood` and `app/depth.blood` by.
 
 The pages are in `pages` in `main.blood`. A new menu or sheet needs a line there.
 
-## The records
+## The panel of dots
 
-A song without a cover has a record of coloured vinyl, `app/record_art.blood`. `look/record/record.sh OUT` renders the
-twelve of them with Baku, a headless Blender, from the scene in `look/record/record.js`. Only the pictures are in the app.
+The pages with nothing on them yet have a round panel of lights on which something turns: `app/panel.blood`.
+`look/panel/panel.sh OUT` renders the headphones, the tape, the radio and the pair of rings from 36 sides with Baku, a
+headless Blender, and writes down how bright each of the 56 by 56 lights is: `app/panel_art.blood`. The app draws the dots.
+Covers for songs without one are dots as well, and drawn by the app alone: `app/dots.blood`.

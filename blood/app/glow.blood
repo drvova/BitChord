@@ -113,22 +113,30 @@ priv fn seed_of(name: str) -> u64 { bitchord.mix.pair_hash(name, "") % 12 }
 /// The front of the page is a record in the colours of its name.
 fn blank_front(s: State) -> bool { let p = s.page(); s.fronted() && p.art.is_empty() && p.shelves.len() > 0 && faceless(s, p.shelves[0].items) }
 /// The small one of a list's row, once it is made.
-priv fn State.blank(s: State, name: str) -> ui.ImageId {
+fn State.blank(s: State, name: str) -> ui.ImageId {
     for b in s.glow.blanks { if b.seed == seed_of(name) { return b.picture } }
     ui.ImageId.none()
 }
-/// Makes the next of those the library shows. True when it made one.
+/// A song from elsewhere that came without a cover.
+priv fn bare(s: State, item: bitchord.catalog.Item) -> bool { !item.video.is_empty() && item.art.is_empty() && s.file_of(item) is .None }
+/// Makes the next of those the page shows. True when it made one.
 priv fn tend_blanks(mut s: State, host: u64) -> bool needs { ui.WindowHost } {
-    if s.tab != .Library || s.online.opened.len() > 0 { return false }
-    for l in s.lists {
-        if l.key == LIKED || !faceless(s, l.items) || !s.blank(l.name).is_none() { continue }
-        let seed = seed_of(l.name)
-        let picture = put(host, bitchord.cover.stand_in(seed, BLANK_PX))
-        if picture.is_none() { return false }
-        s.glow.blanks.push(Blank { seed, picture })
-        return true
+    let name = missing_blank(s)
+    if name.is_empty() { return false }
+    let seed = seed_of(name)
+    let picture = put(host, bitchord.cover.stand_in(seed, BLANK_PX))
+    if picture.is_none() { return false }
+    s.glow.blanks.push(Blank { seed, picture })
+    true
+}
+priv fn missing_blank(s: State) -> str {
+    if s.glow.blanks.len() == 12 { return "" }
+    if s.tab == .Library && s.online.opened.len() == 0 {
+        for l in s.lists { if l.key != LIKED && faceless(s, l.items) && s.blank(l.name).is_none() { return l.name.clone() } }
+        return ""
     }
-    false
+    for shelf in s.page().shelves { for x in shelf.items { if x.art.is_empty() && bare(s, x) && s.blank(x.title).is_none() { return x.title.clone() } } }
+    ""
 }
 priv const BLANK_PX: u32 = 156
 /// The small picture of a list's row.
@@ -196,7 +204,7 @@ priv fn tend_cells(mut s: State, front: bool, host: u64) -> bool needs { ui.Wind
     for i in 0..s.glow.cells.len() {
         if !s.glow.cells[i].picture.is_none() { continue }
         if s.glow.cells[i].song == std.u64.MAX {
-            let p = bitchord.cover.stand_in(seed_of(s.page().title), SLEEVE_PX)
+            let p = if s.page().browse == "$LOCAL$LIKED" { bitchord.cover.starred(SLEEVE_PX) } else { bitchord.cover.stand_in(seed_of(s.page().title), SLEEVE_PX) }
             let made = put(host, p)
             s.gallery.taste(made, p)
             s.glow.cells[i].picture = made
@@ -314,8 +322,10 @@ priv fn tile_row(s: State, mut v: ui.View<Msg>, i: u64, face_: Face, label: str,
                 v.row("glyph", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: tile }) { mut v => icon(s, mut v, glyph, 0.92) }
             }
             .Star => {
-                let tile = v.style(ui.Style { radius: 8.0, bg: .Some(tinted(if s.bright() { washed(ROSE, 0.36) } else { dimmed(ROSE, 0.13) })) })
-                v.row("glyph", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: tile }) { mut v => icon(s, mut v, .StarFill, 1.0) }
+                if s.panel_of.star.is_none() {
+                    let tile = v.style(ui.Style { radius: 8.0, bg: .Some(tinted(if s.bright() { washed(ROSE, 0.36) } else { dimmed(ROSE, 0.13) })) })
+                    v.row("glyph", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: tile }) { mut v => icon(s, mut v, .StarFill, 1.0) }
+                } else { faces(s, mut v, [s.panel_of.star], 52.0, 8.0) }
             }
         }
         v.col("text", ui.Box { gap: 2.0 }) { mut v =>

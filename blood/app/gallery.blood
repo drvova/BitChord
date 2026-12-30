@@ -189,8 +189,8 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
 /// The cover of a song among those there are, or a new one.
 priv fn Gallery.cover_of(mut g: Gallery, song: bitchord.library.Song, small: u32, host: u64) -> u64 needs { ui.WindowHost, std.sys.Fs } {
     // An online song's is with the pages' pictures.
-    if !song.video.is_empty() { return std.u64.MAX }
-    let art = bitchord.cover.find(song.path)
+    if !song.video.is_empty() && !song.art.is_empty() { return std.u64.MAX }
+    let art: Option<Vec<u8>> = if song.video.is_empty() { bitchord.cover.find(song.path) } else { .None }
     let seed = bitchord.mix.pair_hash(song.title, "") % 12
     let key = if art is .Some(bytes) { fingerprint(bytes) } else { seed }
     for i in 0..g.covers.len() { if g.covers[i].key == key { return i } }

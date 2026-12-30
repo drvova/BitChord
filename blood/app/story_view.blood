@@ -35,9 +35,13 @@ priv fn replay(s: State, mut v: ui.View<Msg>, width: f32) {
         }
     }
     if r.sum.empty() {
-        v.col("empty", ui.Box { gap: 8.0, align: .Center, pad: sides(30.0, 70.0) }) { mut v =>
-            words(mut v, "title", s.tr(if r.span == .All { "Your Replay starts here" } else { "Nothing here yet" }), 21.0, BOLD, white(s, 1.0))
-            words(mut v, "line", s.tr(if s.keeps { "Listen a little more and BitChord will turn your history into a Replay." } else { "Turn on \"Remember what I play\" in the settings, and BitChord will turn it into a Replay." }), 15.0, REGULAR, muted(s))
+        v.col("empty", ui.Box { gap: 8.0, align: .Center, pad: sides(0.0, 24.0) }) { mut v =>
+            let side = board_side(width, v.height())
+            lit_board(s, mut v, side)
+            v.col("say", ui.Box { gap: 8.0, align: .Center, pad: sides(30.0, 0.0) }) { mut v =>
+                words(mut v, "title", s.tr(if r.span == .All { "Your Replay starts here" } else { "Nothing here yet" }), 21.0, BOLD, white(s, 1.0))
+                words(mut v, "line", s.tr(if s.keeps { "Listen a little more and BitChord will turn your history into a Replay." } else { "Turn on \"Remember what I play\" in the settings, and BitChord will turn it into a Replay." }), 15.0, REGULAR, muted(s))
+            }
         }
         return
     }

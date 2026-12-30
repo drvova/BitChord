@@ -54,6 +54,7 @@ priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
         ("song-menu", [.Show { tab: .Library }, .Menu { song: 3, from: .Library }])
         ("sign-in", [.Show { tab: .Library }, .SignIn]), ("import", [.Show { tab: .Library }, .Import { on: true }])
         ("outputs", [.Expand, .Outputs]), ("replay", [.Story { to: .Page { span: .Year } }])
+        ("party", [.Show { tab: .Library }, .Together { on: true }]), ("welcome", [])
     ]
     let parts: Vec<(str, bitchord.app.Part)> = [
         ("lists", .Lists), ("new-list", .Name { fresh: true }), ("sleep", .Sleep), ("speed", .Speed), ("fade", .Fade), ("tongue", .Tongue), ("speech", .Speech)
@@ -177,6 +178,7 @@ priv fn walk() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Std
         let s = fresh(folder, args[1], light, phone, tv, covers)
         std.mem.swap(mut s.gallery, mut last.gallery)
         for m in steps { let _ = bitchord.app.update(mut s, m.clone()) }
+        if name == "welcome" { s.welcome = .Name }
         if !sway.is_empty() { s.sway.x = if sway == "left" { -1.0 } else if sway == "right" { 1.0 } else { 0.0 } }
         let scene = ui.Scene.new<bitchord.app.Msg>(w, h)
         scene.prefer(.Instant)

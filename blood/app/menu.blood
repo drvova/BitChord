@@ -120,14 +120,13 @@ priv fn pad_face(s: State, mut v: ui.View<Msg>, k: Key, text: str, big: str) {
 priv fn swatch_face(s: State, mut v: ui.View<Msg>, k: Key, at: u64, text: str) {
     let f = face_of(s, k)
     let (w, h) = (f.w - 14.0, f.h - 38.0)
-    let radius = 9.0 * h / 32.0
+    let radius: f32 = 9.0
     v.col("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, align: .Center, pad: ui.Insets { left: 0.0, top: 7.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
-        let ground = v.style(ui.Style { radius, clip_children: true, bg: .Some(if s.bright() { ui.Color.srgb(255, 255, 255, 1.0) } else { ui.Color.srgb(0, 0, 0, 1.0) }) })
+        let ground = v.style(ui.Style { radius, clip_children: true, border: .Some(ui.Color.srgb(128, 128, 134, 0.35)), border_w: 0.5, bg: .Some(if s.bright() { ui.Color.srgb(255, 255, 255, 1.0) } else { ui.Color.srgb(0, 0, 0, 1.0) }) })
         v.stack("window", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: ground }) { mut v =>
             if at > 0 && !s.panel_of.swatches[at - 1].is_none() { v.image_styled("cloth", ui.Size { w, h }, s.panel_of.swatches[at - 1], v.style(ui.Style { radius })) }
             let side = h * 0.52
             v.row("middle", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center }) { mut v => art(s, mut v, if s.song() is .Some(_) { s.gallery.stage.thumb } else { no_cover(s, side) }, side, 5.0) }
-            sunk(s, mut v, w, h)
         }
         v.row("name", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: 31.0 }, align: .Center, justify: .Center }) { mut v =>
             let wide = v.measure_text(text, ui.Font.sized(13.0, SEMIBOLD))

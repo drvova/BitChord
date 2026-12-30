@@ -868,12 +868,12 @@ priv fn bars(s: State, mut v: ui.View<Msg>, full: f32) {
                 for i in 0..TABS.len {
                     let t = TABS[i]
                     let on = s.tab == t.0 || ((s.tab == .Equalizer || s.tab == .Settings) && t.0 == .Library)
-                    // They go down and up again one after the other on the way to the next one.
-                    let down = std.f32.clamp(1.0 - std.f32.abs(s.slide.tab.at - i.to_f32()), 0.0, 1.0)
-                    let k = Key { place: place_of(i, TABS.len), w: whole / TABS.len.to_f32(), h: TAB_BAR, outer: 16.0, down, on: .Some(on), dished: false }
+                    // The light goes over from one to the next.
+                    let lit = std.f32.clamp(1.0 - std.f32.abs(s.slide.tab.at - i.to_f32()), 0.0, 1.0)
+                    let k = Key { place: place_of(i, TABS.len), w: whole / TABS.len.to_f32(), h: TAB_BAR, outer: 16.0, lit, on: .Some(on), dished: false }
                     let f = face_of(s, k)
                     block_key(s, mut v, t.2, t.2, k, .Show { tab: t.0 }) { mut v =>
-                        v.col("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 1.0, align: .Center, justify: .Center }) { mut v =>
+                        v.col("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h - 4.0 }, gap: 1.0, align: .Center, justify: .Center }) { mut v =>
                             icon(s, mut v, t.1, if on { 1.0 } else { 0.7 })
                             words(mut v, "label", s.tr(t.2), 10.0, MEDIUM, white(s, if on { 1.0 } else { 0.78 }))
                         }
@@ -908,7 +908,7 @@ priv fn mini(s: State, mut v: ui.View<Msg>, song: u64, width: f32) {
             played(s, mut v, f)
         }
         let g = face_of(s, k)
-        block_key(s, mut v, "toggle", if s.now.playing { "Pause" } else { "Play" }, Key { place: 0.0, down: 1.0 - rest, hot: true, ..k }, .Toggle) { mut v => v.canvas_static("glyph", g) { mut c => pause_bars(mut c, g.w, g.h, rest, ui.Color.srgb(255, 255, 255, 1.0)) } }
+        block_key(s, mut v, "toggle", if s.now.playing { "Pause" } else { "Play" }, Key { place: 0.0, hot: true, ..k }, .Toggle) { mut v => v.canvas_static("glyph", g) { mut c => pause_bars(mut c, g.w, g.h, rest, ui.Color.srgb(255, 255, 255, 1.0)) } }
         let on = if s.queue.next_at(true) is .Some(_) { 0.94 } else { 0.42 }
         block_key(s, mut v, "next", "Next song", Key { place: 1.0, ..k }, .Next) { mut v => v.canvas_static("glyph", g) { mut c => skips(mut c, g.w, g.h, true, grey(s, on)) } }
     }
@@ -1091,10 +1091,10 @@ priv fn actions(s: State, mut v: ui.View<Msg>, width: f32) {
     block(s, mut v, "actions", width, SMALL) { mut v, whole =>
         let k = Key { w: whole / 3.0, h: SMALL }
         let on = s.panel == .Lyrics
-        icon_key(s, mut v, "lyrics", "Lyrics", .Lyrics, Key { place: -1.0, on: .Some(on), down: if on { t } else { 0.0 }, ..k }, .Turn { panel: .Lyrics })
+        icon_key(s, mut v, "lyrics", "Lyrics", .Lyrics, Key { place: -1.0, on: .Some(on), lit: if on { t } else { 0.0 }, ..k }, .Turn { panel: .Lyrics })
         icon_key(s, mut v, "output", "Audio output", .Output, Key { place: 0.0, ..k }, .Outputs)
         let on = s.panel == .Queue
-        icon_key(s, mut v, "queue", "Queue", .Queue, Key { place: 1.0, on: .Some(on), down: if on { t } else { 0.0 }, ..k }, .Turn { panel: .Queue })
+        icon_key(s, mut v, "queue", "Queue", .Queue, Key { place: 1.0, on: .Some(on), lit: if on { t } else { 0.0 }, ..k }, .Turn { panel: .Queue })
     }
     // Where the sound is coming out. It says the same thing the button above it is for.
     v.col("where", ui.Box { h: .Fixed { pt: ACTIONS - SMALL }, justify: .End }) { mut v =>
@@ -1171,7 +1171,7 @@ priv fn worn(name: str) -> bool {
 priv fn sheet_row(s: State, mut v: ui.View<Msg>, i: u64, glyph: Icon, name: str, detail: str, on: bool, move msg: Msg) {
     let detail = s.tr(detail)
     let name = if glyph == .RowPerson { name.clone() } else { s.tr(name) }
-    let k = Key { w: std.f32.min(v.width(), 640.0) - 40.0, h: 58.0, dished: false, on: if on { .Some(true) } else { .None }, down: if on { 1.0 } else { 0.0 } }
+    let k = Key { w: std.f32.min(v.width(), 640.0) - 40.0, h: 58.0, dished: false, on: if on { .Some(true) } else { .None }, lit: if on { 1.0 } else { 0.0 } }
     lone(s, mut v, "way$i", s.tr("$name $detail"), k, msg) { mut v, k =>
         let f = face_of(s, k)
         v.row("line", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 14.0, align: .Center, pad: sides(16.0, 0.0) }) { mut v =>
@@ -1370,78 +1370,6 @@ priv fn footer(s: State, mut v: ui.View<Msg>, key: str, text: str) {
         words(mut v, "text", text, 14.0, REGULAR, muted(s))
     }
 }
-
-priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
-    v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 12.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
-        head_key(s, mut v, "leave", "Back to the settings", .Leave, .Show { tab: .Settings })
-        title(s, mut v, "Equalizer", width - 2.0 * GUTTER - HEAD - 12.0)
-    }
-    let inner = width - 2.0 * GUTTER
-    let card = plate(s)
-    let inset = sides(GUTTER, 0.0)
-    v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
-        v.col("switches", ui.Box { pad: inset }) { mut v =>
-            v.col("card", ui.Box { style: v.style(card) }) { mut v =>
-                switch_row(s, mut v, "on", "Equalizer", .RowTune, s.eq_on, .Bypass)
-            }
-        }
-        tuned_part(s, mut v, card)
-        let strength: f32 = if s.eq_on { 1.0 } else { 0.38 }
-        tone_ways(s, mut v, inner)
-        if s.tone.own { shape_part(s, mut v, inner, ui.Style { opacity: strength, ..card }) } else if s.tone.pad { tone_pad(s, mut v, inner, ui.Style { opacity: strength, ..card }) } else { by_hand(s, mut v, inner, ui.Style { opacity: strength, ..card }) }
-        balance(s, mut v, inner, ui.Style { opacity: strength, ..card })
-        gap(mut v, "end", clearance(s))
-    }
-}
-
-/// The seven bands, and curves to begin with.
-priv fn by_hand(s: State, mut v: ui.View<Msg>, inner: f32, card: ui.Style) {
-    let inset = sides(GUTTER, 0.0)
-    heading(s, mut v, "bands heading", "BANDS")
-    v.col("bands", ui.Box { pad: inset }) { mut v =>
-        v.row("card", ui.Box { style: v.style(card), pad: sides(12.0, 14.0) }) { mut v =>
-            for i in 0..bitchord.eq.MANUAL_COUNT { fader(s, mut v, i, (inner - 24.0) / bitchord.eq.MANUAL_COUNT.to_f32()) }
-        }
-    }
-    footer(s, mut v, "bands footer", if s.tv { "Press OK on a band, then move it up or down. OK again lets go." } else { "Drag a band up to boost it, or down to cut it." })
-    heading(s, mut v, "presets heading", "PRESET")
-    let chosen = bitchord.eq.matching_preset(s.bands)
-    let all = bitchord.eq.presets()
-    v.col("presets", ui.Box { pad: inset }) { mut v =>
-        v.col("card", ui.Box { style: v.style(card) }) { mut v =>
-            for i in 0..all.len() {
-                let row = v.style(ui.Style { hover_bg: .Some(white(s, 0.05)), pressed_bg: .Some(white(s, 0.08)) })
-                v.row_ix(i, ui.Box { h: .Fixed { pt: 50.0 }, align: .Center, style: row, pad: inset }) { mut v =>
-                    v.on_click(.Preset { index: i })
-                    v.describe_label(all[i].name)
-                    v.row("name", ui.Box {}) { mut v => words(mut v, "text", all[i].name, 16.0, REGULAR, white(s, 1.0)) }
-                    if chosen == .Some(i) { icon(s, mut v, .Check, 1.0) }
-                }
-                if i + 1 < all.len() { rule(s, mut v, i, GUTTER) }
-            }
-        }
-    }
-}
-
-/// `BandFader`, with its gain above and its frequency below.
-priv fn fader(s: State, mut v: ui.View<Msg>, band: u64, width: f32) {
-    let range = bitchord.eq.MANUAL_RANGE_DB
-    let hz = bitchord.eq.LAYOUT[band].hz
-    let db = s.bands[band]
-    let label = if hz >= 1000.0 { "${tenths(hz / 1000.0)}k" } else { "${hz.to_u64()}" }
-    v.col_ix(band, ui.Box { w: .Fixed { pt: width }, gap: 8.0, align: .Center }) { mut v =>
-        words(mut v, "db", s.tr("${if db > 0.0 { "+" } else { "" }}${tenths(db)}"), 11.0, MEDIUM, if s.steer.band == .Some(band) { ui.Color.srgb(255, 92, 100, 1.0) } else if db == 0.0 { muted(s) } else { white(s, 1.0) })
-        let at = (db + range) / (2.0 * range)
-        v.stack("fader", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fixed { pt: FADER } }) { mut v =>
-            // A remote needs the same arrows to get past the bands, so there a press takes hold of one.
-            let held = s.steer.band == .Some(band)
-            grip(s, mut v, "$label hertz", at, false, !s.tv || held, if s.tv { .Hold { band } } else { .Band { band, db } }) { to => .Band { band, db: std.f32.round((to * 2.0 - 1.0) * range * 2.0) / 2.0 } }
-            middle_groove(s, mut v, 34.0, FADER, at, true)
-        }
-        words(mut v, "hz", label, 11.0, MEDIUM, muted(s))
-    }
-}
-priv const FADER: f32 = 150.0
 
 /// "2.5", or "6" when there is nothing after the point.
 priv fn tenths(x: f32) -> str {

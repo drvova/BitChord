@@ -51,7 +51,7 @@ priv fn written(s: State, mut v: ui.View<Msg>, k: Key, label: str, size: f32, gl
         one_line(mut v, "text", label, if wide > room { std.f32.max(size * room / wide - 0.2, 10.0) } else { size }, SEMIBOLD, ink, room)
     }
 }
-/// A few that exclude each other, of which one stays in. Their words are all as large as the longest allows.
+/// A few that exclude each other, of which one is lit. Their words are all as large as the longest allows.
 priv fn choices(s: State, mut v: ui.View<Msg>, name: str, width: f32, high: f32, labels: Vec<str>, at: u64, send: |u64| -> Msg) {
     let n = labels.len()
     let room = face_of(s, Key { w: width / n.to_f32(), h: high }).w - 16.0
@@ -93,21 +93,7 @@ priv fn tile_face(s: State, mut v: ui.View<Msg>, side: f32, glyph: Icon) {
     }
 }
 
-/// A groove that stands upright, or lies, with a line from its middle to the bead.
-priv fn middle_groove(s: State, mut v: ui.View<Msg>, w: f32, h: f32, at: f32, up: bool) {
-    v.canvas_static("groove", ui.Size { w, h }) { mut c =>
-        let day = s.bright()
-        let long = if up { h } else { w }
-        let half = GROOVE / 2.0
-        let to = half + (long - GROOVE) * if up { 1.0 - at } else { at }
-        lie(mut c, w, h, up, half, long - half, if up { 0.0 } else { 1.0 }, GROOVE, if day { ui.Color.srgb(255, 255, 255, 1.0) } else { ui.Color.srgb(255, 255, 255, 0.055) })
-        lie(mut c, w, h, up, half, long - half, 0.0, GROOVE, if day { ui.Color.srgb(206, 206, 212, 1.0) } else { ui.Color.srgb(8, 8, 9, 1.0) })
-        lie(mut c, w, h, up, half + if up { 0.75 } else { 0.0 }, long - half + if up { 0.75 } else { 0.0 }, if up { 0.0 } else { 0.75 }, GROOVE - 1.5, if day { ui.Color.srgb(226, 226, 231, 1.0) } else { ui.Color.srgb(17, 17, 19, 1.0) })
-        if std.f32.abs(to - long / 2.0) > 9.0 { lie(mut c, w, h, up, long / 2.0, if to > long / 2.0 { to - 9.0 } else { to + 9.0 }, 0.0, 3.0, white(s, 0.75)) }
-        let (x, y) = if up { (w / 2.0, to) } else { (to, h / 2.0) }
-        bead(s, mut c, x, y, GROOVE + 5.0, false)
-    }
-}
+/// A line in a slot that stands upright, or lies.
 priv fn lie(mut c: ui.canvas.Ctx, w: f32, h: f32, up: bool, from: f32, to: f32, off: f32, width: f32, ink: ui.Color) {
     let (a, b) = if up { (ui.canvas.Pt.new(w / 2.0 + off, from), ui.canvas.Pt.new(w / 2.0 + off, to)) } else { (ui.canvas.Pt.new(from, h / 2.0 + off), ui.canvas.Pt.new(to, h / 2.0 + off)) }
     c.line(a, b, ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND })

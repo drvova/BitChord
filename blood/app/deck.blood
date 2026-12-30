@@ -64,8 +64,8 @@ priv fn loud_line(s: State, mut v: ui.View<Msg>, width: f32) {
 
 priv const SECTORS: u64 = 24
 
-priv fn dyed(r: f32, g: f32, b: f32, down: f32) -> ui.Color { let k = 1.0 - 0.14 * down; ui.Color.srgb((r * k).to_u8(), (g * k).to_u8(), (b * k).to_u8(), 1.0) }
-priv fn set_in(free: f32, down: f32) -> ui.Insets { ui.Insets { left: free, top: free + down, right: 0.0, bottom: 0.0, specified: true } }
+priv fn even(x: f32) -> ui.Color { let n = x.to_u8(); ui.Color.srgb(n, n, n, 1.0) }
+priv fn set_in(free: f32) -> ui.Insets { ui.Insets { left: free, top: free, right: 0.0, bottom: 0.0, specified: true } }
 priv fn bowl_at(w: f32, h: f32, r: f32, turn: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(w / 2.0 + std.f32.cos(turn) * r, h / 2.0 + std.f32.sin(turn) * r) }
 /// The light in a bowl, which is steepest shortly before its edge.
 priv fn bowl_ink(r: f32, turn: f32, dark: f32, light: f32) -> ui.Color {
@@ -91,9 +91,10 @@ priv fn dish(mut v: ui.View<Msg>, w: f32, h: f32, radius: f32, dark: f32, light:
     }
 }
 
-/// A key of a block. `place` is -1 for the leftmost, 1 for the rightmost, 0 between and 2 for one alone; `down` is how far it
-/// is pushed in, 0 to 1; `on` is for one that stays in, which then has a light on.
-priv struct Key { place: f32 = 2.0, w: f32, h: f32, lip: f32 = 4.0, outer: f32 = 13.0, down: f32 = 0.0, hot: bool = false, on: Option<bool> = Option.None, dished: bool = true, grabs: Option<f32> = Option.None }
+/// A key of a block. `place` is -1 for the leftmost, 1 for the rightmost, 0 between and 2 for one alone; `on` is for one of
+/// which it is told whether it is on, and `lit` how far its light is, 0 to 1. None of them moves: only light changes. In more
+/// than one row, only the first is round at its `top` and the last at its `foot`.
+priv struct Key { place: f32 = 2.0, w: f32, h: f32, lip: f32 = 4.0, outer: f32 = 13.0, lit: f32 = 0.0, top: bool = true, foot: bool = true, hot: bool = false, on: Option<bool> = Option.None, dished: bool = true, grabs: Option<f32> = Option.None }
 
 /// What a key leaves free round itself, more where a focus is to be seen.
 priv fn free(s: State) -> f32 { if s.handset && !s.tv { 1.0 } else { 3.0 } }
@@ -111,14 +112,14 @@ priv fn block_key(s: State, mut v: ui.View<Msg>, name: str, label: str, k: Key, 
     let inner: f32 = 4.0
     let left = if k.place < 0.0 || k.place > 1.0 { k.outer } else { inner }
     let right = if k.place > 0.0 { k.outer } else { inner }
-    let radii = ui.CornerRadii { tl: left, bl: left, tr: right, br: right }
+    let radii = ui.CornerRadii { tl: if k.top { left } else { inner }, bl: if k.foot { left } else { inner }, tr: if k.top { right } else { inner }, br: if k.foot { right } else { inner } }
     let day = s.bright()
-    let down = k.down
     let pale = day && !k.hot
-    let (top, foot, side) = if k.hot { (dyed(236.0, 40.0, 52.0, down), dyed(206.0, 22.0, 34.0, down), dyed(116.0, 8.0, 16.0, down)) } else if day { (dyed(252.0, 252.0, 253.0, down), dyed(232.0, 232.0, 236.0, down), dyed(176.0, 176.0, 182.0, 0.0)) } else { (dyed(38.0, 38.0, 40.0, down * 2.0), dyed(27.0, 27.0, 29.0, down * 2.0), dyed(12.0, 12.0, 13.0, 0.0)) }
+    // One that could be on and is not stands back a little.
+    let up = if k.on is .Some(_) { k.lit } else { 0.5 }
+    let (top, foot, side) = if k.hot { (ui.Color.srgb(236, 40, 52, 1.0), ui.Color.srgb(206, 22, 34, 1.0), ui.Color.srgb(116, 8, 16, 1.0)) } else if day { (even(between(238.0, 255.0, up)), even(between(220.0, 246.0, up)), even(176.0)) } else { (even(between(29.0, 58.0, up)), even(between(20.0, 40.0, up)), even(12.0)) }
     let fw = k.w - 2.0 * free
     let fh = k.h - 2.0 * free - k.lip
-    let sink = k.lip * down
     let slot = v.style(ui.Style { radii: .Some(radii), radius: inner, ..edged(s, ui.Style {}) })
     v.stack(name, ui.Box { w: .Fixed { pt: k.w }, h: .Fixed { pt: k.h }, style: slot }) { mut v =>
         v.on_click(move msg)
@@ -126,22 +127,26 @@ priv fn block_key(s: State, mut v: ui.View<Msg>, name: str, label: str, k: Key, 
         if k.on is .Some(on) { v.describe_switch(on) }
         if k.grabs is .Some(span) { grabbed(s, mut v, .Mini, span) }
         let wall = v.style(ui.Style { bg: .Some(side), radii: .Some(radii), radius: inner })
-        v.col("under", ui.Box { pad: set_in(free, sink) }) { mut v => v.col("wall", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh + k.lip - sink }, style: wall }) { mut _v => } }
+        v.col("under", ui.Box { pad: set_in(free) }) { mut v => v.col("wall", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh + k.lip }, style: wall }) { mut _v => } }
         let face = v.style(ui.Style { bg: .Some(top), gradient: .Some(ui.Gradient { from: top, to: foot, vertical: true, rim_alpha: if pale { 0.0 } else { 0.1 } }), border_w: 0.5, radii: .Some(radii), radius: inner })
-        v.col("over", ui.Box { pad: set_in(free, sink) }) { mut v => v.stack("face", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, style: face }) { mut v =>
+        v.col("over", ui.Box { pad: set_in(free) }) { mut v => v.stack("face", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, style: face }) { mut v =>
             if k.dished { dish(mut v, fw, fh, std.f32.min(fw, fh) * 0.40, if pale { 0.13 } else if k.hot { 0.34 } else { 0.6 }, if pale { 0.8 } else if k.hot { 0.07 } else { 0.035 }) }
             body(mut v)
-            // The light of one that is on, in its upper corner.
-            if k.on == .Some(true) { v.canvas_static("lamp", ui.Size { w: fw, h: fh }) { mut c => capsule(mut c, fw - 10.0, fw - 9.95, 10.0, 5.0, ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0)) } }
+            // The light of one that is on, at its foot.
+            if k.lit > 0.01 { v.canvas_static("lamp", ui.Size { w: fw, h: fh }) { mut c =>
+                let half = std.f32.min(fw * 0.16, 10.0) * k.lit
+                capsule(mut c, fw / 2.0 - half, fw / 2.0 + half, fh - 5.0, 7.0, ui.Color.srgb(255, 40, 54, 0.22 * k.lit))
+                capsule(mut c, fw / 2.0 - half, fw / 2.0 + half, fh - 5.0, 2.5, ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], k.lit))
+            } }
         } }
         // Under a finger it is in the shade.
         let shut = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, if pale { 0.12 } else { 0.4 })), radii: .Some(radii), radius: inner, opacity: 0.0, hover_opacity: .Some(0.0), pressed_opacity: .Some(1.0), inherit_hover: true })
-        v.col("finger", ui.Box { pad: set_in(free, sink) }) { mut v => v.col("shade", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, style: shut }) { mut _v => } }
+        v.col("finger", ui.Box { pad: set_in(free) }) { mut v => v.col("shade", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, style: shut }) { mut _v => } }
     }
 }
 
-/// One that stays in while it is on.
-priv fn kept(k: Key, place: f32, on: bool) -> Key { Key { place, on: .Some(on), down: if on { 1.0 } else { 0.0 }, ..k } }
+/// One that is lit while it is on.
+priv fn kept(k: Key, place: f32, on: bool) -> Key { Key { place, on: .Some(on), lit: if on { 1.0 } else { 0.0 }, ..k } }
 /// A small key with an icon.
 priv fn icon_key(s: State, mut v: ui.View<Msg>, name: str, label: str, i: Icon, k: Key, move msg: Msg) {
     let fw = k.w - 2.0 * free(s)
@@ -195,7 +200,7 @@ priv fn keys(s: State, mut v: ui.View<Msg>, width: f32, high: f32) {
         let fh = high - k.lip - 2.0 * free(s)
         let size = ui.Size { w: fw, h: fh }
         block_key(s, mut v, "back", "Previous song", Key { place: -1.0, ..k }, .Back) { mut v => v.canvas_static("glyph", size) { mut c => skips(mut c, fw, fh, false, grey(s, 0.94)) } }
-        block_key(s, mut v, "toggle", if s.now.playing { "Pause" } else { "Play" }, Key { place: 0.0, down: 1.0 - rest, hot: true, ..k }, .Toggle) { mut v => v.canvas_static("glyph", size) { mut c => pause_bars(mut c, fw, fh, rest, ui.Color.srgb(255, 255, 255, 1.0)) } }
+        block_key(s, mut v, "toggle", if s.now.playing { "Pause" } else { "Play" }, Key { place: 0.0, hot: true, ..k }, .Toggle) { mut v => v.canvas_static("glyph", size) { mut c => pause_bars(mut c, fw, fh, rest, ui.Color.srgb(255, 255, 255, 1.0)) } }
         block_key(s, mut v, "next", "Next song", Key { place: 1.0, ..k }, .Next) { mut v => v.canvas_static("glyph", size) { mut c => skips(mut c, fw, fh, true, grey(s, on)) } }
     }
 }

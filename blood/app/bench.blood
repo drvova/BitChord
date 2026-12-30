@@ -1,0 +1,273 @@
+/// The page of the equalizer: one device, with a black screen that shows what it does to the sound, and under that what
+/// sets it, which is a pad, seven faders or three knobs.
+namespace bitchord.app
+
+priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
+    v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 12.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+        head_key(s, mut v, "leave", "Back to the settings", .Leave, .Show { tab: .Settings })
+        title(s, mut v, "Equalizer", width - 2.0 * GUTTER - HEAD - 24.0 - 52.0)
+        let look = v.style(edged(s, ui.Style { radius: 12.0 }))
+        v.row("on", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 44.0 }, align: .Center, style: look }) { mut v =>
+            v.on_click(.Bypass)
+            v.describe_label(s.tr("Equalizer"))
+            v.describe_switch(s.eq_on)
+            flick(s, mut v, s.eq_on)
+        }
+    }
+    let inner = width - 2.0 * GUTTER
+    let card = plate(s)
+    v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+        tone_ways(s, mut v, inner)
+        gap(mut v, "under ways", 8.0)
+        let look = ui.Style { opacity: if s.eq_on { 1.0 } else { 0.45 }, ..card }
+        v.col("device", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(ui.Style { radius: 22.0, ..look }), pad: sides(RIM, RIM) }) { mut v =>
+            let wide = inner - 2.0 * RIM
+            if s.tone.own { shape_graph(s, mut v, wide); shape_set(s, mut v, wide) } else {
+                glass(s, mut v, wide) { mut v => curve(s, mut v, wide) }
+                if s.tone.pad { tone_pad(s, mut v, wide) } else { faders(s, mut v, wide) }
+            }
+        } }
+        if s.tone.own { shape_part(s, mut v, inner, look) } else if s.tone.pad {
+            footer(s, mut v, "tone footer", if s.tone.focused { "Left is warmer and right is brighter; down scoops the middle out, up brings it forward. Focused works on narrower stretches, so the rest changes less." } else { "Left is warmer and right is brighter; down scoops the middle out, up brings it forward. Broad moves wide stretches of the sound at once." })
+        } else {
+            if s.tv { footer(s, mut v, "bands footer", "Press OK on a band, then move it up or down. OK again lets go.") }
+            presets_part(s, mut v, inner)
+        }
+        balance(s, mut v, inner, look)
+        tuned_part(s, mut v, card)
+        gap(mut v, "end", clearance(s))
+    }
+}
+
+// The screen.
+
+/// What the device leaves round its screen.
+priv const RIM: f32 = 10.0
+priv const GLASS: f32 = 196.0
+/// What is beside the graph in the screen, over it and under it.
+priv const EDGE: f32 = 16.0
+priv const OVER: f32 = 42.0
+priv const BELOW: f32 = 28.0
+
+/// Black in a light room too.
+priv fn glass(_s: State, mut v: ui.View<Msg>, wide: f32, body: |mut ui.View<Msg>| -> ()) {
+    let (from, to) = (ui.Color.srgb(3, 3, 4, 1.0), ui.Color.srgb(17, 17, 19, 1.0))
+    let look = v.style(ui.Style { radius: 13.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: 0.0 }), border: .Some(ui.Color.srgb(255, 255, 255, 0.10)), border_w: 0.5, clip_children: true })
+    v.stack("glass", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: GLASS }, style: look }) { mut v => body(mut v) }
+}
+priv fn glow_ink(alpha: f32) -> ui.Color { ui.Color.srgb(255, 58, 70, alpha) }
+priv fn dim_ink(alpha: f32) -> ui.Color { ui.Color.srgb(255, 255, 255, alpha) }
+
+/// What the pad or the faders make of the sound, whether it is on or not.
+fn State.bent(s: State, at: Vec<f32>) -> Vec<f32> {
+    let c = if s.tone.pad { bitchord.eq.tone_curve(s.tone.x, s.tone.y, s.tone.focused) } else { bitchord.eq.manual_curve(s.bands) }
+    let out: Vec<f32> = []
+    for hz in at {
+        let sum: f32 = 0.0
+        for i in 0..bitchord.eq.SLOTS { sum += bitchord.eq.section_gain_db(bitchord.eq.LAYOUT[i], c.gains_db[i], c.qs[i], hz) }
+        out.push(sum)
+    }
+    out
+}
+
+priv const SPANS: u64 = 60
+priv fn curve(s: State, mut v: ui.View<Msg>, wide: f32) {
+    let c = if s.tone.pad { bitchord.eq.tone_curve(s.tone.x, s.tone.y, s.tone.focused) } else { bitchord.eq.manual_curve(s.bands) }
+    let first = if s.tone.pad { s.tr("Tilt ${signed(s.tone.x)}") } else if bitchord.eq.matching_preset(s.bands) is .Some(i) { s.tr(bitchord.eq.presets()[i].name) } else { s.tr("Manual") }
+    let second = if s.tone.pad { s.tr("Contour ${signed(s.tone.y)}") } else { "" }
+    readout(s, mut v, wide, [first, second], decibels_said(c.preamp_db))
+    drawn_curve(s, mut v, wide, s.bent(places()), 15.0)
+}
+priv fn places() -> Vec<f32> { let at: Vec<f32> = []; for i in 0..SPANS + 1 { at.push(bitchord.parametric.hertz(i.to_f32() / SPANS.to_f32())) }; at }
+
+/// The line of words over the graph: in red what is set, and at the end how much quieter it all gets.
+priv fn readout(s: State, mut v: ui.View<Msg>, wide: f32, said: Vec<str>, last: str) {
+    v.row("readout", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: OVER - 4.0 }, gap: 16.0, align: .Center, pad: sides(EDGE, 0.0) }) { mut v =>
+        let end = v.measure_text(last, ui.Font.sized(13.0, SEMIBOLD))
+        let room = wide - 2.0 * EDGE - end - 16.0
+        v.row("said", ui.Box { w: .Fixed { pt: room }, gap: 14.0, align: .Center }) { mut v =>
+            for i in 0..said.len() { if !said[i].is_empty() { v.row_ix(i, ui.Box { w: .Hug }) { mut v => one_line(mut v, "text", said[i], 13.0, SEMIBOLD, if s.eq_on { glow_ink(1.0) } else { dim_ink(0.7) }, room / said.len().to_f32()) } } }
+        }
+        words(mut v, "last", last, 13.0, SEMIBOLD, dim_ink(0.62))
+    }
+}
+
+/// The grid, and over it the curve with its glow, filled towards the middle.
+priv fn drawn_curve(s: State, mut v: ui.View<Msg>, width: f32, does: Vec<f32>, most: f32) {
+    let (wide, tall) = (width - 2.0 * EDGE, GLASS - OVER - BELOW)
+    let size = ui.Size { w: width, h: GLASS }
+    v.canvas_static("grid", size) { mut c =>
+        for i in 0..5u64 {
+            let y = OVER + tall * i.to_f32() / 4.0
+            c.line(ui.canvas.Pt.new(EDGE, y), ui.canvas.Pt.new(EDGE + wide, y), ui.canvas.StrokeStyle { width: 1.0, ink: dim_ink(if i == 2 { 0.22 } else { 0.07 }) })
+        }
+        for hz in [50.0f32, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0] {
+            let x = EDGE + wide * bitchord.parametric.place(hz)
+            c.line(ui.canvas.Pt.new(x, OVER), ui.canvas.Pt.new(x, OVER + tall), ui.canvas.StrokeStyle { width: 1.0, ink: dim_ink(0.06) })
+        }
+    }
+    let on = s.eq_on
+    let (full, soft, faint) = if on { (glow_ink(1.0), glow_ink(0.16), glow_ink(0.20)) } else { (dim_ink(0.5), dim_ink(0.06), dim_ink(0.08)) }
+    v.canvas_static("curve", size) { mut c =>
+        let mid = OVER + tall / 2.0
+        for i in 0..SPANS {
+            let (x0, x1) = (EDGE + wide * i.to_f32() / SPANS.to_f32(), EDGE + wide * (i + 1).to_f32() / SPANS.to_f32())
+            let (y0, y1) = (mid - std.f32.clamp(does[i] / most, -1.0, 1.0) * tall / 2.0, mid - std.f32.clamp(does[i + 1] / most, -1.0, 1.0) * tall / 2.0)
+            if std.f32.abs(y0 - mid) > 0.5 || std.f32.abs(y1 - mid) > 0.5 {
+                c.tri_solid(ui.canvas.Pt.new(x0, mid), ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), faint, 0)
+                c.tri_solid(ui.canvas.Pt.new(x0, mid), ui.canvas.Pt.new(x1, y1), ui.canvas.Pt.new(x1, mid), faint, 0)
+            }
+            c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), ui.canvas.StrokeStyle { width: 8.0, ink: soft })
+            c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), ui.canvas.StrokeStyle { width: 2.2, ink: full, caps: ui.CAP_ROUND })
+        }
+    }
+    for m in [(100.0f32, "100"), (1000.0, "1k"), (10000.0, "10k")] {
+        v.col(m.1, ui.Box { pad: ui.Insets { left: EDGE + wide * bitchord.parametric.place(m.0) - 16.0, top: GLASS - BELOW + 7.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+            v.row("box", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 14.0 }, justify: .Center }) { mut v => words(mut v, "text", m.1, 11.0, MEDIUM, dim_ink(0.55)) }
+        }
+    }
+}
+
+// The faders.
+
+priv const FADER: f32 = 184.0
+priv const CAP: f32 = 24.0
+
+priv fn faders(s: State, mut v: ui.View<Msg>, wide: f32) {
+    v.row("faders", ui.Box { pad: ui.Insets { left: 0.0, top: 16.0, right: 0.0, bottom: 8.0, specified: true } }) { mut v =>
+        for i in 0..bitchord.eq.MANUAL_COUNT { fader(s, mut v, i, wide / bitchord.eq.MANUAL_COUNT.to_f32()) }
+    }
+}
+
+/// `BandFader`, with its gain above and its frequency below.
+priv fn fader(s: State, mut v: ui.View<Msg>, band: u64, width: f32) {
+    let range = bitchord.eq.MANUAL_RANGE_DB
+    let hz = bitchord.eq.LAYOUT[band].hz
+    let db = s.bands[band]
+    let label = if hz >= 1000.0 { "${tenths(hz / 1000.0)}k" } else { "${hz.to_u64()}" }
+    // A remote needs the same arrows to get past the bands, so there a press takes hold of one.
+    let held = s.steer.band == .Some(band)
+    v.col_ix(band, ui.Box { w: .Fixed { pt: width }, gap: 8.0, align: .Center }) { mut v =>
+        words(mut v, "db", s.tr("${if db > 0.0 { "+" } else { "" }}${tenths(db)}"), 12.0, SEMIBOLD, if held { ui.Color.srgb(255, 92, 100, 1.0) } else { white(s, if db == 0.0 { 0.66 } else { 1.0 }) })
+        let at = (db + range) / (2.0 * range)
+        v.stack("fader", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: FADER } }) { mut v =>
+            grip(s, mut v, "$label hertz", under_cap(at, FADER), false, !s.tv || held, if s.tv { .Hold { band } } else { .Band { band, db } }) { to => .Band { band, db: std.f32.round((over_cap(to, FADER) * 2.0 - 1.0) * range * 2.0) / 2.0 } }
+            capped(s, mut v, width, FADER, at, true, std.f32.min(width - 9.0, 40.0), held)
+        }
+        words(mut v, "hz", label, 12.0, MEDIUM, muted(s))
+    }
+}
+
+/// Where the middle of a cap is along its slot, and what a finger there means.
+priv fn under_cap(at: f32, long: f32) -> f32 { (CAP / 2.0 + at * (long - CAP)) / long }
+priv fn over_cap(to: f32, long: f32) -> f32 { std.f32.clamp((to * long - CAP / 2.0) / (long - CAP), 0.0, 1.0) }
+
+/// A cap in a slot, with marks beside it and red from the middle to where it is.
+priv fn capped(s: State, mut v: ui.View<Msg>, w: f32, h: f32, at: f32, up: bool, broad: f32, held: bool) {
+    let day = s.bright()
+    let long = if up { h } else { w }
+    let to = CAP / 2.0 + (long - CAP) * if up { 1.0 - at } else { at }
+    v.canvas_static("slot", ui.Size { w, h }) { mut c =>
+        for i in 0..9u64 {
+            let along = CAP / 2.0 + (long - CAP) * i.to_f32() / 8.0
+            let reach = if i % 4 == 0 { broad / 2.0 } else { broad / 2.0 - 5.0 }
+            let mark = ui.canvas.StrokeStyle { width: 1.0, ink: white(s, if i == 4 { 0.42 } else { 0.18 }) }
+            for side in [-1.0f32, 1.0] {
+                let (near, far) = (6.0 * side, reach * side)
+                if up { c.line(ui.canvas.Pt.new(w / 2.0 + near, along), ui.canvas.Pt.new(w / 2.0 + far, along), mark) } else { c.line(ui.canvas.Pt.new(along, h / 2.0 + near), ui.canvas.Pt.new(along, h / 2.0 + far), mark) }
+            }
+        }
+        lie(mut c, w, h, up, 4.0, long - 4.0, 0.0, 6.0, if day { ui.Color.srgb(176, 176, 183, 1.0) } else { ui.Color.srgb(4, 4, 5, 1.0) })
+        if std.f32.abs(to - long / 2.0) > 1.0 { lie(mut c, w, h, up, long / 2.0, to, 0.0, 3.0, ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0)) }
+    }
+    let (cw, ch) = if up { (broad, CAP) } else { (CAP, broad) }
+    let (x, y) = if up { ((w - broad) / 2.0, to - CAP / 2.0) } else { (to - CAP / 2.0, (h - broad) / 2.0) }
+    let (from, foot) = if day { (ui.Color.srgb(255, 255, 255, 1.0), ui.Color.srgb(222, 222, 228, 1.0)) } else { (ui.Color.srgb(86, 86, 91, 1.0), ui.Color.srgb(46, 46, 50, 1.0)) }
+    let cap = v.style(ui.Style { radius: 6.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to: foot, vertical: true, rim_alpha: if day { 0.0 } else { 0.22 } }), border: .Some(ui.Color.srgb(0, 0, 0, if day { 0.16 } else { 0.5 })), border_w: 0.5, shadow_blur: 8.0, shadow_dy: 3.0, shadow_alpha: if day { 0.22 } else { 0.55 } })
+    v.col("at", ui.Box { pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        v.row("cap", ui.Box { w: .Fixed { pt: cw }, h: .Fixed { pt: ch }, align: .Center, justify: .Center, style: cap }) { mut v =>
+            let line = v.style(ui.Style { radius: 1.0, bg: .Some(if held { ui.Color.srgb(255, 92, 100, 1.0) } else if day { ui.Color.srgb(40, 40, 44, 1.0) } else { ui.Color.srgb(255, 255, 255, 0.92) }) })
+            v.rect("line", ui.Box { w: .Fixed { pt: if up { cw - 12.0 } else { 2.0 } }, h: .Fixed { pt: if up { 2.0 } else { ch - 12.0 } }, style: line })
+        }
+    }
+}
+
+/// Curves to begin with: the flat one as wide as all, and the others three to a row, more where there is room.
+priv fn presets_part(s: State, mut v: ui.View<Msg>, inner: f32) {
+    heading(s, mut v, "presets heading", "PRESET")
+    let chosen = bitchord.eq.matching_preset(s.bands)
+    let all = bitchord.eq.presets()
+    let high: f32 = 46.0
+    let per: u64 = if inner >= 600.0 { 5 } else { 3 }
+    let size: f32 = 14.0
+    let room = face_of(s, Key { w: inner / per.to_f32(), h: high }).w - 16.0
+    for p in all { let wide = v.measure_text(s.tr(p.name), ui.Font.sized(14.0, SEMIBOLD)); if wide > room { size = std.f32.min(size, std.f32.max(14.0 * room / wide - 0.2, 11.0)) } }
+    let rows = (all.len() - 1) / per
+    v.col("presets", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v =>
+        for r in 0..rows + 1 {
+            let from = if r == 0 { 0 } else { 1 + (r - 1) * per }
+            let n = if r == 0 { 1 } else { per }
+            block(s, mut v, "row$r", inner, high) { mut v, whole =>
+                for i in from..from + n {
+                    let k = Key { dished: false, top: r == 0, foot: r == rows, ..kept(Key { w: whole / n.to_f32(), h: high }, place_of(i - from, n), chosen == .Some(i)) }
+                    let text = s.tr(all[i].name)
+                    block_key(s, mut v, "preset$i", all[i].name, k, .Preset { index: i }) { mut v => written(s, mut v, k, text, size, .None) }
+                }
+            }
+        }
+    }
+}
+
+// The knobs.
+
+@derive(Copy, Eq, Show)
+pub enum Knob { Hz, Gain, Q }
+
+/// How far a finger goes from one end of a knob to the other.
+priv const TURN: f32 = 200.0
+priv const KNOB: f32 = 72.0
+
+priv fn turned(knob: Knob, at: f32, by: f32) -> Msg { .Shape { to: .Turn { knob, by, from: .Some(at) } } }
+
+/// A knob with a ring of marks round it, red as far as it is turned; from the middle where that is nothing. It turns with a
+/// finger that goes up or to the right, wherever that began.
+priv fn knob(s: State, mut v: ui.View<Msg>, which: Knob, label: str, value: str, at: f32, wide: f32, middle: bool) {
+    let side = KNOB + 26.0
+    let day = s.bright()
+    v.col(label, ui.Box { w: .Fixed { pt: wide }, gap: 0.0, align: .Center }) { mut v =>
+        v.stack("knob", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
+            let clear = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() }))
+            v.button_box("grip", "", .Fill, .Fill, clear, .Nothing)
+            v.describe_label(s.tr(label))
+            v.describe_range(at, 0.0, 1.0, true, true)
+            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> { if ev.kind == .Cancel { .None } else { .Some(.Shape { to: .Turn { knob: which, by: (ev.dx - ev.dy) / TURN, from: if ev.kind == .Start { .Some(at) } else { .None } } }) } })
+            v.on_key(.Left, ui.Mods {}, turned(which, at, -0.02))
+            v.on_key(.Down, ui.Mods {}, turned(which, at, -0.02))
+            v.on_key(.Right, ui.Mods {}, turned(which, at, 0.02))
+            v.on_key(.Up, ui.Mods {}, turned(which, at, 0.02))
+            v.canvas_static("ring", ui.Size { w: side, h: side }) { mut c =>
+                for i in 0..31u64 {
+                    let f = i.to_f32() / 30.0
+                    let turn = std.f32.TAU * (0.375 + 0.75 * f)
+                    let lit = if middle { (f >= 0.499 && f <= at + 0.001) || (f <= 0.501 && f >= at - 0.001) } else { f <= at + 0.001 }
+                    let (a, b) = (side / 2.0 - 6.5, side / 2.0 - 1.5)
+                    c.line(bowl_at(side, side, a, turn), bowl_at(side, side, b, turn), ui.canvas.StrokeStyle { width: 2.0, ink: if lit { ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0) } else { white(s, 0.18) }, caps: ui.CAP_ROUND })
+                }
+            }
+            let edge = (side - KNOB) / 2.0
+            let (from, to) = if day { (ui.Color.srgb(255, 255, 255, 1.0), ui.Color.srgb(214, 214, 220, 1.0)) } else { (ui.Color.srgb(70, 70, 74, 1.0), ui.Color.srgb(24, 24, 26, 1.0)) }
+            let body = v.style(ui.Style { corners: .Capsule, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: if day { 0.0 } else { 0.22 } }), border: .Some(ui.Color.srgb(0, 0, 0, if day { 0.12 } else { 0.6 })), border_w: 0.5, shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: if day { 0.22 } else { 0.6 } })
+            v.col("body", ui.Box { pad: set_in(edge) }) { mut v => v.rect("disc", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, style: body }) }
+            // Its top is hollow, so it is lit the other way round.
+            let (high, low) = if day { (ui.Color.srgb(226, 226, 231, 1.0), ui.Color.srgb(250, 250, 252, 1.0)) } else { (ui.Color.srgb(30, 30, 32, 1.0), ui.Color.srgb(52, 52, 55, 1.0)) }
+            let top = v.style(ui.Style { corners: .Capsule, bg: .Some(high), gradient: .Some(ui.Gradient { from: high, to: low, vertical: true, rim_alpha: 0.0 }) })
+            v.col("top", ui.Box { pad: set_in(edge + 9.0) }) { mut v => v.rect("disc", ui.Box { w: .Fixed { pt: KNOB - 18.0 }, h: .Fixed { pt: KNOB - 18.0 }, style: top }) }
+            v.canvas_static("pointer", ui.Size { w: side, h: side }) { mut c =>
+                let turn = std.f32.TAU * (0.375 + 0.75 * at)
+                c.line(bowl_at(side, side, KNOB / 2.0 - 17.0, turn), bowl_at(side, side, KNOB / 2.0 - 5.0, turn), ui.canvas.StrokeStyle { width: 3.0, ink: if day { ui.Color.srgb(28, 28, 31, 1.0) } else { ui.Color.srgb(255, 255, 255, 0.95) }, caps: ui.CAP_ROUND })
+            }
+        }
+        one_line(mut v, "value", value, 14.0, SEMIBOLD, white(s, 1.0), wide - 6.0)
+        one_line(mut v, "label", s.tr(label), 12.0, REGULAR, muted(s), wide - 6.0)
+    }
+}

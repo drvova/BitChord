@@ -50,7 +50,7 @@ test "app: a song's details, and what its sound goes through" {
             assert again.has(.Nerds) && again.has(.Feels) && !again.has(.Lock)
 
             assert s.feel_of(.Toggle) == .Some(.Pause) && s.feel_of(.Like { song: 0 }) == .Some(.On) && s.feel_of(.Tick) == .None
-            assert s.feel_of(.Band { band: 0, db: 0.3 }) == .None && s.feel_of(.Band { band: 0, db: 0.6 }) == .Some(.Tick)
+            assert s.feel_of(.Tone { to: .Own }) == .None && s.feel_of(.Tone { to: .Pad }) == .Some(.Select)
         }
     }
 }

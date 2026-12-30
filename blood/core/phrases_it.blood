@@ -98,9 +98,7 @@ Impossibile leggere quel backup
 Ripristinato
 Torna alle impostazioni
 Equalizzatore
-Premi OK su una banda, poi spostala su o giù. Premi di nuovo OK per lasciarla.
 Inclinazione {}
-Manuale
 Contorno {}
 {} hertz
 PRESET
@@ -630,15 +628,8 @@ Equalizzatore BitChord
 Filtri in uso: {}. Esclusi: {}, che l'app non può applicare
 1 filtro in uso
 {} filtri in uso
-Tipo di filtro
 Importa filtri
 Testo da Equalizer APO, Room EQ Wizard o AutoEq
-Alza o taglia attorno a un punto
-Alza o taglia tutto ciò che sta sotto
-Alza o taglia tutto ciò che sta sopra
-Elimina ciò che è più basso
-Elimina ciò che è più alto
-Elimina un solo tono, come un ronzio
 Per valori
 La frequenza in hertz, il guadagno in decibel e Q: più è alto, più il filtro è stretto.
 Frequenza
@@ -648,6 +639,7 @@ Salva questa curva
 Con un nome già usato sostituisce quella esistente.
 Salva
 Non c'è ancora nessun filtro. Aggiungine uno con il più.
+Trascina un punto: di lato per la frequenza, su o giù per il guadagno. Le maniglie accanto lo allargano o lo restringono.
 PREAMP
 Automatico
 Attuale
@@ -657,7 +649,6 @@ LE TUE CURVE
 Ricomincia
 I file sono il testo usato da Equalizer APO, Room EQ Wizard e AutoEq.
 QUESTO FILTRO
-Tipo
 Rimuovi questo filtro
 Aggiungi un filtro
 Filtro {}
@@ -853,8 +844,8 @@ Orologio grande
 Pulsanti torcia e BitChord
 Il player sta sopra la schermata di blocco del telefono, il cui PIN e impronta restano invariati. Scorri in su o premi Indietro per arrivarci. Android ti chiede di consentire a BitChord di mostrarsi sopra le altre app.
 ELENCO
-Dinamico
 Parametrico
+Dinamico
 Inclinazione
 Contorno
 Ampio

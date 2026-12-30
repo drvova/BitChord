@@ -43,6 +43,7 @@ fn take_backup(mut s: State, text: str) -> bool needs { bitchord.net.Line, std.s
         for x in mine { if !s.shaper.saved.any(|y| y.0 == x.0) { s.shaper.saved.push(x.clone()) } }
         keep_shaper(mut s)
     }
+    if turn_faders(mut s) { keep_shaper(mut s) }
     for one in all.lists {
         // The key becomes a file's name.
         if one.key.is_empty() || one.key.contains("/") || one.key.contains("\\") || one.key.contains("..") { continue }

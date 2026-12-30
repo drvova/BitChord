@@ -39,15 +39,13 @@ pub fn State.feel_of(s: State, msg: Msg) -> Option<Feel> {
         .Dequeue { .. } => .Some(.Tap)
         .PlayNext { .. } => .Some(.Tap)
         .Enqueue { .. } => .Some(.Tap)
-        // A whole dB further.
-        .Band { band, db } => if band < s.bands.len() && std.f32.round(db) != std.f32.round(s.bands[band]) { .Some(.Tick) } else { .None }
         .Tone { to } => match to {
             .At { x, y } => if x != s.tone.x || y != s.tone.y { .Some(.Tick) } else { .None }
             // Where it crosses the middle line.
-            .Bend { band, by, from } => if from is .None && (s.shaper.turned + by >= 0.0) != (if s.tone.pad { if band == 0 { s.tone.x <= 0 } else if band == 1 { s.tone.y >= 0 } else { s.tone.x >= 0 } } else { band >= s.bands.len || s.bands[band] >= 0.0 }) { .Some(.Tick) } else { .None }
+            .Bend { band, by, from } => if from is .None && (s.shaper.turned + by >= 0.0) != (if band == 0 { s.tone.x <= 0 } else if band == 1 { s.tone.y >= 0 } else { s.tone.x >= 0 }) { .Some(.Tick) } else { .None }
             .Lean { to } => if to == 0 && s.tone.lean != 0 { .Some(.Tick) } else { .None }
             .Own => if s.tone.own { .None } else { .Some(.Select) }
-            .Pad { .. } => .Some(.Select)
+            .Pad => if s.tone.own { .Some(.Select) } else { .None }
             .Focused { .. } => .Some(.Select)
         }
         .Like { song } => flips(s.liked(song))

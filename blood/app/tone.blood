@@ -1,13 +1,11 @@
-/// The equalizer's other half, from `EqualizerScreen.kt`: a pad with one puck for a warmer or a brighter sound, and how
+/// The equalizer's second way, from `EqualizerScreen.kt`: a pad with one puck for a warmer or a brighter sound, and how
 /// the sound is shared between the two sides.
 namespace bitchord.app
 
 @derive(Copy, Eq, Show)
 pub struct Tone {
-    /// The pad says how it sounds, and not the bands.
-    pub pad: bool = true
-    /// Neither does: filters that one set freely do, `parametric.blood`.
-    pub own: bool = false
+    /// Filters that one sets say how it sounds, `parametric.blood`, and not the pad.
+    pub own: bool = true
     /// Whole steps, `bitchord.eq.TONE_STEPS` each way: warm to bright, and the middle scooped or lifted.
     pub x: i64 = 0
     pub y: i64 = 0
@@ -19,7 +17,7 @@ pub struct Tone {
 
 @derive(Copy, Eq, Show)
 pub enum Toning {
-    Pad { on: bool }
+    Pad
     Own
     At { x: i64, y: i64 }
     Focused { on: bool }
@@ -31,25 +29,14 @@ pub enum Toning {
 fn State.toned(mut s: State, to: Toning) {
     let most = bitchord.eq.TONE_STEPS
     match to {
-        .Pad { on } => { s.tone.pad = on; s.tone.own = false }
+        .Pad => s.tone.own = false
         .Own => s.tone.own = true
         .At { x, y } => { s.tone.x = std.num.clamp(x, -most, most); s.tone.y = std.num.clamp(y, -most, most) }
         .Focused { on } => s.tone.focused = on
         .Bend { band, by, from } => {
             if from is .Some(x) { s.shaper.turned = x }
-            let want = std.f32.clamp(s.shaper.turned + by, -bitchord.eq.MANUAL_RANGE_DB, bitchord.eq.MANUAL_RANGE_DB)
-            if s.tone.pad {
-                let step = std.num.clamp(std.f32.round(want / bitchord.eq.TONE_DB_PER_STEP).to_i64(), -most, most)
-                if band == 0 { s.tone.x = -step } else if band == 1 { s.tone.y = step } else { s.tone.x = step }
-            } else if band < s.bands.len {
-                // The neighbours reach over here too, so this band does the rest.
-                let hz = hold_at(false, band)
-                let alone: [f32; 7] = [0.0; 7]
-                alone[band] = 6.0
-                let own = bent(bitchord.eq.manual_curve(alone), [hz])[0] / 6.0
-                let rest = bent(bitchord.eq.manual_curve(s.bands), [hz])[0] - bitchord.eq.section_gain_db(bitchord.eq.LAYOUT[band], s.bands[band], bitchord.eq.MANUAL_Q, hz)
-                s.bands[band] = std.f32.clamp(std.f32.round((want - rest) / own * 2.0) / 2.0, -bitchord.eq.MANUAL_RANGE_DB, bitchord.eq.MANUAL_RANGE_DB)
-            }
+            let step = std.num.clamp(std.f32.round((s.shaper.turned + by) / bitchord.eq.TONE_DB_PER_STEP).to_i64(), -most, most)
+            if band == 0 { s.tone.x = -step } else if band == 1 { s.tone.y = step } else { s.tone.x = step }
         }
         // The middle is easy to find again.
         .Lean { to } => s.tone.lean = if to > -4 && to < 4 { 0 } else { std.num.clamp(to, -100, 100) }
@@ -58,7 +45,7 @@ fn State.toned(mut s: State, to: Toning) {
 
 /// What the equalizer does to the sound, as it is set.
 pub fn State.curve(s: State) -> bitchord.eq.Curve {
-    if !s.eq_on || s.tone.own { bitchord.eq.Curve.flat() } else if s.tone.pad { bitchord.eq.tone_curve(s.tone.x, s.tone.y, s.tone.focused) } else { bitchord.eq.manual_curve(s.bands) }
+    if !s.eq_on || s.tone.own { bitchord.eq.Curve.flat() } else { bitchord.eq.tone_curve(s.tone.x, s.tone.y, s.tone.focused) }
 }
 /// How loud the left and the right are.
 pub fn State.sides(s: State) -> (f32, f32) {
@@ -66,9 +53,9 @@ pub fn State.sides(s: State) -> (f32, f32) {
     (std.num.min(1.0f32, 1.0 - lean), std.num.min(1.0f32, 1.0 + lean))
 }
 
-/// As five numbers from zero up. The first is 2 for filters of one's own.
+/// As five numbers from zero up. The first is 2 for filters and 1 for the pad; 0 was for the faders there were.
 fn State.save_tone(s: State) -> str {
-    " tone=${if s.tone.own { "2" } else { bit(s.tone.pad) }},${s.tone.x + bitchord.eq.TONE_STEPS},${s.tone.y + bitchord.eq.TONE_STEPS},${bit(s.tone.focused)},${s.tone.lean + 100}"
+    " tone=${if s.tone.own { "2" } else { "1" }},${s.tone.x + bitchord.eq.TONE_STEPS},${s.tone.y + bitchord.eq.TONE_STEPS},${bit(s.tone.focused)},${s.tone.lean + 100}"
 }
 fn State.restore_tone(mut s: State, saved: str) {
     let n: Vec<i64> = []
@@ -77,8 +64,9 @@ fn State.restore_tone(mut s: State, saved: str) {
     for x in n { if x < 0 || x > 200 { return } }
     s.toned(.At { x: n[1] - bitchord.eq.TONE_STEPS, y: n[2] - bitchord.eq.TONE_STEPS })
     s.toned(.Lean { to: n[4] - 100 })
-    s.tone.pad = n[0] != 0
-    s.tone.own = n[0] == 2
+    // A pad that does nothing is what everyone had to begin with.
+    s.tone.own = n[0] != 1 || (s.tone.x == 0 && s.tone.y == 0)
+    if n[0] != 0 { s.faders = [0.0; 7] }
     s.tone.focused = n[3] == 1
 }
 
@@ -88,10 +76,9 @@ priv const PUCK: f32 = 17.0
 /// "+3".
 priv fn signed(x: i64) -> str { if x > 0 { "+$x" } else { "$x" } }
 
-/// The choice between the three ways to set it.
+/// The choice between the two ways to set it.
 priv fn tone_ways(s: State, mut v: ui.View<Msg>, inner: f32) {
-    let at = if s.tone.own { 2 } else if s.tone.pad { 0 } else { 1 }
-    v.col("ways", ui.Box { pad: sides(GUTTER, 4.0) }) { mut v => choices(s, mut v, "keys", inner, 46.0, ["Dynamic", "Manual", "Parametric"], at) { i => .Tone { to: if i == 2 { .Own } else { .Pad { on: i == 0 } } } } }
+    v.col("ways", ui.Box { pad: sides(GUTTER, 4.0) }) { mut v => choices(s, mut v, "keys", inner, 46.0, ["Parametric", "Dynamic"], if s.tone.own { 0 } else { 1 }) { i => .Tone { to: if i == 0 { .Own } else { .Pad } } } }
 }
 
 /// What is under the screen of the device: the pad, and how wide the stretches are that it works on.
@@ -185,6 +172,8 @@ priv fn balance(s: State, mut v: ui.View<Msg>, inner: f32, card: ui.Style) {
 test "app: the tone pad and the balance are heard, kept, and stay on their dots" {
     let s = State.new("/nowhere", "")
     assert s.curve() == bitchord.eq.Curve.flat() || s.curve().preamp_db == 0.0
+    assert s.tone.own
+    s.toned(.Pad)
     s.toned(.At { x: 9, y: -2 })
     s.toned(.Lean { to: 60 })
     assert s.tone.x == 5 && s.tone.y == -2
@@ -201,36 +190,21 @@ test "app: the tone pad and the balance are heard, kept, and stay on their dots"
     // Near the middle is the middle.
     s.toned(.Lean { to: -3 })
     assert s.tone.lean == 0
-    s.toned(.Pad { on: false })
-    s.bands[2] = 4.0
-    assert s.curve() == bitchord.eq.manual_curve(s.bands)
     // Off, neither does a thing.
     s.toned(.Lean { to: 60 })
     s.eq_on = false
     let (l, r) = s.sides()
     assert l == 1.0 && r == 1.0 && s.curve() == bitchord.eq.Curve.flat()
     s.eq_on = on
-    // Bands from before there was a pad are still what is heard.
+    // Faders from before are there to be made into filters.
     let old = "1 1 0 30 24 24 24 24 24 24 1 0"
     t.restore(old)
-    assert !t.tone.pad && t.bands[0] == 3.0
+    assert t.tone.own && t.faders[0] == 3.0
 }
 
-test "app: the curve goes where a finger takes it" {
+test "app: the pad's curve goes where a finger takes it" {
     let s = State.new("/nowhere", "")
-    s.tone.pad = false
-    for band in 0..bitchord.eq.MANUAL_COUNT {
-        for want in [6.0f32, -5.0] {
-            s.bands = bitchord.eq.presets()[9].bands
-            let hz = hold_at(false, band)
-            let was = bent(s.made(), [hz])[0]
-            s.toned(.Bend { band, by: 0.0, from: .Some(was) })
-            assert std.f32.abs(s.bands[band] - bitchord.eq.presets()[9].bands[band]) <= 0.5
-            s.toned(.Bend { band, by: want - was, from: .None })
-            assert std.f32.abs(bent(s.made(), [hz])[0] - want) < 0.6
-        }
-    }
-    s.tone.pad = true
+    s.toned(.Pad)
     s.toned(.Bend { band: 0, by: 3.6, from: .Some(0.0) })
     s.toned(.Bend { band: 1, by: 2.4, from: .Some(0.0) })
     assert s.tone.x == -3 && s.tone.y == 2

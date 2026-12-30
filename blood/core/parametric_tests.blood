@@ -71,3 +71,14 @@ test "parametric: numbers and places" {
     assert bitchord.parametric.decimal(105.0, 1) == "105" && bitchord.parametric.decimal(-6.35, 2) == "-6.35" && bitchord.parametric.decimal(-0.001, 2) == "0" && bitchord.parametric.decimal(0.05, 3) == "0.05"
     for x in [20.0f32, 440.0, 20000.0] { assert near(bitchord.parametric.hertz(bitchord.parametric.place(x)), x, x * 0.0001) }
 }
+
+test "parametric: a preset sounds as it did on seven faders" {
+    for x in bitchord.eq.presets() {
+        let (s, c) = (bitchord.parametric.from_faders(x.bands), bitchord.eq.manual_curve(x.bands))
+        for hz in [40.0f32, 200.0, 1000.0, 5000.0] {
+            let was: f32 = 0.0
+            for i in 0..bitchord.eq.SLOTS { was += bitchord.eq.section_gain_db(bitchord.eq.LAYOUT[i], c.gains_db[i], c.qs[i], hz) }
+            assert std.f32.abs(s.response([hz], 48000.0)[0] - was) < 0.35
+        }
+    }
+}

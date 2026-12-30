@@ -42,7 +42,6 @@ pub enum Msg {
     Shuffle
     Repeat
     Blend
-    Band { band: u64, db: f32 }
     Tone { to: Toning }
     Choir { to: Choiring }
     Atmos
@@ -229,8 +228,6 @@ pub enum Msg {
     Step { way: Way }
     /// Moves a shelf to `to` and goes to one of its entries.
     Turned { shelf: u64, to: u64, item: u64, cards: bool }
-    /// Takes hold of a band of the equalizer, or lets it go.
-    Hold { band: u64 }
     /// Back on a television, where it closes nothing.
     Retreat
     /// A finger on something that slides, and what has it slide out of sight: `slide.blood`.
@@ -362,7 +359,8 @@ pub struct State {
     pub queue: bitchord.queue.Queue
     pub now: bitchord.audio.Now = bitchord.audio.Now {}
     pub lyrics: Vec<bitchord.lyrics.Line> = []
-    pub bands: [f32; 7] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    /// What the seven faders of earlier versions were set to, until `turn_faders` has made filters of them.
+    pub faders: [f32; 7] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     pub tone: Tone = Tone {}
     pub choir: Choir = Choir {}
     /// Addons are asked for Dolby Atmos mixes.
@@ -435,7 +433,7 @@ pub fn State.new(music_dir: str, settings: str) -> State {
 pub fn State.save(s: State) -> str {
     let out = "1 ${if s.eq_on { "1" } else { "0" }} ${if s.blend { "1" } else { "0" }}"
     // Half decibels above the bottom of the range: whole numbers, never negative.
-    for b in s.bands { out.push(" ${((b + bitchord.eq.MANUAL_RANGE_DB) * 2.0).to_u64()}") }
+    for b in s.faders { out.push(" ${((b + bitchord.eq.MANUAL_RANGE_DB) * 2.0).to_u64()}") }
     "$out ${if s.radio { "1" } else { "0" }} ${if s.discord.on { "1" } else { "0" }}${s.save_more()}"
 }
 
@@ -449,11 +447,11 @@ pub fn State.restore(mut s: State, saved: str) {
         if x <= 48 { n.push(x) }
     }
     // The last two are newer than the rest.
-    let all = 3 + s.bands.len
+    let all = 3 + s.faders.len
     if n.len() < all || n.len() > all + 2 || n[0] != 1 { return }
-    for i in 0..s.bands.len { s.bands[i] = n[3 + i].to_f32() / 2.0 - bitchord.eq.MANUAL_RANGE_DB }
-    // Whoever has set the bands before there was a pad goes on with them.
-    s.tone.pad = !s.bands.any(|x| x != 0.0)
+    for i in 0..s.faders.len { s.faders[i] = n[3 + i].to_f32() / 2.0 - bitchord.eq.MANUAL_RANGE_DB }
+    // Those from before there was a choice had faders, which are filters now.
+    s.tone.own = true
     s.restore_more(saved)
     if n.len() > all { s.radio = n[all] == 1 }
     if n.len() > all + 1 { s.discord.on = n[all + 1] == 1 }
@@ -678,7 +676,6 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
             s.steer.want = if cards { on.index(item) } else { on.index(item / TRACKS).index(item) }
         }
         .Step { way } => s.steer.steps.push(way)
-        .Hold { band } => s.steer.band = if s.steer.band == .Some(band) { .None } else { .Some(band) }
         .Retreat => retreat(mut s)
         .Retry => s.online.retry()
         .AllMatches => s.all_matches = true
@@ -774,11 +771,10 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
         .Repeat => { s.queue.cycle_repeat(); forget_next(mut s) }
         .Discord => { s.discord.on = !s.discord.on; s.discord.asks = s.discord.on; s.discord.trouble = ""; keep(s) }
         .Blend => { s.blend = !s.blend; forget_next(mut s); keep(s) }
-        .Band { band, db } => if band < s.bands.len { s.bands[band] = db; s.tone.pad = false; s.tone.own = false; equalise(s); keep(s) }
         .Tone { to } => { s.toned(to); equalise(s); keep(s) }
         .Preset { index } => {
             let all = bitchord.eq.presets()
-            if index < all.len() { s.bands = all[index].bands; s.eq_on = true; s.tone.pad = false; s.tone.own = false; equalise(s); keep(s) }
+            if index < all.len() { s.shaper.now = preset_shape(all[index]); s.shaper.at = 0; s.eq_on = true; s.tone.own = true; equalise(s); keep(s); keep_shaper(mut s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
         .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_arranged(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); look_at_season(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); read_homes(mut s); read_owing(mut s); read_drive(mut s); read_spot(mut s); read_tuned(mut s); read_shaper(mut s); read_addons(mut s); read_pc(mut s); equalise(s); shape(s); open_choir(mut s); set_pace(mut s); set_exact(mut s); rescan(mut s); read_saves(mut s); read_kept(mut s); welcome_first(mut s); let tab = s.tab; show(mut s, tab) }

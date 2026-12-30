@@ -1,13 +1,15 @@
-/// The equalizer's third half: filters that one sets freely, on a graph or by number, with one's own curves kept by name
+/// The equalizer: filters that one sets freely, on a graph, with knobs or by number, with one's own curves kept by name
 /// and files of other programs read and written. `core/parametric.blood` has the filters.
 namespace bitchord.app
 
 struct Shaper {
     /// Something to take hold of from the start, that does nothing yet.
     now: bitchord.parametric.Shape = bitchord.parametric.Shape { bands: [
-        bitchord.parametric.Band { kind: .LowShelf, hz: 100.0, q: 0.7 }
+        bitchord.parametric.Band { kind: .LowShelf, hz: 80.0, q: 0.7 }
+        bitchord.parametric.Band { hz: 250.0 }
         bitchord.parametric.Band { hz: 1000.0 }
-        bitchord.parametric.Band { kind: .HighShelf, hz: 8000.0, q: 0.7 }
+        bitchord.parametric.Band { hz: 3500.0 }
+        bitchord.parametric.Band { kind: .HighShelf, hz: 10000.0, q: 0.7 }
     ] }
     /// The band that is being set.
     at: u64 = 0
@@ -20,7 +22,7 @@ struct Shaper {
     near: Vec<str> = []
 }
 @derive(Copy, Eq, Show)
-pub enum ShapePage { Kinds, Exact, Name, Files, One { at: u64 } }
+pub enum ShapePage { Exact, Name, Files, One { at: u64 } }
 @derive(Copy, Eq, Show)
 pub enum ShapeAct {
     Choose { at: u64 }
@@ -52,7 +54,7 @@ pub enum ShapeAct {
     Give
 }
 /// How far up and down the graph and its slider go. A file may go further.
-priv const SHAPE_DB: f32 = 20.0
+priv const SHAPE_DB: f32 = 15.0
 priv const LEAST_Q: f32 = 0.1
 priv const PRE_DB: f32 = 30.0
 priv const MOST_SAVED: u64 = 50
@@ -90,6 +92,25 @@ fn read_shaper(mut s: State) needs { std.sys.Fs } {
     if s.settings.is_empty() { return }
     let text = read(beside(s, "parametric"))
     if !text.is_empty() { s.shaper.read(text) }
+    // The three that there were to begin with, untouched.
+    let now = s.shaper.now
+    if now.bands.len() == 3 && !now.heard() && now.bands[0].hz == 100.0 && now.bands[1].hz == 1000.0 && now.bands[2].hz == 8000.0 { s.shaper.now = Shaper {}.now }
+    if turn_faders(mut s) { keep(s); keep_shaper(mut s) }
+}
+/// Makes filters of the faders that somebody had set. Filters that were there are kept by name.
+fn turn_faders(mut s: State) -> bool {
+    if !s.faders.any(|x| x != 0.0) { return false }
+    let before = s.shaper.now.clone()
+    if before.heard() { s.shaper.put("My filters", before) }
+    s.shaper.now = bitchord.parametric.from_faders(s.faders)
+    s.shaper.at = 0
+    s.faders = [0.0; 7]
+    s.tone.own = true
+    true
+}
+fn preset_shape(x: bitchord.eq.Preset) -> bitchord.parametric.Shape {
+    let out = bitchord.parametric.from_faders(x.bands)
+    if out.bands.len() == 0 { Shaper {}.now } else { out }
 }
 fn keep_shaper(mut s: State) needs { std.sys.Fs } {
     if !s.settings.is_empty() && !write_private(beside(s, "parametric"), s.shaper.text()) { s.say("Can't write down the equalizer") }
@@ -140,7 +161,6 @@ fn shape_act(mut s: State, to: ShapeAct) needs { bitchord.audio.Player, bitchord
             // As steep as it gets without a bump, unless one wants it.
             if !kind.lifts() && s.shaper.now.bands[at].kind.lifts() { s.shaper.now.bands[at].q = if kind == .Notch { 10.0 } else { bitchord.parametric.STEEP } }
             s.shaper.now.bands[at].kind = kind
-            close_menu(mut s)
         }
         .Typed => {
             if !there { return }
@@ -235,7 +255,6 @@ fn bring_shape(mut s: State, path: str) -> bool needs { bitchord.audio.Player, s
 
 fn shape_head(s: State, what: ShapePage) -> (str, str) {
     match what {
-        .Kinds => ("Kind of filter", "")
         .Files => ("Import filters", if s.files.request != 0 { "Waiting for you to choose a file" } else { "Text from Equalizer APO, Room EQ Wizard or AutoEq" })
         .One { at } => (if at < s.shaper.saved.len() { s.shaper.saved[at].0.clone() } else { "" }, "")
         _ => ("", "")
@@ -244,13 +263,6 @@ fn shape_head(s: State, what: ShapePage) -> (str, str) {
 fn shape_menu(s: State, what: ShapePage) -> Vec<Choice> {
     let out: Vec<Choice> = []
     match what {
-        .Kinds => for k in bitchord.parametric.KINDS {
-            let detail = match k {
-                .Bell => "Lifts or cuts around one place", .LowShelf => "Lifts or cuts all below", .HighShelf => "Lifts or cuts all above"
-                .HighPass => "Takes away what is lower", .LowPass => "Takes away what is higher", .Notch => "Takes out one tone, like a hum"
-            }
-            out.push(Choice { glyph: if s.shaper.band() is .Some(b) { if b.kind == k { .Check } else { .RowTune } } else { .RowTune }, label: k.name(), detail, msg: .Shape { to: .Kind { kind: k } } })
-        }
         .Files => {
             if !s.tv { out.push(Choice { glyph: .RowOut, label: "Choose a file", msg: .Shape { to: .Look } }) }
             for i in 0..s.shaper.near.len() { out.push(Choice { glyph: .RowTune, label: bitchord.listfile.stem(s.shaper.near[i]), plain: true, detail: "In the music folder", msg: .Shape { to: .Near { at: i } } }) }
@@ -282,6 +294,8 @@ priv fn shape_part(s: State, mut v: ui.View<Msg>, inner: f32, card: ui.Style) {
     let x = s.shaper
     let inset = sides(GUTTER, 0.0)
     if x.now.bands.len() == 0 { footer(s, mut v, "graph footer", "There is no filter yet. Add one with the plus.") }
+    else if !s.tv { footer(s, mut v, "graph footer", "Drag a point: sideways for the frequency, up or down for the gain. The grips beside it make it wider or narrower.") }
+    presets_part(s, mut v, inner)
     if x.band() is .Some(b) { shape_band(s, mut v, inner, card, b) }
 
     heading(s, mut v, "preamp heading", "PREAMP")
@@ -340,8 +354,6 @@ priv fn shape_band(s: State, mut v: ui.View<Msg>, inner: f32, card: ui.Style, b:
     v.col("band", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
         switch_row(s, mut v, "on", "On", .RowTune, b.on, .Shape { to: .Flip })
         rule(s, mut v, 0, 56.0)
-        line_to(s, mut v, "kind", "Kind", .Level, b.kind.name(), .Pick { part: .Shape { what: .Kinds } })
-        rule(s, mut v, 1, 56.0)
         line_to(s, mut v, "exact", "By number", .Pencil, "", .Pick { part: .Shape { what: .Exact } })
         rule(s, mut v, 2, 56.0)
         line_to(s, mut v, "gone", "Remove this filter", .Bin, "", .Shape { to: .Remove })
@@ -356,6 +368,7 @@ priv fn shape_set(s: State, mut v: ui.View<Msg>, wide: f32) {
         shape_slider(s, mut v, "hz", "Frequency", hertz_said(b.hz), bitchord.parametric.place(b.hz), wide) { to => .Shape { to: .Hz { to: bitchord.parametric.hertz(to) } } }
         if b.kind.lifts() { shape_slider(s, mut v, "gain", "Gain", decibels_said(b.gain_db), db_place(b), wide) { to => .Shape { to: .Gain { to: (to * 2.0 - 1.0) * SHAPE_DB } } } }
         shape_slider(s, mut v, "q", "Q", bitchord.parametric.decimal(b.q, 2), q_place(b.q), wide) { to => .Shape { to: .Q { to: q_from(to) } } }
+        kinds(s, mut v, wide, b.kind)
         return
     }
     v.row("knobs", ui.Box { pad: ui.Insets { left: 0.0, top: 10.0, right: 0.0, bottom: 8.0, specified: true } }) { mut v =>
@@ -364,6 +377,40 @@ priv fn shape_set(s: State, mut v: ui.View<Msg>, wide: f32) {
         if b.kind.lifts() { knob(s, mut v, .Gain, "Gain", decibels_said(b.gain_db), db_place(b), each, true) }
         knob(s, mut v, .Q, "Q", bitchord.parametric.decimal(b.q, 2), std.f32.clamp(q_place(b.q), 0.0, 1.0), each, false)
     }
+    kinds(s, mut v, wide, b.kind)
+}
+
+/// A key for each kind of filter, with what it does drawn on it.
+priv fn kinds(s: State, mut v: ui.View<Msg>, wide: f32, now: bitchord.parametric.Kind) {
+    let all = bitchord.parametric.KINDS
+    let per: u64 = if wide >= 640.0 { 6 } else { 3 }
+    let rows = all.len / per
+    let room = wide / per.to_f32() - 52.0
+    let size: f32 = 13.0
+    for k in all { let w = v.measure_text(s.tr(k.name()), ui.Font.sized(13.0, SEMIBOLD)); if w > room { size = std.f32.min(size, std.f32.max(13.0 * room / w - 0.2, 9.5)) } }
+    v.col("kinds", ui.Box { pad: ui.Insets { left: 0.0, top: 8.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        for r in 0..rows {
+            block(s, mut v, "row$r", wide, 46.0) { mut v, whole =>
+                for i in r * per..(r + 1) * per {
+                    let k = Key { dished: false, top: r == 0, foot: r + 1 == rows, ..kept(Key { w: whole / per.to_f32(), h: 46.0 }, place_of(i - r * per, per), all[i] == now) }
+                    block_key(s, mut v, "kind$i", all[i].name(), k, .Shape { to: .Kind { kind: all[i] } }) { mut v =>
+                        let f = face_of(s, k)
+                        let ink = key_ink(s, k, 0.82)
+                        v.row("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 7.0, align: .Center, justify: .Center }) { mut v =>
+                            v.canvas_static("does", ui.Size { w: 24.0, h: 18.0 }) { mut c => for n in 0..12u64 { let (a, b) = (n.to_f32() / 12.0, (n + 1).to_f32() / 12.0); c.line(ui.canvas.Pt.new(1.0 + 22.0 * a, sign_line(all[i], a)), ui.canvas.Pt.new(1.0 + 22.0 * b, sign_line(all[i], b)), ui.canvas.StrokeStyle { width: 2.0, ink, caps: ui.CAP_ROUND }) } }
+                            words(mut v, "name", s.tr(all[i].name()), size, SEMIBOLD, ink)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+/// How far down the line of such a sign is, at `x` from 0 to 1.
+priv fn sign_line(k: bitchord.parametric.Kind, x: f32) -> f32 {
+    let bump = 1.0 / (1.0 + std.f32.pow(std.f32.abs(x - 0.5) * 6.0, 2.0))
+    let step = 1.0 / (1.0 + std.f32.pow(2.718, (x - 0.5) * 14.0))
+    match k { .Bell => 14.0 - 11.0 * bump, .LowShelf => 13.0 - 9.0 * step, .HighShelf => 4.0 + 9.0 * step, .HighPass => 4.0 + 12.0 * std.f32.pow(std.f32.max(1.0 - x * 1.7, 0.0), 2.0), .LowPass => 4.0 + 12.0 * std.f32.pow(std.f32.max(x * 1.7 - 0.7, 0.0), 2.0), .Notch => 4.0 + 12.0 * bump * bump }
 }
 
 /// A number for each, in as many rows as it takes, and the plus.
@@ -371,7 +418,7 @@ priv fn shape_chips(s: State, mut v: ui.View<Msg>, wide: f32) {
     let x = s.shaper
     let most = x.now.bands.len() < bitchord.parametric.MOST
     let all = x.now.bands.len() + if most { 1 } else { 0 }
-    let per = std.num.max((wide / 48.0).to_u64(), 1)
+    let per = std.num.max((wide / 44.0).to_u64(), 1)
     let rows = (all + per - 1) / per
     v.col("chips", ui.Box { pad: ui.Insets { left: 0.0, top: RIM, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
         for r in 0..rows {
@@ -393,24 +440,53 @@ priv fn shape_chips(s: State, mut v: ui.View<Msg>, wide: f32) {
     }
 }
 
-/// The screen when filters are set: what all of them do together, and a point with its number for each to drag.
+/// How far the grips are from the middle of a point, at its narrowest, and how much further at its widest.
+priv const NEAR: f32 = 40.0
+priv const SPREAD: f32 = 70.0
+
+/// The screen when filters are set: what all of them do together, under that what each does, and a point with its number for
+/// each to drag. The chosen one has a grip on either side for how wide it is.
 priv fn shape_graph(s: State, mut v: ui.View<Msg>, width: f32) {
     let x = s.shaper
     let wide = width - 2.0 * EDGE
     let tall = tall_of(s)
     glass(s, mut v, width) { mut v =>
-        let said: Vec<str> = if x.band() is .Some(b) { [hertz_said(b.hz), if b.kind.lifts() { decibels_said(b.gain_db) } else { s.tr(b.kind.name()) }] } else { [] }
+        let said: Vec<str> = if x.band() is .Some(b) { let q = "Q ${bitchord.parametric.decimal(b.q, 2)}"; if b.kind.lifts() { [hertz_said(b.hz), decibels_said(b.gain_db), q] } else { [hertz_said(b.hz), q] } } else { [] }
         readout(s, mut v, width, said, decibels_said(x.now.preamp(RATE_SHAPED)))
-        drawn_curve(s, mut v, width, x.now.response(places(), RATE_SHAPED), SHAPE_DB, [(bitchord.parametric.place(100.0), "100"), (bitchord.parametric.place(1000.0), "1k"), (bitchord.parametric.place(10000.0), "10k")])
+        let marks: Vec<(f32, str)> = []
+        for m in [(50.0f32, "50", true), (100.0, "100", false), (200.0, "200", true), (500.0, "500", false), (1000.0, "1k", true), (2000.0, "2k", false), (5000.0, "5k", true), (10000.0, "10k", false)] { if m.2 || wide >= 280.0 { marks.push((bitchord.parametric.place(m.0), m.1.clone())) } }
         let n = x.now.bands.len()
+        let each: Vec<(bool, Vec<f32>)> = []
+        for i in 0..n { let b = x.now.bands[i]; if b.heard() { each.push((i == x.at, bitchord.parametric.Shape { bands: [b] }.response(places(), RATE_SHAPED))) } }
+        drawn_curve(s, mut v, width, x.now.response(places(), RATE_SHAPED), SHAPE_DB, marks, each)
+        if !s.tv { if x.band() is .Some(b) {
+            let (px, py) = where_is(b, wide, tall)
+            let q = std.f32.clamp(q_place(b.q), 0.0, 1.0)
+            let off = NEAR + SPREAD * (1.0 - q)
+            for side in [-1.0f32, 1.0] {
+                let at = px + side * off
+                // One of them always has room.
+                if at < 12.0 || at > width - 12.0 { continue }
+                v.canvas_static(if side < 0.0 { "arm-left" } else { "arm-right" }, ui.Size { w: width, h: glass_of(s) }) { mut c => c.line(ui.canvas.Pt.new(px, py), ui.canvas.Pt.new(at, py), ui.canvas.StrokeStyle { width: 2.0, ink: dim_ink(0.75) }) }
+                v.col(if side < 0.0 { "left" } else { "right" }, ui.Box { pad: ui.Insets { left: at - 19.0, top: py - 26.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                    v.stack("hold", ui.Box { w: .Fixed { pt: 38.0 }, h: .Fixed { pt: 52.0 } }) { mut v =>
+                        v.button_box("grip", "", .Fill, .Fill, v.style(edged(s, ui.Style { radius: 12.0, bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })), .Nothing)
+                        v.describe_label("Q")
+                        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> { if ev.kind == .Cancel { .None } else { .Some(.Shape { to: .Turn { knob: .Q, by: -side * ev.dx / SPREAD, from: if ev.kind == .Start { .Some(q) } else { .None } } }) } })
+                        v.row("middle", ui.Box { w: .Fixed { pt: 38.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center }) { mut v => v.rect("bar", ui.Box { w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 24.0 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(ui.Color.srgb(255, 255, 255, 1.0)), shadow_blur: 6.0, shadow_dy: 1.0, shadow_alpha: 0.6 }) }) }
+                    }
+                }
+            }
+        } }
         // The chosen one over the others.
         for turn in 0..2u64 { for i in 0..n { if (i == x.at) == (turn == 1) {
             let b = x.now.bands[i]
-            let (px, py) = (EDGE + wide * std.f32.clamp(bitchord.parametric.place(b.hz), 0.0, 1.0), OVER + tall * (1.0 - db_place(b)))
-            point(s, mut v, i, "Filter ${i + 1}", "${i + 1}", px, py, 52.0, i == x.at, b.on, .Shape { to: .Choose { at: i } }, |ev: ui.DragEvent| -> Option<Msg> {
+            let (px, py) = where_is(b, wide, tall)
+            point(s, mut v, i, "Filter ${i + 1}", "${i + 1}", px, py, 44.0, i == x.at, b.on, .Shape { to: .Choose { at: i } }, |ev: ui.DragEvent| -> Option<Msg> {
                 .Some(.Shape { to: match ev.kind { .Start => .Grab { at: i }, .Move => .Pull { x: ev.dx / wide, y: -ev.dy / tall }, _ => .Let } })
             })
         } } }
     }
 }
+priv fn where_is(b: bitchord.parametric.Band, wide: f32, tall: f32) -> (f32, f32) { (EDGE + wide * std.f32.clamp(bitchord.parametric.place(b.hz), 0.0, 1.0), OVER + tall * (1.0 - db_place(b))) }
 priv fn tidy_name(text: str) -> str { let all: Vec<str> = []; for w in text.replace("\n", " ").split(" ") { if !w.is_empty() { all.push(w.clone()) } }; std.text.join(all, " ") }

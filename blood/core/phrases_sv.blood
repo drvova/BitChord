@@ -98,9 +98,7 @@ Säkerhetskopian kan inte läsas
 Återställd
 Tillbaka till inställningarna
 Equalizer
-Tryck OK på ett band och flytta det upp eller ner. OK igen släpper.
 Lutning {}
-Manuell
 Kontur {}
 {} hertz
 FÖRINSTÄLLNING
@@ -630,15 +628,8 @@ BitChord equalizer
 Filter som används: {}. Utelämnade: {}, som appen inte klarar
 1 filter används
 Filter som används: {}
-Typ av filter
 Importera filter
 Text från Equalizer APO, Room EQ Wizard eller AutoEq
-Höjer eller sänker runt ett ställe
-Höjer eller sänker allt under
-Höjer eller sänker allt över
-Tar bort det som ligger lägre
-Tar bort det som ligger högre
-Tar bort en enda ton, som ett brum
 Med siffror
 Frekvensen i hertz, förstärkningen i decibel och Q: ju högre det är, desto smalare filter.
 Frekvens
@@ -648,6 +639,7 @@ Spara den här kurvan
 Med ett upptaget namn ersätter den den kurvan.
 Spara
 Det finns inget filter än. Lägg till ett med plustecknet.
+Dra en punkt: i sidled för frekvensen, upp eller ner för förstärkningen. Greppen bredvid gör den bredare eller smalare.
 PREAMP
 Automatisk
 Nu
@@ -657,7 +649,6 @@ DINA KURVOR
 Börja om
 Filerna är den text som Equalizer APO, Room EQ Wizard och AutoEq använder.
 DET HÄR FILTRET
-Typ
 Ta bort det här filtret
 Lägg till ett filter
 Filter {}
@@ -853,8 +844,8 @@ Stor klocka
 Knappar för ficklampa och BitChord
 Spelaren ligger över telefonens egen låsskärm, vars PIN-kod och fingeravtryck gäller som förut. Svep uppåt eller tryck Tillbaka för att komma dit. Android ber dig låta BitChord visas över andra appar.
 LISTA
-Dynamisk
 Parametrisk
+Dynamisk
 Lutning
 Kontur
 Bred

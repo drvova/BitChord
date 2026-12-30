@@ -98,9 +98,7 @@ Bu yedek okunamıyor
 Geri yüklendi
 Ayarlara dön
 Ekolayzır
-Bir bandın üstünde OK'a basıp yukarı ya da aşağı hareket ettirin. Tekrar OK bırakır.
 Eğim {}
-Manuel
 Kontur {}
 {} hertz
 ÖN AYAR
@@ -630,15 +628,8 @@ BitChord ekolayzır
 Kullanılan filtre: {}. Dışarıda bırakılan: {}, uygulama bunları yapamıyor
 1 filtre kullanılıyor
 Kullanılan filtre: {}
-Filtre türü
 Filtreleri içe aktar
 Equalizer APO, Room EQ Wizard veya AutoEq metni
-Bir noktanın çevresini yükseltir veya kısar
-Altındaki her şeyi yükseltir veya kısar
-Üstündeki her şeyi yükseltir veya kısar
-Daha alçak olanı atar
-Daha yüksek olanı atar
-Uğultu gibi tek bir tonu çıkarır
 Sayıyla
 Hertz olarak frekans, desibel olarak kazanç ve Q: Q ne kadar yüksekse filtre o kadar dardır.
 Frekans
@@ -648,6 +639,7 @@ Bu eğriyi kaydet
 Kullanılan bir ad verilirse onun yerine geçer.
 Kaydet
 Henüz filtre yok. Artı ile bir tane ekleyin.
+Bir noktayı sürükleyin: yana frekans, yukarı veya aşağı kazanç için. Yanındaki tutamaçlar onu genişletir veya daraltır.
 PREAMP
 Otomatik
 Şu an
@@ -657,7 +649,6 @@ EĞRİLERİNİZ
 Baştan başla
 Dosyalar, Equalizer APO, Room EQ Wizard ve AutoEq'in kullandığı metindir.
 BU FİLTRE
-Tür
 Bu filtreyi kaldır
 Filtre ekle
 Filtre {}
@@ -853,8 +844,8 @@ Büyük saat
 El feneri ve BitChord düğmeleri
 Oynatıcı, telefonun kendi kilit ekranının üstünde durur; PIN ve parmak izi olduğu gibi kalır. Oraya geçmek için yukarı kaydırın ya da Geri'ye basın. Android, BitChord'un diğer uygulamaların üzerinde görünmesine izin vermenizi ister.
 LİSTE
-Dinamik
 Parametrik
+Dinamik
 Eğim
 Kontur
 Geniş

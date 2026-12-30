@@ -98,9 +98,7 @@ Cadangan itu tidak bisa dibaca
 Dipulihkan
 Kembali ke pengaturan
 Equalizer
-Tekan OK pada band, lalu naikkan atau turunkan. OK lagi untuk melepas.
 Kemiringan {}
-Manual
 Kontur {}
 {} hertz
 PRESET
@@ -630,15 +628,8 @@ Equalizer BitChord
 Filter dipakai: {}. Dilewati: {}, yang tidak bisa dilakukan aplikasi
 1 filter dipakai
 Filter dipakai: {}
-Jenis filter
 Impor filter
 Teks dari Equalizer APO, Room EQ Wizard, atau AutoEq
-Menaikkan atau memotong di sekitar satu titik
-Menaikkan atau memotong semua di bawahnya
-Menaikkan atau memotong semua di atasnya
-Membuang yang lebih rendah
-Membuang yang lebih tinggi
-Membuang satu nada, seperti dengung
 Dengan angka
 Frekuensi dalam hertz, gain dalam desibel, dan Q: makin tinggi Q, makin sempit filternya.
 Frekuensi
@@ -648,6 +639,7 @@ Simpan kurva ini
 Dengan nama yang sudah dipakai, kurva lama diganti.
 Simpan
 Belum ada filter. Tambahkan dengan tombol plus.
+Seret sebuah titik: ke samping untuk frekuensi, ke atas atau bawah untuk gain. Pegangan di sampingnya membuatnya lebih lebar atau lebih sempit.
 PREAMP
 Otomatis
 Sekarang
@@ -657,7 +649,6 @@ KURVA ANDA
 Mulai dari awal
 File-nya berupa teks yang dipakai Equalizer APO, Room EQ Wizard, dan AutoEq.
 FILTER INI
-Jenis
 Hapus filter ini
 Tambah filter
 Filter {}
@@ -853,8 +844,8 @@ Jam besar
 Tombol senter dan BitChord
 Pemutar berada di atas layar kunci ponsel, yang PIN dan sidik jarinya tetap berlaku. Geser ke atas atau tekan Kembali untuk ke sana. Android meminta Anda mengizinkan BitChord tampil di atas aplikasi lain.
 DAFTAR
-Dinamis
 Parametrik
+Dinamis
 Kemiringan
 Kontur
 Lebar

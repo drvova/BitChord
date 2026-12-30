@@ -24,6 +24,17 @@ pub struct Shape {
     pub preamp_db: Option<f32> = .None
 }
 
+/// The seven faders there were before, and what `bitchord.eq.presets` are written as. Those that do nothing are left out.
+pub fn from_faders(gains: [f32; 7]) -> Shape {
+    let out = Shape {}
+    for i in 0..bitchord.eq.MANUAL_COUNT {
+        if std.f32.abs(gains[i]) < 0.01 { continue }
+        let slot = bitchord.eq.LAYOUT[i]
+        out.bands.push(Band { kind: match slot.kind { .Bell => .Bell, .LowShelf => .LowShelf, .HighShelf => .HighShelf }, hz: slot.hz, gain_db: gains[i], q: bitchord.eq.MANUAL_Q })
+    }
+    out
+}
+
 /// As many as the player has room for.
 pub const MOST: u64 = 20
 /// What a file may ask for. What is set by hand stays well inside.

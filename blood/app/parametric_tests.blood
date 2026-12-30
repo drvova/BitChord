@@ -11,7 +11,9 @@ test "app: filters of one's own are set on the graph, by number and by file" {
             let s = bitchord.app.State.new(music.clone(), std.path.join(at, "kept/settings"))
             send(mut s, .Open)
             send(mut s, .Tone { to: .Own })
-            assert s.tone.own && s.flat() && s.shaper.now.bands.len() == 3
+            assert s.tone.own && s.flat() && s.shaper.now.bands.len() == 5
+            // Three are easier to follow.
+            for i in [3u64, 1] { send(mut s, .Shape { to: .Choose { at: i } }); send(mut s, .Shape { to: .Remove }) }
             send(mut s, .Show { tab: .Equalizer })
             let _ = drawn(s, (390.0, 844.0))
             // A finger on the middle one carries it along from where it was.
@@ -19,7 +21,7 @@ test "app: filters of one's own are set on the graph, by number and by file" {
             assert s.shaper.at == 1 && s.flat()
             send(mut s, .Shape { to: .Pull { x: 0.0, y: 0.0 } })
             assert s.flat() && s.shaper.now.bands[1].hz == 1000.0
-            send(mut s, .Shape { to: .Pull { x: 1.0 / 3.0, y: 0.15 } })
+            send(mut s, .Shape { to: .Pull { x: 1.0 / 3.0, y: 0.2 } })
             send(mut s, .Shape { to: .Let })
             assert std.f32.abs(s.shaper.now.bands[1].hz - 10000.0) <= 100.0 && s.shaper.now.bands[1].gain_db == 6.0 && !s.flat()
             // Let go, or on one that isn't there, it moves none.
@@ -30,16 +32,16 @@ test "app: filters of one's own are set on the graph, by number and by file" {
             // A knob turns from where it was, by all that the finger went.
             send(mut s, .Shape { to: .Turn { knob: .Gain, by: 0.0, from: .Some(0.5) } })
             send(mut s, .Shape { to: .Turn { knob: .Gain, by: 0.1, from: .None } })
+            send(mut s, .Shape { to: .Turn { knob: .Gain, by: 0.3, from: .None } })
+            assert s.shaper.now.bands[1].gain_db == 9.0
             send(mut s, .Shape { to: .Turn { knob: .Gain, by: 0.2, from: .None } })
-            assert s.shaper.now.bands[1].gain_db == 8.0
-            send(mut s, .Shape { to: .Turn { knob: .Gain, by: 0.15, from: .None } })
             assert s.shaper.now.bands[1].gain_db == 6.0
 
             send(mut s, .Shape { to: .Add })
             assert s.shaper.at == 3 && s.shaper.now.bands[3].kind == .Bell && s.shaper.now.bands[3].gain_db == 0.0
             send(mut s, .Pick { part: .Shape { what: .Exact } })
             assert s.menu.more[0] == "0"
-            for part in [bitchord.app.ShapePage.Exact, .Name, .Kinds, .Files] { s.menu.part = .Shape { what: part }; let _ = drawn(s, (390.0, 844.0)) }
+            for part in [bitchord.app.ShapePage.Exact, .Name, .Files] { s.menu.part = .Shape { what: part }; let _ = drawn(s, (390.0, 844.0)) }
             s.menu.part = .Shape { what: .Exact }
             s.menu.text = "63,5"
             s.menu.more = ["-4.25", "x"]
@@ -94,7 +96,7 @@ test "app: filters of one's own are set on the graph, by number and by file" {
             assert read_text(music, "BitChord equalizer.txt").contains("Filter 4: OFF HPQ Fc 63.5 Hz Q 0.707")
             std.sys.Fs.write_atomic(std.path.join(music, "songs.txt"), std.bytes.of_str("Title,Artist\nRain,Ann"))?
             std.sys.Fs.write_atomic(std.path.join(music, "HD 600.txt"), std.bytes.of_str("Preamp: -6.3 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70\nGraphicEQ: 20 0"))?
-            send(mut s, .Tone { to: .Pad { on: true } })
+            send(mut s, .Tone { to: .Pad })
             assert !s.tone.own
             send(mut s, .Shape { to: .Enter })
             assert s.shaper.near.len() == 2 && s.shaper.near[1].ends_with("HD 600.txt")

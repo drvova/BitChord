@@ -139,26 +139,29 @@ test "app: a finger takes hold of the equalizer's curve" {
         note(dir, "ms", "1000")
         provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
             let p = sliding_phone()
-            p.state.tone.pad = false
             let _ = bitchord.app.update(mut p.state, .Show { tab: .Equalizer })
             let scene = ui.Scene.open<bitchord.app.Msg>(512, 390.0, 844.0)
             scene.prefer(.Instant)
             shows(mut p, mut scene)
             slides(mut p, mut scene, dir)
-            // The middle of the graph is this far over the "400" under it.
-            let (x, y) = (174.0f32, texts_at(scene, "400") - 9.0 - 94.0)
+            // The middle of the graph is this far over what is written under it. That point is the third.
+            let (x, y) = (42.0 + 306.0 * bitchord.parametric.place(1000.0), texts_at(scene, "10k") - 9.0 - 94.0)
             pulls(mut p, mut scene, dir, (x, y), (x, y - 42.0), 12)
             points(mut p, mut scene, dir, .Up { x, y: y - 42.0 })
-            assert p.state.bands[2] >= 5.0 && p.state.bands[2] <= 7.0 && p.state.bands[1] == 0.0 && p.state.bands[3] == 0.0
-            // One's own filters go sideways too.
-            let _ = bitchord.app.update(mut p.state, .Tone { to: .Own })
-            shows(mut p, mut scene)
-            let mid = texts_at(scene, "10k") - 9.0 - 94.0
-            let at = 16.0 + 10.0 + 16.0 + 306.0 * bitchord.parametric.place(1000.0)
-            pulls(mut p, mut scene, dir, (at, mid), (at + 60.0, mid - 40.0), 12)
-            points(mut p, mut scene, dir, .Up { x: at + 60.0, y: mid - 40.0 })
-            let b = p.state.shaper.now.bands[1]
-            assert b.hz > 3000.0 && b.hz < 5000.0 && b.gain_db > 7.0 && b.gain_db < 10.0
+            assert p.state.shaper.at == 2 && p.state.shaper.now.bands[2].hz == 1000.0 && p.state.shaper.now.bands[2].gain_db >= 5.0 && p.state.shaper.now.bands[2].gain_db <= 8.0
+            assert p.state.shaper.now.bands[1].gain_db == 0.0 && p.state.shaper.now.bands[3].gain_db == 0.0
+            // The grip on its right makes it narrower when it is pushed in, and leaves the rest of it alone.
+            let b = p.state.shaper.now.bands[2]
+            let up = y - 94.0 * b.gain_db / 15.0
+            let grip = x + 40.0 + 70.0 * (1.0 - (std.f64.log10(10.0) / std.f64.log10(200.0)).to_f32())
+            pulls(mut p, mut scene, dir, (grip, up), (grip - 25.0, up), 12)
+            points(mut p, mut scene, dir, .Up { x: grip - 25.0, y: up })
+            let after = p.state.shaper.now.bands[2]
+            assert after.q > 3.0 && after.q < 12.0 && after.hz == b.hz && after.gain_db == b.gain_db
+            // It goes sideways as well.
+            pulls(mut p, mut scene, dir, (x, up), (x + 30.0, up + 60.0), 12)
+            points(mut p, mut scene, dir, .Up { x: x + 30.0, y: up + 60.0 })
+            assert p.state.shaper.now.bands[2].hz > 1500.0 && p.state.shaper.now.bands[2].hz < 2500.0 && p.state.shaper.now.bands[2].gain_db < 0.0
         }
     }
 }

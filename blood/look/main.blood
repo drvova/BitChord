@@ -58,7 +58,7 @@ priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
     let out: Vec<(str, Vec<bitchord.app.Msg>)> = [
         ("home", [.Show { tab: .Home }]), ("explore", [.Show { tab: .Explore }]), ("radio", [.Show { tab: .Radio }])
         ("library", [.Show { tab: .Library }]), ("search", [.Show { tab: .Search }]), ("search-found", [.Show { tab: .Search }, .Search { text: "over" }])
-        ("settings", [.Show { tab: .Settings }]), ("equalizer", [.Tone { to: .At { x: 3, y: -2 } }, .Show { tab: .Equalizer }]), ("equalizer-manual", [.Tone { to: .Pad { on: false } }, .Preset { index: 9 }, .Show { tab: .Equalizer }]), ("equalizer-own", [.Tone { to: .Own }, .Shape { to: .Choose { at: 0 } }, .Shape { to: .Gain { to: 7.0 } }, .Shape { to: .Choose { at: 1 } }, .Shape { to: .Gain { to: -6.5 } }, .Shape { to: .Q { to: 2.2 } }, .Show { tab: .Equalizer }])
+        ("settings", [.Show { tab: .Settings }]), ("equalizer", [.Shape { to: .Choose { at: 0 } }, .Shape { to: .Gain { to: 6.0 } }, .Shape { to: .Choose { at: 4 } }, .Shape { to: .Gain { to: 4.5 } }, .Shape { to: .Choose { at: 2 } }, .Shape { to: .Gain { to: -6.5 } }, .Shape { to: .Q { to: 2.2 } }, .Show { tab: .Equalizer }]), ("equalizer-preset", [.Preset { index: 9 }, .Show { tab: .Equalizer }]), ("equalizer-dynamic", [.Tone { to: .Pad }, .Tone { to: .At { x: 3, y: -2 } }, .Show { tab: .Equalizer }])
         ("player", [.Expand]), ("player-waits", [.Expand, .Toggle]), ("player-colours", [.Wear { cloth: .Colours }, .Expand]), ("player-lyrics", [.Expand, .Turn { panel: .Lyrics }]), ("player-queue", [.Expand, .Turn { panel: .Queue }])
         ("list", [.Show { tab: .Library }, .OpenList { at: 0 }])
         ("list-menu", [.Show { tab: .Library }, .OpenList { at: 0 }, .ListMenu])
@@ -72,7 +72,7 @@ priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
         ("cloth", .Cloth), ("listenbrainz", .Token), ("lastfm", .LastFm), ("proxy", .Proxy), ("server", .Server), ("share", .Share)
         ("drive-steps", .Drive { what: .Steps }), ("drive-keys", .Drive { what: .Keys }), ("drive-days", .Drive { what: .Days }), ("drive-leave", .Drive { what: .Leave })
         ("spotify-steps", .Spot { what: .Steps }), ("spotify-id", .Spot { what: .Id }), ("headphones", .Tune { what: .Look })
-        ("bands", .Shape { what: .Kinds }), ("bands-exact", .Shape { what: .Exact }), ("bands-files", .Shape { what: .Files })
+        ("bands-exact", .Shape { what: .Exact }), ("bands-files", .Shape { what: .Files })
         ("jellyfin", .House { jelly: true }), ("subsonic", .House { jelly: false }), ("addon", .Addon { what: .Add }), ("computer-name", .Pc { what: .Name })
         ("forget", .Forget), ("exact", .Exact), ("sources", .Sources), ("words", .Words), ("shift", .Shift), ("home-rows", .Home), ("order", .OrderOwn), ("bring", .Bring)
     ]

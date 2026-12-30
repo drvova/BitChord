@@ -107,7 +107,7 @@ test "app: finds songs, plays through the queue by itself, and keeps up with see
         send(mut s, .Blend)
         let later = bitchord.app.State.new("/nowhere", std.path.join(dir.path(), "new/settings"))
         send(mut later, .Open)
-        assert later.bands == s.bands && !later.blend && later.eq_on
+        assert later.shaper.now == s.shaper.now && later.shaper.now.bands[0].gain_db == 6.0 && !later.blend && later.eq_on
         send(mut s, .Blend)
 
         // A file that can't be played is passed over, by hand and at a song's end.
@@ -133,27 +133,41 @@ test "app: finds songs, plays through the queue by itself, and keeps up with see
     } }
 }
 
-test "app: presets move the sliders, and moving one makes it custom" {
+test "app: a preset is a curve to go on from, and the faders of before become one" {
     provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
         let s = bitchord.app.State.new("/nowhere", "")
         send(mut s, .Preset { index: 2 })
-        assert bitchord.eq.matching_preset(s.bands) == .Some(2)
-        send(mut s, .Band { band: 0, db: 1.5 })
-        assert bitchord.eq.matching_preset(s.bands) == .None
-        send(mut s, .Band { band: 99, db: 1.5 })
+        assert s.tone.own && s.shaper.now.bands.len() == 3 && s.shaper.now.bands[1].hz == 150.0 && s.shaper.now.bands[1].gain_db == 4.0
+        send(mut s, .Shape { to: .Gain { to: 1.5 } })
+        assert s.shaper.now.bands[0].gain_db == 1.5 && !s.flat()
+        send(mut s, .Preset { index: 99 })
+        assert s.shaper.now.bands.len() == 3
+        send(mut s, .Preset { index: 0 })
+        assert s.flat() && s.shaper.now.bands.len() == 5
+        // What was set on the faders goes on, and what was here stays under a name. It is done once.
+        send(mut s, .Shape { to: .Gain { to: 2.0 } })
+        s.restore("1 1 0 30 24 24 24 24 24 20 1 0 tone=0,5,5,0,100")
+        assert bitchord.app.turn_faders(mut s) && !bitchord.app.turn_faders(mut s)
+        assert s.tone.own && s.shaper.now.bands.len() == 2 && s.shaper.now.bands[0].gain_db == 3.0 && s.shaper.now.bands[1].kind == .HighShelf && s.shaper.now.bands[1].gain_db == -2.0
+        assert s.shaper.saved.len() == 1 && s.shaper.saved[0].1.bands[0].gain_db == 2.0
+        // Not when it was something else that was on, and a pad that does nothing is not a choice.
+        s.restore("1 1 0 30 24 24 24 24 24 20 1 0 tone=1,8,5,0,100")
+        assert !s.tone.own && s.tone.x == 3 && !bitchord.app.turn_faders(mut s)
+        s.restore("1 1 0 24 24 24 24 24 24 24 1 0 tone=1,5,5,0,100")
+        assert s.tone.own
     } }
 }
 
 test "app: settings survive being closed, and nonsense changes nothing" {
     let a = bitchord.app.State.new("/nowhere", "")
-    a.bands = [-12.0, 12.0, 0.0, 1.5, -2.5, 0.5, 6.0]
+    a.faders = [-12.0, 12.0, 0.0, 1.5, -2.5, 0.5, 6.0]
     a.eq_on = false
     let b = bitchord.app.State.new("/nowhere", "")
     b.restore(a.save())
-    assert b.bands == a.bands && !b.eq_on && b.blend
+    assert b.tone == a.tone && !b.eq_on && b.blend
     for bad in ["", "1 0", "2 1 1 0 0 0 0 0 0 0", "1 1 1 0 0 0 0 0 0 99", "\u{0}x"] {
         b.restore(bad)
-        assert b.bands == a.bands && !b.eq_on
+        assert b.tone == a.tone && !b.eq_on
     }
 }
 
@@ -846,12 +860,11 @@ priv fn settle(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>)
     }
 }
 
-test "app: a remote reaches everything, moves a band only while holding it, and Back leads to Home" {
+test "app: a remote reaches everything, sets a filter, and Back leads to Home" {
     provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
         let s = bitchord.app.State.new("/nowhere", "")
         s.tv = true
         s.tab = .Equalizer
-        s.tone.pad = false
         let scene = drawn(s, (960.0, 540.0))
         let p = bitchord.app.phone_with(move s)
         settle(mut p, mut scene)
@@ -865,26 +878,26 @@ test "app: a remote reaches everything, moves a band only while holding it, and 
         press(mut p, mut scene, .Enter)
         press(mut p, mut scene, .Down)
         press(mut p, mut scene, .Down)
-        let on_band = scene.focused()
+        // The filters, and under them what the chosen one has.
+        press(mut p, mut scene, .Right)
         press(mut p, mut scene, .Enter)
-        press(mut p, mut scene, .Up)
-        assert scene.focused() == on_band
-        let raised: u64 = 0
-        for b in p.state.bands { if b > 0.0 { raised += 1 } }
-        assert raised == 1
-        press(mut p, mut scene, .Enter)
-        // Let go, so the arrow leaves the band alone and goes on to the presets.
+        assert p.state.shaper.at >= 1
         press(mut p, mut scene, .Down)
-        assert scene.focused() != on_band
+        let was = p.state.shaper.now.bands[p.state.shaper.at].hz
+        press(mut p, mut scene, .Right)
+        assert p.state.shaper.now.bands[p.state.shaper.at].hz > was
+        press(mut p, mut scene, .Down)
+        press(mut p, mut scene, .Right)
+        assert p.state.shaper.now.bands[p.state.shaper.at].gain_db > 0.0
         for _ in 0..40 { press(mut p, mut scene, .Down) }
         // The headphones are last. The balance is over them, and moves sideways.
         press(mut p, mut scene, .Up)
         press(mut p, mut scene, .Right)
         assert p.state.tone.lean > 0
-        // Over that, the last row of curves.
+        // Over that, starting over.
         press(mut p, mut scene, .Up)
         press(mut p, mut scene, .Enter)
-        assert bitchord.eq.matching_preset(p.state.bands) is .Some(i) && i > 10
+        assert p.state.shaper.at == 0 && !p.state.shaper.now.heard()
         press(mut p, mut scene, .Escape)
         assert p.state.tab == .Settings
         press(mut p, mut scene, .Escape)

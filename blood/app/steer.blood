@@ -19,8 +19,6 @@ priv struct Steer {
     been: Vec<(str, ui.Id)> = []
     /// The focus is on the tabs.
     on_tabs: bool = false
-    /// The band of the equalizer that the up and down arrows move, on a television.
-    band: Option<u64> = .None
 }
 
 /// The controls that can be reached now, and what scrolls.
@@ -131,7 +129,6 @@ priv fn screen(s: State) -> str {
 /// Gives the focus to `h`, and scrolls until it is well inside its list.
 priv fn go(mut s: State, mut scene: ui.Scene<Msg>, r: Reach, h: ui.engine.Hit, level: bool) {
     scene.input_with(mut s, .Focus { id: h.id }, draw) { mut _s, move _msg, move cmds => move cmds }
-    s.steer.band = .None
     let .Some(l) = list_of(r, h) else { return }
     let whole = scene.rect_of(h.id) ?? h.at
     let bottom = l.at.h - if l.overlay || s.open { 0.0 } else { clearance(s) - 32.0 }
@@ -216,7 +213,6 @@ pub fn State.follow(mut s: State, mut scene: ui.Scene<Msg>) -> bool {
 /// Back, on a television, where nothing else takes it: to the tabs, then to Home. From there it
 /// leaves the app, which is the system's to do.
 fn retreat(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
-    if s.steer.band is .Some(_) { s.steer.band = .None; return }
     if s.tab == .Equalizer { let _ = update(mut s, .Show { tab: .Settings }); return }
     if s.tab == .Settings { let _ = update(mut s, .Show { tab: .Library }); return }
     if s.steer.on_tabs && s.tab != .Home { let _ = update(mut s, .Show { tab: .Home }) }

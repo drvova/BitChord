@@ -98,9 +98,7 @@ Dieses Backup ist nicht lesbar
 Wiederhergestellt
 Zurück zu den Einstellungen
 Equalizer
-Drücke OK auf einem Band und bewege es hoch oder runter. Erneut OK lässt los.
 Neigung {}
-Manuell
 Kontur {}
 {} Hertz
 VORGABE
@@ -630,15 +628,8 @@ BitChord-Equalizer
 Aktive Filter: {}. Ausgelassen: {}, die die App nicht anwenden kann
 1 Filter ist aktiv
 {} Filter sind aktiv
-Filtertyp
 Filter importieren
 Text aus Equalizer APO, Room EQ Wizard oder AutoEq
-Hebt oder senkt um eine Stelle herum
-Hebt oder senkt alles darunter
-Hebt oder senkt alles darüber
-Entfernt, was tiefer liegt
-Entfernt, was höher liegt
-Entfernt einen einzelnen Ton, etwa ein Brummen
 Per Zahl
 Die Frequenz in Hertz, der Gain in Dezibel und Q: Je höher, desto schmaler der Filter.
 Frequenz
@@ -648,6 +639,7 @@ Diese Kurve speichern
 Ein bereits vergebener Name ersetzt die alte Kurve.
 Speichern
 Noch kein Filter vorhanden. Füge mit dem Plus einen hinzu.
+Zieh einen Punkt: seitwärts für die Frequenz, nach oben oder unten für die Verstärkung. Die Griffe daneben machen ihn breiter oder schmaler.
 PREAMP
 Automatisch
 Aktuell
@@ -657,7 +649,6 @@ DEINE KURVEN
 Zurücksetzen
 Die Dateien enthalten den Text, den Equalizer APO, Room EQ Wizard und AutoEq verwenden.
 DIESER FILTER
-Typ
 Diesen Filter entfernen
 Filter hinzufügen
 Filter {}
@@ -853,8 +844,8 @@ Große Uhr
 Taschenlampen- und BitChord-Tasten
 Der Player liegt über dem Sperrbildschirm des Handys, PIN und Fingerabdruck bleiben unverändert. Nach oben wischen oder Zurück, um dorthin zu kommen. Android bittet dich, BitChord das Einblenden über anderen Apps zu erlauben.
 LISTE
-Dynamisch
 Parametrisch
+Dynamisch
 Neigung
 Kontur
 Breit

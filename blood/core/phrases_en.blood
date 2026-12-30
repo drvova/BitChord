@@ -98,9 +98,7 @@ That backup can't be read
 Restored
 Back to the settings
 Equalizer
-Press OK on a band, then move it up or down. OK again lets go.
 Tilt {}
-Manual
 Contour {}
 {} hertz
 PRESET
@@ -630,15 +628,8 @@ BitChord equalizer
 Filters in use: {}. Left out: {}, which the app can't do
 1 filter is in use
 {} filters are in use
-Kind of filter
 Import filters
 Text from Equalizer APO, Room EQ Wizard or AutoEq
-Lifts or cuts around one place
-Lifts or cuts all below
-Lifts or cuts all above
-Takes away what is lower
-Takes away what is higher
-Takes out one tone, like a hum
 By number
 The frequency in hertz, the gain in decibels, and Q: the higher that is, the narrower the filter.
 Frequency
@@ -648,6 +639,7 @@ Save this curve
 Under a name that is taken it replaces that one.
 Save
 There is no filter yet. Add one with the plus.
+Drag a point: sideways for the frequency, up or down for the gain. The grips beside it make it wider or narrower.
 PREAMP
 Automatic
 Now
@@ -657,7 +649,6 @@ YOUR CURVES
 Start over
 The files are the text that Equalizer APO, Room EQ Wizard and AutoEq use.
 THIS FILTER
-Kind
 Remove this filter
 Add a filter
 Filter {}
@@ -853,8 +844,8 @@ Large clock
 Flashlight and BitChord buttons
 The player stands over the phone's own lock screen, whose PIN and fingerprint stay as they are. Swipe up or press Back to get there. Android asks you to let BitChord draw over other apps for it.
 LIST
-Dynamic
 Parametric
+Dynamic
 Tilt
 Contour
 Broad

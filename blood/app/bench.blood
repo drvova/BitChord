@@ -1,5 +1,5 @@
 /// The page of the equalizer: one device, with a black screen that shows what it does to the sound, and under that what
-/// sets it, which is a pad, seven faders or three knobs.
+/// sets it, which is three knobs and what kind of filter it is, or a pad.
 namespace bitchord.app
 
 priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
@@ -24,14 +24,11 @@ priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
             let wide = inner - 2.0 * RIM
             if s.tone.own { shape_graph(s, mut v, wide); shape_set(s, mut v, wide) } else {
                 glass(s, mut v, wide) { mut v => curve(s, mut v, wide) }
-                if s.tone.pad { tone_pad(s, mut v, wide) } else { faders(s, mut v, wide) }
+                tone_pad(s, mut v, wide)
             }
         } }
-        if s.tone.own { shape_part(s, mut v, inner, look) } else if s.tone.pad {
+        if s.tone.own { shape_part(s, mut v, inner, look) } else {
             footer(s, mut v, "tone footer", if s.tone.focused { "Left is warmer and right is brighter; down scoops the middle out, up brings it forward. Focused works on narrower stretches, so the rest changes less." } else { "Left is warmer and right is brighter; down scoops the middle out, up brings it forward. Broad moves wide stretches of the sound at once." })
-        } else {
-            if s.tv { footer(s, mut v, "bands footer", "Press OK on a band, then move it up or down. OK again lets go.") }
-            presets_part(s, mut v, inner)
         }
         balance(s, mut v, inner, look)
         tuned_part(s, mut v, card)
@@ -60,8 +57,8 @@ priv fn glass(s: State, mut v: ui.View<Msg>, wide: f32, body: |mut ui.View<Msg>|
 priv fn glow_ink(alpha: f32) -> ui.Color { ui.Color.srgb(255, 58, 70, alpha) }
 priv fn dim_ink(alpha: f32) -> ui.Color { ui.Color.srgb(255, 255, 255, alpha) }
 
-/// What the pad or the faders make of the sound, whether it is on or not.
-pub fn State.made(s: State) -> bitchord.eq.Curve { if s.tone.pad { bitchord.eq.tone_curve(s.tone.x, s.tone.y, s.tone.focused) } else { bitchord.eq.manual_curve(s.bands) } }
+/// What the pad makes of the sound, whether it is on or not.
+pub fn State.made(s: State) -> bitchord.eq.Curve { bitchord.eq.tone_curve(s.tone.x, s.tone.y, s.tone.focused) }
 priv fn bent(c: bitchord.eq.Curve, at: Vec<f32>) -> Vec<f32> {
     let out: Vec<f32> = []
     for hz in at {
@@ -71,33 +68,23 @@ priv fn bent(c: bitchord.eq.Curve, at: Vec<f32>) -> Vec<f32> {
     }
     out
 }
-/// Where the curve can be taken hold of. The outer bands do most of what they do beyond their own frequency.
-priv fn hold_at(pad: bool, i: u64) -> f32 {
-    if pad { return if i == 0 { 50.0 } else if i == 1 { 1000.0 } else { 14000.0 } }
-    if i == 0 { 34.0 } else if i + 1 == bitchord.eq.MANUAL_COUNT { 16500.0 } else { bitchord.eq.LAYOUT[i].hz }
-}
-priv fn band_name(band: u64) -> str { let hz = bitchord.eq.LAYOUT[band].hz; if hz >= 1000.0 { "${tenths(hz / 1000.0)}k" } else { "${hz.to_u64()}" } }
-
 priv const SPANS: u64 = 60
 priv const REACH_DB: f32 = 13.5
+/// Where the pad's curve can be taken hold of, and what stands under that.
+priv const HOLDS: [(f32, str); 3] = [(50.0, "60"), (1000.0, "1k"), (14000.0, "14k")]
 priv fn curve(s: State, mut v: ui.View<Msg>, width: f32) {
     let c = s.made()
-    let pad = s.tone.pad
-    let first = if pad { s.tr("Tilt ${signed(s.tone.x)}") } else if bitchord.eq.matching_preset(s.bands) is .Some(i) { s.tr(bitchord.eq.presets()[i].name) } else { s.tr("Manual") }
-    let said: Vec<str> = if pad { [first, s.tr("Contour ${signed(s.tone.y)}")] } else { [first] }
-    readout(s, mut v, width, said, decibels_said(c.preamp_db))
-    let n = if pad { 3 } else { bitchord.eq.MANUAL_COUNT }
+    readout(s, mut v, width, [s.tr("Tilt ${signed(s.tone.x)}"), s.tr("Contour ${signed(s.tone.y)}")], decibels_said(c.preamp_db))
     let marks: Vec<(f32, str)> = []
     let at: Vec<f32> = []
-    for i in 0..n { at.push(hold_at(pad, i)); marks.push((bitchord.parametric.place(at[i]), if pad { if i == 0 { "60" } else if i == 1 { "1k" } else { "14k" } } else { band_name(i) })) }
-    drawn_curve(s, mut v, width, bent(c, places()), REACH_DB, marks)
+    for h in HOLDS { at.push(h.0); marks.push((bitchord.parametric.place(h.0), h.1.clone())) }
+    drawn_curve(s, mut v, width, bent(c, places()), REACH_DB, marks, [])
     let wide = width - 2.0 * EDGE
     let tall = tall_of(s)
     let does = bent(c, at)
-    let apart = if pad { 56.0 } else { std.f32.min(wide * 0.127, 52.0) }
-    for i in 0..n {
+    for i in 0..3u64 {
         let db = does[i]
-        point(s, mut v, i, "${marks[i].1} hertz", "", EDGE + wide * marks[i].0, OVER + tall * (1.0 - std.f32.clamp(db / REACH_DB, -1.0, 1.0)) / 2.0, apart, false, true, .Nothing, |ev: ui.DragEvent| -> Option<Msg> {
+        point(s, mut v, i, "${marks[i].1} hertz", "", EDGE + wide * marks[i].0, OVER + tall * (1.0 - std.f32.clamp(db / REACH_DB, -1.0, 1.0)) / 2.0, 56.0, false, true, .Nothing, |ev: ui.DragEvent| -> Option<Msg> {
             if ev.kind == .Cancel { return .None }
             .Some(.Tone { to: .Bend { band: i, by: -ev.dy / tall * 2.0 * REACH_DB, from: if ev.kind == .Start { .Some(db) } else { .None } } })
         })
@@ -142,12 +129,13 @@ priv fn readout(s: State, mut v: ui.View<Msg>, wide: f32, said: Vec<str>, last: 
 }
 
 /// The grid with its `marks`, and over it the curve, filled towards the middle. `most` is how many decibels its edges are.
-priv fn drawn_curve(s: State, mut v: ui.View<Msg>, width: f32, does: Vec<f32>, most: f32, marks: Vec<(f32, str)>) {
+/// `each` is what it is made of: thin lines, and the one with true stands out.
+priv fn drawn_curve(s: State, mut v: ui.View<Msg>, width: f32, does: Vec<f32>, most: f32, marks: Vec<(f32, str)>, each: Vec<(bool, Vec<f32>)>) {
     let wide = width - 2.0 * EDGE
     let tall = tall_of(s)
     let size = ui.Size { w: width, h: glass_of(s) }
     let mid = OVER + tall / 2.0
-    let step: f32 = if most > 15.0 { 10.0 } else { 6.0 }
+    let step: f32 = if most > 18.0 { 10.0 } else { 6.0 }
     v.canvas_static("grid", size) { mut c =>
         for i in 0..5u64 {
             let y = mid + tall / 2.0 * (i.to_f32() - 2.0) * step / most
@@ -156,7 +144,8 @@ priv fn drawn_curve(s: State, mut v: ui.View<Msg>, width: f32, does: Vec<f32>, m
         for m in marks { let x = EDGE + wide * m.0; c.line(ui.canvas.Pt.new(x, OVER), ui.canvas.Pt.new(x, OVER + tall), ui.canvas.StrokeStyle { width: 1.0, ink: dim_ink(0.07) }) }
     }
     let on = s.eq_on
-    let (full, soft, faint) = if on { (glow_ink(1.0), glow_ink(0.08), glow_ink(0.34)) } else { (dim_ink(0.5), dim_ink(0.03), dim_ink(0.10)) }
+    let (full, soft, faint) = if on { (glow_ink(1.0), glow_ink(0.08), glow_ink(if each.len() > 0 { 0.2 } else { 0.34 })) } else { (dim_ink(0.5), dim_ink(0.03), dim_ink(0.10)) }
+    for k in 0..each.len() { one_curve(mut v, k, size, each[k].1, most, each[k].0, on) }
     v.canvas_static("curve", size) { mut c =>
         for i in 0..SPANS {
             let (x0, x1) = (EDGE + wide * i.to_f32() / SPANS.to_f32(), EDGE + wide * (i + 1).to_f32() / SPANS.to_f32())
@@ -180,34 +169,31 @@ priv fn drawn_curve(s: State, mut v: ui.View<Msg>, width: f32, does: Vec<f32>, m
     }
 }
 
-// The faders.
-
-priv const FADER: f32 = 184.0
-priv const CAP: f32 = 24.0
-
-priv fn faders(s: State, mut v: ui.View<Msg>, wide: f32) {
-    v.row("faders", ui.Box { pad: ui.Insets { left: 0.0, top: 16.0, right: 0.0, bottom: 8.0, specified: true } }) { mut v =>
-        for i in 0..bitchord.eq.MANUAL_COUNT { fader(s, mut v, i, wide / bitchord.eq.MANUAL_COUNT.to_f32()) }
-    }
-}
-
-/// `BandFader`, with its gain above and its frequency below.
-priv fn fader(s: State, mut v: ui.View<Msg>, band: u64, width: f32) {
-    let range = bitchord.eq.MANUAL_RANGE_DB
-    let db = s.bands[band]
-    let label = band_name(band)
-    // A remote needs the same arrows to get past the bands, so there a press takes hold of one.
-    let held = s.steer.band == .Some(band)
-    v.col_ix(band, ui.Box { w: .Fixed { pt: width }, gap: 8.0, align: .Center }) { mut v =>
-        words(mut v, "db", s.tr("${if db > 0.0 { "+" } else { "" }}${tenths(db)}"), 12.0, SEMIBOLD, if held { ui.Color.srgb(255, 92, 100, 1.0) } else { white(s, if db == 0.0 { 0.66 } else { 1.0 }) })
-        let at = (db + range) / (2.0 * range)
-        v.stack("fader", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: FADER } }) { mut v =>
-            grip(s, mut v, "$label hertz", under_cap(at, FADER), false, !s.tv || held, if s.tv { .Hold { band } } else { .Band { band, db } }) { to => .Band { band, db: std.f32.round((over_cap(to, FADER) * 2.0 - 1.0) * range * 2.0) / 2.0 } }
-            capped(s, mut v, width, FADER, at, true, std.f32.min(width - 9.0, 40.0), held)
+/// What one filter does by itself: a thin line, or brighter and filled when it is the chosen one.
+priv fn one_curve(mut v: ui.View<Msg>, k: u64, size: ui.Size, does: Vec<f32>, most: f32, chosen: bool, on: bool) {
+    let wide = size.w - 2.0 * EDGE
+    let tall = size.h - OVER - BELOW
+    let mid = OVER + tall / 2.0
+    let fill = dim_ink(if on { 0.17 } else { 0.08 })
+    let line = ui.canvas.StrokeStyle { width: if chosen { 2.0 } else { 1.5 }, ink: dim_ink(if chosen { 0.8 } else { 0.32 }), caps: ui.CAP_ROUND }
+    v.canvas_static("one$k", size) { mut c =>
+        for i in 0..SPANS {
+            let (x0, x1) = (EDGE + wide * i.to_f32() / SPANS.to_f32(), EDGE + wide * (i + 1).to_f32() / SPANS.to_f32())
+            let (y0, y1) = (mid - std.f32.clamp(does[i] / most, -1.0, 1.0) * tall / 2.0, mid - std.f32.clamp(does[i + 1] / most, -1.0, 1.0) * tall / 2.0)
+            // Where it does nothing it would only thicken the middle line.
+            if std.f32.abs(y0 - mid) < 0.5 && std.f32.abs(y1 - mid) < 0.5 { continue }
+            if chosen {
+                c.tri_solid(ui.canvas.Pt.new(x0, mid), ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), fill, 0)
+                c.tri_solid(ui.canvas.Pt.new(x0, mid), ui.canvas.Pt.new(x1, y1), ui.canvas.Pt.new(x1, mid), fill, 0)
+            }
+            c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), line)
         }
-        words(mut v, "hz", label, 12.0, MEDIUM, muted(s))
     }
 }
+
+// The slot with a cap.
+
+priv const CAP: f32 = 24.0
 
 /// Where the middle of a cap is along its slot, and what a finger there means.
 priv fn under_cap(at: f32, long: f32) -> f32 { (CAP / 2.0 + at * (long - CAP)) / long }
@@ -246,8 +232,9 @@ priv fn capped(s: State, mut v: ui.View<Msg>, w: f32, h: f32, at: f32, up: bool,
 /// Curves to begin with: the flat one as wide as all, and the others three to a row, more where there is room.
 priv fn presets_part(s: State, mut v: ui.View<Msg>, inner: f32) {
     heading(s, mut v, "presets heading", "PRESET")
-    let chosen = bitchord.eq.matching_preset(s.bands)
     let all = bitchord.eq.presets()
+    let chosen: Option<u64> = .None
+    for i in 0..all.len() { if s.shaper.now == preset_shape(all[i]) { chosen = .Some(i) } }
     let high: f32 = 46.0
     let per: u64 = if inner >= 600.0 { 5 } else { 3 }
     let size: f32 = 14.0

@@ -98,9 +98,7 @@ Nie można odczytać tej kopii zapasowej
 Przywrócono
 Wróć do ustawień
 Equalizer
-Naciśnij OK na paśmie i przesuń je w górę lub w dół. Ponowne OK puszcza.
 Nachylenie {}
-Ręczny
 Kontur {}
 {} Hz
 USTAWIENIE
@@ -630,15 +628,8 @@ Equalizer BitChord
 Używane filtry: {}. Pominięte: {}, bo aplikacja ich nie obsługuje
 Używany jest 1 filtr
 Używane filtry: {}
-Rodzaj filtra
 Importuj filtry
 Tekst z Equalizer APO, Room EQ Wizard lub AutoEq
-Podbija lub tnie wokół jednego miejsca
-Podbija lub tnie wszystko poniżej
-Podbija lub tnie wszystko powyżej
-Usuwa to, co niżej
-Usuwa to, co wyżej
-Wycina jeden ton, np. przydźwięk
 Liczbowo
 Częstotliwość w hercach, wzmocnienie w decybelach i Q: im wyższe, tym węższy filtr.
 Częstotliwość
@@ -648,6 +639,7 @@ Zapisz tę krzywą
 Pod zajętą nazwą zastąpi tamtą.
 Zapisz
 Nie ma jeszcze żadnego filtra. Dodaj go plusem.
+Przeciągnij punkt: w bok zmienia częstotliwość, w górę lub w dół wzmocnienie. Uchwyty obok poszerzają go lub zwężają.
 PRZEDWZMACNIACZ
 Automatycznie
 Teraz
@@ -657,7 +649,6 @@ TWOJE KRZYWE
 Zacznij od nowa
 Pliki to tekst używany przez Equalizer APO, Room EQ Wizard i AutoEq.
 TEN FILTR
-Rodzaj
 Usuń ten filtr
 Dodaj filtr
 Filtr {}
@@ -853,8 +844,8 @@ Duży zegar
 Przyciski latarki i BitChord
 Odtwarzacz stoi nad ekranem blokady telefonu, a jego PIN i odcisk palca działają jak dotąd. Przesuń w górę lub naciśnij Wstecz, by tam przejść. Android prosi o zgodę na wyświetlanie BitChord nad innymi aplikacjami.
 LISTA
-Dynamiczny
 Parametryczny
+Dynamiczny
 Nachylenie
 Kontur
 Szeroki

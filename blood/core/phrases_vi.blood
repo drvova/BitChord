@@ -98,9 +98,7 @@ Không đọc được bản sao lưu đó
 Đã khôi phục
 Về cài đặt
 Bộ chỉnh âm
-Nhấn OK trên một dải, rồi chỉnh lên hoặc xuống. Nhấn OK lần nữa để thả.
 Độ nghiêng {}
-Thủ công
 Contour {}
 {} héc
 CÀI SẴN
@@ -630,15 +628,8 @@ BitChord equalizer
 Bộ lọc đang dùng: {}. Bị bỏ qua: {}, ứng dụng không hỗ trợ
 Đang dùng 1 bộ lọc
 Đang dùng {} bộ lọc
-Loại bộ lọc
 Nhập bộ lọc
 Văn bản từ Equalizer APO, Room EQ Wizard hoặc AutoEq
-Tăng hoặc giảm quanh một điểm
-Tăng hoặc giảm toàn bộ phần bên dưới
-Tăng hoặc giảm toàn bộ phần bên trên
-Loại bỏ phần thấp hơn
-Loại bỏ phần cao hơn
-Loại bỏ một âm đơn, như tiếng ù
 Nhập số
 Tần số tính bằng hertz, gain tính bằng decibel, và Q: Q càng cao thì bộ lọc càng hẹp.
 Tần số
@@ -648,6 +639,7 @@ Lưu đường cong này
 Nếu trùng tên đã có, đường cong cũ sẽ bị thay thế.
 Lưu
 Chưa có bộ lọc nào. Thêm bằng dấu cộng.
+Kéo một điểm: sang ngang để đổi tần số, lên hoặc xuống để đổi độ lợi. Tay nắm bên cạnh làm nó rộng hơn hoặc hẹp hơn.
 PREAMP
 Tự động
 Hiện tại
@@ -657,7 +649,6 @@ Giảm âm lượng toàn bộ đúng bằng mức các bộ lọc tăng lên, �
 Làm lại từ đầu
 Các tệp là văn bản mà Equalizer APO, Room EQ Wizard và AutoEq sử dụng.
 BỘ LỌC NÀY
-Loại
 Xóa bộ lọc này
 Thêm bộ lọc
 Bộ lọc {}
@@ -853,8 +844,8 @@ Cả khi tạm dừng
 Nút đèn pin và BitChord
 Trình phát hiện đè lên màn hình khóa của điện thoại, còn mã PIN và vân tay vẫn như cũ. Vuốt lên hoặc nhấn Quay lại để vào đó. Để làm vậy, Android yêu cầu bạn cho phép BitChord hiển thị trên ứng dụng khác.
 DANH SÁCH
-Động
 Tham số
+Động
 Độ nghiêng
 Contour
 Rộng

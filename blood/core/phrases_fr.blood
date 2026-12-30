@@ -98,9 +98,7 @@ Cette sauvegarde est illisible
 Restauré
 Retour aux réglages
 Égaliseur
-Appuyez sur OK sur une bande, puis déplacez-la vers le haut ou le bas. OK à nouveau pour lâcher.
 Inclinaison {}
-Manuel
 Contour {}
 {} hertz
 PRÉRÉGLAGE
@@ -630,15 +628,8 @@ Trois nombres, s'il vous plaît
 Filtres utilisés : {}. Ignorés : {}, que l'app ne sait pas appliquer
 1 filtre utilisé
 {} filtres utilisés
-Type de filtre
 Importer des filtres
 Texte issu d'Equalizer APO, Room EQ Wizard ou AutoEq
-Accentue ou atténue autour d'un point
-Accentue ou atténue tout ce qui est en dessous
-Accentue ou atténue tout ce qui est au-dessus
-Supprime ce qui est plus grave
-Supprime ce qui est plus aigu
-Supprime une seule fréquence, comme un bourdonnement
 Par valeurs
 La fréquence en hertz, le gain en décibels et Q : plus il est élevé, plus le filtre est étroit.
 Fréquence
@@ -648,6 +639,7 @@ Enregistrer cette courbe
 Sous un nom déjà pris, elle remplace l'ancienne.
 Enregistrer
 Il n'y a pas encore de filtre. Ajoutez-en un avec le plus.
+Faites glisser un point : sur le côté pour la fréquence, en haut ou en bas pour le gain. Les poignées à côté l'élargissent ou le resserrent.
 PRÉAMPLI
 Automatique
 Actuel
@@ -657,7 +649,6 @@ VOS COURBES
 Réinitialiser
 Les fichiers sont au format texte qu'utilisent Equalizer APO, Room EQ Wizard et AutoEq.
 CE FILTRE
-Type
 Retirer ce filtre
 Ajouter un filtre
 Filtre {}
@@ -853,8 +844,8 @@ Grande horloge
 Boutons lampe torche et BitChord
 Le lecteur se place par-dessus l'écran de verrouillage du téléphone, dont le code et l'empreinte restent inchangés. Balayez vers le haut ou appuyez sur Retour pour y accéder. Android vous demande d'autoriser BitChord à s'afficher par-dessus les autres apps.
 LISTE
-Dynamique
 Paramétrique
+Dynamique
 Inclinaison
 Contour
 Large

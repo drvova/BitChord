@@ -29,8 +29,8 @@ priv fn greeting(s: State, mut v: ui.View<Msg>, full: f32) {
         arrows(mut v)
         // Not while a keyboard is up, nor on a phone lying on its side.
         let tall = v.height()
-        if tall > 600.0 { emblem(s, mut v, .Headphones); gap(mut v, "under emblem", 40.0) }
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 14.0 }) { mut v =>
+            if tall > 600.0 { emblem(s, mut v, .Headphones); gap(mut v, "under emblem", 12.0) }
             if s.welcome == .Name {
                 welcome_title(s, mut v, "Millions of songs, stream on BitChord")
                 gap(mut v, "after title", 14.0)

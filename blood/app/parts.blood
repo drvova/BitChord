@@ -17,7 +17,7 @@ priv fn well(s: State) -> ui.Style {
 /// A key by itself, `w` wide where everything else ends.
 priv fn lone(s: State, mut v: ui.View<Msg>, name: str, label: str, k: Key, msg: Msg, body: |mut ui.View<Msg>, Key| -> ()) {
     block(s, mut v, name, k.w, k.h) { mut v, whole =>
-        let k = Key { w: whole, ..k }
+        let k = lighting(s, mut v, name, Key { w: whole, ..k })
         block_key(s, mut v, "key", label, k, msg.clone()) { mut v => body(mut v, k) }
     }
 }
@@ -59,7 +59,7 @@ priv fn choices(s: State, mut v: ui.View<Msg>, name: str, width: f32, high: f32,
     for l in labels { let wide = v.measure_text(s.tr(l), ui.Font.sized(14.0, SEMIBOLD)); if wide > room { size = std.f32.min(size, std.f32.max(14.0 * room / wide - 0.2, 10.0)) } }
     block(s, mut v, name, width, high) { mut v, whole =>
         for i in 0..n {
-            let k = Key { dished: false, ..kept(Key { w: whole / n.to_f32(), h: high }, place_of(i, n), i == at) }
+            let k = lighting(s, mut v, labels[i], Key { dished: false, ..kept(Key { w: whole / n.to_f32(), h: high }, place_of(i, n), i == at) })
             let text = s.tr(labels[i])
             block_key(s, mut v, labels[i], labels[i], k, send(i)) { mut v => written(s, mut v, k, text, size, .None) }
         }
@@ -68,17 +68,34 @@ priv fn choices(s: State, mut v: ui.View<Msg>, name: str, width: f32, high: f32,
 /// Where in a block of `n` the key number `i` is.
 priv fn place_of(i: u64, n: u64) -> f32 { if n == 1 { 2.0 } else if i == 0 { -1.0 } else if i + 1 == n { 1.0 } else { 0.0 } }
 
-/// A switch: a metal cap in a slot, and the slot is red where the cap has left it.
+/// A number on its way to 1 or back, unless who looks wants less motion.
+priv fn gone(s: State, mut v: ui.View<Msg>, name: str, on: bool, how: motion.Token) -> f32 {
+    let to: f32 = if on { 1.0 } else { 0.0 }
+    if s.sway.calm || s.tv { to } else { std.f32.clamp(v.spring(name, to, how), 0.0, 1.0) }
+}
+/// The same key while its light comes on or goes out.
+priv fn lighting(s: State, mut v: ui.View<Msg>, name: str, k: Key) -> Key {
+    if k.on is .Some(on) { Key { lit: gone(s, mut v, "light $name", on, motion.SWIFT), ..k } } else { k }
+}
+
+priv fn slot_look(from: ui.Color, to: ui.Color, much: f32) -> ui.Style { ui.Style { radius: 9.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: 0.0 }), opacity: much } }
+priv const FLICK: (f32, f32) = (52.0, 30.0)
+/// A switch: a metal cap in a slot, and the slot is red where the cap has left it. The cap slides, and the light goes with it.
 priv fn flick(s: State, mut v: ui.View<Msg>, on: bool) {
     let day = s.bright()
-    let (from, to) = if on { (ui.Color.srgb(168, 14, 26, 1.0), ui.Color.srgb(226, 32, 46, 1.0)) } else if day { (ui.Color.srgb(196, 196, 203, 1.0), ui.Color.srgb(220, 220, 226, 1.0)) } else { (ui.Color.srgb(6, 6, 7, 1.0), ui.Color.srgb(17, 17, 19, 1.0)) }
-    let slot = v.style(ui.Style { radius: 9.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: 0.0 }), border: .Some(ui.Color.srgb(255, 255, 255, if day { 0.0 } else { 0.10 })), border_w: 0.5, pad: ui.Insets.all(3.0) })
-    v.row("track", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 30.0 }, justify: if on { .End } else { .Start }, style: slot }) { mut v =>
-        let (top, foot) = if day { (ui.Color.srgb(255, 255, 255, 1.0), ui.Color.srgb(236, 236, 240, 1.0)) } else if on { (ui.Color.srgb(240, 240, 243, 1.0), ui.Color.srgb(196, 196, 202, 1.0)) } else { (ui.Color.srgb(158, 158, 164, 1.0), ui.Color.srgb(116, 116, 122, 1.0)) }
-        let cap = v.style(ui.Style { radius: 6.5, bg: .Some(top), gradient: .Some(ui.Gradient { from: top, to: foot, vertical: true, rim_alpha: 0.2 }), shadow_blur: 4.0, shadow_dy: 1.0, shadow_alpha: 0.35 })
-        v.row("knob", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center, style: cap }) { mut v =>
-            v.rect("notch", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: 10.0 }, style: v.style(ui.Style { radius: 1.0, bg: .Some(ui.Color.srgb(0, 0, 0, 0.32)) }) })
-        }
+    let t = gone(s, mut v, "slid", on, motion.SETTLE)
+    let (w, h) = FLICK
+    let caps = s.gallery.metal.flicks
+    v.stack("track", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
+        let off = if day { slot_look(ui.Color.srgb(196, 196, 203, 1.0), ui.Color.srgb(220, 220, 226, 1.0), 1.0) } else { slot_look(ui.Color.srgb(6, 6, 7, 1.0), ui.Color.srgb(17, 17, 19, 1.0), 1.0) }
+        v.rect("off", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: v.style(off) })
+        if t > 0.0 { v.rect("lit", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: v.style(slot_look(ui.Color.srgb(178, 16, 28, 1.0), ui.Color.srgb(226, 32, 46, 1.0), t)) }) }
+        sunk(s, mut v, w, h)
+        v.row("cap", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, pad: ui.Insets { left: 3.0 + (w - 30.0) * t, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v => v.stack("metal", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 } }) { mut v =>
+            let under = ui.Style { radius: 6.5, shadow_blur: 4.0, shadow_dy: 1.5, shadow_alpha: if day { 0.28 } else { 0.55 } }
+            v.image_styled("dark", ui.Size { w: 24.0, h: 24.0 }, caps[if day { 1 } else { 0 }], v.style(under))
+            if !day && t > 0.0 { v.image_styled("pale", ui.Size { w: 24.0, h: 24.0 }, caps[1], v.style(ui.Style { radius: 6.5, opacity: t })) }
+        } }
     }
 }
 

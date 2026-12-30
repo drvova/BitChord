@@ -131,10 +131,10 @@ priv fn tend_blanks(mut s: State, host: u64) -> bool needs { ui.WindowHost } {
 }
 priv fn missing_blank(s: State) -> str {
     if s.glow.blanks.len() == 12 { return "" }
-    if s.tab == .Library && s.online.opened.len() == 0 {
-        for l in s.lists { if l.key != LIKED && faceless(s, l.items) && s.blank(l.name).is_none() { return l.name.clone() } }
-        return ""
-    }
+    // On a computer they are at the side of every page.
+    let shelf = s.tab == .Library && s.online.opened.len() == 0
+    if shelf || s.desk() { for l in s.lists { if l.key != LIKED && faceless(s, l.items) && s.blank(l.name).is_none() { return l.name.clone() } } }
+    if shelf { return "" }
     for shelf in s.page().shelves { for x in shelf.items { if x.art.is_empty() && bare(s, x) && s.blank(x.title).is_none() { return x.title.clone() } } }
     ""
 }

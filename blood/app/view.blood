@@ -764,26 +764,42 @@ priv fn online_row(s: State, mut v: ui.View<Msg>, shelf: u64, at: u64, item: bit
     if divided { rule(s, mut v, at, if pictured { s.row_rule() } else { GUTTER }) }
 }
 
-/// Grey tiles where the page will be: `feedSkeleton` and `ExploreSkeletonRows`, standing still.
+/// A grey bar where words will be.
+priv fn dash(s: State, mut v: ui.View<Msg>, name: str, long: f32, high: f32) { v.rect(name, ui.Box { w: .Fixed { pt: long }, h: .Fixed { pt: high }, style: v.style(ui.Style { radius: 5.0, bg: .Some(raised(s)) }) }) }
+/// Blank covers and bars where the page will be, laid out as it is so that nothing moves when it comes.
 priv fn waiting(s: State, mut v: ui.View<Msg>, width: f32, cards: bool) {
-    let tile = v.style(ui.Style { radius: 12.0, bg: .Some(raised(s)) })
-    let bar = v.style(ui.Style { radius: 6.0, bg: .Some(raised(s)) })
     let clip = v.style(ui.Style { clip_children: true })
     v.col("waiting", ui.Box { style: clip }) { mut v =>
         v.describe_label(s.tr("Loading"))
         let n: u64 = if cards { 3 } else { 6 }
         for i in 0..n {
+            // No two names are as long as each other.
+            let part = [0.72f32, 0.5, 0.86, 0.6, 0.78, 0.46]
             if cards {
+                let side = s.cards(width).1
                 v.col_ix(i, ui.Box { gap: 14.0, pad: ui.Insets { left: GUTTER, top: 12.0, right: 0.0, bottom: 14.0, specified: true } }) { mut v =>
-                    v.rect("head", ui.Box { w: .Fixed { pt: 170.0 }, h: .Fixed { pt: 20.0 }, style: bar })
+                    dash(s, mut v, "head", 170.0, 20.0)
                     v.row("cards", ui.Box { gap: s.card_gap() }) { mut v =>
-                        for at in 0..s.cards(width).0 + 1 { v.col_ix(at, ui.Box { w: .Fixed { pt: s.cards(width).1 } }) { mut v => v.rect("tile", ui.Box { h: .Fixed { pt: s.cards(width).1 }, style: tile }) } }
+                        for at in 0..s.cards(width).0 + 1 { v.col_ix(at, ui.Box { w: .Fixed { pt: side }, gap: 8.0 }) { mut v =>
+                            art(s, mut v, ui.ImageId.none(), side, 12.0)
+                            dash(s, mut v, "title", side * part[(i + at) % 6], 13.0)
+                            dash(s, mut v, "subtitle", side * part[(i + at + 1) % 6] * 0.7, 11.0)
+                        } }
                     }
                 }
             } else {
-                v.row_ix(i, ui.Box { h: .Fixed { pt: s.row_high() }, gap: 14.0, align: .Center, pad: sides(GUTTER, 4.0) }) { mut v =>
-                    v.rect("tile", ui.Box { w: .Fixed { pt: s.row_art() }, h: .Fixed { pt: s.row_art() }, style: tile })
-                    v.rect("bar", ui.Box { w: .Fixed { pt: 180.0 }, h: .Fixed { pt: 16.0 }, style: bar })
+                v.row_ix(i, ui.Box { h: .Fixed { pt: s.row_high() }, gap: 14.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+                    art(s, mut v, ui.ImageId.none(), s.row_art(), 8.0)
+                    if s.in_columns(width) {
+                        let wide = width - 2.0 * GUTTER - s.row_art() - 14.0 - 34.0 - MORE
+                        v.row("cells", ui.Box { align: .Center }) { mut v =>
+                            v.row("title cell", cell_of(wide * TITLE_PART)) { mut v => dash(s, mut v, "title", wide * TITLE_PART * 0.6 * part[i], 12.0) }
+                            dash(s, mut v, "artist", 130.0 * part[(i + 2) % 6], 12.0)
+                        }
+                    } else { v.col("text", ui.Box { gap: 8.0 }) { mut v =>
+                        dash(s, mut v, "title", 210.0 * part[i], 13.0)
+                        dash(s, mut v, "artist", 130.0 * part[(i + 2) % 6], 11.0)
+                    } }
                 }
             }
         }
@@ -1226,18 +1242,19 @@ priv fn panel(s: State, mut v: ui.View<Msg>, width: f32) {
 
 /// `PlayerQueue`: how the queue plays, then what is coming.
 priv fn queue(s: State, mut v: ui.View<Msg>, width: f32) {
-    block(s, mut v, "modes", width, SMALL) { mut v, whole =>
-        let k = Key { w: whole / 4.0, h: SMALL }
-        icon_key(s, mut v, "shuffle", "Shuffle", .Shuffle, kept(k, -1.0, s.queue.shuffled), .Shuffle)
+    block(s, mut v, "modes", width, NAMED) { mut v, whole =>
+        let k = Key { w: whole / 4.0, h: NAMED }
+        named_key(s, mut v, "shuffle", "Shuffle", "Shuffle", .Shuffle, kept(k, -1.0, s.queue.shuffled), .Shuffle)
         let (label, glyph) = match s.queue.repeat {
             .Off => ("Repeat", Icon.Repeat)
             .All => ("Repeating the queue", Icon.Repeat)
             .One => ("Repeating this song", Icon.RepeatOne)
         }
-        icon_key(s, mut v, "repeat", label, glyph, kept(k, 0.0, s.queue.repeat != .Off), .Repeat)
-        icon_key(s, mut v, "mix", "Automix between songs", .Mix, kept(k, 0.0, s.blend), .Blend)
-        icon_key(s, mut v, "radio", "Similar songs at the end", .Radio, kept(k, 1.0, s.radio), .Radio)
+        named_key(s, mut v, "repeat", "Repeat", label, glyph, kept(k, 0.0, s.queue.repeat != .Off), .Repeat)
+        named_key(s, mut v, "mix", "Automix", "Automix between songs", .Mix, kept(k, 0.0, s.blend), .Blend)
+        named_key(s, mut v, "radio", "Radio", "Similar songs at the end", .Radio, kept(k, 1.0, s.radio), .Radio)
     }
+    gap(mut v, "under modes", 8.0)
     v.row("heading", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v => 
         words(mut v, "text", s.tr("Continue Playing"), 20.0, SEMIBOLD, white(s, 1.0))
         if s.now.armed && !s.mix.is_empty() { v.row("mix", ui.Box { justify: .End }) { mut v => words(mut v, "how", s.tr("Automix: ${s.mix}"), 14.0, REGULAR, white(s, 0.84)) } }

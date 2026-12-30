@@ -15,6 +15,8 @@ priv const CLOCKS: f32 = 12.0
 priv const KEYS: f32 = 84.0
 /// The row of small keys, and what is said under it.
 priv const SMALL: f32 = 48.0
+/// A key with a name under its icon.
+priv const NAMED: f32 = 56.0
 priv const ACTIONS: f32 = 70.0
 
 priv fn capsule(mut c: ui.canvas.Ctx, from: f32, to: f32, y: f32, width: f32, ink: ui.Color) { c.line(ui.canvas.Pt.new(from, y), ui.canvas.Pt.new(to, y), ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND }) }
@@ -140,8 +142,23 @@ priv fn kept(k: Key, place: f32, on: bool) -> Key { Key { place, on: .Some(on), 
 priv fn icon_key(s: State, mut v: ui.View<Msg>, name: str, label: str, i: Icon, k: Key, move msg: Msg) {
     let fw = k.w - 2.0 * free(s)
     let fh = k.h - 2.0 * free(s) - k.lip
+    let k = lighting(s, mut v, name, k)
     block_key(s, mut v, name, label, k, move msg) { mut v =>
         v.row("sign", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, align: .Center, justify: .Center }) { mut v => key_icon(s, mut v, i, k, 0.82) }
+    }
+}
+
+/// An icon with its name under it. `label` says what it does.
+priv fn named_key(s: State, mut v: ui.View<Msg>, name: str, said: str, label: str, i: Icon, k: Key, move msg: Msg) {
+    let k = lighting(s, mut v, name, Key { dished: false, ..k })
+    let f = face_of(s, k)
+    let text = s.tr(said)
+    let wide = v.measure_text(text, ui.Font.sized(10.0, MEDIUM))
+    block_key(s, mut v, name, label, k, move msg) { mut v =>
+        v.col("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 2.0, align: .Center, justify: .Center }) { mut v =>
+            key_icon(s, mut v, i, k, 0.82)
+            one_line(mut v, "said", text, if wide > f.w - 8.0 { std.f32.max(10.0 * (f.w - 8.0) / wide - 0.2, 8.0) } else { 10.0 }, MEDIUM, key_ink(s, k, 0.8), f.w - 8.0)
+        }
     }
 }
 

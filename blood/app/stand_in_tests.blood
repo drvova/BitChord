@@ -28,3 +28,12 @@ test "cover: what is there before one comes is grey, by night and by day" {
         }
     }
 }
+
+test "cover: the star of Liked Songs is white, stands on red and throws its shadow there" {
+    let p = bitchord.cover.starred(200)
+    let (mid, corner, under, beside) = ((100u64 * 200 + 100) * 4, (12u64 * 200 + 12) * 4, (142u64 * 200 + 100) * 4, (142u64 * 200 + 16) * 4)
+    assert p.pixels[mid] > 220 && p.pixels[mid + 1] > 220
+    assert p.pixels[corner] > 180 && p.pixels[corner + 1] < 70
+    // Below the notch between its feet it is darker than beside it, as far down.
+    assert p.pixels[under] < p.pixels[beside]
+}

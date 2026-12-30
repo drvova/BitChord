@@ -13,6 +13,8 @@ struct Metal {
     glass: ui.ImageId = ui.ImageId { raw: 0 }
     /// The caps of faders: of one that stands and one that lies, dark, then both pale.
     caps: [ui.ImageId; 4] = [ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }]
+    /// The cap of a switch, dark and pale.
+    flicks: [ui.ImageId; 2] = [ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }]
     /// The edge of a window: its left end, what is between, and its right end.
     pit: [ui.ImageId; 3] = [ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }, ui.ImageId { raw: 0 }]
     glow: ui.ImageId = ui.ImageId { raw: 0 }
@@ -58,6 +60,18 @@ pub fn cap_art(lies: bool, pale: bool) -> image.Image {
     }
     image.Image { w: if lies { 48 } else { 80 }, h: if lies { 80 } else { 48 }, pixels: move out }
 }
+/// How grey the cap of a switch is as it was rendered.
+priv const FLICK_GREY: f32 = 157.6
+/// Its light and shade about one grey or another.
+priv fn flick_art(pale: bool) -> image.Image {
+    let all = std.bytes.of_str(METAL_SWITCH)
+    let out: Vec<u8> = []
+    for i in 0..48u64 * 48 {
+        let n = std.f32.round(std.f32.clamp(if pale { 236.0 } else { 122.0 } + (byte_of(all, 2 * i).to_f32() - FLICK_GREY) * if pale { 1.0 } else { 0.9 }, 0.0, 255.0)).to_u8()
+        out.append_cloned([n, n, n, byte_of(all, 2 * i + 1)])
+    }
+    image.Image { w: 48, h: 48, pixels: move out }
+}
 /// Light and shade to lay over something: from `w` numbers of each of `h` lines of `wide`, the first of them number `from`.
 priv fn relief(all: [u8], wide: u64, from: u64, w: u64, h: u64, back: bool, shade: f32, shine: f32) -> image.Image {
     let out: Vec<u8> = []
@@ -86,7 +100,7 @@ priv fn grain_art() -> image.Image {
 fn cast_metal(host: u64) -> Metal needs { ui.WindowHost } {
     Metal { dishes: [put(host, dish_art(74, 0.55)), put(host, dish_art(255, 0.10)), put(host, dish_art(255, 0.9))], knob: put(host, knob_art()), glass: put(host, glass_art()),
         caps: [put(host, cap_art(false, false)), put(host, cap_art(true, false)), put(host, cap_art(false, true)), put(host, cap_art(true, true))],
-        pit: [put(host, pit_art(0)), put(host, pit_art(1)), put(host, pit_art(2))], glow: put(host, glow_art()), grain: put(host, grain_art()) }
+        flicks: [put(host, flick_art(false)), put(host, flick_art(true))], pit: [put(host, pit_art(0)), put(host, pit_art(1)), put(host, pit_art(2))], glow: put(host, glow_art()), grain: put(host, grain_art()) }
 }
 
 /// Makes the next picture for the place of a cover, those of this time of day only. True when it made one.

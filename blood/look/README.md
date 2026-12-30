@@ -27,5 +27,5 @@ The pages are in `pages` in `main.blood`. A new menu or sheet needs a line there
 
 ## Keys, the knob and the glass
 
-`look/metal/metal.sh OUT` renders what light does to the place for a finger in a key, to the volume's knob, to the caps of the faders, to the
+`look/metal/metal.sh OUT` renders what light does to the place for a finger in a key, to the volume's knob, to the caps of the faders and of the switches, to the
 window of the song's scale with its glass and its needle, and to the coat of the plate they are in, with Baku, once, and writes the pictures down as numbers: `app/metal_art.blood`, drawn by `app/metal.blood`.

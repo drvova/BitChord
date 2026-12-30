@@ -1005,6 +1005,8 @@ void bc_audio_hear_pretend(double bpm, double first, double voice) {
     hear_pretend.voice = voice;
 }
 
+#include "cut.h"
+
 // Renders without a device, for tests: `n` is samples, two to a frame.
 void bc_audio_render(float *out, size_t n) {
     if (g.ready && !g.has_device) render(out, (uint32_t)(n / 2));

@@ -1,0 +1,23 @@
+/// A picture with lines of letters that light up as they are sung, and the film of it: an MP4, made on a thread of its own.
+namespace bitchord.ink
+
+/// One at a time. Times are milliseconds into the film.
+pub extern service Reel {
+    /// Begins with what is under the letters: `w` by `h` points, both even and at most 1920, of four bytes.
+    fn open(w: u32, h: u32, rgba: [u8]) -> bool = "bc_reel_open"
+    /// The next line, and when it is lit.
+    fn line(from: i64, to: i64) -> bool = "bc_reel_line"
+    /// Letters of that line, as for `Ink.draw`. They light up from left to right when `to` is after `from`.
+    fn words(text: [u8], x: f32, y: f32, px: f32, face: u32, track: f32, alpha: f32, from: i64, to: i64) -> bool = "bc_reel_words"
+    fn dot(x: f32, y: f32, radius: f32, from: i64, to: i64) -> bool = "bc_reel_dot"
+    /// The song under it: 48000 a second of left and right in turn.
+    fn sound(pcm: [f32]) -> bool = "bc_reel_sound"
+    /// What it looks like at a time, and with everything lit below 0. `by` points each way become one.
+    fn look(t: i64, by: u32, mut rgba: [u8]) -> bool = "bc_reel_look"
+    /// Writes the film. After that nothing can be added.
+    fn start(path: [u8]) -> bool = "bc_reel_start"
+    /// How much of it is done, in hundredths; 101 when it is all there, and -1 when there will be none.
+    fn done() -> i32 = "bc_reel_done"
+    /// Lets go of it, and of a film that is not done.
+    fn close() = "bc_reel_close"
+}

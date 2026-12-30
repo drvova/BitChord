@@ -9,20 +9,20 @@ pub enum Icon {
     Shuffle, ShuffleOn, Repeat, RepeatOn, RepeatOne, Mix, MixOn
     Quiet, Loud, Bars, Paused, Check, Chevron, Again, Note, RowTune
     Before, Leave, Speaker, Headphones
-    Save, Saved, Radio, RadioOn, RowLiked, RowQueue, RowDisc, RowPerson, RowMic, RowOut, RowTogether, RowDiscord, Add, Bin
+    Save, Saved, Radio, RadioOn, RowLiked, RowQueue, RowDisc, RowPerson, RowMic, RowOut, RowTogether, RowDiscord, Share, Add, Bin
     Star, StarFill, More, PlayNext, PlayLast, AddTo, TakeOut, Up, Down, Pencil
     Clock, Speed, Wifi, Cell, Settings, Level, Fade, Silence, Sun
 }
 
 /// Every icon, in the order the gallery keeps them.
-pub const ICONS: [Icon; 71] = [
+pub const ICONS: [Icon; 72] = [
     .TabHome, .TabExplore, .TabRadio, .TabLibrary, .TabSearch
     .Play, .Pause, .Back, .Next, .MiniPlay, .MiniPause, .MiniNext, .RoundPlay
     .Lyrics, .LyricsOn, .Output, .Queue, .QueueOn
     .Shuffle, .ShuffleOn, .Repeat, .RepeatOn, .RepeatOne, .Mix, .MixOn
     .Quiet, .Loud, .Bars, .Paused, .Check, .Chevron, .Again, .Note, .RowTune
     .Before, .Leave, .Speaker, .Headphones
-    .Save, .Saved, .Radio, .RadioOn, .RowLiked, .RowQueue, .RowDisc, .RowPerson, .RowMic, .RowOut, .RowTogether, .RowDiscord, .Add, .Bin
+    .Save, .Saved, .Radio, .RadioOn, .RowLiked, .RowQueue, .RowDisc, .RowPerson, .RowMic, .RowOut, .RowTogether, .RowDiscord, .Share, .Add, .Bin
     .Star, .StarFill, .More, .PlayNext, .PlayLast, .AddTo, .TakeOut, .Up, .Down, .Pencil
     .Clock, .Speed, .Wifi, .Cell, .Settings, .Level, .Fade, .Silence, .Sun
 ]
@@ -37,7 +37,7 @@ pub fn Icon.pt(i: Icon) -> f32 {
         .MiniNext => 25.0
         .RoundPlay => 34.0
         .Lyrics | .LyricsOn | .Output | .Queue | .QueueOn => 26.0
-        .Shuffle | .ShuffleOn | .Repeat | .RepeatOn | .RepeatOne | .Mix | .MixOn | .RowTune | .Again | .Save | .Saved | .Radio | .RadioOn | .RowLiked | .RowQueue | .RowDisc | .RowPerson | .RowMic | .RowOut | .RowTogether | .RowDiscord | .Add | .Bin | .Star | .StarFill | .More | .PlayNext | .PlayLast | .AddTo | .TakeOut | .Up | .Down | .Pencil | .Clock | .Speed | .Wifi | .Cell | .Settings | .Level | .Fade | .Silence | .Sun => 24.0
+        .Shuffle | .ShuffleOn | .Repeat | .RepeatOn | .RepeatOne | .Mix | .MixOn | .RowTune | .Again | .Save | .Saved | .Radio | .RadioOn | .RowLiked | .RowQueue | .RowDisc | .RowPerson | .RowMic | .RowOut | .RowTogether | .RowDiscord | .Share | .Add | .Bin | .Star | .StarFill | .More | .PlayNext | .PlayLast | .AddTo | .TakeOut | .Up | .Down | .Pencil | .Clock | .Speed | .Wifi | .Cell | .Settings | .Level | .Fade | .Silence | .Sun => 24.0
         .Note => 96.0
         .Check => 22.0
         .Quiet | .Loud | .Bars | .Paused | .Chevron | .Before => 20.0
@@ -160,6 +160,7 @@ pub fn Icon.svg(i: Icon) -> str {
         .RowDisc => ("0 0 24 24", both(line("M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0", "1.8", WHITE), dot("12", "12", "2.4", WHITE)))
         .RowPerson => ("0 0 24 24", both(line("M8.200 7.800a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0", "1.8", WHITE), line("M4.5 20C4.5 16.500 7.5 14.800 12 14.800S19.5 16.500 19.5 20", "1.8", WHITE)))
         .RowMic => ("0 0 24 24", both(solid("M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0V6a3 3 0 0 1 3 -3Z", WHITE), line("M5.5 11a6.5 6.5 0 0 0 13 0M12 17.500V21", "1.8", WHITE)))
+        .Share => ("0 0 24 24", line("M12 15V3.500M7.500 8L12 3.500L16.500 8M5 12V19A1.5 1.5 0 0 0 6.5 20.500H17.500A1.5 1.5 0 0 0 19 19V12", "1.8", WHITE))
         .RowOut => ("0 0 24 24", line("M13.5 4H6.500A1.5 1.5 0 0 0 5 5.500V18.500A1.5 1.5 0 0 0 6.5 20H13.5M10.5 12H20M16.5 8.500L20 12L16.5 15.500", "1.8", WHITE))
         .RowTogether => ("0 0 24 24", both(line("M5.700 8.200a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0M15 5.200a3.2 3.2 0 0 1 0 6", "1.8", WHITE), line("M2.8 19.500C2.8 16.300 5.2 14.800 9 14.800S15.200 16.300 15.200 19.500M17.4 15.200C19.900 15.700 21.2 17.200 21.2 19.500", "1.8", WHITE)))
         .RowDiscord => ("0 0 24 24", solid(DISCORD, WHITE))

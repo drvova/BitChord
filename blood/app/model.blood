@@ -11,6 +11,8 @@ pub enum Panel { Cover, Lyrics, Queue }
 @derive(Eq, Show)
 pub enum Msg {
     Story { to: Tell }
+    /// Lines of the lyrics to share.
+    Verse { to: Share }
     /// The first message: puts the settings back and reads the music folder.
     Open
     Tick
@@ -240,6 +242,7 @@ pub struct State {
     addons: Addons = Addons {}
     totals: Totals = Totals {}
     story: Story = Story {}
+    card: Leaf = Leaf {}
     fitting: WatchInstall = WatchInstall {}
     away: Away = Away {}
     arrival: Arrival = Arrival {}
@@ -434,6 +437,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Link { song } => if song < s.songs.len() && !number(s.songs[song]).is_empty() { let link = bitchord.catalog.link(number(s.songs[song])); pass_on(mut s, link) }
         .Show { tab } => { show(mut s, tab); look_at_season(mut s); s.drive.look = s.drive.on() }
         .Story { to } => narrate(mut s, move to)
+        .Verse { to } => share_verse(mut s, to)
         .History { days } => open_history(mut s, days)
         .Tongue { to } => { s.tongue = move to; close_menu(mut s); keep(s) }
         .Covers { mobile } => { switch_covers(mut s, mobile); keep(s) }
@@ -554,7 +558,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             use_output(mut s, index)
         }
         .Expand => { s.open = s.song() is .Some(_); s.panel = .Cover; s.outputs = s.look_for_outputs() }
-        .Fold => { s.open = false; s.sheet = false }
+        .Fold => { s.open = false; s.sheet = false; s.card.picking = false }
         .Turn { panel } => s.panel = if s.panel == panel { .Cover } else { panel }
         .PlayAll { shuffled } => if s.shown.len() > 0 {
             forget_ahead(mut s); s.queue.replace(s.shown, if shuffled { s.seed * 7919 % s.shown.len() } else { 0 }, s.seed)
@@ -586,7 +590,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .SleepAfter => { close_menu(mut s); set_sleep(mut s, .End); s.say("Music stops after this song") }
         .SleepOff => { close_menu(mut s); set_sleep(mut s, .Off); s.say("Sleep timer is off") }
         .Pick { part } => { let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from, text: if part == .Proxy { s.proxy.clone() } else { "" } } }
-        .Paint => { s.painting = false; tend_glide(mut s, bitchord.net.Line.now()); pass_story(mut s, bitchord.net.Line.now()) }
+        .Paint => { s.painting = false; tend_glide(mut s, bitchord.net.Line.now()); pass_story(mut s, bitchord.net.Line.now()); pass_verse(mut s, bitchord.net.Line.now()) }
         .Search { text } => {
             if text == s.query { return false }
             s.query = move text
@@ -655,13 +659,15 @@ priv fn wake(mut s: State) -> bool {
 }
 
 /// Loads the next few pictures into the window `host`. True asks for a `Paint` in `nap` milliseconds.
-pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net, bitchord.audio.Player, bitchord.ink.Ink } {
+pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net, bitchord.audio.Player, bitchord.ink.Ink, bitchord.ink.Reel } {
     let poster = tend_poster(mut s)
     let covers = s.gallery.tend(s.songs, s.song(), s.poster.bytes, s.bright(), host) || poster
     let art = tend_art(mut s, host) || tend_sleeve(mut s, host)
     let film = roll_film(mut s, host)
     let glide = s.gliding()
     let story = tend_story(mut s, host)
+    let verse = tend_verse(mut s, host)
+    if verse > 0 && (story <= 0 || verse < story) { story = verse }
     if covers || art || glide { s.film.nap = 1 } else if story > 0 && (!film || story < s.film.nap) { s.film.nap = story }
     let more = (covers || art || film || glide || story > 0) && !s.painting
     if more { s.painting = true }

@@ -1,0 +1,92 @@
+/// Lines of a song picked for a card or a film: what goes on it, and which stretches of the song are heard.
+/// `LyricsShare.kt` and `shareTimeline` in `LyricsShareVideo.kt`.
+namespace bitchord.verse
+
+/// So many letters fit on a card.
+pub const BUDGET: u64 = 250
+/// The longest film, and the shortest line in one.
+pub const MOST_MS: i64 = 180000
+priv const LEAST_MS: i64 = 300
+/// An instrumental stretch this long is shown between two lines, and of a longer one than the other only the end.
+priv const REST_MS: i64 = 1500
+priv const MOST_REST_MS: i64 = 20000
+/// How long the last line of a song is lit when nothing says so.
+priv const TAIL_MS: i64 = 5000
+
+/// A line, or with none a gap, and when in the film it is lit. Its words are lit `shift` before they are in the song.
+@derive(Eq, Show)
+pub struct Part { pub line: Option<u64>, pub from: i64, pub to: i64, pub shift: i64 = 0 }
+/// `spans` has where each stretch of the song begins and ends.
+pub struct Verse { pub parts: Vec<Part> = [], pub spans: Vec<i64> = [], pub ms: i64 = 0 }
+
+/// How many letters the lines have.
+pub fn letters(lines: [bitchord.lyrics.Line], picks: [u64]) -> u64 {
+    let n: u64 = 0
+    for i in picks { if i < lines.len() { n += lines[i].text.char_count() } }
+    n
+}
+/// Adds a line or takes it away. False when it is too much for one card.
+pub fn pick(lines: [bitchord.lyrics.Line], mut picks: Vec<u64>, line: u64) -> bool {
+    if line >= lines.len() || lines[line].text.trim().is_empty() { return true }
+    for i in 0..picks.len() { if picks[i] == line { let _ = picks.remove(i) ?? 0; return true } }
+    if letters(lines, picks) + lines[line].text.char_count() > BUDGET { return false }
+    picks.push(line)
+    picks.sort()
+    true
+}
+
+/// When a line stops being sung, for whom `next` comes after it.
+priv fn ends(lines: [bitchord.lyrics.Line], i: u64, next: Option<u64>) -> i64 {
+    let limit = if i + 1 < lines.len() { lines[i + 1].time_ms.to_i64() } else { std.i64.MAX }
+    let words = lines[i].words.len()
+    let sung = if words > 0 { lines[i].words[words - 1].end_ms.to_i64() } else if limit < std.i64.MAX { limit } else { lines[i].time_ms.to_i64() + TAIL_MS }
+    let end = std.num.min(sung, limit)
+    // One runs on into the next.
+    if next == .Some(i + 1) && limit - end < REST_MS { limit } else { end }
+}
+
+pub fn cut(lines: [bitchord.lyrics.Line], picks: [u64]) -> Verse {
+    let out = Verse {}
+    for at in 0..picks.len() {
+        let i = picks[at]
+        if i >= lines.len() { continue }
+        let start = lines[i].time_ms.to_i64()
+        if at > 0 {
+            let last = ends(lines, picks[at - 1], .Some(i))
+            if i > picks[at - 1] + 1 || start - last >= REST_MS { out.add(.None, std.num.max(last, start - MOST_REST_MS), start) }
+        }
+        out.add(.Some(i), start, ends(lines, i, if at + 1 < picks.len() { .Some(picks[at + 1]) } else { .None }))
+    }
+    out
+}
+priv fn Verse.add(mut v: Verse, line: Option<u64>, from: i64, to: i64) {
+    let end = std.num.min(to, from + MOST_MS - v.ms)
+    // Too short to be heard, a line is still on the card.
+    if end - from < LEAST_MS { v.parts.push(Part { line, from: v.ms, to: v.ms, shift: from - v.ms }); return }
+    let n = v.spans.len()
+    if n > 0 && v.spans[n - 1] == from { v.spans[n - 1] = end } else { v.spans.push(from); v.spans.push(end) }
+    v.parts.push(Part { line, from: v.ms, to: v.ms + end - from, shift: from - v.ms })
+    v.ms += end - from
+}
+
+test "verse: lines are picked up to what a card holds" {
+    let lines = bitchord.lyrics.parse("[00:01.00]one two\n[00:03.00]\n[00:09.00]three\n[00:12.00]${"x".repeat(240)}\n")
+    let picks: Vec<u64> = []
+    assert pick(lines, mut picks, 2) && pick(lines, mut picks, 0) && pick(lines, mut picks, 1) && pick(lines, mut picks, 9)
+    assert picks == [0, 2] && letters(lines, picks) == 12
+    assert !pick(lines, mut picks, 3) && picks == [0, 2]
+    assert pick(lines, mut picks, 2) && picks == [0] && pick(lines, mut picks, 3) && picks == [0, 3]
+}
+test "verse: lines that run on are one stretch, and what was left out is a gap" {
+    let lines = bitchord.lyrics.parse("[00:01.00]<00:01.00>one <00:01.50>two\n[00:03.00]three\n[00:05.00]four\n[00:40.00]five\n[00:42.00]six\n")
+    let run = cut(lines, [0, 1])
+    assert run.spans == [1000, 5000] && run.ms == 4000 && run.parts.len() == 2
+    assert run.parts[1] == Part { line: .Some(1), from: 2000, to: 4000, shift: 1000 }
+    // Of the long rest only its end.
+    let far = cut(lines, [0, 3])
+    assert far.parts.len() == 3 && far.parts[1].line is .None && far.parts[1].to - far.parts[1].from == 20000
+    assert far.spans.len() == 4 && far.spans[2] == 20000 && far.spans[3] == 42000 && far.ms == far.parts[2].to
+    let last = cut(lines, [4])
+    assert last.spans == [42000, 47000] && last.parts[0].shift == 42000
+    assert cut(lines, []).ms == 0
+}

@@ -160,7 +160,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
             } }
             if !number(s.songs[song]).is_empty() {
                 out.push(Choice { glyph: .Radio, label: "Start radio", msg: .SongRadio { song } })
-                out.push(Choice { glyph: .RowOut, label: if s.handset { "Share" } else { "Copy link" }, msg: .Link { song } })
+                out.push(Choice { glyph: .Share, label: if s.handset { "Share" } else { "Copy link" }, msg: .Link { song } })
                 if !(playing && s.now.live) {
                     let (glyph, label): (Icon, str) = match s.kept(song) {
                         .No => (.Save, "Download")

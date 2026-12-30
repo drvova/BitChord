@@ -289,4 +289,5 @@ void bc_ink_field(uint8_t *rgba, size_t room, uint32_t w, uint32_t h, const uint
         }
     }
 }
+#include "reel.h"
 #endif

@@ -38,7 +38,7 @@ priv fn program() -> str needs { std.sys.Env } {
 }
 
 /// Does what only the window can.
-priv fn tend(mut s: bitchord.app.State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net, bitchord.audio.Player, bitchord.ink.Ink } {
+priv fn tend(mut s: bitchord.app.State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net, bitchord.audio.Player, bitchord.ink.Ink, bitchord.ink.Reel } {
     let text = s.to_copy()
     if !text.is_empty() { s.say(if ui.engine.host_clipboard_write(host, text) { "Link copied" } else { "The link couldn't be copied" }) }
     s.tend(host)
@@ -51,7 +51,7 @@ priv fn act(mut s: bitchord.app.State, move msg: bitchord.app.Msg) -> bool needs
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket, bitchord.net.DeskSocket, bitchord.net.ToDiscord, ui.WindowHost, bitchord.ink.Ink } {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket, bitchord.net.DeskSocket, bitchord.net.ToDiscord, ui.WindowHost, bitchord.ink.Ink, bitchord.ink.Reel } {
         if bitchord.audio.Player.open(true) != 0 { std.sys.Stdio.eprintln("bitchord: no sound output found") }
         let state = bitchord.app.State.new(music_dir(), settings())
         // For a computer under a television, and for trying it out.

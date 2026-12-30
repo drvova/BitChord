@@ -43,6 +43,9 @@ still the full one, and nothing here changes it.
 - Lyrics from an `.lrc` file next to the song, word by word when it has word times.
 - Lyrics translated under each line, into one of 24 languages. The lyrics you look at go to Google Translate for it, by
   an address Google doesn't promise to keep.
+- Lyrics to share: tap the arrow over them, or hold a line, and pick up to 250 letters. They make a picture, or a film of up to three minutes in
+  which each line lights up as it is sung, with that part of the song. As a story or as a card. BitChord writes the film itself, so it
+  is the same everywhere. A song from the network has its sound in it once the player has all of it. A tap on a line plays from there.
 - What you listened to: songs, artists and hours for a week, a month, a year or in all. It stays on the device, and a
   switch turns it off. With a token from [ListenBrainz](https://listenbrainz.org) your plays go there too, and wait
   while there is no network. The same goes for Libre.fm, and for Last.fm with a key you make there: say yes in the browser.
@@ -209,6 +212,8 @@ still the full one, and nothing here changes it.
 - Handing a link to a desktop app that is open already: it starts a second one.
 - In Replay's story: playing a piece of each song, and the taps that the Kotlin app lets you feel. In its shared pictures, Arabic, Hebrew
   and Indian scripts aren't joined up and ordered as they should be. Saving one to the photos needs Android 10; sharing doesn't.
+- On shared lyrics: the glow and the small lift that the Kotlin app gives the word being sung, and a moving cover behind them. Of Arabic, Hebrew
+  and Indian scripts what is said above of Replay's pictures.
 - Songs that need YouTube's proof that a browser asked. YouTube also turns some networks away as bots, and then
   nothing online plays.
 - Live broadcasts with DRM: Widevine and FairPlay open only for licensed players.
@@ -433,7 +438,8 @@ Xcode or run, on a simulator or a watch, and nor has the part of `ios/build.sh` 
 `pkg/ui` (MIT), but for lines marked BitChord in `image_store.h` and `vulkan_android.c` that let one picture change often. They are here because its build only reads C files inside the package. Copy them again when Blood is
 updated. `ios/host.m` adds what Blood's iOS host leaves out; look at it again then too. `audio/vendor/miniaudio.h` is miniaudio 0.11.22 (public domain or MIT-0). `audio/vendor/stb_vorbis.c`
 is stb_vorbis 1.22 (public domain or MIT), with a few lines, marked BitChord, that keep damaged files from crashing it.
-`ink/vendor/stb_truetype.h` is stb_truetype 1.28 (public domain or MIT).
+`ink/vendor/stb_truetype.h` is stb_truetype 1.28 (public domain or MIT). `ink/codes.h` has the code tables of H.264 as rusty_h264-common 1.0.0
+writes them (BSD 2-Clause), and those of AAC turned round from FAAD2's.
 `audio/vendor/faad`
 is FAAD2 2.11.1 without its DRM and SSR parts (GPL 2 or later). Code from FAAD2 is copyright (c) Nero AG, www.nero.com.
 `audio/study.h`, `audio/hear.h` and `core/heard.blood` are Orchard's song analysis, in C and in Blood, and stay under the AGPL 3 or later.

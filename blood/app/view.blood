@@ -136,7 +136,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
         if s.open && s.song() is .Some(song) {
             v.key(.Escape, ui.Mods {}, .Fold)
             if width >= WIDE && width > height { wide_player(s, mut v, song, width, height) } else { tall_player(s, mut v, song, width, height) }
-            if s.sheet { output_sheet(s, mut v, width) }
+            if s.card.sheet { card_sheet(s, mut v, width) } else if s.sheet { output_sheet(s, mut v, width) }
         } else if s.story.told() {
             story(s, mut v, width, height)
         } else {
@@ -907,12 +907,13 @@ priv fn name(s: State, mut v: ui.View<Msg>, song: u64, width: f32, small: bool) 
             v.describe_label("Back to the cover")
             art(s, mut v, s.gallery.stage.thumb, THUMB, 8.0)
         }
-        let room = width - if small { THUMB + 12.0 } else { 104.0 }
+        let room = width - if small { THUMB + 12.0 + if s.panel == .Lyrics { 56.0 } else { 0.0 } } else { 104.0 }
         let size: f32 = if small { 17.0 } else { 20.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
             one_line(mut v, "title", s.songs[song].title, size, SEMIBOLD, white(s, 1.0), room)
             one_line(mut v, "artist", s.songs[song].artist, size, REGULAR, white(s, 0.55), room)
         }
+        if small && s.panel == .Lyrics && s.lyrics.len() > 0 && !s.card.picking { control(s, mut v, "share", "Share lyrics", .Share, 44.0, 0.92, .Verse { to: .Begin { line: .None } }) }
         if !small {
             v.row("buttons", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
                 let liked = s.liked(song)
@@ -1084,7 +1085,7 @@ priv fn action(s: State, mut v: ui.View<Msg>, key: str, label: str, off: Icon, l
 
 priv fn panel(s: State, mut v: ui.View<Msg>, width: f32) {
     gap(mut v, "under", 14.0)
-    if s.panel == .Queue { queue(s, mut v, width) } else { lyrics(s, mut v, width) }
+    if s.panel == .Queue { queue(s, mut v, width) } else if s.card.picking { pick_lines(s, mut v, width) } else { lyrics(s, mut v, width) }
     gap(mut v, "over", 8.0)
 }
 
@@ -1166,6 +1167,9 @@ priv fn lyrics(s: State, mut v: ui.View<Msg>, width: f32) {
             let away = if i > at { i - at } else { at - i }
             let faded = if live { 1.0 } else { UNSUNG * FALLOFF[std.num.min(away, 4)] }
             v.col_ix(i, ui.Box { gap: 0.0 }) { mut v =>
+                v.on_click(.Seek { to: (line.time_ms.to_f64() / 1000.0 / std.num.max(s.now.duration, 1.0)).to_f32() })
+                v.on_right_click(.Verse { to: .Begin { line: .Some(i) } })
+                v.describe_label(line.text)
                 if line.text.is_empty() { words(mut v, "rest", "• • •", LYRIC_PT, BOLD, white(s, faded)) } else { sung(s, mut v, line, if live { ms } else { 0 }, live, faded, BLUR[std.num.min(away, 4)], width) }
                 let also = s.meaning(i)
                 if !also.is_empty() { v.col("also", ui.Box { pad: ui.Insets { left: 0.0, top: 2.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v => words(mut v, "text", also, 17.0, MEDIUM, white(s, faded * 0.75)) } }

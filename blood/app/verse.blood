@@ -1,0 +1,435 @@
+/// Lines of the lyrics to share: picking them, and the picture or the film they make. `LyricsShare.kt`, `LyricsShareCard.kt`
+/// and `LyricsShareVideo.kt`. The film is the picture with each line lit while it is sung, and with that part of the song.
+namespace bitchord.app
+
+@derive(Eq, Show)
+pub enum Share {
+    /// Starts picking lines, with this one if there is one.
+    Begin { line: Option<u64> }
+    Pick { line: u64 }
+    Cancel
+    /// The lines are picked.
+    Lay
+    Film { on: bool }
+    Tall { on: bool }
+    Logo
+    Make { keep: bool }
+    Close
+}
+
+struct Leaf {
+    picking: bool = false
+    picks: Vec<u64> = []
+    /// Which lyrics they are of.
+    about: str = ""
+
+    /// The sheet with the card, and what it is made of: all of it is taken along, as the song may go on meanwhile.
+    sheet: bool = false
+    lines: Vec<bitchord.lyrics.Line> = []
+    also: Vec<str> = []
+    title: str = ""
+    artist: str = ""
+    /// Where the song's sound is, or its number for one that comes from the network.
+    path: str = ""
+    song: u64 = 0
+    cover: image.Image = image.Image { w: 0, h: 0, pixels: [] }
+    under: Vec<f32> = []
+    verse: bitchord.verse.Verse = bitchord.verse.Verse {}
+
+    film: bool = true
+    tall: bool = true
+    logo: bool = true
+    /// It has to be put together again; `w` by `h` is what came of it.
+    stale: bool = false
+    /// The film behind it can go.
+    shut: bool = false
+    w: u32 = 0
+    h: u32 = 0
+    preview: ui.ImageId = ui.ImageId { raw: 0 }
+    /// How long the preview has been going, and when it last moved.
+    t: i64 = 0
+    last: i64 = 0
+
+    sound: Sound = .Wanted
+    pcm: Vec<f32> = []
+    /// To be kept, or handed on, as soon as it is done, and where a film is written to. `made` once it is there.
+    making: Option<bool> = .None
+    file: str = ""
+    waited: i64 = 0
+    /// How much of the film is written, in hundredths.
+    far: i32 = 0
+    made: bool = false
+}
+@derive(Eq)
+enum Sound { Wanted, Coming, Here, Gone }
+
+/// Between two pictures of the preview, and how many of its points become one there.
+priv const PREVIEW_MS: i64 = 80
+priv const PREVIEW_BY: u32 = 3
+/// The preview stops this long at its end before it begins again.
+priv const PREVIEW_REST: i64 = 900
+/// How long the sound of a film is waited for once it is to be made.
+priv const SOUND_MS: i64 = 8000
+
+priv fn State.lyrics_key(s: State) -> str { if s.song() is .Some(i) { "${s.songs[i].path}\n${s.lyrics.len()}" } else { "" } }
+fn verse_id(line: u64) -> ui.Id { ui.key("lines").index(line) }
+
+fn share_verse(mut s: State, to: Share) needs { std.sys.Fs } {
+    match to {
+        .Begin { line } => {
+            if s.lyrics.len() == 0 || s.card.sheet { return }
+            if !s.card.picking {
+                s.card.picking = true
+                s.card.picks = []
+                s.card.about = s.lyrics_key()
+                s.steer.see = .Some(line ?? (bitchord.lyrics.active(s.lyrics, (s.now.position * 1000.0).to_u64()) ?? 0))
+            }
+            if line is .Some(i) { share_verse(mut s, .Pick { line: i }) }
+        }
+        .Pick { line } => if !bitchord.verse.pick(s.lyrics, mut s.card.picks, line) { s.say("That's all the text one card can hold") }
+        .Cancel => { s.card.picking = false; s.card.picks = [] }
+        .Lay => lay_out(mut s)
+        .Film { on } => if s.card.making is .None && s.card.film != on { s.card.film = on; anew(mut s) }
+        .Tall { on } => if s.card.making is .None && s.card.tall != on { s.card.tall = on; anew(mut s) }
+        .Logo => if s.card.making is .None { s.card.logo = !s.card.logo; anew(mut s); keep(s) }
+        .Make { keep } => if s.card.making is .None { s.card.making = .Some(keep); s.card.last = 0 }
+        .Close => close_verse(mut s)
+    }
+}
+priv fn anew(mut s: State) { s.card.stale = true; s.card.made = false; s.card.file = ""; s.card.waited = 0; s.card.far = 0; s.card.t = 0 }
+fn close_verse(mut s: State) {
+    s.gallery.release(s.card.preview)
+    s.card = Leaf { film: s.card.film, tall: s.card.tall, logo: s.card.logo, shut: s.card.sheet, sound: if s.card.sound == .Coming { .Coming } else { .Wanted } }
+}
+
+/// Takes along what the card needs, and shows it.
+priv fn lay_out(mut s: State) needs { std.sys.Fs } {
+    let .Some(song) = s.song() else { return }
+    let verse = bitchord.verse.cut(s.lyrics, s.card.picks)
+    if verse.parts.len() == 0 { return }
+    s.card.picking = false
+    s.card.sheet = true
+    s.card.lines = s.lyrics.clone()
+    s.card.also = []
+    for i in 0..s.lyrics.len() { s.card.also.push(s.meaning(i)) }
+    s.card.title = s.songs[song].title.clone()
+    s.card.artist = s.songs[song].artist.clone()
+    s.card.song = song
+    s.card.path = if s.songs[song].video.is_empty() { s.songs[song].path.clone() } else { "" }
+    let bytes: Option<Vec<u8>> = if s.poster.bytes.len() > 0 { .Some(s.poster.bytes.clone()) } else if s.card.path.is_empty() { .None } else { bitchord.cover.find(s.card.path) }
+    let seed = bitchord.mix.pair_hash(s.card.title, "")
+    let own = if bytes is .Some(b) { bitchord.cover.square(b, 480) } else { std.Option<image.Image>.None }
+    s.card.cover = own ?? bitchord.cover.stand_in(seed % 12, 480)
+    s.card.under = bitchord.cover.mesh(s.card.cover, seed)
+    s.card.verse = verse
+    if s.card.sound != .Coming { s.card.sound = .Wanted }
+    anew(mut s)
+}
+
+// The card, laid out.
+
+/// A word, and when it lights up in the film. Both 0 when it does with its line.
+priv struct Bit { text: str, x: f32, from: i64, to: i64 }
+/// A row of a part, standing on `y`. A film's gap is a row of dots.
+priv struct Row { part: u64, bits: Vec<Bit>, y: f32, px: f32, face: u8, alpha: f32, dots: bool = false }
+/// `Letter spacing` of the lyrics in the player, in parts of the size, and how high a row of them is.
+priv const TRACK: f32 = -0.0206
+priv const LEAD: f32 = 41.0 / 34.0
+
+priv fn broad(text: str, px: f32, face: u8, track: f32) -> f32 needs { bitchord.ink.Ink } { bitchord.ink.Ink.width(std.bytes.of_str(text), px, (face - REGULAR).to_u32(), track) }
+
+/// Breaks words into rows of at most `room`, and a word that is wider than that as well.
+priv fn break_up(move words: Vec<Bit>, px: f32, face: u8, track: f32, room: f32) -> Vec<Vec<Bit>> needs { bitchord.ink.Ink } {
+    let space = px * 0.25
+    let out: Vec<Vec<Bit>> = []
+    let row: Vec<Bit> = []
+    let used: f32 = 0.0
+    for w in words {
+        let wide = broad(w.text, px, face, track)
+        if row.len() > 0 && used + space + wide > room { out.push(std.mem.replace(mut row, [])); used = 0.0 }
+        if wide <= room {
+            if row.len() > 0 { used += space }
+            row.push(Bit { text: w.text.clone(), x: used, from: w.from, to: w.to })
+            used += wide
+            continue
+        }
+        let rest = w.text.clone()
+        let whole = std.num.max(rest.len(), 1).to_i64()
+        while !rest.is_empty() {
+            let n: u64 = 0
+            let ends: Vec<u64> = []
+            for (at, _) in rest.char_indices() { if at > 0 { ends.push(at) } }
+            ends.push(rest.len())
+            for end in ends {
+                if n > 0 && broad(rest[0..end], px, face, track) > room { break }
+                n = end
+            }
+            let past = whole - rest.len().to_i64()
+            let from = w.from + (w.to - w.from) * past / whole
+            let to = w.from + (w.to - w.from) * (past + n.to_i64()) / whole
+            let piece = rest[0..n].clone()
+            rest = rest[n..rest.len()].clone()
+            used = broad(piece, px, face, track)
+            row.push(Bit { text: piece, x: 0.0, from, to })
+            if !rest.is_empty() { out.push(std.mem.replace(mut row, [])) }
+        }
+    }
+    if row.len() > 0 { out.push(row) }
+    out
+}
+/// The rows of all parts at one size, from 0 down, and how high they are together.
+priv fn rows_at(c: Leaf, px: f32, room: f32) -> (Vec<Row>, f32) needs { bitchord.ink.Ink } {
+    let out: Vec<Row> = []
+    let y: f32 = 0.0
+    for at in 0..c.verse.parts.len() {
+        let p = c.verse.parts[at]
+        if at > 0 { y += px * 0.55 }
+        let .Some(i) = p.line else {
+            let small = px * 0.65
+            let lead = small * LEAD
+            out.push(Row { part: at, bits: [Bit { text: "(…)", x: 0.0, from: 0, to: 0 }], y: y + stands(small, lead), px: small, face: HEAVY, alpha: 0.4, dots: c.film })
+            y += lead
+            continue
+        }
+        let line = c.lines[i]
+        let words: Vec<Bit> = []
+        for w in line.words { let text = w.text.trim().clone(); if !text.is_empty() { words.push(Bit { text, x: 0.0, from: w.start_ms.to_i64() - p.shift, to: std.num.max(w.end_ms.to_i64(), w.start_ms.to_i64() + 1) - p.shift }) } }
+        if words.len() == 0 { for w in line.text.split(" ") { if !w.is_empty() { words.push(Bit { text: w.clone(), x: 0.0, from: 0, to: 0 }) } } }
+        for bits in break_up(words, px, HEAVY, TRACK, room) {
+            out.push(Row { part: at, bits: bits.clone(), y: y + stands(px, px * LEAD), px, face: HEAVY, alpha: 1.0 })
+            y += px * LEAD
+        }
+        let also = if i < c.also.len() { c.also[i].clone() } else { "" }
+        if also.is_empty() || also == line.text { continue }
+        let small = std.f32.max(px * 20.0 / 34.0, 24.0)
+        let parts: Vec<Bit> = []
+        for w in also.split(" ") { if !w.is_empty() { parts.push(Bit { text: w.clone(), x: 0.0, from: 0, to: 0 }) } }
+        for bits in break_up(parts, small, SEMIBOLD, 0.0, room) {
+            out.push(Row { part: at, bits: bits.clone(), y: y + stands(small, small * 1.25), px: small, face: SEMIBOLD, alpha: 0.85 })
+            y += small * 1.25
+        }
+    }
+    (out, y)
+}
+/// Where the letters of a row stand that is `lead` high.
+priv fn stands(px: f32, lead: f32) -> f32 { (lead - px * LINE) / 2.0 + px * STAND }
+/// The largest of the sizes at which everything fits, or else the smallest.
+priv fn sized(c: Leaf, sizes: [f32], room: f32, high: f32) -> (Vec<Row>, f32) needs { bitchord.ink.Ink } {
+    for i in 0..sizes.len() {
+        let (rows, y) = rows_at(c, sizes[i], room)
+        if y <= high || i + 1 == sizes.len() { return (rows, y) }
+    }
+    ([], 0.0)
+}
+
+priv const CARD_SIZES: [f32; 10] = [96.0, 88.0, 80.0, 72.0, 64.0, 56.0, 50.0, 44.0, 38.0, 32.0]
+priv const TALL_SIZES: [f32; 8] = [60.0, 56.0, 52.0, 48.0, 44.0, 40.0, 36.0, 32.0]
+/// Both are this wide, and never higher than `HIGH`.
+priv const WIDTH: f32 = 1080.0
+priv const HIGH: f32 = 1920.0
+
+/// Draws the card without its lines, and hands it to the film with them.
+fn compose(mut s: State) -> bool needs { bitchord.ink.Ink, bitchord.ink.Reel } {
+    let field = bitchord.cover.field(s.card.under, 0, bitchord.cover.MESH)
+    let left: f32 = 72.0
+    let top: f32 = 0.0
+    let high = HIGH
+    let rows: Vec<Row> = []
+    let page = image.Image { w: 0, h: 0, pixels: [] }
+    if s.card.tall {
+        let room: f32 = 760.0 - 2.0 * 52.0
+        let foot: f32 = 128.0 + 2.0 * 40.0
+        let (all, body) = sized(s.card, TALL_SIZES, room, 1280.0 - 2.0 * 52.0 - foot)
+        rows = all
+        let tall = body + 2.0 * 52.0 + foot
+        let x = (WIDTH - 760.0) / 2.0
+        let y = std.f32.floor((HIGH - tall) / 2.0)
+        page = blank(WIDTH.to_u32(), HIGH.to_u32(), field)
+        let (w, h) = (page.w, page.h)
+        let (cx, cy) = (WIDTH / 2.0, y + tall / 2.0)
+        bitchord.ink.Ink.shadow(mut page.pixels, w, h, cx, cy + 14.0, 760.0, tall, 44.0, 60.0, 0.22)
+        bitchord.ink.Ink.box(mut page.pixels, w, h, cx, cy, 760.0, tall, 44.0, 0.0, 0x000000, 0.07, [], 0)
+        bitchord.ink.Ink.box(mut page.pixels, w, h, cx, cy, 760.0, tall, 44.0, 0.0, 0xFFFFFF, 0.12, [], 0)
+        // The foot is lighter, up to the round corners of the panel.
+        for dy in 0..foot.to_u64() {
+            let up = dy.to_f32() + 0.5 - (foot - 44.0)
+            let inset = if up > 0.0 { 44.0 - std.f32.sqrt(std.f32.max(44.0 * 44.0 - up * up, 0.0)) } else { 0.0 }
+            let py = y + tall - foot + dy.to_f32() + 0.5
+            bitchord.ink.Ink.box(mut page.pixels, w, h, cx, py, 760.0 - 2.0 * inset, 1.0, 0.0, 0.0, 0xFFFFFF, 0.10, [], 0)
+        }
+        let r: f32 = 44.0
+        let turns: [(f32, f32, f32); 4] = [(x + r, y + r, 180.0), (x + 760.0 - r, y + r, 270.0), (x + 760.0 - r, y + tall - r, 0.0), (x + r, y + tall - r, 90.0)]
+        for (ax, ay, from) in turns { bitchord.ink.Ink.arc(mut page.pixels, w, h, ax, ay, r - 1.0, 2.0, from, 90.0, 0xFFFFFF, 0.12) }
+        for ay in [y + 1.0, y + tall - 1.0] { bitchord.ink.Ink.box(mut page.pixels, w, h, cx, ay, 760.0 - 2.0 * r, 2.0, 0.0, 0.0, 0xFFFFFF, 0.12, [], 0) }
+        for ax in [x + 1.0, x + 759.0] { bitchord.ink.Ink.box(mut page.pixels, w, h, ax, cy, 2.0, tall - 2.0 * r, 0.0, 0.0, 0xFFFFFF, 0.12, [], 0) }
+        left = x + 52.0
+        top = y + 52.0
+        let thumb = y + tall - foot + 40.0
+        cover_on(mut page, s.card.cover, x + 40.0 + 64.0, thumb + 64.0, 128.0, 18.0)
+        let mark = s.card.logo
+        let named = !s.card.artist.is_empty()
+        let lines: f32 = 1.0 + if mark { 1.0 } else { 0.0 } + if named { 1.0 } else { 0.0 }
+        let first = thumb + (128.0 - lines * 44.0) / 2.0 + 34.0
+        let from = x + 40.0 + 128.0 + 28.0
+        let wide = 760.0 - 40.0 - 128.0 - 28.0 - 40.0
+        ink_on(mut page, fit(s.card.title, 36.0, SEMIBOLD, wide), from, first, 36.0, SEMIBOLD, 1.0)
+        ink_on(mut page, fit(s.card.artist, 36.0, REGULAR, wide), from, first + 44.0, 36.0, REGULAR, 0.7)
+        if mark { ink_on(mut page, "BitChord", from, first + if named { 88.0 } else { 44.0 }, 30.0, SEMIBOLD, 0.6) }
+    } else {
+        top = if s.card.logo { 190.0 } else { 96.0 }
+        let foot: f32 = 20.0 + 160.0 + 96.0
+        let (all, body) = sized(s.card, CARD_SIZES, WIDTH - 2.0 * 72.0, HIGH - top - foot)
+        rows = all
+        high = std.f32.min(std.f32.ceil((top + body + foot) / 2.0) * 2.0, HIGH)
+        page = blank(WIDTH.to_u32(), high.to_u32(), field)
+        if s.card.logo { let w = broad("BitChord", 46.0, BOLD, 0.0); ink_on(mut page, "BitChord", WIDTH - 72.0 - w, 132.0, 46.0, BOLD, 0.9) }
+        let thumb = high - 96.0 - 160.0
+        cover_on(mut page, s.card.cover, 72.0 + 80.0, thumb + 80.0, 160.0, 22.0)
+        let from: f32 = 72.0 + 160.0 + 34.0
+        let wide = WIDTH - 72.0 - from
+        ink_on(mut page, fit(s.card.title, 50.0, BOLD, wide), from, thumb + 74.0, 50.0, BOLD, 1.0)
+        ink_on(mut page, fit(s.card.artist, 42.0, REGULAR, wide), from, thumb + 132.0, 42.0, REGULAR, 0.6)
+    }
+    s.card.w = page.w
+    s.card.h = page.h
+    if !bitchord.ink.Reel.open(page.w, page.h, page.pixels) { return false }
+    let row: u64 = 0
+    for at in 0..s.card.verse.parts.len() {
+        let p = s.card.verse.parts[at]
+        if !bitchord.ink.Reel.line(p.from, p.to) { return false }
+        while row < rows.len() && rows[row].part == at {
+            let r = rows[row]
+            row += 1
+            if r.dots {
+                let third = (p.to - p.from) / 3
+                let full = r.px / 0.65
+                for i in 0..3u64 {
+                    let from = p.from + third * i.to_i64()
+                    let _ = bitchord.ink.Reel.dot(left + full * (0.19 + 0.54 * i.to_f32()), top + r.y - full * 0.22, full * 0.19, from, from + third)
+                }
+                continue
+            }
+            let track = if r.face == HEAVY && r.alpha == 1.0 { TRACK } else { 0.0 }
+            for b in r.bits { if !bitchord.ink.Reel.words(std.bytes.of_str(b.text), left + b.x, top + r.y, r.px, (r.face - REGULAR).to_u32(), track, r.alpha, b.from, b.to) { return false } }
+        }
+    }
+    true
+}
+priv fn ink_on(mut page: image.Image, text: str, x: f32, y: f32, px: f32, face: u8, alpha: f32) needs { bitchord.ink.Ink } {
+    let (w, h) = (page.w, page.h)
+    let _ = bitchord.ink.Ink.draw(mut page.pixels, w, h, std.bytes.of_str(text), x, y, px, (face - REGULAR).to_u32(), 0.0, 0xFFFFFF, alpha)
+}
+priv fn cover_on(mut page: image.Image, cover: image.Image, x: f32, y: f32, side: f32, radius: f32) needs { bitchord.ink.Ink } {
+    let (w, h) = (page.w, page.h)
+    bitchord.ink.Ink.box(mut page.pixels, w, h, x, y, side, side, radius, 0.0, 0xFFFFFF, 1.0, cover.pixels, cover.w)
+}
+
+// What goes on between two frames.
+
+/// The lyrics that were picked from are gone, or the preview goes on.
+fn pass_verse(mut s: State, now: i64) {
+    if s.card.picking && s.card.about != s.lyrics_key() { s.card.picking = false; s.card.picks = [] }
+    if !s.card.sheet { return }
+    s.card.t += std.num.clamp(now - s.card.last, 0, 200)
+    s.card.last = now
+    if s.card.making is .None && s.card.t > s.card.verse.ms + PREVIEW_REST { s.card.t = 0 }
+}
+
+/// Milliseconds until it wants to go on, and 0 for not at all.
+fn tend_verse(mut s: State, host: u64) -> i64 needs { bitchord.audio.Player, bitchord.ink.Ink, bitchord.ink.Reel, bitchord.net.Net, std.sys.Fs, ui.WindowHost } {
+    if s.card.shut { s.card.shut = false; bitchord.ink.Reel.close() }
+    if !s.card.sheet || host == 0 { return 0 }
+    if s.card.stale {
+        s.card.stale = false
+        if !compose(mut s) { s.say("That card couldn't be made"); close_verse(mut s); return 0 }
+        s.gallery.release(s.card.preview)
+        s.card.preview = ui.ImageId.none()
+    }
+    let moves = s.card.film && s.card.verse.ms > 0
+    if moves || s.card.preview.is_none() {
+        let (w, h) = (s.card.w / PREVIEW_BY, s.card.h / PREVIEW_BY)
+        let small = image.Image { w, h, pixels: Vec.filled((w * h * 4).to_u64(), 0u8) }
+        if bitchord.ink.Reel.look(if moves { std.num.min(s.card.t, s.card.verse.ms) } else { -1 }, PREVIEW_BY, mut small.pixels) {
+            if s.card.preview.is_none() { s.card.preview = put(host, small) } else { redraw(host, s.card.preview, small) }
+        }
+    }
+    further(mut s)
+    if moves || s.card.making is .Some(_) { PREVIEW_MS } else { 0 }
+}
+/// Gets what is to be kept or handed on a little further.
+fn further(mut s: State) needs { bitchord.audio.Player, bitchord.ink.Reel, bitchord.net.Net, std.sys.Fs } {
+    tend_sound(mut s)
+    if s.card.sheet { if s.card.making is .Some(keeps) { make_verse(mut s, keeps) } }
+}
+/// Gets the sound of the picked lines, once all of the song is here.
+priv fn tend_sound(mut s: State) needs { bitchord.audio.Player } {
+    if s.card.sound == .Coming {
+        let n = bitchord.audio.Player.cut_ready()
+        if n < 0 { return }
+        // It may be for a card that was closed.
+        let whose = s.card.sheet && n == wants(s.card.verse)
+        s.card.pcm = if whose { Vec.filled(n.to_u64(), 0.0f32) } else { [] }
+        bitchord.audio.Player.cut_take(mut s.card.pcm)
+        s.card.sound = if whose { .Here } else { .Wanted }
+    }
+    if !s.card.sheet || s.card.sound != .Wanted || !s.card.film || s.card.verse.ms == 0 { return }
+    let stream: u32 = 0
+    if s.card.path.is_empty() {
+        // Of a song from the network there is only what the player has of it.
+        if s.song() != .Some(s.card.song) { s.card.sound = .Gone; return }
+        if !s.live.loaded || bitchord.audio.Player.want(s.live.stream) >= 0 { return }
+        stream = s.live.stream
+    }
+    s.card.sound = if bitchord.audio.Player.cut(std.bytes.of_str(s.card.path), stream, s.card.verse.spans) { .Coming } else { .Gone }
+}
+/// How many samples there are to a film.
+priv fn wants(v: bitchord.verse.Verse) -> i64 {
+    let n: i64 = 0
+    let i: u64 = 0
+    while i + 1 < v.spans.len() { n += (v.spans[i + 1] - v.spans[i]) * 48 * 2; i += 2 }
+    n
+}
+
+priv fn make_verse(mut s: State, keeps: bool) needs { bitchord.ink.Reel, bitchord.net.Net, std.sys.Fs } {
+    let moves = s.card.film && s.card.verse.ms > 0
+    if s.card.made { pass_verse_on(mut s, keeps); return }
+    if !s.card.file.is_empty() {
+        let done = bitchord.ink.Reel.done()
+        if done >= 0 && done <= 100 { s.card.far = done; return }
+        if done == 101 { s.card.made = true; pass_verse_on(mut s, keeps); return }
+        s.card.file = ""
+        s.card.making = .None
+        s.card.stale = true
+        s.say("That film couldn't be made")
+        return
+    }
+    let file = beside(s, std.path.join("shared", "BitChord ${plain_name(s.card.title)}.${if moves { "mp4" } else { "png" }}"))
+    if !moves {
+        let page = image.Image { w: s.card.w, h: s.card.h, pixels: Vec.filled((s.card.w * s.card.h * 4).to_u64(), 0u8) }
+        let done = bitchord.ink.Reel.look(-1, 1, mut page.pixels) && (try { let png = image.png_encode(page)?; write_picture(file, png) } catch { _ => false })
+        if !done { s.card.making = .None; s.say("That picture couldn't be made"); return }
+        s.card.file = file
+        s.card.made = true
+        pass_verse_on(mut s, keeps)
+        return
+    }
+    // Its sound is on its way, and is worth a moment.
+    if (s.card.sound == .Coming || s.card.sound == .Wanted) && s.card.waited < SOUND_MS { s.card.waited += PREVIEW_MS; return }
+    if s.card.sound == .Here { let _ = bitchord.ink.Reel.sound(s.card.pcm) }
+    if write_picture(file, []) && bitchord.ink.Reel.start(std.bytes.of_str(file)) { s.card.file = file } else { s.card.making = .None; s.say("That film couldn't be made") }
+}
+/// A title as the name of a file.
+priv fn plain_name(title: str) -> str {
+    let out = title.clone()
+    for bad in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\t"] { out = std.text.join(out.split(bad), " ") }
+    let name = out[0..out.floor_char_boundary(80)].trim().clone()
+    if name.is_empty() { "Lyrics" } else { name }
+}
+priv fn pass_verse_on(mut s: State, keeps: bool) needs { bitchord.net.Net } {
+    s.card.making = .None
+    let film = s.card.film && s.card.verse.ms > 0
+    if bitchord.net.Net.hand(s.card.file, keeps) { if keeps { s.say(if s.handset { "Saved to your photos" } else { "Saved in Pictures, under BitChord" }) } }
+    else { s.say("That ${if film { "film" } else { "picture" }} couldn't be ${if keeps { "saved" } else { "shared" }}") }
+}
+/// What the button says while it is being made.
+fn State.verse_line(s: State) -> str { if s.card.far > 0 { "Making it… ${s.card.far}%" } else { "Making it…" } }

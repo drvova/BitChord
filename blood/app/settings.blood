@@ -22,7 +22,7 @@ pub const NAPS: [u64; 6] = [5, 15, 30, 45, 60, 90]
 priv fn bit(on: bool) -> str { if on { "1" } else { "0" } }
 /// The settings that came after the first ones, each by its name.
 fn State.save_more(s: State) -> str {
-    " speed=${(s.speed * 100.0).to_u64()} skip=${bit(s.skip)} fade=${s.fade} level=${bit(s.level)} lean=${bit(s.lean)} lean-mobile=${bit(s.lean_mobile)} history=${bit(s.keeps)} tell=${bit(s.tells)} light=${bit(s.light)} wide=${bit(s.wide)} updates=${bit(s.updates)} covers=${bit(s.film.on)} covers-mobile=${bit(s.film.mobile)} saves-wifi=${bit(s.away.wifi_only)}${if s.story.genres { "" } else { " genres=0" }}${if s.exact.on { " exact=1" } else { "" }}${if s.tongue.is_empty() { "" } else { " tongue=${s.tongue}" }}"
+    " speed=${(s.speed * 100.0).to_u64()} skip=${bit(s.skip)} fade=${s.fade} level=${bit(s.level)} lean=${bit(s.lean)} lean-mobile=${bit(s.lean_mobile)} history=${bit(s.keeps)} tell=${bit(s.tells)} light=${bit(s.light)} wide=${bit(s.wide)} updates=${bit(s.updates)} covers=${bit(s.film.on)} covers-mobile=${bit(s.film.mobile)} saves-wifi=${bit(s.away.wifi_only)}${if s.story.genres { "" } else { " genres=0" }}${if s.card.logo { "" } else { " card-logo=0" }}${if s.exact.on { " exact=1" } else { "" }}${if s.tongue.is_empty() { "" } else { " tongue=${s.tongue}" }}"
 }
 fn State.restore_more(mut s: State, saved: str) {
     for part in saved.trim().split(" ") {
@@ -44,6 +44,7 @@ fn State.restore_more(mut s: State, saved: str) {
             "saves-wifi" => s.away.wifi_only = n == 1
             "covers-mobile" => s.film.mobile = n == 1
             "genres" => s.story.genres = n != 0
+            "card-logo" => s.card.logo = n != 0
             "history" => s.keeps = n == 1
             "tell" => s.tells = n == 1
             "lean-mobile" => s.lean_mobile = n == 1

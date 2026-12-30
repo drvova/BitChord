@@ -67,7 +67,7 @@ priv fn replay(s: State, mut v: ui.View<Msg>, width: f32) {
         if r.sum.peak() is .Some(h) { v.col("peak", ui.Box { style: tile, pad: sides(16.0, 14.0) }) { mut v => words(mut v, "text", "You listen most around ${bitchord.replay.hour(h).lower()}", 15.0, MEDIUM, white(s, 0.9)) } }
         if r.sum.busiest() is .Some((day, ms)) { v.col("day", ui.Box { style: tile, pad: sides(16.0, 14.0) }) { mut v => words(mut v, "text", "Your biggest day was ${bitchord.replay.day(day)}, with ${bitchord.replay.heard(ms)}", 15.0, MEDIUM, white(s, 0.9)) } }
         gap(mut v, "a", 4.0)
-        wide_pill(s, mut v, "share", "Share my Replay", room, .RowOut, .Story { to: .Share { whole: true } })
+        wide_pill(s, mut v, "share", "Share my Replay", room, .Share, .Story { to: .Share { whole: true } })
         switch_row(s, mut v, "genres", "Look up genres", .RowTune, r.genres, .Story { to: .Genres })
         words(mut v, "note", "Counted on this device. Genres are asked of MusicBrainz, which is told an artist's name and nothing else.", 12.5, REGULAR, muted(s))
     }

@@ -13,6 +13,8 @@ priv struct Steer {
     again: Option<Way> = .None
     /// A control to go to as soon as it is there.
     want: ui.Id = ui.Id.none()
+    /// The line of the lyrics to bring into view when they are there to be picked from.
+    see: Option<u64> = .None
     /// On a television: where the focus was on each screen, to come back to.
     been: Vec<(str, ui.Id)> = []
     /// The focus is on the tabs.
@@ -121,7 +123,7 @@ priv fn screen(s: State) -> str {
     if s.import.sheet { return "import" }
     if s.room.sheet { return "party" }
     if s.signing == .Paste { return "sign in" }
-    if s.open { return if s.sheet { "outputs" } else if s.panel == .Queue { "queue" } else if s.panel == .Lyrics { "lyrics" } else { "player" } }
+    if s.open { return if s.sheet { "outputs" } else if s.panel == .Queue { "queue" } else if s.card.sheet { "card" } else if s.card.picking { "picking" } else if s.panel == .Lyrics { "lyrics" } else { "player" } }
     let n = s.online.opened.len()
     if n > 0 { "page $n ${s.online.opened[n - 1].title}" } else { "tab ${tab_name(s.tab)}${if s.tab == .Equalizer { " equalizer" } else if s.tab == .Settings { " settings" } else { "" }}" }
 }
@@ -148,6 +150,11 @@ priv fn scroll(mut s: State, mut scene: ui.Scene<Msg>, h: ui.engine.Hit, by: f32
 /// Follows the arrows pressed since the last frame. On a television the focus is also never nowhere:
 /// a new screen gets it back where it was, or at its top. True asks for a `Paint`.
 pub fn State.follow(mut s: State, mut scene: ui.Scene<Msg>) -> bool {
+    if s.steer.see is .Some(line) { if scene.rect_of(verse_id(line)) is .Some(at) {
+        s.steer.see = .None
+        let r = reach(scene)
+        for l in r.lists { if holds(l.at, at.x + 1.0, l.at.y + 1.0) { scroll(mut s, mut scene, l, at.y - l.at.y - l.at.h * 0.3); break } }
+    } }
     if s.steer.steps.len() == 0 && s.steer.again is .None && s.steer.want.is_none() && !s.tv { return false }
     let r = reach(scene)
     let at = spot(r, scene.focused())

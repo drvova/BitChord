@@ -1,0 +1,58 @@
+/// Lines of the lyrics on a card and in a film.
+namespace bitchord.app_tests
+
+/// Notes what is handed on.
+layer Handed(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(_url: str, _body: str, _who: str) -> u32 { 0 }
+    fn check(_id: u32) -> bitchord.net.Reply { .Failed }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+    fn hand(path: str, keep: bool) -> bool { note(at, "handed", "$keep $path"); true }
+}
+
+test "verse: lines are picked, laid out, and become a film with their sound, or a picture" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-verse")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        std.sys.Fs.write(std.path.join(at, "Ann - Sea.wav"), silence(30))?
+        std.sys.write_text(std.path.join(at, "Ann - Sea.lrc"), "[00:01.00]<00:01.00>We <00:01.30>fold\n[00:02.00]a wordthatisfartoolongforonerowofanycardwhateverthesizeofitslettersisgoingtobe\n[00:03.00]\n[00:10.00]and go\n")?
+        provide { bitchord.audio.Player, bitchord.ink.Ink, bitchord.ink.Reel, Alone, Handed(at.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            send(mut s, .Play { song: 0 })
+            assert s.lyrics.len() == 4
+            send(mut s, .Verse { to: .Begin { line: .Some(0) } })
+            assert s.card.picking && s.card.picks == [0]
+            // A blank line is nothing to share.
+            for line in [2u64, 3, 1, 3, 3] { send(mut s, .Verse { to: .Pick { line } }) }
+            assert s.card.picks == [0, 1, 3]
+            send(mut s, .Verse { to: .Lay })
+            assert s.card.sheet && !s.card.picking && s.card.verse.parts.len() == 4
+            if !bitchord.app.compose(mut s) { return }  // no typefaces here
+            assert s.card.w == 1080 && s.card.h == 1920
+            send(mut s, .Verse { to: .Tall { on: false } })
+            assert bitchord.app.compose(mut s) && s.card.w == 1080 && s.card.h < 1920 && s.card.h % 2 == 0
+            send(mut s, .Verse { to: .Make { keep: true } })
+            for _ in 0..2000 {
+                if s.card.making is .None { break }
+                bitchord.app.further(mut s)
+                std.sys.Clock.sleep(std.time.millis(5))
+            }
+            let film = std.path.join(at, "kept/shared/BitChord Sea.mp4")
+            assert s.card.made && noted(at, "handed") == "true $film"
+            // Its own sound is as long as the lines are.
+            assert std.f64.abs((bitchord.audio.load(false, film, 0.0) ?? 0.0) - s.card.verse.ms.to_f64() / 1000.0) < 0.1
+
+            send(mut s, .Verse { to: .Film { on: false } })
+            send(mut s, .Verse { to: .Make { keep: false } })
+            for _ in 0..3 { bitchord.app.further(mut s) }
+            assert noted(at, "handed") == "false ${std.path.join(at, "kept/shared/BitChord Sea.png")}"
+            let png = std.sys.Fs.read(std.path.join(at, "kept/shared/BitChord Sea.png"))?
+            assert png.len() > 10000 && png[1] == 'P'
+            send(mut s, .Verse { to: .Close })
+            assert !s.card.sheet && !s.card.film
+        }
+    }
+}

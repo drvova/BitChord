@@ -88,7 +88,9 @@ still the full one, and nothing here changes it.
   library and its playlists stand under it, with their covers. A song comes here whole before it plays, the next one ahead of time, so the equalizer, Automix and
   the rest work as with a file; the last gigabyte stays. Its lyrics come from the server too, and are asked for nowhere else. A song's menu downloads it into the folder *Server* of
   the music folder. The password isn't kept: Subsonic gets a salted hash of it, or takes an API key, and Jellyfin gives a token for it. Without https only a server at home. Its playlists
-  can't be changed from here, nothing that you play or like is told to the server, and WMA, APE and other kinds that the app can't play stay away. Tried against
+  can be made, renamed, sorted, filled and deleted here unless they are somebody else's, likes go both ways, and it hears what you play while the app remembers
+  that at all. What it can't be told now waits on the device until it is back. WMA, APE and other kinds that the app can't play come as an MP3 with
+  320 kbit/s, if the server can convert them: not all are set up to. Tried against
   Gonic 0.23; Jellyfin only against a stand-in written from its documentation.
 - Playing on a speaker of the network that speaks DLNA, from the player's output button. It fetches what would be heard
   here, so mixes, equalizer and online songs all go there, and its volume is the slider's. It is a few seconds behind:
@@ -135,6 +137,9 @@ still the full one, and nothing here changes it.
   [All your devices together](#all-your-devices-together).
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
 - An equalizer: a pad to pull the sound warmer or brighter, or seven sliders with BitChord's presets; and the balance between left and right.
+- A parametric equalizer beside those: up to 20 filters, each a bell, a shelf, a pass or a notch, dragged on a graph of what they do together or set by number.
+  The preamp makes room by itself, or is yours to set. Curves are kept by name, and *Import filters* reads the text of Equalizer APO, Room EQ Wizard and AutoEq,
+  as *Export as a file* writes it. Filters for one side only, all-pass filters and graphic curves in such a file are left out, and it says how many.
 - Sound tuned for your headphones: *Settings, Equalizer, Tune for my headphones* looks a model up in
   [AutoEq](https://github.com/jaakkopasanen/AutoEq)'s list of several thousand, and puts the correction measured for it under your own equalizer. The list and
   the ten filters of your model come from GitHub, once; after that it needs no network. AutoEq's results are MIT, copyright (c) 2018-2022 Jaakko Pasanen.

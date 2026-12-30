@@ -438,6 +438,7 @@ Połączono. Utwory są już w drodze
 Znaleziono na serwerze: {}
 Na Twoim serwerze
 jego serwer nie jest już połączony
+serwer nie przetwarza go na nic, co aplikacja umie odtworzyć
 serwer nie odpowiada
 jest za duży
 Z Twojego serwera
@@ -445,6 +446,9 @@ Połącz
 Jego utwory i playlisty trafią do Twojej biblioteki, a każdy utwór pobiera się tutaj przed odtworzeniem. Hasło jest wysyłane na serwer raz i nie jest przechowywane. Bez https tylko dla serwera w domu.
 Dla Navidrome, Gonic, Airsonic, Ampache i innych obsługujących Subsonic. Ich utwory i playlisty trafią do Twojej biblioteki, a każdy utwór pobiera się tutaj przed odtworzeniem. Jeśli serwer dał Ci klucz API, zostaw nazwę pustą. Bez https tylko dla serwera w domu.
 Hasło
+Serwer nie odpowiada. Dowie się, gdy wróci
+Utwórz na Jellyfin
+Utwórz na Subsonic
 #ffffff
 Utwory na miejscu: {} z {}
 Przeglądanie {}…
@@ -511,6 +515,7 @@ Wył., utwory łączą się bez przerwy
 Dodaj do playlisty
 Usunąć {}?
 Jest tylko na tym urządzeniu.
+Zniknie też z serwera, wszędzie.
 Zniknie też z YouTube Music, wszędzie.
 Wyłącznik czasowy
 To, co słyszysz
@@ -599,6 +604,50 @@ Muzyka ucichnie po tym utworze
 Wyłącznik czasowy wyłączony
 Nie można odtworzyć {}
 Wyłącznik czasowy: dobranoc
+Nie można zapisać equalizera
+{} Hz
+Poproszę trzy liczby
+Maksymalna liczba krzywych: {}
+Equalizer BitChord
+Używane filtry: {}. Pominięte: {}, bo aplikacja ich nie obsługuje
+Używany jest 1 filtr
+Używane filtry: {}
+Rodzaj filtra
+Importuj filtry
+Tekst z Equalizer APO, Room EQ Wizard lub AutoEq
+Podbija lub tnie wokół jednego miejsca
+Podbija lub tnie wszystko poniżej
+Podbija lub tnie wszystko powyżej
+Usuwa to, co niżej
+Usuwa to, co wyżej
+Wycina jeden ton, np. przydźwięk
+Liczbowo
+Częstotliwość w hercach, wzmocnienie w decybelach i Q: im wyższe, tym węższy filtr.
+Częstotliwość
+Wzmocnienie
+Ustaw
+Zapisz tę krzywą
+Pod zajętą nazwą zastąpi tamtą.
+Zapisz
+FILTRY
+Nie ma jeszcze żadnego filtra. Dodaj go plusem.
+Wybierz filtr po numerze.
+Przeciągnij punkt: w bok zmienia częstotliwość, w górę lub w dół wzmocnienie.
+PRZEDWZMACNIACZ
+Automatycznie
+Teraz
+Przedwzmacniacz
+Ścisza wszystko o tyle, o ile filtry podbijają, aby nic nie było przesterowane.
+TWOJE KRZYWE
+Zacznij od nowa
+Pliki to tekst używany przez Equalizer APO, Room EQ Wizard i AutoEq.
+TEN FILTR
+Rodzaj
+Usuń ten filtr
+Im wyższe Q, tym węższy filtr.
+Dodaj filtr
+Filtr {}
+Krzywa filtrów
 To nie jest adres serwera
 Liczba liter i cyfr w kodzie: {}
 Zajęte. Spróbuj ponownie.
@@ -781,7 +830,6 @@ przesłuchane minuty · {}
 Udostępnij
 Udostępnij kartę
 Tworzenie…
-Zapisz
 EKRAN BLOKADY
 Odtwarzacz na ekranie blokady
 Zezwól w systemie
@@ -792,6 +840,7 @@ Odtwarzacz stoi nad ekranem blokady telefonu, a jego PIN i odcisk palca działaj
 LISTA
 Dynamiczny
 Ręczny
+Parametryczny
 BARWA
 Nachylenie
 Kontur
@@ -874,6 +923,8 @@ Pomiń
 To samo dla pozostałych
 Zatrzymaj wysyłanie
 Wyślij na serwer
+Ukryj
+Pokaż
 Więcej tekstu nie zmieści się na karcie
 Nie udało się utworzyć karty
 Nie udało się utworzyć filmu
@@ -913,7 +964,6 @@ Loguje on do Twojego konta Google, więc nie dawaj go nikomu. BitChord trzyma go
 Zaloguj się na music.youtube.com w przeglądarce.
 Naciśnij F12, wybierz Sieć i odśwież stronę.
 Wybierz pierwsze żądanie i skopiuj wartość jego nagłówka Cookie.
-Ukryj
 Odczytywanie playlisty
 Wyszukiwanie {} z {} utworów w YouTube Music
 Odczytywanie utworów
@@ -1076,4 +1126,13 @@ Serwer nie odpowiada
 Ten serwer nie rozumie zapytania
 Certyfikatu serwera nie można uznać za zaufany
 Serwer wymaga klucza API: zostaw nazwę pustą i podaj klucz jako hasło
+Serwer na to nie pozwala
+Nie ma tego już na serwerze
+Serwer nie mógł tego zrobić
+Dzwonowy
+Półkowy dolny
+Półkowy górny
+Dolnoprzepustowy
+Górnoprzepustowy
+Notch
 "#

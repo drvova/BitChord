@@ -438,6 +438,7 @@ Verbunden. Seine Songs sind unterwegs
 {} auf dem Server gefunden
 Auf deinem Server
 sein Server ist nicht mehr verbunden
+der Server wandelt ihn nicht in etwas um, das die App abspielen kann
 der Server antwortet nicht
 er ist zu groß
 Von deinem Server
@@ -445,6 +446,9 @@ Verbinden
 Seine Songs und Playlists kommen in deine Bibliothek, jeder Song wird vor dem Abspielen geladen. Dein Passwort geht einmal an den Server und wird nicht gespeichert. Ohne https nur für einen Server zu Hause.
 Für Navidrome, Gonic, Airsonic, Ampache und andere, die Subsonic sprechen. Seine Songs und Playlists kommen in deine Bibliothek, jeder Song wird vor dem Abspielen geladen. Hast du einen API-Schlüssel bekommen, lass den Namen leer. Ohne https nur für einen Server zu Hause.
 Passwort
+Der Server antwortet nicht. Er erfährt es, sobald er wieder da ist
+Auf Jellyfin erstellen
+Auf Subsonic erstellen
 #ffffff
 {} von {} Songs sind da
 {} wird durchgesehen…
@@ -511,6 +515,7 @@ Aus, Songs folgen ohne Pause
 Zur Playlist hinzufügen
 {} löschen?
 Ist nur auf diesem Gerät.
+Wird auch vom Server gelöscht, überall.
 Wird auch aus YouTube Music gelöscht, überall.
 Sleep-Timer
 Was du hörst
@@ -599,6 +604,50 @@ Musik stoppt nach diesem Song
 Sleep-Timer ist aus
 {} kann nicht abgespielt werden
 Sleep-Timer: gute Nacht
+Equalizer kann nicht gespeichert werden
+{} Hz
+Bitte drei Zahlen
+Höchstens {} Kurven
+BitChord-Equalizer
+Aktive Filter: {}. Ausgelassen: {}, die die App nicht anwenden kann
+1 Filter ist aktiv
+{} Filter sind aktiv
+Filtertyp
+Filter importieren
+Text aus Equalizer APO, Room EQ Wizard oder AutoEq
+Hebt oder senkt um eine Stelle herum
+Hebt oder senkt alles darunter
+Hebt oder senkt alles darüber
+Entfernt, was tiefer liegt
+Entfernt, was höher liegt
+Entfernt einen einzelnen Ton, etwa ein Brummen
+Per Zahl
+Die Frequenz in Hertz, der Gain in Dezibel und Q: Je höher, desto schmaler der Filter.
+Frequenz
+Verstärkung
+Übernehmen
+Diese Kurve speichern
+Ein bereits vergebener Name ersetzt die alte Kurve.
+Speichern
+FILTER
+Noch kein Filter vorhanden. Füge mit dem Plus einen hinzu.
+Wähle einen Filter über seine Nummer.
+Zieh einen Punkt: seitwärts für die Frequenz, nach oben oder unten für den Gain.
+PREAMP
+Automatisch
+Aktuell
+Preamp
+Macht alles um so viel leiser, wie die Filter anheben, damit nichts verzerrt.
+DEINE KURVEN
+Zurücksetzen
+Die Dateien enthalten den Text, den Equalizer APO, Room EQ Wizard und AutoEq verwenden.
+DIESER FILTER
+Typ
+Diesen Filter entfernen
+Je höher Q, desto schmaler der Filter.
+Filter hinzufügen
+Filter {}
+Die Kurve der Filter
 Das ist keine Serveradresse
 Ein Code hat {} Buchstaben und Ziffern
 Beschäftigt. Versuch es erneut.
@@ -781,7 +830,6 @@ Minuten gehört · {}
 Teilen
 Karte teilen
 Wird erstellt…
-Speichern
 SPERRBILDSCHIRM
 Player über dem Sperrbildschirm
 Im System erlauben
@@ -792,6 +840,7 @@ Der Player liegt über dem Sperrbildschirm des Handys, PIN und Fingerabdruck ble
 LISTE
 Dynamisch
 Manuell
+Parametrisch
 KLANG
 Neigung
 Kontur
@@ -874,6 +923,8 @@ Beide behalten
 Für die anderen ebenso
 Upload stoppen
 Auf deinen Server laden
+Ausblenden
+Anzeigen
 Mehr Text passt nicht auf eine Karte
 Karte konnte nicht erstellt werden
 Film konnte nicht erstellt werden
@@ -913,7 +964,6 @@ Er meldet in deinem Google-Konto an, gib ihn also niemandem. BitChord behält ih
 Melde dich im Browser bei music.youtube.com an.
 Drücke F12, wähle Netzwerk und lade die Seite neu.
 Wähle die erste Anfrage und kopiere den Wert ihres Cookie-Headers.
-Ausblenden
 Playlist wird gelesen
 Suche {} von {} Songs auf YouTube Music
 Songs werden gelesen
@@ -1076,4 +1126,13 @@ Der Server antwortet nicht
 Dieser Server versteht die Anfrage nicht
 Dem Zertifikat des Servers ist nicht zu trauen
 Der Server will einen API-Schlüssel: Lass den Namen leer und gib den Schlüssel als Passwort ein
+Der Server erlaubt das nicht
+Es ist nicht mehr auf dem Server
+Der Server konnte das nicht ausführen
+Glocke
+Low-Shelf
+High-Shelf
+Tiefpass
+Hochpass
+Notch
 "#

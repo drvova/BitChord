@@ -1336,7 +1336,7 @@ priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
         tuned_part(s, mut v, card)
         let strength: f32 = if s.eq_on { 1.0 } else { 0.38 }
         tone_ways(s, mut v, inner)
-        if s.tone.pad { tone_pad(s, mut v, inner, ui.Style { opacity: strength, ..card }) } else { by_hand(s, mut v, inner, ui.Style { opacity: strength, ..card }) }
+        if s.tone.own { shape_part(s, mut v, inner, ui.Style { opacity: strength, ..card }) } else if s.tone.pad { tone_pad(s, mut v, inner, ui.Style { opacity: strength, ..card }) } else { by_hand(s, mut v, inner, ui.Style { opacity: strength, ..card }) }
         balance(s, mut v, inner, ui.Style { opacity: strength, ..card })
         gap(mut v, "end", clearance(s))
     }

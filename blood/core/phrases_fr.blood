@@ -438,6 +438,7 @@ Connecté. Ses titres arrivent
 {} trouvés sur le serveur
 Sur votre serveur
 son serveur n'est plus connecté
+le serveur ne le convertit pas en un format que l'app peut lire
 le serveur ne répond pas
 il est trop volumineux
 De votre serveur
@@ -445,6 +446,9 @@ Connecter
 Ses titres et ses playlists rejoignent votre bibliothèque, et chaque titre est rapatrié avant lecture. Votre mot de passe est envoyé une seule fois au serveur et n'est pas conservé. Sans https uniquement pour un serveur à la maison.
 Pour Navidrome, Gonic, Airsonic, Ampache et les autres compatibles Subsonic. Ses titres et ses playlists rejoignent votre bibliothèque, et chaque titre est rapatrié avant lecture. S'il vous a donné une clé d'API, laissez le nom vide. Sans https uniquement pour un serveur à la maison.
 Mot de passe
+Le serveur ne répond pas. Il sera informé à son retour
+Créer sur Jellyfin
+Créer sur Subsonic
 #ffffff
 {} titres sur {} sont ici
 Examen de {}…
@@ -511,6 +515,7 @@ Non, les titres s'enchaînent sans blanc
 Ajouter à la playlist
 Supprimer {} ?
 Présent uniquement sur cet appareil.
+Elle est aussi supprimée du serveur, partout.
 Supprimé aussi de YouTube Music, partout.
 Minuteur de veille
 Ce que vous entendez
@@ -599,6 +604,50 @@ La musique s'arrêtera après ce morceau
 Minuteur de veille désactivé
 Impossible de lire {}
 Minuteur de veille : bonne nuit
+Impossible d'enregistrer l'égaliseur
+{} Hz
+Trois nombres, s'il vous plaît
+{} courbes au maximum
+Égaliseur BitChord
+Filtres utilisés : {}. Ignorés : {}, que l'app ne sait pas appliquer
+1 filtre utilisé
+{} filtres utilisés
+Type de filtre
+Importer des filtres
+Texte issu d'Equalizer APO, Room EQ Wizard ou AutoEq
+Accentue ou atténue autour d'un point
+Accentue ou atténue tout ce qui est en dessous
+Accentue ou atténue tout ce qui est au-dessus
+Supprime ce qui est plus grave
+Supprime ce qui est plus aigu
+Supprime une seule fréquence, comme un bourdonnement
+Par valeurs
+La fréquence en hertz, le gain en décibels et Q : plus il est élevé, plus le filtre est étroit.
+Fréquence
+Gain
+Appliquer
+Enregistrer cette courbe
+Sous un nom déjà pris, elle remplace l'ancienne.
+Enregistrer
+FILTRES
+Il n'y a pas encore de filtre. Ajoutez-en un avec le plus.
+Choisissez un filtre par son numéro.
+Faites glisser un point : sur les côtés pour la fréquence, vers le haut ou le bas pour le gain.
+PRÉAMPLI
+Automatique
+Actuel
+Préampli
+Baisse l'ensemble d'autant que les filtres amplifient, pour éviter toute distorsion.
+VOS COURBES
+Réinitialiser
+Les fichiers sont au format texte qu'utilisent Equalizer APO, Room EQ Wizard et AutoEq.
+CE FILTRE
+Type
+Retirer ce filtre
+Plus Q est élevé, plus le filtre est étroit.
+Ajouter un filtre
+Filtre {}
+La courbe des filtres
 Ce n'est pas l'adresse d'un serveur
 Un code compte {} lettres et chiffres
 Occupé. Réessayez.
@@ -781,7 +830,6 @@ minutes écoutées · {}
 Partager ceci
 Partager cette carte
 Création…
-Enregistrer
 ÉCRAN DE VERROUILLAGE
 Lecteur sur l'écran verrouillé
 Autoriser dans le système
@@ -792,6 +840,7 @@ Le lecteur se place par-dessus l'écran de verrouillage du téléphone, dont le 
 LISTE
 Dynamique
 Manuel
+Paramétrique
 TONALITÉ
 Inclinaison
 Contour
@@ -874,6 +923,8 @@ Ignorer
 Pareil pour les autres
 Arrêter l'envoi
 Envoyer sur votre serveur
+Masquer
+Afficher
 Une carte ne peut contenir plus de texte
 Impossible de créer la carte
 Impossible de créer le film
@@ -913,7 +964,6 @@ Il donne accès à votre compte Google : ne le communiquez à personne. BitChord
 Connectez-vous à music.youtube.com dans votre navigateur.
 Appuyez sur F12, choisissez Réseau et rechargez la page.
 Choisissez la première requête et copiez la valeur de son en-tête Cookie.
-Masquer
 Lecture de la playlist
 Recherche de {} titres sur {} sur YouTube Music
 Lecture des titres
@@ -1076,4 +1126,13 @@ Le serveur ne répond pas
 Ce serveur ne comprend pas ce qu'on lui demande
 Le certificat du serveur n'est pas fiable
 Le serveur demande une clé d'API : laissez le nom vide et saisissez la clé comme mot de passe
+Le serveur ne le permet pas
+Ce n'est plus sur le serveur
+Le serveur n'a pas pu le faire
+Cloche
+Plateau grave
+Plateau aigu
+Passe-bas
+Passe-haut
+Coupe-bande
 "#

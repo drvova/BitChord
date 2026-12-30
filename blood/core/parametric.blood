@@ -1,0 +1,224 @@
+/// An equalizer of filters that one sets freely: what kind, where, how much and how wide. It reads and writes the text that
+/// Equalizer APO, Room EQ Wizard and AutoEq use for them.
+namespace bitchord.parametric
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Bell, LowShelf, HighShelf, LowPass, HighPass, Notch }
+pub const KINDS: [Kind; 6] = [.Bell, .LowShelf, .HighShelf, .HighPass, .LowPass, .Notch]
+pub fn Kind.name(k: Kind) -> str { match k { .Bell => "Bell", .LowShelf => "Low shelf", .HighShelf => "High shelf", .LowPass => "Low pass", .HighPass => "High pass", .Notch => "Notch" } }
+/// The others only cut, as steeply as they are narrow.
+pub fn Kind.lifts(k: Kind) -> bool { k == .Bell || k == .LowShelf || k == .HighShelf }
+
+@derive(Copy, Eq, Show)
+pub struct Band {
+    pub on: bool = true
+    pub kind: Kind = .Bell
+    pub hz: f32 = 1000.0
+    pub gain_db: f32 = 0.0
+    pub q: f32 = 1.0
+}
+@derive(Eq, Show)
+pub struct Shape {
+    pub bands: Vec<Band> = []
+    /// Set by hand, or as much as the filters need so that nothing gets louder than it was.
+    pub preamp_db: Option<f32> = .None
+}
+
+/// As many as the player has room for.
+pub const MOST: u64 = 20
+/// What a file may ask for. What is set by hand stays well inside.
+priv const LEAST_HZ: f32 = 10.0
+priv const MOST_HZ: f32 = 22000.0
+priv const MOST_DB: f32 = 40.0
+priv const LEAST_Q: f32 = 0.05
+priv const MOST_Q: f32 = 40.0
+pub const STEEP: f32 = 0.707
+
+pub fn Band.kept(b: Band) -> Band {
+    Band { hz: std.f32.clamp(b.hz, LEAST_HZ, MOST_HZ), gain_db: std.f32.clamp(b.gain_db, -MOST_DB, MOST_DB), q: std.f32.clamp(b.q, LEAST_Q, MOST_Q), ..b }
+}
+/// Whether it changes anything.
+pub fn Band.heard(b: Band) -> bool { b.on && (!b.kind.lifts() || std.f32.abs(b.gain_db) >= 0.01) }
+pub fn Shape.heard(s: Shape) -> bool { for b in s.bands { if b.heard() { return true } }; (s.preamp_db ?? 0.0) != 0.0 }
+
+/// The filter that runs, `[b0, b1, b2, a1, a2]`.
+pub fn Band.filter(b: Band, rate: f64) -> [f64; 5] {
+    if !b.heard() { return [1.0, 0.0, 0.0, 0.0, 0.0] }
+    match b.kind {
+        .Bell => return bitchord.eq.exact(bitchord.eq.FilterSlot { kind: .Bell, hz: b.hz }, b.gain_db, b.q, rate)
+        .LowShelf => return bitchord.eq.exact(bitchord.eq.FilterSlot { kind: .LowShelf, hz: b.hz }, b.gain_db, b.q, rate)
+        .HighShelf => return bitchord.eq.exact(bitchord.eq.FilterSlot { kind: .HighShelf, hz: b.hz }, b.gain_db, b.q, rate)
+        _ => ()
+    }
+    let w = 2.0 * std.f64.PI * b.hz.to_f64() / rate
+    let cos = std.f64.cos(w)
+    let alpha = std.f64.sin(w) / (2.0 * b.q.to_f64())
+    let a0 = 1.0 + alpha
+    let (b0, b1) = match b.kind { .LowPass => ((1.0 - cos) / 2.0, 1.0 - cos), .HighPass => ((1.0 + cos) / 2.0, -1.0 - cos), _ => (1.0f64, -2.0 * cos) }
+    [b0 / a0, b1 / a0, b0 / a0, -2.0 * cos / a0, (1.0 - alpha) / a0]
+}
+/// All of them, as many as there is room for.
+pub fn Shape.filters(s: Shape, rate: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0..MOST {
+        let f: [f64; 5] = if i < s.bands.len() { s.bands[i].filter(rate) } else { [1.0, 0.0, 0.0, 0.0, 0.0] }
+        for c in f { out.push(c) }
+    }
+    out
+}
+
+/// What the running filters do at each of `at`, in decibels and without the preamp. A cut without a bottom ends at -120.
+pub fn Shape.response(s: Shape, at: Vec<f32>, rate: f64) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let all: Vec<[f64; 5]> = []
+    for b in s.bands { if b.heard() { all.push(b.filter(rate)) } }
+    for hz in at {
+        let w = 2.0 * std.f64.PI * hz.to_f64() / rate
+        let (c1, s1, c2, s2) = (std.f64.cos(w), std.f64.sin(w), std.f64.cos(2.0 * w), std.f64.sin(2.0 * w))
+        let db = 0.0
+        for f in all {
+            let (tr, ti) = (f[0] + f[1] * c1 + f[2] * c2, f[1] * s1 + f[2] * s2)
+            let (br, bi) = (1.0 + f[3] * c1 + f[4] * c2, f[3] * s1 + f[4] * s2)
+            let power = (tr * tr + ti * ti) / std.num.max(br * br + bi * bi, 1e-300)
+            db += 10.0 * std.f64.log10(std.num.max(power, 1e-12))
+        }
+        out.push(db.to_f32())
+    }
+    out
+}
+
+/// Where in hearing a frequency is, 0 at 20 Hz and 1 at 20 kHz, and back.
+pub fn place(hz: f32) -> f32 { (std.f64.log10(hz.to_f64() / 20.0) / 3.0).to_f32() }
+pub fn hertz(place: f32) -> f32 { (20.0 * std.f64.pow(1000.0, place.to_f64())).to_f32() }
+
+/// The preamp that is in use.
+pub fn Shape.preamp(s: Shape, rate: f64) -> f32 {
+    if s.preamp_db is .Some(x) { return x }
+    let at: Vec<f32> = []
+    for i in 0..128 { at.push(hertz(i.to_f32() / 127.0)) }
+    // A narrow one falls between those.
+    for b in s.bands { if b.heard() { at.push(b.hz) } }
+    let peak: f32 = 0.0
+    for x in s.response(at, rate) { if x > peak { peak = x } }
+    -peak
+}
+
+priv const AUTOMATIC: str = "# Preamp by itself"
+
+/// "ON PK Fc 105 Hz Gain 6.5 dB Q 0.7" for each, as Equalizer APO wants it.
+pub fn Shape.text(s: Shape, rate: f64) -> str {
+    let out = "Preamp: ${decimal(s.preamp(rate), 2)} dB\n"
+    if s.preamp_db is .None { out.push("$AUTOMATIC\n") }
+    for i in 0..s.bands.len() {
+        let b = s.bands[i]
+        let (short, gain) = match b.kind {
+            .Bell => ("PK", true), .LowShelf => ("LSC", true), .HighShelf => ("HSC", true)
+            .LowPass => ("LPQ", false), .HighPass => ("HPQ", false), .Notch => ("NO", false)
+        }
+        out.push("Filter ${i + 1}: ${if b.on { "ON" } else { "OFF" }} $short Fc ${decimal(b.hz, 1)} Hz${if gain { " Gain ${decimal(b.gain_db, 2)} dB" } else { "" }} Q ${decimal(b.q, 3)}\n")
+    }
+    out
+}
+
+/// What such a text says, and how much of it was left out: what is for one side only, other kinds, and more filters than fit.
+/// None when there is no filter in it.
+pub fn read(text: str) -> Option<(Shape, u64)> {
+    let out = Shape {}
+    let left: u64 = 0
+    let automatic = false
+    let sum: f32 = 0.0
+    let begun = false
+    let both = true
+    for line in text.replace("\r", "\n").replace("\t", " ").split("\n") {
+        if line.trim() == AUTOMATIC { automatic = true }
+        let w: Vec<str> = []
+        for x in line.trim().split(" ") { if !x.is_empty() { w.push(x.clone()) } }
+        if w.len() == 0 || w[0].starts_with("#") { continue }
+        let what = w[0].lower()
+        if what == "channel:" { both = w.len() > 1 && (w[1].lower() == "all" || (line.contains(" L") && line.contains(" R"))); continue }
+        if what == "preamp:" {
+            let .Some(db) = number(if w.len() > 1 { w[1] } else { "" }, false) else { left += 1; continue }
+            if both { sum += db; begun = true } else { left += 1 }
+            continue
+        }
+        if !what.starts_with("filter") {
+            for x in ["graphiceq:", "copy:", "delay:", "convolution:", "include:"] { if what == x { left += 1 } }
+            continue
+        }
+        // "Filter 1: ON PK" and "Filter: ON PK", or in tables "Filter  1:  ON  None".
+        let at: u64 = 0
+        while at < w.len() && w[at] != "ON" && w[at] != "OFF" { at += 1 }
+        if at + 1 >= w.len() || w[at + 1] == "None" { continue }
+        let .Some(b) = band(w[at + 1], w[at + 2..w.len()].to_vec(), w[at] == "ON") else { left += 1; continue }
+        if !both || out.bands.len() == MOST { left += 1; continue }
+        out.bands.push(b)
+    }
+    if out.bands.len() == 0 { return .None }
+    if begun && !automatic { out.preamp_db = .Some(std.f32.clamp(sum, -MOST_DB, 20.0)) }
+    .Some((out, left))
+}
+priv fn band(short: str, words: Vec<str>, on: bool) -> Option<Band> {
+    let (kind, corner): (Kind, bool) = match short {
+        "PK" | "PEQ" | "Modal" => (.Bell, false)
+        "LSC" | "LSQ" => (.LowShelf, false)
+        "HSC" | "HSQ" => (.HighShelf, false)
+        "LS" => (.LowShelf, true)
+        "HS" => (.HighShelf, true)
+        "LP" | "LPQ" => (.LowPass, false)
+        "HP" | "HPQ" => (.HighPass, false)
+        "NO" => (.Notch, false)
+        _ => return .None
+    }
+    let hz: f32 = 0.0
+    let gain: f32 = 0.0
+    let q: f32 = 0.0
+    // How steep a shelf is: 1 is 12 dB for an octave.
+    let slope: f32 = 0.9
+    for i in 0..words.len() {
+        if i + 1 >= words.len() { break }
+        let next = words[i + 1]
+        match words[i] {
+            "Fc" => hz = number(next, true) ?? return .None
+            "Gain" => gain = number(next, false) ?? return .None
+            "Q" => q = number(next, false) ?? return .None
+            "Oct" => { let wide = number(next, false) ?? return .None; if wide > 0.0 { q = (1.0 / (std.f64.exp(0.34657359 * wide.to_f64()) - std.f64.exp(-0.34657359 * wide.to_f64()))).to_f32() } }
+            _ => if i == 0 && next == "dB" { slope = std.f32.clamp((number(words[0], false) ?? return .None) / 12.0, 0.1, 2.0) }
+        }
+    }
+    if hz < LEAST_HZ || hz > MOST_HZ || std.f32.abs(gain) > MOST_DB { return .None }
+    if q == 0.0 {
+        q = match kind { .Bell => return .None, .LowPass | .HighPass => STEEP, .Notch => 30.0, _ => shelf_q(gain, slope) }
+        // Those without a Q are named by where the shelf ends, and not by its middle.
+        if corner {
+            let to_middle = std.f64.pow(10.0, std.f32.abs(gain).to_f64() / 80.0 / slope.to_f64()).to_f32()
+            hz = if kind == .LowShelf { hz * to_middle } else { hz / to_middle }
+        }
+    }
+    if q < 0.0 { return .None }
+    .Some(Band { on, kind, hz, gain_db: gain, q }.kept())
+}
+priv fn shelf_q(gain: f32, slope: f32) -> f32 {
+    let a = std.f64.pow(10.0, gain.to_f64() / 40.0)
+    let x = (a + 1.0 / a) * (1.0 / slope.to_f64() - 1.0) + 2.0
+    if x <= 0.01 { 10.0 } else { (1.0 / std.f64.sqrt(x)).to_f32() }
+}
+/// Also "41,2", as some countries write it, and for `large` ones "1,200".
+pub fn number(text: str, large: bool) -> Option<f32> {
+    let t = text.replace("\u{2212}", "-")
+    if t.contains(",") {
+        let cut = t.rfind(",") ?? 0
+        t = if t.contains(".") || (large && t.len() - cut == 4) { t.replace(",", "") } else { t.replace(",", ".") }
+    }
+    let x = std.num.parse_f64(t) ?? return .None
+    if x > -1e6 && x < 1e6 { .Some(x.to_f32()) } else { .None }
+}
+/// With at most that many places, and no zeros at the end: "105", "-6.35".
+pub fn decimal(x: f32, places: u64) -> str {
+    let scale: u64 = 1
+    for _ in 0..places { scale *= 10 }
+    let n = std.f64.round(std.f64.abs(x.to_f64()) * scale.to_f64()).to_u64()
+    let rest = "${n % scale}"
+    while rest.len() < places { rest = "0$rest" }
+    while rest.ends_with("0") { rest = rest[0..rest.len() - 1].clone() }
+    "${if x < 0.0 && n > 0 { "-" } else { "" }}${n / scale}${if rest.is_empty() || places == 0 { "" } else { ".$rest" }}"
+}

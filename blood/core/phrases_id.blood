@@ -438,6 +438,7 @@ Tersambung. Lagunya sedang dalam perjalanan
 Menemukan {} di server
 Di Server Anda
 servernya tidak tersambung lagi
+server tidak mengubahnya menjadi sesuatu yang bisa diputar aplikasi
 server tidak menjawab
 ukurannya terlalu besar
 Dari server Anda
@@ -445,6 +446,9 @@ Hubungkan
 Lagu dan playlistnya masuk ke perpustakaan Anda, dan setiap lagu diambil ke sini sebelum diputar. Kata sandi Anda dikirim ke server satu kali, dan tidak disimpan. Tanpa https hanya untuk server di rumah.
 Untuk Navidrome, Gonic, Airsonic, Ampache, dan lainnya yang memakai Subsonic. Lagu dan playlistnya masuk ke perpustakaan Anda, dan setiap lagu diambil ke sini sebelum diputar. Jika Anda diberi kunci API, kosongkan namanya. Tanpa https hanya untuk server di rumah.
 Kata sandi
+Server tidak menjawab. Server akan diberi tahu saat sudah kembali
+Buat di Jellyfin
+Buat di Subsonic
 #ffffff
 {} dari {} lagu ada di sini
 Memeriksa {}…
@@ -511,6 +515,7 @@ Nonaktif, lagu tersambung tanpa jeda
 Tambahkan ke playlist
 Hapus {}?
 Hanya ada di perangkat ini.
+Ini juga dihapus dari server, di mana pun.
 Terhapus juga dari YouTube Music, di mana pun.
 Timer tidur
 Yang Anda dengar
@@ -599,6 +604,50 @@ Musik berhenti setelah lagu ini
 Timer tidur nonaktif
 Tidak dapat memutar {}
 Timer tidur: selamat malam
+Tidak dapat menulis equalizer
+{} Hz
+Tiga angka, ya
+Jumlah kurva maksimum: {}
+Equalizer BitChord
+Filter dipakai: {}. Dilewati: {}, yang tidak bisa dilakukan aplikasi
+1 filter dipakai
+Filter dipakai: {}
+Jenis filter
+Impor filter
+Teks dari Equalizer APO, Room EQ Wizard, atau AutoEq
+Menaikkan atau memotong di sekitar satu titik
+Menaikkan atau memotong semua di bawahnya
+Menaikkan atau memotong semua di atasnya
+Membuang yang lebih rendah
+Membuang yang lebih tinggi
+Membuang satu nada, seperti dengung
+Dengan angka
+Frekuensi dalam hertz, gain dalam desibel, dan Q: makin tinggi Q, makin sempit filternya.
+Frekuensi
+Gain
+Terapkan
+Simpan kurva ini
+Dengan nama yang sudah dipakai, kurva lama diganti.
+Simpan
+FILTER
+Belum ada filter. Tambahkan dengan tombol plus.
+Pilih filter lewat nomornya.
+Seret titik: ke samping untuk frekuensi, ke atas atau bawah untuk gain.
+PREAMP
+Otomatis
+Sekarang
+Preamp
+Mengecilkan semuanya sebesar kenaikan dari filter, agar tidak ada distorsi.
+KURVA ANDA
+Mulai dari awal
+File-nya berupa teks yang dipakai Equalizer APO, Room EQ Wizard, dan AutoEq.
+FILTER INI
+Jenis
+Hapus filter ini
+Makin tinggi Q, makin sempit filternya.
+Tambah filter
+Filter {}
+Kurva filter
 Itu bukan alamat server
 Kode berisi {} huruf dan angka
 Sibuk. Coba lagi.
@@ -781,7 +830,6 @@ menit didengarkan · {}
 Bagikan ini
 Bagikan kartu ini
 Membuat…
-Simpan
 LAYAR KUNCI
 Pemutar di atas layar kunci
 Izinkan di sistem
@@ -792,6 +840,7 @@ Pemutar berada di atas layar kunci ponsel, yang PIN dan sidik jarinya tetap berl
 DAFTAR
 Dinamis
 Manual
+Parametrik
 NADA
 Kemiringan
 Kontur
@@ -874,6 +923,8 @@ Lewati
 Sama untuk yang lain
 Hentikan unggahan
 Unggah ke server Anda
+Sembunyikan
+Tampilkan
 Hanya segitu teks yang muat di satu kartu
 Kartu itu tidak bisa dibuat
 Film itu tidak bisa dibuat
@@ -913,7 +964,6 @@ Ini membuat masuk ke akun Google Anda, jadi jangan berikan kepada siapa pun. Bit
 Masuk di music.youtube.com lewat browser Anda.
 Tekan F12, pilih Network, dan muat ulang halaman.
 Pilih permintaan pertama dan salin nilai header Cookie-nya.
-Sembunyikan
 Membaca playlist
 Mencari {} dari {} lagu di YouTube Music
 Membaca lagu
@@ -1076,4 +1126,13 @@ Server tidak menjawab
 Server itu tidak memahami permintaannya
 Sertifikat server ini tidak bisa dipercaya
 Server meminta kunci API: kosongkan nama dan isi kunci sebagai kata sandi
+Server tidak mengizinkannya
+Sudah tidak ada di server
+Server tidak dapat melakukannya
+Bell
+Low shelf
+High shelf
+Low pass
+High pass
+Notch
 "#

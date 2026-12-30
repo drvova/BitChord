@@ -18,7 +18,7 @@ priv const MOST_FILE: u64 = 20_000_000
 
 fn Files.busy(f: Files) -> bool { f.request != 0 }
 
-fn file_act(mut s: State, to: FileAct) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+fn file_act(mut s: State, to: FileAct) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     match to {
         .Enter => {
             if s.import.busy() { s.import.sheet = true; return }
@@ -27,16 +27,17 @@ fn file_act(mut s: State, to: FileAct) needs { bitchord.net.Net, bitchord.net.Li
             near_files(mut s, std.path.join(s.music_dir, "Playlists"))
             s.menu = Menu { on: true, part: .Files { what: .Bring } }
         }
-        .Choose => {
-            if s.files.request != 0 { return }
-            if !s.handset { s.files.request = bitchord.net.Net.start("https://bitchord/choose", "", bitchord.net.CHOOSE); return }
-            // A phone brings it like a file that another app opens with this one.
-            if bitchord.net.Net.choose() { close_menu(mut s) } else { no_chooser(mut s) }
-        }
+        .Choose => choose_file(mut s)
         .Near { at } => if at < s.files.near.len() { let path = s.files.near[at].clone(); close_menu(mut s); bring_file(mut s, path) }
         .Offer => s.menu = Menu { on: true, part: .Files { what: .Give } }
         .Give { kind } => { close_menu(mut s); give_file(mut s, kind) }
     }
+}
+fn choose_file(mut s: State) needs { bitchord.net.Net } {
+    if s.files.request != 0 { return }
+    if !s.handset { s.files.request = bitchord.net.Net.start("https://bitchord/choose", "", bitchord.net.CHOOSE); return }
+    // A phone brings it like a file that another app opens with this one.
+    if bitchord.net.Net.choose() { close_menu(mut s) } else { no_chooser(mut s) }
 }
 priv fn no_chooser(mut s: State) { s.say("Put the file into the music folder, and it shows up here") }
 
@@ -50,7 +51,7 @@ priv fn near_files(mut s: State, dir: str) needs { std.sys.Fs } {
     s.files.near.sort_by_key(|x| bitchord.listfile.stem(x).lower())
 }
 
-fn tend_files(mut s: State) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+fn tend_files(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     if s.files.request == 0 { return }
     match bitchord.net.Net.check(s.files.request) {
         .Waiting => ()
@@ -60,7 +61,7 @@ fn tend_files(mut s: State) needs { bitchord.net.Net, bitchord.net.Line, std.sys
             let path = (std.text.from_utf8_slice(body) ?? "").trim().clone()
             // "-" when the listener thought better of it.
             if path.len() < 2 { return }
-            if s.menu.on && s.menu.part == (.Files { what: .Bring }) { close_menu(mut s) }
+            if s.menu.on && (s.menu.part == (.Files { what: .Bring }) || s.menu.part == (.Shape { what: .Files })) { close_menu(mut s) }
             bring_file(mut s, path)
         }
     }
@@ -69,7 +70,9 @@ fn tend_files(mut s: State) needs { bitchord.net.Net, bitchord.net.Line, std.sys
 fn is_listfile(path: str) -> bool { bitchord.listfile.kind(path) is .Some(_) }
 
 /// Reads one, and starts to look for its songs.
-fn bring_file(mut s: State, path: str) needs { bitchord.net.Line, std.sys.Fs } {
+fn bring_file(mut s: State, path: str) needs { bitchord.audio.Player, bitchord.net.Line, std.sys.Fs } {
+    // The same dialog brings filters for the equalizer.
+    if bring_shape(mut s, path) { return }
     if s.import.busy() { s.say("An import is under way already"); return }
     let .Some(kind) = bitchord.listfile.kind(path) else { s.say("BitChord can't read that kind of file"); return }
     let size = try { std.sys.Fs.stat(path)?.len } catch { std.sys.IoError { .. } => MOST_FILE + 1 }
@@ -117,20 +120,23 @@ priv fn give_file(mut s: State, kind: bitchord.listfile.Kind) needs { bitchord.n
     if entries.len() == 0 { s.say("There are no songs in it"); return }
     let title = s.page().title.clone()
     let text = bitchord.listfile.write(kind, title, entries)
-    let name = file_name(title)
+    hand_text(mut s, file_name(title), kind.ending(), text)
+}
+/// Gives a file away, or puts it into the music folder.
+fn hand_text(mut s: State, name: str, ending: str, text: str) needs { bitchord.net.Net, std.sys.Fs } {
     if s.handset && !s.tv {
         // Only what lies in there can be given away: Hand.java.
         let dir = beside(s, "shared")
-        let to = std.path.join(dir, "$name${kind.ending()}")
+        let to = std.path.join(dir, "$name$ending")
         let there = try { std.sys.Fs.make_dir_all(dir)?; std.sys.Fs.write_atomic(to, std.bytes.of_str(text))?; true } catch { std.sys.IoError { .. } => false }
         if there && bitchord.net.Net.hand(to, false) { return }
     }
-    let to = std.path.join(s.music_dir, "$name${kind.ending()}")
+    let to = std.path.join(s.music_dir, "$name$ending")
     // Never over one that is there.
     let n: u64 = 2
-    while n < 1000 && (try { std.sys.Fs.exists(to)? } catch { std.sys.IoError { .. } => false }) { to = std.path.join(s.music_dir, "$name $n${kind.ending()}"); n += 1 }
+    while n < 1000 && (try { std.sys.Fs.exists(to)? } catch { std.sys.IoError { .. } => false }) { to = std.path.join(s.music_dir, "$name $n$ending"); n += 1 }
     let there = try { std.sys.Fs.make_dir_all(s.music_dir)?; std.sys.Fs.write_atomic(to, std.bytes.of_str(text))?; true } catch { std.sys.IoError { .. } => false }
-    s.say(if there { "Saved in the music folder as ${bitchord.listfile.stem(to)}${kind.ending()}" } else { "Can't write to the music folder" })
+    s.say(if there { "Saved in the music folder as ${bitchord.listfile.stem(to)}$ending" } else { "Can't write to the music folder" })
 }
 /// What every system takes as a file's name.
 priv fn file_name(title: str) -> str {

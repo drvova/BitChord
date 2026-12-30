@@ -438,6 +438,7 @@ Bağlandı. Şarkıları yolda
 Sunucuda {} bulundu
 Sunucunuzda
 sunucusu artık bağlı değil
+sunucu onu uygulamanın çalabileceği bir şeye dönüştürmüyor
 sunucu yanıt vermiyor
 dosya çok büyük
 Sunucunuzdan
@@ -445,6 +446,9 @@ Bağlan
 Şarkıları ve çalma listeleri kitaplığınıza katılır, her şarkı çalınmadan önce buraya gelir. Parolanız sunucuya bir kez gider ve saklanmaz. https olmadan yalnızca evdeki bir sunucu için.
 Navidrome, Gonic, Airsonic, Ampache ve Subsonic konuşan diğerleri için. Şarkıları ve çalma listeleri kitaplığınıza katılır, her şarkı çalınmadan önce buraya gelir. Size bir API anahtarı verdiyse adı boş bırakın. https olmadan yalnızca evdeki bir sunucu için.
 Parola
+Sunucu yanıt vermiyor. Geri döndüğünde ona bildirilir
+Jellyfin'de oluştur
+Subsonic'te oluştur
 #ffffff
 {2} şarkıdan {1} tanesi burada
 İnceleniyor: {}…
@@ -511,6 +515,7 @@ Kapalı, şarkılar boşluksuz birleşir
 Çalma listesine ekle
 {} silinsin mi?
 Yalnızca bu cihazda.
+Sunucudan da, her yerden silinir.
 YouTube Music'ten de, her yerden silinir.
 Uyku zamanlayıcısı
 Duyduğunuz
@@ -599,6 +604,50 @@ Müzik bu şarkıdan sonra duracak
 Uyku zamanlayıcısı kapalı
 Çalınamıyor: {}
 Uyku zamanlayıcısı: iyi geceler
+Ekolayzır kaydedilemiyor
+{} Hz
+Üç sayı girin lütfen
+En fazla eğri sayısı: {}
+BitChord ekolayzır
+Kullanılan filtre: {}. Dışarıda bırakılan: {}, uygulama bunları yapamıyor
+1 filtre kullanılıyor
+Kullanılan filtre: {}
+Filtre türü
+Filtreleri içe aktar
+Equalizer APO, Room EQ Wizard veya AutoEq metni
+Bir noktanın çevresini yükseltir veya kısar
+Altındaki her şeyi yükseltir veya kısar
+Üstündeki her şeyi yükseltir veya kısar
+Daha alçak olanı atar
+Daha yüksek olanı atar
+Uğultu gibi tek bir tonu çıkarır
+Sayıyla
+Hertz olarak frekans, desibel olarak kazanç ve Q: Q ne kadar yüksekse filtre o kadar dardır.
+Frekans
+Kazanç
+Uygula
+Bu eğriyi kaydet
+Kullanılan bir ad verilirse onun yerine geçer.
+Kaydet
+FİLTRELER
+Henüz filtre yok. Artı ile bir tane ekleyin.
+Numarasıyla bir filtre seçin.
+Bir noktayı sürükleyin: yana frekans, yukarı veya aşağı kazanç.
+PREAMP
+Otomatik
+Şu an
+Preamp
+Filtreler ne kadar yükseltiyorsa her şeyi o kadar kısar, böylece hiçbir şey bozulmaz.
+EĞRİLERİNİZ
+Baştan başla
+Dosyalar, Equalizer APO, Room EQ Wizard ve AutoEq'in kullandığı metindir.
+BU FİLTRE
+Tür
+Bu filtreyi kaldır
+Q ne kadar yüksekse filtre o kadar dardır.
+Filtre ekle
+Filtre {}
+Filtrelerin eğrisi
 Bu bir sunucu adresi değil
 Kodda {} harf ve rakam olur
 Meşgul. Tekrar deneyin.
@@ -781,7 +830,6 @@ dinlenen dakika · {}
 Bunu paylaş
 Bu kartı paylaş
 Hazırlanıyor…
-Kaydet
 KİLİT EKRANI
 Kilit ekranı üstünde oynatıcı
 Sistemde izin ver
@@ -792,6 +840,7 @@ Oynatıcı, telefonun kendi kilit ekranının üstünde durur; PIN ve parmak izi
 LİSTE
 Dinamik
 Manuel
+Parametrik
 TON
 Eğim
 Kontur
@@ -874,6 +923,8 @@ Atla
 Diğerleri için de aynısı
 Yüklemeyi durdur
 Sunucunuza yükle
+Gizle
+Göster
 Bir karta sığan metin bu kadar
 Kart oluşturulamadı
 Film oluşturulamadı
@@ -913,7 +964,6 @@ Bu, Google hesabınıza giriş yapar, kimseye vermeyin. BitChord onu bu bilgisay
 Tarayıcınızda music.youtube.com adresine giriş yapın.
 F12'ye basın, Network'ü seçin ve sayfayı yenileyin.
 İlk isteği seçip Cookie başlığının değerini kopyalayın.
-Gizle
 Çalma listesi okunuyor
 YouTube Music'te {2} şarkıdan {1}. aranıyor
 Şarkılar okunuyor
@@ -1076,4 +1126,13 @@ Sunucu yanıt vermiyor
 Bu sunucu kendisine sorulanı anlamıyor
 Sunucunun sertifikası güvenilir değil
 Sunucu API anahtarı istiyor: adı boş bırakın ve parola yerine anahtarı girin
+Sunucu buna izin vermiyor
+Artık sunucuda yok
+Sunucu bunu yapamadı
+Çan
+Alçak raf
+Yüksek raf
+Alçak geçiren
+Yüksek geçiren
+Çentik
 "#

@@ -91,7 +91,7 @@ priv fn changed_by(s: State) -> str {
     else if f.rate != f.out_rate && f.rate > 0 { "The output has another rate" }
     else { "The system mixes it with other sounds" }
 }
-priv fn State.flat(s: State) -> bool { if s.tone.lean != 0 { return false }; if s.tone.pad { return s.tone.x == 0 && s.tone.y == 0 }; for b in s.bands { if b != 0.0 { return false } }; true }
+fn State.flat(s: State) -> bool { if s.tone.lean != 0 { return false }; if s.tone.own { return !s.shaper.now.heard() }; if s.tone.pad { return s.tone.x == 0 && s.tone.y == 0 }; for b in s.bands { if b != 0.0 { return false } }; true }
 
 priv fn fact(glyph: Icon, label: str, move detail: str) -> Choice { Choice { glyph, label: move detail, detail: label.clone(), msg: .Nothing, plain: true } }
 

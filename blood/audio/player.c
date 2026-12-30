@@ -22,7 +22,7 @@ typedef int bc_audio_in_player_m;
 #include <stdlib.h>
 #include <string.h>
 
-enum { RATE = 48000, CHUNK = 256, SLOTS = 10, FITS = 10, CURVE = 65 };
+enum { RATE = 48000, CHUNK = 256, SLOTS = 20, FITS = 10, CURVE = 65 };
 
 #include "stream.h"
 #include "live.h"
@@ -47,7 +47,8 @@ typedef struct {
     bool no_plain;
 } Deck;
 
-typedef struct { float b0, b1, b2, a1, a2, x1[2], x2[2], y1[2], y2[2]; } Biquad;
+// Doubles: at 20 Hz the poles are too near to the edge for less.
+typedef struct { double b0, b1, b2, a1, a2, x1[2], x2[2], y1[2], y2[2]; } Biquad;
 
 static struct {
     ma_mutex lock;
@@ -310,11 +311,11 @@ static void equalise(float *out, uint32_t n) {
             continue;
         }
         for (uint32_t i = 0; i < n; i++) for (int c = 0; c < 2; c++) {
-            float x = out[i * 2 + c];
-            float y = q->b0 * x + q->b1 * q->x1[c] + q->b2 * q->x2[c] - q->a1 * q->y1[c] - q->a2 * q->y2[c];
+            double x = out[i * 2 + c];
+            double y = q->b0 * x + q->b1 * q->x1[c] + q->b2 * q->x2[c] - q->a1 * q->y1[c] - q->a2 * q->y2[c];
             q->x2[c] = q->x1[c]; q->x1[c] = x;
             q->y2[c] = q->y1[c]; q->y1[c] = y;
-            out[i * 2 + c] = y;
+            out[i * 2 + c] = (float)y;
         }
     }
     // `bitchord.eq.PeakLimiter`, which has the tests: instant attack, 100 ms release.
@@ -816,7 +817,7 @@ void bc_audio_seek(double at) {
 }
 
 // Five coefficients for each slot, and the make-up gain.
-static bool set_filters(int from, int count, const float *c, size_t n, float *gain, float to) {
+static bool set_filters(int from, int count, const double *c, size_t n, float *gain, float to) {
     if (!g.ready || n != (size_t)count * 5) return false;
     ma_mutex_lock(&g.lock);
     for (int i = from; i < from + count; i++, c += 5) {
@@ -827,9 +828,9 @@ static bool set_filters(int from, int count, const float *c, size_t n, float *ga
     ma_mutex_unlock(&g.lock);
     return true;
 }
-bool bc_audio_eq(const float *c, size_t n, float preamp) { return set_filters(0, SLOTS, c, n, &g.preamp, preamp); }
+bool bc_audio_eq(const double *c, size_t n, float preamp) { return set_filters(0, SLOTS, c, n, &g.preamp, preamp); }
 // The same for the headphones.
-bool bc_audio_fit(const float *c, size_t n, float preamp) { return set_filters(SLOTS, FITS, c, n, &g.fit, preamp); }
+bool bc_audio_fit(const double *c, size_t n, float preamp) { return set_filters(SLOTS, FITS, c, n, &g.fit, preamp); }
 
 // How loud everything is, from 0 to 1.
 void bc_audio_volume(float gain) {

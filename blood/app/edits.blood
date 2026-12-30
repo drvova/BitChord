@@ -40,6 +40,7 @@ pub enum Part {
     Drive { what: DrivePage }
     Spot { what: SpotPage }
     Tune { what: TunePage }
+    Shape { what: ShapePage }
     Files { what: FilePage }
     House { jelly: bool }
     Addon { what: AddonPage }

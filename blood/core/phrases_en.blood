@@ -438,6 +438,7 @@ Connected. Its songs are on their way
 Found {} on the server
 On Your Server
 its server isn't connected any more
+the server doesn't turn it into something the app can play
 the server doesn't answer
 it is too large
 From your server
@@ -445,6 +446,9 @@ Connect
 Its songs and playlists join your library, and each song comes here before it plays. Your password goes to the server once, and isn't kept. Without https only for a server at home.
 For Navidrome, Gonic, Airsonic, Ampache and others that speak Subsonic. Its songs and playlists join your library, and each song comes here before it plays. If it gave you an API key, leave the name empty. Without https only for a server at home.
 Password
+The server doesn't answer. It is told when it is back
+Create on Jellyfin
+Create on Subsonic
 #ffffff
 {} of {} songs are here
 Looking through {}…
@@ -511,6 +515,7 @@ Off, songs join without a gap
 Add to playlist
 Delete {}?
 It is only on this device.
+It goes from the server too, everywhere.
 It goes from YouTube Music too, everywhere.
 Sleep timer
 What you hear
@@ -599,6 +604,50 @@ Music stops after this song
 Sleep timer is off
 Can't play {}
 Sleep timer: good night
+Can't write down the equalizer
+{} Hz
+Three numbers, please
+{} curves are the most
+BitChord equalizer
+Filters in use: {}. Left out: {}, which the app can't do
+1 filter is in use
+{} filters are in use
+Kind of filter
+Import filters
+Text from Equalizer APO, Room EQ Wizard or AutoEq
+Lifts or cuts around one place
+Lifts or cuts all below
+Lifts or cuts all above
+Takes away what is lower
+Takes away what is higher
+Takes out one tone, like a hum
+By number
+The frequency in hertz, the gain in decibels, and Q: the higher that is, the narrower the filter.
+Frequency
+Gain
+Set
+Save this curve
+Under a name that is taken it replaces that one.
+Save
+FILTERS
+There is no filter yet. Add one with the plus.
+Choose a filter by its number.
+Drag a point: sideways for the frequency, up or down for the gain.
+PREAMP
+Automatic
+Now
+Preamp
+Makes everything quieter by as much as the filters lift, so that nothing distorts.
+YOUR CURVES
+Start over
+The files are the text that Equalizer APO, Room EQ Wizard and AutoEq use.
+THIS FILTER
+Kind
+Remove this filter
+The higher Q is, the narrower the filter.
+Add a filter
+Filter {}
+The curve of the filters
 That isn't the address of a server
 A code has {} letters and numbers
 Busy. Try again.
@@ -781,7 +830,6 @@ minutes listened · {}
 Share this
 Share this card
 Making it…
-Save
 LOCK SCREEN
 Player over the lock screen
 Allow it in the system
@@ -792,6 +840,7 @@ The player stands over the phone's own lock screen, whose PIN and fingerprint st
 LIST
 Dynamic
 Manual
+Parametric
 TONE
 Tilt
 Contour
@@ -874,6 +923,8 @@ Skip
 The same for the others
 Stop uploading
 Upload to your server
+Hide
+Show
 That's all the text one card can hold
 That card couldn't be made
 That film couldn't be made
@@ -913,7 +964,6 @@ It signs in to your Google account, so give it to nobody. BitChord keeps it on t
 Sign in at music.youtube.com in your browser.
 Press F12, choose Network, and reload the page.
 Choose the first request and copy the value of its Cookie header.
-Hide
 Reading the playlist
 Finding {} of {} songs on YouTube Music
 Reading the songs
@@ -1076,4 +1126,13 @@ The server doesn't answer
 That server doesn't speak what it was asked
 The server's certificate isn't one to trust
 The server wants an API key: leave the name empty and give the key as the password
+The server doesn't allow that
+It isn't on the server any more
+The server couldn't do that
+Bell
+Low shelf
+High shelf
+Low pass
+High pass
+Notch
 "#

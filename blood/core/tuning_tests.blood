@@ -11,7 +11,7 @@ test "tuning: a headphone's filters do what AutoEq says they do" {
     let c = t.coefficients(48000.0)
     assert c.len() == 50
     let low = 1.0f64
-    for i in 0..10u64 { low *= ((c[i * 5] + c[i * 5 + 1] + c[i * 5 + 2]) / (1.0 + c[i * 5 + 3] + c[i * 5 + 4])).to_f64() }
+    for i in 0..10u64 { low *= (c[i * 5] + c[i * 5 + 1] + c[i * 5 + 2]) / (1.0 + c[i * 5 + 3] + c[i * 5 + 4]) }
     assert std.f64.abs(20.0 * std.f64.log10(low) - 6.5) < 0.05
     assert bitchord.tuning.Tuning {}.coefficients(48000.0)[5] == 1.0
 }

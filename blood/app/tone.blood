@@ -6,6 +6,8 @@ namespace bitchord.app
 pub struct Tone {
     /// The pad says how it sounds, and not the bands.
     pub pad: bool = true
+    /// Neither does: filters that one set freely do, `parametric.blood`.
+    pub own: bool = false
     /// Whole steps, `bitchord.eq.TONE_STEPS` each way: warm to bright, and the middle scooped or lifted.
     pub x: i64 = 0
     pub y: i64 = 0
@@ -18,6 +20,7 @@ pub struct Tone {
 @derive(Copy, Eq, Show)
 pub enum Toning {
     Pad { on: bool }
+    Own
     At { x: i64, y: i64 }
     Focused { on: bool }
     Lean { to: i64 }
@@ -26,7 +29,8 @@ pub enum Toning {
 fn State.toned(mut s: State, to: Toning) {
     let most = bitchord.eq.TONE_STEPS
     match to {
-        .Pad { on } => s.tone.pad = on
+        .Pad { on } => { s.tone.pad = on; s.tone.own = false }
+        .Own => s.tone.own = true
         .At { x, y } => { s.tone.x = std.num.clamp(x, -most, most); s.tone.y = std.num.clamp(y, -most, most) }
         .Focused { on } => s.tone.focused = on
         // The middle is easy to find again.
@@ -36,7 +40,7 @@ fn State.toned(mut s: State, to: Toning) {
 
 /// What the equalizer does to the sound, as it is set.
 pub fn State.curve(s: State) -> bitchord.eq.Curve {
-    if !s.eq_on { bitchord.eq.Curve.flat() } else if s.tone.pad { bitchord.eq.tone_curve(s.tone.x, s.tone.y, s.tone.focused) } else { bitchord.eq.manual_curve(s.bands) }
+    if !s.eq_on || s.tone.own { bitchord.eq.Curve.flat() } else if s.tone.pad { bitchord.eq.tone_curve(s.tone.x, s.tone.y, s.tone.focused) } else { bitchord.eq.manual_curve(s.bands) }
 }
 /// How loud the left and the right are.
 pub fn State.sides(s: State) -> (f32, f32) {
@@ -44,9 +48,9 @@ pub fn State.sides(s: State) -> (f32, f32) {
     (std.num.min(1.0f32, 1.0 - lean), std.num.min(1.0f32, 1.0 + lean))
 }
 
-/// As five numbers from zero up.
+/// As five numbers from zero up. The first is 2 for filters of one's own.
 fn State.save_tone(s: State) -> str {
-    " tone=${bit(s.tone.pad)},${s.tone.x + bitchord.eq.TONE_STEPS},${s.tone.y + bitchord.eq.TONE_STEPS},${bit(s.tone.focused)},${s.tone.lean + 100}"
+    " tone=${if s.tone.own { "2" } else { bit(s.tone.pad) }},${s.tone.x + bitchord.eq.TONE_STEPS},${s.tone.y + bitchord.eq.TONE_STEPS},${bit(s.tone.focused)},${s.tone.lean + 100}"
 }
 fn State.restore_tone(mut s: State, saved: str) {
     let n: Vec<i64> = []
@@ -55,7 +59,8 @@ fn State.restore_tone(mut s: State, saved: str) {
     for x in n { if x < 0 || x > 200 { return } }
     s.toned(.At { x: n[1] - bitchord.eq.TONE_STEPS, y: n[2] - bitchord.eq.TONE_STEPS })
     s.toned(.Lean { to: n[4] - 100 })
-    s.tone.pad = n[0] == 1
+    s.tone.pad = n[0] != 0
+    s.tone.own = n[0] == 2
     s.tone.focused = n[3] == 1
 }
 
@@ -65,12 +70,13 @@ priv const PUCK: f32 = 15.0
 /// "+3".
 priv fn signed(x: i64) -> str { if x > 0 { "+$x" } else { "$x" } }
 
-/// The choice between the two ways to set it.
+/// The choice between the three ways to set it.
 priv fn tone_ways(s: State, mut v: ui.View<Msg>, inner: f32) {
     gap(mut v, "above ways", 12.0)
     v.row("ways", ui.Box { h: .Fixed { pt: 44.0 }, pad: sides(GUTTER, 4.0) }) { mut v =>
-        half(s, mut v, "dynamic", "Dynamic", inner / 2.0, s.tone.pad, .Tone { to: .Pad { on: true } })
-        half(s, mut v, "manual", "Manual", inner / 2.0, !s.tone.pad, .Tone { to: .Pad { on: false } })
+        half(s, mut v, "dynamic", "Dynamic", inner / 3.0, !s.tone.own && s.tone.pad, .Tone { to: .Pad { on: true } })
+        half(s, mut v, "manual", "Manual", inner / 3.0, !s.tone.own && !s.tone.pad, .Tone { to: .Pad { on: false } })
+        half(s, mut v, "own", "Parametric", inner / 3.0, s.tone.own, .Tone { to: .Own })
     }
 }
 

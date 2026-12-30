@@ -44,6 +44,7 @@ pub fn State.feel_of(s: State, msg: Msg) -> Option<Feel> {
         .Tone { to } => match to {
             .At { x, y } => if x != s.tone.x || y != s.tone.y { .Some(.Tick) } else { .None }
             .Lean { to } => if to == 0 && s.tone.lean != 0 { .Some(.Tick) } else { .None }
+            .Own => if s.tone.own { .None } else { .Some(.Select) }
             .Pad { .. } => .Some(.Select)
             .Focused { .. } => .Some(.Select)
         }

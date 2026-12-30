@@ -438,6 +438,7 @@ Các bài hát của nó đã ra khỏi thư viện
 Tìm thấy {} trên máy chủ
 Trên máy chủ của bạn
 máy chủ của bài này không còn được kết nối
+máy chủ không chuyển bài này sang dạng mà ứng dụng phát được
 máy chủ không phản hồi
 bài quá lớn
 Từ máy chủ của bạn
@@ -445,6 +446,9 @@ Kết nối
 Bài hát và danh sách phát trên đó sẽ vào thư viện của bạn, và mỗi bài được tải về đây trước khi phát. Mật khẩu chỉ gửi đến máy chủ một lần và không được lưu. Chỉ bỏ https với máy chủ ở nhà.
 Dành cho Navidrome, Gonic, Airsonic, Ampache và các máy chủ khác dùng Subsonic. Bài hát và danh sách phát trên đó sẽ vào thư viện của bạn, và mỗi bài được tải về đây trước khi phát. Nếu máy chủ đã cấp cho bạn khóa API, hãy để trống tên. Chỉ bỏ https với máy chủ ở nhà.
 Mật khẩu
+Máy chủ không phản hồi. Máy chủ sẽ được báo khi hoạt động trở lại
+Tạo trên Jellyfin
+Tạo trên Subsonic
 #ffffff
 {}/{} bài hát đã có ở đây
 Đang xem {}…
@@ -511,6 +515,7 @@ Tắt, các bài nối liền không có khoảng nghỉ
 Thêm vào danh sách phát
 Xóa {}?
 Mục này chỉ có trên thiết bị này.
+Mục này cũng bị xóa khỏi máy chủ, ở mọi nơi.
 Mục này cũng bị xóa khỏi YouTube Music, ở mọi nơi.
 Hẹn giờ tắt
 Những gì bạn nghe
@@ -599,6 +604,50 @@ Nhạc sẽ dừng sau bài này
 Đã tắt hẹn giờ
 Không phát được {}
 Hẹn giờ tắt: chúc ngủ ngon
+Không lưu được bộ chỉnh âm
+{} Hz
+Vui lòng nhập ba số
+Tối đa {} đường cong
+BitChord equalizer
+Bộ lọc đang dùng: {}. Bị bỏ qua: {}, ứng dụng không hỗ trợ
+Đang dùng 1 bộ lọc
+Đang dùng {} bộ lọc
+Loại bộ lọc
+Nhập bộ lọc
+Văn bản từ Equalizer APO, Room EQ Wizard hoặc AutoEq
+Tăng hoặc giảm quanh một điểm
+Tăng hoặc giảm toàn bộ phần bên dưới
+Tăng hoặc giảm toàn bộ phần bên trên
+Loại bỏ phần thấp hơn
+Loại bỏ phần cao hơn
+Loại bỏ một âm đơn, như tiếng ù
+Nhập số
+Tần số tính bằng hertz, gain tính bằng decibel, và Q: Q càng cao thì bộ lọc càng hẹp.
+Tần số
+Gain
+Đặt
+Lưu đường cong này
+Nếu trùng tên đã có, đường cong cũ sẽ bị thay thế.
+Lưu
+BỘ LỌC
+Chưa có bộ lọc nào. Thêm bằng dấu cộng.
+Chọn bộ lọc theo số của nó.
+Kéo một điểm: sang ngang để đổi tần số, lên hoặc xuống để đổi gain.
+PREAMP
+Tự động
+Hiện tại
+Preamp
+Giảm âm lượng toàn bộ đúng bằng mức các bộ lọc tăng lên, để không bị méo tiếng.
+ĐƯỜNG CONG CỦA BẠN
+Làm lại từ đầu
+Các tệp là văn bản mà Equalizer APO, Room EQ Wizard và AutoEq sử dụng.
+BỘ LỌC NÀY
+Loại
+Xóa bộ lọc này
+Q càng cao thì bộ lọc càng hẹp.
+Thêm bộ lọc
+Bộ lọc {}
+Đường cong của các bộ lọc
 Đó không phải địa chỉ máy chủ
 Mã gồm {} chữ cái và chữ số
 Đang bận. Hãy thử lại.
@@ -781,7 +830,6 @@ phút đã nghe · {}
 Chia sẻ
 Chia sẻ thẻ này
 Đang tạo…
-Lưu
 MÀN HÌNH KHÓA
 Trình phát trên màn hình khóa
 Cho phép trong hệ thống
@@ -792,6 +840,7 @@ Trình phát hiện đè lên màn hình khóa của điện thoại, còn mã P
 DANH SÁCH
 Động
 Thủ công
+Tham số
 ÂM SẮC
 Độ nghiêng
 Contour
@@ -874,6 +923,8 @@ Bỏ qua
 Làm tương tự cho các mục còn lại
 Dừng tải lên
 Tải lên máy chủ của bạn
+Ẩn
+Hiện
 Một thẻ chỉ chứa được chừng đó chữ
 Không tạo được thẻ đó
 Không tạo được đoạn phim đó
@@ -913,7 +964,6 @@ Nó đăng nhập vào tài khoản Google của bạn, nên đừng đưa cho a
 Đăng nhập tại music.youtube.com trong trình duyệt.
 Nhấn F12, chọn Network rồi tải lại trang.
 Chọn yêu cầu đầu tiên và sao chép giá trị tiêu đề Cookie của nó.
-Ẩn
 Đang đọc danh sách phát
 Đang tìm {}/{} bài hát trên YouTube Music
 Đang đọc bài hát
@@ -1076,4 +1126,13 @@ Máy chủ không phản hồi
 Máy chủ đó không hiểu yêu cầu được gửi đến
 Chứng chỉ của máy chủ không đáng tin cậy
 Máy chủ cần khóa API: để trống tên và nhập khóa vào ô mật khẩu
+Máy chủ không cho phép việc đó
+Mục này không còn trên máy chủ
+Máy chủ không thực hiện được việc đó
+Bell
+Low shelf
+High shelf
+Low pass
+High pass
+Notch
 "#

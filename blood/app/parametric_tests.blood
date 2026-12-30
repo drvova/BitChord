@@ -1,0 +1,101 @@
+namespace bitchord.app_tests
+
+test "app: filters of one's own are set on the graph, by number and by file" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-shape")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        let music = std.path.join(at, "music")
+        std.sys.Fs.make_dir_all(music)?
+        provide { bitchord.audio.Player, InParty(at.clone()), Keeping(at.clone()) } {
+            let s = bitchord.app.State.new(music.clone(), std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            send(mut s, .Tone { to: .Own })
+            assert s.tone.own && s.flat() && s.shaper.now.bands.len() == 3
+            send(mut s, .Show { tab: .Equalizer })
+            let _ = drawn(s, (390.0, 844.0))
+            // A finger near the middle one takes it and carries it along without a jump.
+            let x = bitchord.parametric.place(1000.0)
+            send(mut s, .Shape { to: .Grab { x: x + 0.02, y: 0.53, wide: 1.6 } })
+            assert s.shaper.at == 1 && s.flat()
+            send(mut s, .Shape { to: .Pull { x: x + 0.02, y: 0.53 } })
+            assert s.flat() && s.shaper.now.bands[1].hz == 1000.0
+            send(mut s, .Shape { to: .Pull { x: x + 0.02 + 1.0 / 3.0, y: 0.68 } })
+            send(mut s, .Shape { to: .Let })
+            assert std.f32.abs(s.shaper.now.bands[1].hz - 10000.0) <= 100.0 && s.shaper.now.bands[1].gain_db == 6.0 && !s.flat()
+            // One far from all takes none.
+            send(mut s, .Shape { to: .Grab { x: 0.5, y: 1.0, wide: 1.6 } })
+            send(mut s, .Shape { to: .Pull { x: 0.1, y: 0.1 } })
+            assert s.shaper.now.bands[1].gain_db == 6.0
+            send(mut s, .Shape { to: .Let })
+
+            send(mut s, .Shape { to: .Add })
+            assert s.shaper.at == 3 && s.shaper.now.bands[3].kind == .Bell && s.shaper.now.bands[3].gain_db == 0.0
+            send(mut s, .Pick { part: .Shape { what: .Exact } })
+            assert s.menu.more[0] == "0"
+            for part in [bitchord.app.ShapePage.Exact, .Name, .Kinds, .Files] { s.menu.part = .Shape { what: part }; let _ = drawn(s, (390.0, 844.0)) }
+            s.menu.part = .Shape { what: .Exact }
+            s.menu.text = "63,5"
+            s.menu.more = ["-4.25", "x"]
+            send(mut s, .Shape { to: .Typed })
+            assert s.menu.on && s.shaper.now.bands[3].gain_db == 0.0
+            s.menu.more = ["-4.25", "3"]
+            send(mut s, .Shape { to: .Typed })
+            assert !s.menu.on && s.shaper.now.bands[3] == bitchord.parametric.Band { hz: 63.5, gain_db: -4.25, q: 3.0 }
+            send(mut s, .Shape { to: .Kind { kind: .HighPass } })
+            assert s.shaper.now.bands[3].q == bitchord.parametric.STEEP
+            send(mut s, .Shape { to: .Flip })
+            assert !s.shaper.now.bands[3].on
+            send(mut s, .Shape { to: .Auto { on: false } })
+            send(mut s, .Shape { to: .Preamp { to: -4.04 } })
+            assert s.shaper.now.preamp_db == .Some(-4.0)
+            send(mut s, .MenuName { text: " My  curve " })
+            send(mut s, .Shape { to: .Save })
+            let kept = s.shaper.now.clone()
+
+            // It is all there again, also from a backup, and what is on is remembered.
+            let again = bitchord.app.State.new(music.clone(), std.path.join(at, "kept/settings"))
+            send(mut again, .Open)
+            assert again.tone.own && again.shaper.text() == s.shaper.text() && s.shaper.saved[0].0 == "My curve"
+            let other = bitchord.app.State.new(music.clone(), std.path.join(at, "other/settings"))
+            assert bitchord.app.take_backup(mut other, bitchord.app.backup_text(s))
+            assert other.tone.own && other.shaper.now.text(48000.0) == kept.text(48000.0) && other.shaper.saved.len() == 1
+
+            send(mut s, .Shape { to: .Remove })
+            send(mut s, .Shape { to: .Remove })
+            assert s.shaper.now.bands.len() == 2 && s.shaper.at == 1
+            send(mut s, .Shape { to: .Take { at: 0 } })
+            assert s.shaper.now == kept
+            for _ in 0..40 { send(mut s, .Shape { to: .Add }) }
+            assert s.shaper.now.bands.len() == bitchord.parametric.MOST
+            let _ = drawn(s, (390.0, 844.0))
+            s.tv = true
+            let _ = drawn(s, (960.0, 540.0))
+            s.tv = false
+            for _ in 0..40 { send(mut s, .Shape { to: .Remove }) }
+            assert s.shaper.now.bands.len() == 0 && s.flat() == false
+            send(mut s, .Shape { to: .Auto { on: true } })
+            assert s.flat()
+            let _ = drawn(s, (390.0, 844.0))
+            // A curve without filters is one too.
+            let bare = bitchord.app.State.new(music.clone(), std.path.join(at, "kept/settings"))
+            send(mut bare, .Open)
+            assert bare.shaper.now.bands.len() == 0
+
+            // Files: the one it writes, and somebody else's among others.
+            send(mut s, .Shape { to: .Take { at: 0 } })
+            send(mut s, .Shape { to: .Give })
+            assert read_text(music, "BitChord equalizer.txt").contains("Filter 4: OFF HPQ Fc 63.5 Hz Q 0.707")
+            std.sys.Fs.write_atomic(std.path.join(music, "songs.txt"), std.bytes.of_str("Title,Artist\nRain,Ann"))?
+            std.sys.Fs.write_atomic(std.path.join(music, "HD 600.txt"), std.bytes.of_str("Preamp: -6.3 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70\nGraphicEQ: 20 0"))?
+            send(mut s, .Tone { to: .Pad { on: true } })
+            assert !s.tone.own
+            send(mut s, .Shape { to: .Enter })
+            assert s.shaper.near.len() == 2 && s.shaper.near[1].ends_with("HD 600.txt")
+            send(mut s, .Shape { to: .Near { at: 1 } })
+            assert s.tone.own && s.eq_on && s.shaper.now.bands.len() == 1 && s.shaper.now.preamp_db == .Some(-6.3) && s.toast.contains("Left out: 1")
+            send(mut s, .Shape { to: .Forget { at: 0 } })
+            assert s.shaper.saved.len() == 0
+        }
+    }
+}

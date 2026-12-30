@@ -47,8 +47,8 @@ pub extern service Player {
     fn unmix() = "bc_audio_unmix"
     fn play(on: bool) = "bc_audio_play"
     fn seek(at: f64) = "bc_audio_seek"
-    fn eq(coefficients: [f32], preamp: f32) -> bool = "bc_audio_eq"
-    fn fit(coefficients: [f32], preamp: f32) -> bool = "bc_audio_fit"
+    fn eq(coefficients: [f64], preamp: f32) -> bool = "bc_audio_eq"
+    fn fit(coefficients: [f64], preamp: f32) -> bool = "bc_audio_fit"
     fn volume(gain: f32) = "bc_audio_volume"
     /// How loud the left side and the right one are, beside that.
     fn balance(left: f32, right: f32) = "bc_audio_balance"
@@ -158,12 +158,17 @@ pub fn load(waiting: bool, path: str, at: f64) -> Option<f64> needs { Player } {
 
 /// Runs the song through `curve`.
 pub fn apply(curve: bitchord.eq.Curve) needs { Player } {
-    let all: Vec<f32> = []
+    let all: Vec<f64> = []
     for i in 0..bitchord.eq.SLOTS {
-        for c in bitchord.eq.biquad(bitchord.eq.LAYOUT[i], curve.gains_db[i], curve.qs[i], RATE) { all.push(c) }
+        for c in bitchord.eq.exact(bitchord.eq.LAYOUT[i], curve.gains_db[i], curve.qs[i], RATE) { all.push(c) }
     }
+    // The rest of the player's slots are for `shape`.
+    for _ in bitchord.eq.SLOTS..bitchord.parametric.MOST { for c in [1.0f64, 0.0, 0.0, 0.0, 0.0] { all.push(c) } }
     let _ = Player.eq(all, std.f64.pow(10.0, curve.preamp_db.to_f64() / 20.0).to_f32())
 }
+
+/// The same with filters that one set freely.
+pub fn shape(s: bitchord.parametric.Shape) needs { Player } { let _ = Player.eq(s.filters(RATE), std.f64.pow(10.0, s.preamp(RATE).to_f64() / 20.0).to_f32()) }
 
 /// Corrects the headphones as `t` says, after the equalizer.
 pub fn tune(t: bitchord.tuning.Tuning) needs { Player } { let _ = Player.fit(t.coefficients(RATE), std.f64.pow(10.0, t.preamp_db.to_f64() / 20.0).to_f32()) }

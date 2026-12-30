@@ -223,6 +223,17 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         assert std.f64.abs(heard(400.0, 0.5) - 0.0628) < 0.01
         bitchord.audio.apply(bitchord.eq.Curve.flat())
 
+        // Filters set freely, the last slot too: 6 dB less, and then out of the way of a high pass.
+        let shape = bitchord.parametric.Shape { preamp_db: .Some(0.0) }
+        for i in 0..bitchord.parametric.MOST { shape.bands.push(bitchord.parametric.Band { hz: 400.0, gain_db: if i + 1 == bitchord.parametric.MOST { -6.0 } else { 0.0 } }) }
+        bitchord.audio.shape(shape)
+        let _ = heard(400.0, 0.1)
+        assert std.f64.abs(heard(400.0, 0.2) - 0.1253) < 0.01
+        bitchord.audio.shape(bitchord.parametric.Shape { bands: [bitchord.parametric.Band { kind: .HighPass, hz: 6400.0, q: 0.707 }] })
+        let _ = heard(400.0, 0.1)
+        assert heard(400.0, 0.2) < 0.003
+        bitchord.audio.apply(bitchord.eq.Curve.flat())
+
         // What corrects the headphones comes on top, with a level of its own: 6 dB more and 12 less is half.
         bitchord.audio.tune(bitchord.tuning.Tuning { preamp_db: -12.0, filters: [bitchord.tuning.Filter { kind: .Bell, hz: 400.0, gain_db: 6.0, q: 1.0 }] })
         let _ = heard(400.0, 0.1)

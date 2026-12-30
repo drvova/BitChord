@@ -87,6 +87,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Pc { what } => pc_head(s, what)
                 .Spot { what } => spot_head(s, what)
                 .Tune { .. } => tune_head(s)
+                .Shape { what } => shape_head(s, what)
                 .Files { what } => files_head(s, what)
                 .Clash => ("Already on the server", "${s.up.name}")
                 .WhichWatch => ("Which one is yours?", "The address is under the code on the watch")
@@ -108,6 +109,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
         .Pc { what } => return pc_menu(s, what)
         .Spot { what } => return spot_menu(s, what)
         .Tune { .. } => return tune_menu(s)
+        .Shape { what } => return shape_menu(s, what)
         .Files { what } => return files_menu(s, what)
         .Clash => return clash_rows(s)
         .Drive { what } => return drive_rows(s, what)
@@ -285,6 +287,7 @@ priv fn form_of(s: State) -> Option<Form> {
         .Pc { what } => pc_form(s, what)
         .Spot { what } => spot_form(s, what)
         .Tune { what } => tune_form(what)
+        .Shape { what } => shape_form(what)
         .WatchCode => .Some(install_form(s))
         _ => .None
     }

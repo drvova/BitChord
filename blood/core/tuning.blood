@@ -96,12 +96,12 @@ pub fn Tuning.gain_at(t: Tuning, hz: f32) -> f32 {
     sum
 }
 /// As the filters that run, always as many: five numbers each, and flat ones to fill up.
-pub fn Tuning.coefficients(t: Tuning, rate: f64) -> Vec<f32> {
-    let out: Vec<f32> = []
+pub fn Tuning.coefficients(t: Tuning, rate: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
     for i in 0..MOST {
-        if i >= t.filters.len() { for x in [1.0f32, 0.0, 0.0, 0.0, 0.0] { out.push(x) }; continue }
+        if i >= t.filters.len() { for x in [1.0f64, 0.0, 0.0, 0.0, 0.0] { out.push(x) }; continue }
         let f = t.filters[i]
-        for c in bitchord.eq.biquad(bitchord.eq.FilterSlot { kind: f.kind, hz: f.hz }, f.gain_db, f.q, rate) { out.push(c) }
+        for c in bitchord.eq.exact(bitchord.eq.FilterSlot { kind: f.kind, hz: f.hz }, f.gain_db, f.q, rate) { out.push(c) }
     }
     out
 }

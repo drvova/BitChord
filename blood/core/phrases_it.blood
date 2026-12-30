@@ -438,6 +438,7 @@ Collegato. I suoi brani stanno arrivando
 Trovati {} sul server
 Sul tuo server
 il suo server non è più collegato
+il server non lo converte in un formato che l'app può riprodurre
 il server non risponde
 è troppo grande
 Dal tuo server
@@ -445,6 +446,9 @@ Collega
 I suoi brani e le sue playlist entrano nella libreria e ogni brano viene portato qui prima di suonare. La password va al server una sola volta e non viene conservata. Senza https solo per un server di casa.
 Per Navidrome, Gonic, Airsonic, Ampache e altri compatibili con Subsonic. I suoi brani e le sue playlist entrano nella libreria e ogni brano viene portato qui prima di suonare. Se ti ha dato una chiave API, lascia vuoto il nome. Senza https solo per un server di casa.
 Password
+Il server non risponde. Verrà avvisato quando torna
+Crea su Jellyfin
+Crea su Subsonic
 #ffffff
 Qui ci sono {} brani su {}
 Controllo di {}…
@@ -511,6 +515,7 @@ No, i brani si susseguono senza pause
 Aggiungi alla playlist
 Eliminare {}?
 È solo su questo dispositivo.
+Viene eliminata anche dal server, ovunque.
 Viene tolto anche da YouTube Music, ovunque.
 Timer di spegnimento
 Cosa senti
@@ -599,6 +604,50 @@ La musica si fermerà dopo questo brano
 Timer di spegnimento disattivato
 Impossibile riprodurre {}
 Timer di spegnimento: buonanotte
+Impossibile salvare l'equalizzatore
+{} Hz
+Tre numeri, per favore
+Il massimo è {} curve
+Equalizzatore BitChord
+Filtri in uso: {}. Esclusi: {}, che l'app non può applicare
+1 filtro in uso
+{} filtri in uso
+Tipo di filtro
+Importa filtri
+Testo da Equalizer APO, Room EQ Wizard o AutoEq
+Alza o taglia attorno a un punto
+Alza o taglia tutto ciò che sta sotto
+Alza o taglia tutto ciò che sta sopra
+Elimina ciò che è più basso
+Elimina ciò che è più alto
+Elimina un solo tono, come un ronzio
+Per valori
+La frequenza in hertz, il guadagno in decibel e Q: più è alto, più il filtro è stretto.
+Frequenza
+Guadagno
+Imposta
+Salva questa curva
+Con un nome già usato sostituisce quella esistente.
+Salva
+FILTRI
+Non c'è ancora nessun filtro. Aggiungine uno con il più.
+Scegli un filtro in base al numero.
+Trascina un punto: di lato per la frequenza, su o giù per il guadagno.
+PREAMP
+Automatico
+Attuale
+Preamp
+Abbassa tutto di quanto i filtri alzano, così nulla distorce.
+LE TUE CURVE
+Ricomincia
+I file sono il testo usato da Equalizer APO, Room EQ Wizard e AutoEq.
+QUESTO FILTRO
+Tipo
+Rimuovi questo filtro
+Più Q è alto, più il filtro è stretto.
+Aggiungi un filtro
+Filtro {}
+La curva dei filtri
 Quello non è l'indirizzo di un server
 Un codice ha {} lettere e numeri
 Occupato. Riprova.
@@ -781,7 +830,6 @@ minuti ascoltati · {}
 Condividi questo
 Condividi questa scheda
 Creazione…
-Salva
 SCHERMATA DI BLOCCO
 Player sulla schermata di blocco
 Consenti nel sistema
@@ -792,6 +840,7 @@ Il player sta sopra la schermata di blocco del telefono, il cui PIN e impronta r
 ELENCO
 Dinamico
 Manuale
+Parametrico
 TONO
 Inclinazione
 Contorno
@@ -874,6 +923,8 @@ Salta
 Lo stesso per gli altri
 Interrompi caricamento
 Carica sul tuo server
+Nascondi
+Mostra
 Una scheda non può contenere altro testo
 Impossibile creare la scheda
 Impossibile creare il filmato
@@ -913,7 +964,6 @@ Dà accesso al tuo account Google, quindi non darlo a nessuno. BitChord lo tiene
 Accedi a music.youtube.com nel tuo browser.
 Premi F12, scegli Rete e ricarica la pagina.
 Scegli la prima richiesta e copia il valore della sua intestazione Cookie.
-Nascondi
 Lettura della playlist
 Ricerca di {} brani su {} su YouTube Music
 Lettura dei brani
@@ -1076,4 +1126,13 @@ Il server non risponde
 Quel server non capisce ciò che gli è stato chiesto
 Il certificato del server non è affidabile
 Il server vuole una chiave API: lascia vuoto il nome e inserisci la chiave come password
+Il server non lo consente
+Non è più sul server
+Il server non è riuscito a farlo
+Campana
+Shelving bassi
+Shelving alti
+Passa basso
+Passa alto
+Notch
 "#

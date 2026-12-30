@@ -438,6 +438,7 @@ Ansluten. Låtarna är på väg
 Hittade {} på servern
 På din server
 dess server är inte längre ansluten
+servern gör inte om det till något som appen kan spela
 servern svarar inte
 den är för stor
 Från din server
@@ -445,6 +446,9 @@ Anslut
 Dess låtar och spellistor läggs till i ditt bibliotek, och varje låt hämtas hit innan den spelas. Lösenordet skickas till servern en gång och sparas inte. Utan https bara för en server hemma.
 För Navidrome, Gonic, Airsonic, Ampache och andra som talar Subsonic. Deras låtar och spellistor läggs till i ditt bibliotek, och varje låt hämtas hit innan den spelas. Om du fått en API-nyckel, lämna namnet tomt. Utan https bara för en server hemma.
 Lösenord
+Servern svarar inte. Den får veta det när den är tillbaka
+Skapa på Jellyfin
+Skapa på Subsonic
 #ffffff
 {} av {} låtar finns här
 Går igenom {}…
@@ -511,6 +515,7 @@ Av, låtar följer utan paus
 Lägg till i spellista
 Radera {}?
 Den finns bara på den här enheten.
+Den tas bort från servern också, överallt.
 Den tas även bort från YouTube Music, överallt.
 Sömntimer
 Det du hör
@@ -599,6 +604,50 @@ Musiken stoppar efter den här låten
 Sömntimern är av
 Kan inte spela {}
 Sömntimer: god natt
+Equalizern kan inte sparas
+{} Hz
+Tre tal, tack
+Högsta antal kurvor: {}
+BitChord equalizer
+Filter som används: {}. Utelämnade: {}, som appen inte klarar
+1 filter används
+Filter som används: {}
+Typ av filter
+Importera filter
+Text från Equalizer APO, Room EQ Wizard eller AutoEq
+Höjer eller sänker runt ett ställe
+Höjer eller sänker allt under
+Höjer eller sänker allt över
+Tar bort det som ligger lägre
+Tar bort det som ligger högre
+Tar bort en enda ton, som ett brum
+Med siffror
+Frekvensen i hertz, förstärkningen i decibel och Q: ju högre det är, desto smalare filter.
+Frekvens
+Förstärkning
+Ställ in
+Spara den här kurvan
+Med ett upptaget namn ersätter den den kurvan.
+Spara
+FILTER
+Det finns inget filter än. Lägg till ett med plustecknet.
+Välj ett filter efter dess nummer.
+Dra en punkt: i sidled för frekvens, uppåt eller nedåt för förstärkning.
+PREAMP
+Automatisk
+Nu
+Preamp
+Sänker allt lika mycket som filtren höjer, så att inget förvrängs.
+DINA KURVOR
+Börja om
+Filerna är den text som Equalizer APO, Room EQ Wizard och AutoEq använder.
+DET HÄR FILTRET
+Typ
+Ta bort det här filtret
+Ju högre Q, desto smalare filter.
+Lägg till ett filter
+Filter {}
+Filtrens kurva
 Det där är ingen serveradress
 En kod har {} bokstäver och siffror
 Upptagen. Försök igen.
@@ -781,7 +830,6 @@ lyssnade minuter · {}
 Dela detta
 Dela kortet
 Skapar…
-Spara
 LÅSSKÄRM
 Spelare över låsskärmen
 Tillåt i systemet
@@ -792,6 +840,7 @@ Spelaren ligger över telefonens egen låsskärm, vars PIN-kod och fingeravtryck
 LISTA
 Dynamisk
 Manuell
+Parametrisk
 TON
 Lutning
 Kontur
@@ -874,6 +923,8 @@ Hoppa över
 Samma för de andra
 Stoppa uppladdningen
 Ladda upp till din server
+Dölj
+Visa
 Mer text ryms inte på ett kort
 Kortet kunde inte skapas
 Filmen kunde inte skapas
@@ -913,7 +964,6 @@ Den loggar in på ditt Google-konto, så ge den inte till någon. BitChord spara
 Logga in på music.youtube.com i webbläsaren.
 Tryck F12, välj Nätverk och ladda om sidan.
 Välj den första förfrågan och kopiera värdet i dess Cookie-huvud.
-Dölj
 Läser spellistan
 Söker {} av {} låtar på YouTube Music
 Läser låtarna
@@ -1076,4 +1126,13 @@ Servern svarar inte
 Servern förstår inte det den tillfrågas
 Serverns certifikat går inte att lita på
 Servern vill ha en API-nyckel: lämna namnet tomt och ange nyckeln som lösenord
+Servern tillåter inte det
+Den finns inte på servern längre
+Servern kunde inte göra det
+Klockfilter
+Low shelf
+High shelf
+Lågpass
+Högpass
+Notch
 "#

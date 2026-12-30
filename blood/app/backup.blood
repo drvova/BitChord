@@ -6,13 +6,15 @@ namespace bitchord.app
 priv struct Backup {
     bitchord: u64
     settings: str = ""
+    /// The filters of `parametric.blood`.
+    shapes: str = ""
     history: str = ""
     lists: Vec<List> = []
     arranged: Arranged = Arranged {}
 }
 const BACKUP: str = "BitChord backup.json"
 
-fn backup_text(s: State) -> str { std.json.encode<Backup>(Backup { bitchord: 1, settings: s.save(), history: bitchord.history.write(s.history.plays), lists: s.lists.clone(), arranged: s.shelving.kept.clone() }) }
+fn backup_text(s: State) -> str { std.json.encode<Backup>(Backup { bitchord: 1, settings: s.save(), shapes: s.shaper.text(), history: bitchord.history.write(s.history.plays), lists: s.lists.clone(), arranged: s.shelving.kept.clone() }) }
 fn write_backup(mut s: State) needs { std.sys.Fs } {
     let done = try {
         std.sys.Fs.make_dir_all(s.music_dir)?
@@ -34,6 +36,13 @@ fn take_backup(mut s: State, text: str) -> bool needs { bitchord.net.Line, std.s
     let dac = s.exact.on
     s.restore(all.settings)
     s.exact.on = dac
+    if !all.shapes.is_empty() {
+        // Curves that are here stay beside those that come.
+        let mine = s.shaper.saved.clone()
+        s.shaper.read(all.shapes)
+        for x in mine { if !s.shaper.saved.any(|y| y.0 == x.0) { s.shaper.saved.push(x.clone()) } }
+        keep_shaper(mut s)
+    }
     for one in all.lists {
         // The key becomes a file's name.
         if one.key.is_empty() || one.key.contains("/") || one.key.contains("\\") || one.key.contains("..") { continue }

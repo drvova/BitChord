@@ -5,7 +5,7 @@
 // Wine's drivers know exclusive mode, but not together with events. So here a thread makes the events, for
 // each quarter of a buffer that is free.
 #define COBJMACROS
-#include <windows.h>
+#include "../sys.h"
 #include <mmdeviceapi.h>
 #include <audioclient.h>
 #undef IAudioClient_Initialize

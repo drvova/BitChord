@@ -15,7 +15,7 @@ $cc -std=gnu2x -g -O1 -w -Wno-multichar ${CHECK_FLAGS:-} $inc -Imac exact_mac.c 
 (cd "$out" && ./exact_mac)
 command -v "$win" >/dev/null || { echo "no MinGW, so Windows' part was not checked"; exit 0; }
 for c in opus faad dolby; do $win -std=gnu2x -O2 -w $inc -c ../$c.c -o "$out/$c.win.o"; done
-$win -std=gnu2x -g -O1 -w $inc exact_windows.c "$out/opus.win.o" "$out/faad.win.o" "$out/dolby.win.o" -o "$out/exact_windows.exe" -lole32 -luser32 -lcfgmgr32 -lavrt -static
-$win -std=gnu2x -g -O1 -w -DPOLLED $inc exact_windows.c "$out/opus.win.o" "$out/faad.win.o" "$out/dolby.win.o" -o "$out/exact_polled.exe" -lole32 -luser32 -lcfgmgr32 -lavrt -static
+$win -std=gnu2x -g -O1 -w $inc exact_windows.c "$out/opus.win.o" "$out/faad.win.o" "$out/dolby.win.o" -o "$out/exact_windows.exe" -lole32 -luser32 -lcfgmgr32 -lavrt -lws2_32 -lbcrypt -static
+$win -std=gnu2x -g -O1 -w -DPOLLED $inc exact_windows.c "$out/opus.win.o" "$out/faad.win.o" "$out/dolby.win.o" -o "$out/exact_polled.exe" -lole32 -luser32 -lcfgmgr32 -lavrt -lws2_32 -lbcrypt -static
 # Debian's Wine 9 falls over with TMPDIR set.
 (cd "$out" && env -u TMPDIR -u TMP -u TEMP WINEDEBUG="${WINEDEBUG:--all}" ${WINE:-wine} ./exact_windows.exe)

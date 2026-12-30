@@ -7,6 +7,7 @@
 #import <Network/Network.h>
 #import <WebKit/WebKit.h>
 #include <stdatomic.h>
+#include <string.h>
 #ifdef BITCHORD_DISCORD
 #import <Security/Security.h>
 #include "discord.h"
@@ -18,6 +19,7 @@ extern uint64_t bitchord_ios_card(uint64_t handle, uint8_t *out, size_t len);
 extern bool bitchord_ios_bright(uint64_t handle);
 extern uint64_t bitchord_ios_picture(uint64_t handle, uint8_t *out, size_t len);
 extern uint64_t bitchord_ios_work(uint64_t handle, uint32_t news, uint8_t *out, size_t len);
+extern bool bitchord_ios_arrive(uint64_t handle, const uint8_t *text, size_t len);
 extern uint64_t bitchord_ios_discord(uint64_t handle, uint32_t news, int64_t now, uint8_t *out, size_t len);
 
 // `Order` in app/phone.blood.
@@ -27,6 +29,33 @@ enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK, HUSH, METERED = 10 };
 static atomic_bool expensive;
 // There is none.
 static atomic_bool gone;
+
+// What another app opened with this one, until the app is up to hear of it. Main thread only.
+static NSString *arrival;
+static int arrivals;
+bool bitchord_arrive(NSURL *url) {
+    if ([url.scheme.lowercaseString isEqualToString:@"bitchord"]) { arrivals++; arrival = url.absoluteString; return true; }
+    if (!url.isFileURL) return false;
+    int mine = ++arrivals;
+    // Leave to read it ends, and a song is read for as long as it plays: so it is copied, in place of the last one. It may have to come out of iCloud first.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSFileManager *files = NSFileManager.defaultManager;
+        NSURL *home = [[files URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"opened"];
+        NSURL *dir = [home URLByAppendingPathComponent:NSUUID.UUID.UUIDString], *to = [dir URLByAppendingPathComponent:url.lastPathComponent];
+        bool open = [url startAccessingSecurityScopedResource];
+        __block bool got = false;
+        [files createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        [[NSFileCoordinator new] coordinateReadingItemAtURL:url options:0 error:nil byAccessor:^(NSURL *from) { got = [files copyItemAtURL:from toURL:to error:nil]; }];
+        if (open) [url stopAccessingSecurityScopedResource];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (mine != arrivals) { [files removeItemAtURL:dir error:nil]; return; }
+            for (NSURL *old in [files contentsOfDirectoryAtURL:home includingPropertiesForKeys:nil options:0 error:nil])
+                if (![old.lastPathComponent isEqualToString:dir.lastPathComponent] || !got) [files removeItemAtURL:old error:nil];
+            arrival = got ? to.path : @"";
+        });
+    });
+    return true;
+}
 
 #ifdef BITCHORD_DISCORD
 // The linked account, for this phone alone and also while it is locked: the music goes on then.
@@ -175,6 +204,7 @@ static void discord(uint64_t app) {
 - (void)look {
     uint64_t app = bitchord_app(_window);
     if (!app) return;
+    if (arrival && bitchord_ios_arrive(app, (const uint8_t *)arrival.UTF8String, strlen(arrival.UTF8String))) { arrival = nil; bitchord_poke(_window); }
     bool metered = atomic_load(&expensive);
     if (metered != _metered) { _metered = metered; bitchord_ios_beat(app, METERED, metered); }
     if (_away) bitchord_ios_beat(app, NONE, 0);

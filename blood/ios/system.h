@@ -7,3 +7,5 @@ void bitchord_poke(UIWindow *window);
 
 // In system.m: the lock screen, headsets and the time in the background, for as long as the app lives.
 void bitchord_watch(UIWindow *window);
+// A link or a song from another app. False when it is neither.
+bool bitchord_arrive(NSURL *url);

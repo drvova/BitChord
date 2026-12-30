@@ -361,7 +361,9 @@ priv fn party_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                 v.col("code", ui.Box { align: .Center, gap: 2.0 }) { mut v =>
                     words(mut v, "is", r.party.code, 40.0, BOLD, white(s, 1.0))
                     words(mut v, "how", if r.up { "Others join with this code" } else { "Connecting…" }, 13.0, REGULAR, muted(s))
+                    if r.up && v.height() > 610.0 + 44.0 * r.party.members.len().to_f32() { gap(mut v, "above", 8.0); qr_code(s, mut v, s.invitation(), 180.0) }
                 }
+                if r.up { pill(s, mut v, "invite", if s.handset { "Share the invitation" } else { "Copy the invitation" }, inner, .Invite) }
                 v.col("members", ui.Box {}) { mut v =>
                     for i in 0..r.party.members.len() {
                         let m = r.party.members[i]

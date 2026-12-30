@@ -1,0 +1,82 @@
+/// Links and files from outside, and links given away.
+namespace bitchord.app_tests
+
+/// YouTube Music with one song and one album, and a server for parties. The song only answers when asked again.
+layer Linked(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, _who: str) -> u32 {
+        if url.contains("/next") { let n = count(at, "nexts"); return if n == 1 { 9 } else { 1 } }
+        if url.contains("/browse") { return if body.contains("MPREb_1") { 2 } else { 9 } }
+        if url.contains("/api/parties") { note(at, "party", url); return 3 }
+        9
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let row = "{\"playlistPanelVideoRenderer\":{\"videoId\":\"VIDEO\",\"title\":{\"runs\":[{\"text\":\"NAME\"}]},\"longBylineText\":{\"runs\":[{\"text\":\"Ann\"}]}}}"
+        .Back { body: std.bytes.of_str(match id {
+            1 => "{\"contents\":[${row.replace("VIDEO", "another0000").replace("NAME", "Other")},${row.replace("VIDEO", "aaaaaaaaaaa").replace("NAME", "Linked")}]}"
+            2 => "{\"contents\":{\"musicResponsiveHeaderRenderer\":{\"title\":{\"runs\":[{\"text\":\"Rainy\"}]},\"subtitle\":{\"runs\":[{\"text\":\"Album\"}]}},\"musicShelfRenderer\":{\"contents\":[{\"musicResponsiveListItemRenderer\":{\"playlistItemData\":{\"videoId\":\"bbbbbbbbbbb\"},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"Drops\"}]}}}]}}]}}}"
+            3 => "{\"code\":\"AB12CD\",\"token\":\"t0\",\"you\":{\"memberId\":\"me\"},\"party\":{\"members\":[{\"memberId\":\"me\",\"displayName\":\"Ann\",\"isHost\":true,\"connected\":true}],\"playback\":{\"seq\":0,\"queueSeq\":0,\"track\":null},\"queue\":{\"seq\":0,\"index\":-1,\"items\":[]}}}"
+            _ => return .Failed
+        }) }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+    fn hand(path: str, _keep: bool) -> bool { note(at, "handed", path); true }
+}
+
+test "app: links and files from outside open here, and links go out" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-links")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        std.sys.Fs.make_dir_all(std.path.join(at, "music"))?
+        std.sys.Fs.write(std.path.join(at, "music/A - One.wav"), silence(5))?
+        std.sys.Fs.write(std.path.join(at, "B - Two.wav"), silence(5))?
+        provide { bitchord.audio.Player, InParty(at.clone()), Linked(at.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(std.path.join(at, "music"), "")
+            s.handset = true
+            send(mut s, .Rescan)
+
+            // A file from anywhere plays, with the player open over whatever was there. One of the library's isn't added twice.
+            s.sheet = true
+            s.news("open\tfile://${std.path.join(at, "B%20-%20Two.wav")}", 0)
+            assert title(s) == "Two" && s.now.playing && s.open && !s.sheet && s.songs.len() == 2
+            send(mut s, .Arrive { text: std.path.join(at, "music/A - One.wav") })
+            assert title(s) == "One" && s.songs.len() == 2
+            send(mut s, .Arrive { text: std.path.join(at, "music/Gone.wav") })
+            assert title(s) == "One" && s.toast.contains("isn't there")
+            s.news("open\thttps://example.com/", 0)
+            assert s.toast.contains("can't open that")
+
+            // A song is asked after first, and again when that fails.
+            send(mut s, .Arrive { text: "Listen: https://music.youtube.com/watch?v=aaaaaaaaaaa&si=x" })
+            assert title(s) == "One"
+            ticks(mut s, 12)
+            assert title(s) == "Linked" && s.radio && s.open && noted(at, "nexts") == "2"
+
+            // An album's name comes from its page.
+            send(mut s, .Arrive { text: "https://music.youtube.com/browse/MPREb_1" })
+            ticks(mut s, 3)
+            assert !s.open && s.page().title == "Rainy" && s.page().line == "Album" && s.page().shelves[0].items[0].title == "Drops"
+            send(mut s, .Arrive { text: "https://music.youtube.com/search?q=rain" })
+            assert s.tab == .Search && s.query == "rain"
+
+            // Nobody joins a party by a link alone.
+            send(mut s, .Arrive { text: "bitchord://party/xy12zz?server=https%3A%2F%2Fparty.example.com" })
+            assert s.room.sheet && s.room.typed == "XY12ZZ" && s.room.server == "https://party.example.com" && !s.room.busy() && noted(at, "party") == ""
+            send(mut s, .Arrive { text: "https://bitchord.kushagrasingh.in/invite/AB12CD" })
+            assert s.room.server == ""
+            send(mut s, .JoinParty)
+            assert noted(at, "party").ends_with("/api/parties/AB12CD/join")
+            ticks(mut s, 3)
+            send(mut s, .Invite)
+            assert s.room.on() && noted(at, "handed") == "https://bitchord.kushagrasingh.in/invite/AB12CD"
+            // In one already, another changes nothing.
+            send(mut s, .Arrive { text: "bitchord://party/xy12zz" })
+            assert s.room.party.code == "AB12CD" && s.room.note.contains("already")
+
+            for i in 0..s.songs.len() { if s.songs[i].title == "Linked" { send(mut s, .Link { song: i }) } }
+            assert noted(at, "handed") == "https://music.youtube.com/watch?v=aaaaaaaaaaa"
+        }
+    }
+}

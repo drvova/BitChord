@@ -115,6 +115,22 @@ pub fn work(handle: u64, news: u32, mut out: [u8]) -> u64 {
     give(std.bytes.of_str(left), mut out)
 }
 
+/// A link or a song from another app. False when the app isn't up yet and has to be told again.
+@export("bitchord_ios_arrive")
+pub fn arrive(handle: u64, text: [u8]) -> bool {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return false }
+    let up = app.phone.opened
+    if up {
+        let said = (std.text.from_utf8_slice(text) ?? "").replace("\n", " ").replace("\t", " ")
+        provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket } {
+            // The rest of it is Android's.
+            let _ = app.phone.watch("open\t$said")
+        } }
+    }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    up
+}
+
 /// What Discord is to show now: `Phone.discord`. How long it is.
 @export("bitchord_ios_discord")
 pub fn discord(handle: u64, news: u32, now: i64, mut out: [u8]) -> u64 {

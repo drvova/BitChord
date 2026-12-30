@@ -1,12 +1,18 @@
 /// Opens a window on the music folder: the one named on the command line, or the user's own.
 namespace bitchord.desktop
 
-priv fn music_dir() -> str needs { std.sys.Env } {
+priv fn music_dir() -> str needs { std.sys.Env, std.sys.Fs } {
     let args = std.os.args()
     // Flags belong to the window layer (`--headless-render`, `--frames`), and so do their values.
-    if args.len() > 0 && !args[0].starts_with("-") { return args[0].clone() }
+    if args.len() > 0 && !args[0].starts_with("-") && given() is .None { return args[0].clone() }
     let home = std.sys.Env.var("HOME") ?? std.sys.Env.var("USERPROFILE") ?? "."
     std.path.join(home, "Music")
+}
+
+/// A link or a song it was opened with, as a desktop does: not a folder.
+priv fn given() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let args = std.os.args()
+    if args.len() == 0 || args[0].starts_with("-") { .None } else { bitchord.app.opens(args[0]) }
 }
 
 priv fn settings() -> str needs { std.sys.Env } {
@@ -31,6 +37,13 @@ priv fn program() -> str needs { std.sys.Env } {
     if std.os.argv0_bytes() is .Some(b) { b.to_str() ?? "" } else { "" }
 }
 
+/// Does what only the window can.
+priv fn tend(mut s: bitchord.app.State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net, bitchord.audio.Player, bitchord.ink.Ink } {
+    let text = s.to_copy()
+    if !text.is_empty() { s.say(if ui.engine.host_clipboard_write(host, text) { "Link copied" } else { "The link couldn't be copied" }) }
+    s.tend(host)
+}
+
 /// Handles one message, and then tells Discord what came of it.
 priv fn act(mut s: bitchord.app.State, move msg: bitchord.app.Msg) -> bool needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, bitchord.net.Desk, std.sys.Fs } {
     let tick = bitchord.app.update(mut s, move msg)
@@ -51,15 +64,22 @@ pub fn main() -> u8 {
         let scene = ui.Scene.new<bitchord.app.Msg>(1080.0, 720.0)
         ui.dispatch_with(mut scene, mut state, .Open, bitchord.app.draw) { mut s, move msg, move cmds =>
             if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
-            if s.tend(host) { cmds.after(std.time.millis(s.nap()), .Paint) }
+            if tend(mut s, host) { cmds.after(std.time.millis(s.nap()), .Paint) }
             move cmds
+        }
+        if given() is .Some(what) {
+            ui.dispatch_with(mut scene, mut state, .Arrive { text: what.clone() }, bitchord.app.draw) { mut s, move msg, move cmds =>
+                if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
+                if tend(mut s, host) { cmds.after(std.time.millis(s.nap()), .Paint) }
+                move cmds
+            }
         }
         // `Window.run_with`, but with a look at each frame after it is shown.
         let events: Vec<ui.engine.HostEvent> = Vec.filled(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
         loop {
             let open = shell.poll_inputs_with(16, mut events, mut scene, mut state, ui.OutlineText {}, bitchord.app.draw) { mut s, move msg, move cmds =>
                 if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
-                if s.tend(host) { cmds.after(std.time.millis(s.nap()), .Paint) }
+                if tend(mut s, host) { cmds.after(std.time.millis(s.nap()), .Paint) }
                 move cmds
             }
             if !open || scene.quit { break }
@@ -69,7 +89,7 @@ pub fn main() -> u8 {
             if state.look(mut scene, shell.core.fb, host) {
                 ui.dispatch_with(mut scene, mut state, .Paint, bitchord.app.draw) { mut s, move msg, move cmds =>
                     if act(mut s, move msg) { cmds.after(std.time.millis(bitchord.app.TICK_MS), .Tick) }
-                    if s.tend(host) { cmds.after(std.time.millis(s.nap()), .Paint) }
+                    if tend(mut s, host) { cmds.after(std.time.millis(s.nap()), .Paint) }
                     move cmds
                 }
             }

@@ -88,6 +88,8 @@ final class Wrist {
     }
 
     static void tell(String line) { news = news.isEmpty() ? line : news + "\n" + line; }
+    /** The same for something that shouldn't wait. */
+    static void hear(String line) { tell(line); wake(); }
     private static void wake() { if (MainActivity.on != null) MainActivity.on.order(MainActivity.NONE, 0); }
 
     /** Gives the app its news, and does what it wants. True when there was any. Called several times a second. */

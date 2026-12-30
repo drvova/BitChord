@@ -173,6 +173,8 @@ pub struct Rest {
     pub shelves: str = ""
     /// The playlist is the listener's own, and can be changed.
     pub own: bool = false
+    /// What the page says at its top, for one that was opened by its number alone.
+    pub head: Item = Item {}
 }
 
 /// The items of a page, wherever they are, and what to ask for the rest of it with.
@@ -184,6 +186,8 @@ pub fn rest(body: [u8]) -> Rest {
     r.items = s.items.clone()
     r
 }
+
+priv const HEADS: [str; 5] = ["musicResponsiveHeaderRenderer", "musicDetailHeaderRenderer", "musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer", "musicHeaderRenderer"]
 
 /// The songs in an answer to `radio`, the one it started from first.
 pub fn queue(body: [u8]) -> Vec<Item> { rest(body).items.clone() }
@@ -200,6 +204,7 @@ priv fn gather(n: std.json.DocNode, depth: u64, mut s: Shelf, mut r: Rest) {
     while it.next(n) is .Some(f) {
         // YouTube's own word for it.
         if f.key_eq("musicEditablePlaylistDetailHeaderRenderer") { r.own = true }
+        if r.head.title.is_empty() { for key in HEADS { if f.key_eq(key) { r.head = card(f.value); if f.value.get("thumbnail") is .Some(t) { r.head.art = picture(t, PICTURES) } } } }
         if f.key_eq("musicResponsiveListItemRenderer") { keep(mut s, row(f.value)) }
         else if f.key_eq("musicTwoRowItemRenderer") { keep(mut s, card(f.value)) }
         else if f.key_eq("musicMultiRowListItemRenderer") { keep(mut s, episode(f.value)) }

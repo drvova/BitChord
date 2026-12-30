@@ -26,6 +26,7 @@ public final class Hand extends ContentProvider {
     static final String NAME = "com.music.bitchord.blood.shared";
 
     static boolean give(Activity from, String path, boolean keep) {
+        if (path.startsWith("https://") || path.startsWith("bitchord://")) return link(from, path);
         File file = new File(path);
         if (!file.isFile()) return false;
         try {
@@ -59,6 +60,15 @@ public final class Hand extends ContentProvider {
         about.clear();
         about.put(MediaStore.MediaColumns.IS_PENDING, 0);
         return all.update(to, about, null, null) == 1;
+    }
+
+    private static boolean link(Activity from, String url) {
+        try {
+            from.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null));
+            return true;
+        } catch (RuntimeException e) { // A television has nothing to share with.
+            return false;
+        }
     }
 
     private static boolean share(Activity from, File file) {

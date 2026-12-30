@@ -88,7 +88,7 @@ cp ios/Info.plist "$app/"
 plutil -replace CFBundleIdentifier -string "$id" "$app/Info.plist"
 if [ -n "$discord" ]; then
     # The way back from Discord's page, and leave to see whether its app is there.
-    plutil -insert CFBundleURLTypes -json "[{\"CFBundleURLSchemes\":[\"discord-$DISCORD_APP_ID\"]}]" "$app/Info.plist"
+    plutil -insert CFBundleURLTypes.1 -json "{\"CFBundleURLSchemes\":[\"discord-$DISCORD_APP_ID\"]}" "$app/Info.plist"
     plutil -insert LSApplicationQueriesSchemes -json '["discord"]' "$app/Info.plist"
 fi
 for cut in regular medium semibold bold heavy; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$app/fonts/"; done

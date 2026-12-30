@@ -1,0 +1,145 @@
+/// Songs, pages, files and invitations that come from outside: a link that was tapped, shared or pasted, or a file
+/// that BitChord was picked to open. And the other way around.
+namespace bitchord.app
+
+/// A song that was linked to. Its title has to be asked for before it plays.
+pub struct Arrival { video: str = "", request: u32 = 0, tries: u64 = 0, rest: u64 = 0 }
+fn Arrival.busy(a: Arrival) -> bool { !a.video.is_empty() }
+priv const ARRIVAL_TRIES: u64 = 4
+
+/// What a word on the command line is for `Msg.Arrive`: a link, or the whole path of a song. None for a folder.
+pub fn opens(word: str) -> Option<str> needs { std.sys.Fs } {
+    if word.contains("://") { return .Some(word.clone()) }
+    let path = try { std.sys.Fs.resolve(word)? } catch { std.sys.IoError { .. } => return .None }
+    if bitchord.library.song(path) is .Some(_) { .Some(path) } else { .None }
+}
+
+/// Does what a link asks for. False when there is nothing in it for this app.
+fn welcome(mut s: State, text: str) -> bool needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    match bitchord.links.read(text) {
+        .Song { video } => {
+            if s.arrival.request != 0 { s.online.dropped.push(s.arrival.request) }
+            s.arrival = Arrival { video }
+            s.say("Opening the song…")
+        }
+        .Page { browse } => {
+            clear_view(mut s)
+            if s.tab == .Settings { show(mut s, .Home) }
+            s.online.open(bitchord.catalog.Item { browse })
+        }
+        .Search { query } => { show(mut s, .Search); let _ = update(mut s, .Search { text: query }) }
+        .Party { code, server } => {
+            clear_view(mut s)
+            s.room.sheet = true
+            // It is for the listener to say yes to: joining tells a server their name.
+            if s.room.on() || s.room.busy() { s.room.note = "You are in a party already"; return true }
+            s.room.typed = code
+            s.room.server = server
+            s.room.note = ""
+        }
+        .File { path } => open_file(mut s, path)
+        .Nothing => return false
+    }
+    true
+}
+
+/// Puts away what lies over the page.
+priv fn clear_view(mut s: State) {
+    s.open = false
+    s.sheet = false
+    s.import.sheet = false
+    close_story(mut s)
+    close_menu(mut s)
+}
+
+/// Plays one file from anywhere. It joins the library until that is read again.
+priv fn open_file(mut s: State, path: str) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let there = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+    let song = bitchord.library.song(path)
+    if !there || song is .None { s.say(if there { "BitChord can't play that kind of file" } else { "That file isn't there any more" }); return }
+    // Nobody else has it.
+    if s.room.on() { s.say("Leave the party to play a file"); return }
+    let at: Option<u64> = .None
+    for i in 0..s.songs.len() { if s.songs[i].path == path { at = .Some(i) } }
+    if at is .None && song is .Some(one) { s.songs.push(one.clone()); at = .Some(s.songs.len() - 1) }
+    let .Some(i) = at else { return }
+    clear_view(mut s)
+    let_try(mut s)
+    forget_ahead(mut s)
+    s.radio = false
+    s.queue.replace([i], 0, s.seed)
+    start(mut s)
+    s.open = true
+    s.panel = .Cover
+}
+
+fn tend_arrival(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    if !s.arrival.busy() { return }
+    if s.arrival.rest > 0 { s.arrival.rest -= 1; return }
+    if s.arrival.request == 0 {
+        let (url, body) = bitchord.catalog.radio(s.arrival.video, s.who)
+        s.arrival.request = bitchord.net.Net.start(url, body, s.who.save())
+        return
+    }
+    let found: Vec<bitchord.catalog.Item> = []
+    match bitchord.net.Net.check(s.arrival.request) {
+        .Waiting => return
+        .Failed => ()
+        .Back { body } => found = bitchord.catalog.queue(body)
+    }
+    s.arrival.request = 0
+    let video = s.arrival.video.clone()
+    for x in found {
+        if x.video != video { continue }
+        s.arrival = Arrival {}
+        let song = adopt(mut s, x)
+        // The way a party allows, when there is one.
+        let _ = update(mut s, .SongRadio { song })
+        if s.song() == .Some(song) { s.open = true; s.panel = .Cover }
+        return
+    }
+    s.arrival.tries += 1
+    s.arrival.rest = s.arrival.tries * 8
+    if s.arrival.tries >= ARRIVAL_TRIES { s.arrival = Arrival {}; s.say("Couldn't open that link") }
+}
+
+/// Gives a link away: with the phone's own sheet, or into the clipboard.
+fn pass_on(mut s: State, link: str) needs { bitchord.net.Net } {
+    close_menu(mut s)
+    if !s.handset { s.copying = link.clone() } else if !bitchord.net.Net.hand(link, false) { s.say("There is no way to share here") }
+}
+pub fn State.to_copy(mut s: State) -> str { std.mem.replace(mut s.copying, "") }
+
+/// The invitation to the party that is on, with the server when it isn't the usual one.
+pub fn State.invitation(s: State) -> str { bitchord.links.invitation(s.room.party.code, s.room.origin) }
+
+/// A code for a camera, black on white whatever the page is: some cameras don't see it otherwise.
+fn qr_code(s: State, mut v: ui.View<Msg>, text: str, side: f32) {
+    let .Some(code) = bitchord.qr.code(text) else { return }
+    // Whole points, so that no seams show between its rows.
+    let cell = std.f32.max(std.f32.floor((side - 28.0) / code.side.to_f32()), 2.0)
+    let inner = cell * code.side.to_f32()
+    let paper = v.style(ui.Style { bg: .Some(ui.Color.srgb(255, 255, 255, 1.0)), radius: 16.0 })
+    v.col("qr", ui.Box { w: .Fixed { pt: inner + 28.0 }, h: .Fixed { pt: inner + 28.0 }, align: .Center, justify: .Center, style: paper }) { mut v =>
+        v.describe_label("The invitation as a QR code")
+        // A canvas takes 256 strokes.
+        let from: u64 = 0
+        while from < code.side {
+            let rows = std.num.min(QR_ROWS, code.side - from)
+            v.canvas_static("rows$from", ui.Size { w: inner, h: rows.to_f32() * cell }) { mut c =>
+                let pen = ui.canvas.StrokeStyle { width: cell, ink: ui.Color.srgb(0, 0, 0, 1.0), caps: 0 }
+                for y in 0..rows {
+                    let at = (y.to_f32() + 0.5) * cell
+                    let x: u64 = 0
+                    while x < code.side {
+                        let start = x
+                        while x < code.side && code.at(x, from + y) { x += 1 }
+                        if x > start { c.line(ui.canvas.Pt.new(start.to_f32() * cell, at), ui.canvas.Pt.new(x.to_f32() * cell, at), pen) } else { x += 1 }
+                    }
+                }
+            }
+            from += rows
+        }
+    }
+}
+priv const QR_ROWS: u64 = 8

@@ -22,6 +22,11 @@
     bitchord_watch(self.window);
     return YES;
 }
+- (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenURLOptionsKey, id> *)options {
+    (void)app;
+    (void)options;
+    return bitchord_arrive(url);
+}
 @end
 
 // Opens a link in the app that handles it, or in Safari.
@@ -35,7 +40,8 @@ bool bitchord_open_url(const char *url) {
 // Keeps a picture or a film among the photos, or shows iOS's own sheet to pass it on with.
 bool bitchord_hand(const char *path, bool keep) {
     NSString *file = @(path);
-    if (!file || ![NSFileManager.defaultManager isReadableFileAtPath:file]) return false;
+    bool link = [file hasPrefix:@"https://"] || [file hasPrefix:@"bitchord://"];
+    if (link ? keep : !file || ![NSFileManager.defaultManager isReadableFileAtPath:file]) return false;
     if (keep) {
         if ([file.pathExtension isEqualToString:@"mp4"]) {
             if (!UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(file)) return false;
@@ -48,7 +54,7 @@ bool bitchord_hand(const char *path, bool keep) {
     }
     UIViewController *over = ((AppDelegate *)UIApplication.sharedApplication.delegate).window.rootViewController;
     if (!over) return false;
-    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[ [NSURL fileURLWithPath:file] ] applicationActivities:nil];
+    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[ link ? [NSURL URLWithString:file] ?: file : [NSURL fileURLWithPath:file] ] applicationActivities:nil];
     // An iPad shows it in a bubble that has to come from somewhere.
     sheet.popoverPresentationController.sourceView = over.view;
     sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(over.view.bounds), CGRectGetMaxY(over.view.bounds) - 80, 1, 1);

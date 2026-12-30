@@ -57,6 +57,13 @@ public final class MainActivity extends NativeActivity {
         on = this;
         Wrist.open(this);
         Watch.open(this);
+        Arrival.take(this, getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (!unfit) Arrival.take(this, intent);
     }
 
     @Override protected void onResume() {

@@ -124,6 +124,11 @@ still the full one, and nothing here changes it.
   against a made-up YouTube, never with a real account.
 - Public Spotify playlists: paste the link, and the songs are looked up on YouTube Music. The playlist is kept on this
   device, says what wasn't found, and asks for no Spotify account.
+- Links from other apps. A YouTube Music link opens its song, album, artist, playlist or search here, a song from a file manager
+  plays, and an invitation fills in the party's code and waits for you to press *Join*. On Android, use *Share* or *Open with*. A tap on a web link
+  also comes here once you allow it, under *Open by default* in Android's settings for the app: only a site's owner can do that for you. On an iPhone it is
+  songs and `bitchord://` invitations, since iOS gives web links only to apps that the site names. On a desktop, name the link or the song when you start
+  the app. The other way around, a song's menu shares its link, and a party shows its invitation as a QR code; a desktop copies them.
 - Listen Together, with everyone in the Kotlin app too: start a party or join one by its code, over the same server
   (`backend/`), or one of your own. A song, a pause, a skip or a seek happens for everybody, or only the host decides.
   A call silences only the phone that rings. Files on your device play for you alone. A party has no repeat and no
@@ -201,6 +206,7 @@ still the full one, and nothing here changes it.
 
 ## What it does not do yet
 
+- Handing a link to a desktop app that is open already: it starts a second one.
 - In Replay's story: playing a piece of each song, and the taps that the Kotlin app lets you feel. In its shared pictures, Arabic, Hebrew
   and Indian scripts aren't joined up and ordered as they should be. Saving one to the photos needs Android 10; sharing doesn't.
 - Songs that need YouTube's proof that a browser asked. YouTube also turns some networks away as bots, and then

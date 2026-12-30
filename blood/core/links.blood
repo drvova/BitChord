@@ -1,0 +1,135 @@
+/// What an address or a file from another app asks for. Ported from `playback/MusicLink.kt` and
+/// `data/listentogether/JamInviteLink.kt`.
+namespace bitchord.links
+
+@derive(Eq, Show)
+pub enum Link {
+    Song { video: str }
+    /// An album, a playlist or an artist, by its number there.
+    Page { browse: str }
+    Search { query: str }
+    /// An invitation, and the server it is for unless that is the usual one.
+    Party { code: str, server: str }
+    File { path: str }
+    /// Nothing that this app has.
+    Nothing
+}
+
+priv struct Parts { scheme: str = "", host: str = "", path: Vec<str> = [], query: str = "" }
+
+priv fn parts(url: str) -> Parts {
+    let at = spot(url, "://")
+    if at == url.len() { return Parts {} }
+    let rest = url[at + 3..url.len()].clone()
+    rest = rest[0..spot(rest, "#")].clone()
+    let q = spot(rest, "?")
+    let front = rest[0..q].clone()
+    let all = front.split("/")
+    let host = all[0].lower()
+    // Neither a name before it nor a port after it is part of a host.
+    while host.contains("@") { host = host[spot(host, "@") + 1..host.len()].clone() }
+    host = host[0..spot(host, ":")].clone()
+    let path: Vec<str> = []
+    for i in 1..all.len() { if !all[i].is_empty() { path.push(plain(all[i])) } }
+    Parts { scheme: url[0..at].lower(), host: if host.starts_with("www.") { host[4..host.len()].clone() } else { host }, path, query: if q < rest.len() { rest[q + 1..rest.len()].clone() } else { "" } }
+}
+priv fn spot(s: str, x: str) -> u64 { s.find(x) ?? s.len() }
+priv fn plain(s: str) -> str { let out = ""; std.enc.push_percent_decode_lossy(mut out, s); out }
+priv fn Parts.asks(p: Parts, name: str) -> str {
+    for pair in p.query.split("&") {
+        if !pair.starts_with("$name=") { continue }
+        let part = pair[name.len() + 1..pair.len()].clone()
+        let text = plain(part.replace("+", " "))
+        return text.trim().clone()
+    }
+    ""
+}
+
+/// Reads an address, words with one in them, as other apps share it, or the path of a file.
+pub fn read(text: str) -> Link {
+    let text = text.trim()
+    if text.starts_with("/") || (text.len() > 2 && text.byte(1) == ':' && (text.byte(2) == '\\' || text.byte(2) == '/')) { return .File { path: text.clone() } }
+    if text.lower().starts_with("file://") {
+        let path = plain(text[7..text.len()])
+        // Windows has a letter there: file:///C:/Music.
+        return .File { path: if path.len() > 2 && path.byte(2) == ':' { path[1..path.len()].clone() } else { path } }
+    }
+    let url = first(text)
+    let p = parts(url)
+    if p.scheme == "bitchord" && p.host == "party" {
+        let code = bitchord.party.code(if p.path.len() > 0 { p.path[0].clone() } else { p.asks("code") })
+        return if code is .Some(c) { .Party { code: c.clone(), server: p.server() } } else { .Nothing }
+    }
+    if p.scheme == "https" && p.path.len() == 2 && p.path[0].lower() == "invite" && "https://${p.host}" == bitchord.playlist.INVITE_ORIGIN {
+        let code = bitchord.party.code(p.path[1])
+        return if code is .Some(c) { .Party { code: c.clone(), server: p.server() } } else { .Nothing }
+    }
+    if p.scheme != "https" && p.scheme != "http" { return .Nothing }
+    if p.host == "youtu.be" { return if p.path.len() > 0 { song(p.path[0]) } else { .Nothing } }
+    if p.host != "youtube.com" && p.host != "music.youtube.com" && p.host != "m.youtube.com" { return .Nothing }
+    let list = p.asks("list")
+    let second = if p.path.len() > 1 { p.path[1].clone() } else { "" }
+    match if p.path.len() > 0 { p.path[0].clone() } else { "" } {
+        // The song was tapped, not the list it was opened from.
+        "watch" => if p.asks("v").is_empty() { page_of(list) } else { song(p.asks("v")) }
+        "playlist" => page_of(list)
+        "shorts" | "embed" | "v" | "live" => song(second)
+        "channel" | "browse" => if clean(second) { .Page { browse: second } } else { .Nothing }
+        "search" => if p.asks("q").is_empty() { .Nothing } else { .Search { query: p.asks("q") } }
+        _ => page_of(list)
+    }
+}
+
+/// Only a server of its own that this app would take when typed.
+priv fn Parts.server(p: Parts) -> str {
+    let named = p.asks("server")
+    if named.is_empty() { return "" }
+    let good = bitchord.party.server(named) ?? ""
+    if good == bitchord.party.SERVER { "" } else { good }
+}
+priv fn song(video: str) -> Link { if clean(video) && video.len() == 11 { .Song { video: video.clone() } } else { .Nothing } }
+priv fn page_of(list: str) -> Link { if !clean(list) { .Nothing } else { .Page { browse: if list.starts_with("VL") { list.clone() } else { "VL$list" } } } }
+
+/// Letters, digits, - and _, as all of YouTube's numbers are.
+priv fn clean(id: str) -> bool {
+    for i in 0..id.len() { let b = id.byte(i); if !((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_') { return false } }
+    id.len() > 0
+}
+
+/// The first address in what was shared: often there is a title before it.
+priv fn first(text: str) -> str {
+    let low = text.lower()
+    let from = text.len()
+    for start in ["https://", "http://", "bitchord://"] { from = std.num.min(from, spot(low, start)) }
+    let to = from
+    while to < text.len() && text.byte(to) > ' ' && text.byte(to) != '"' && text.byte(to) != '<' && text.byte(to) != '>' { to += 1 }
+    text[from..to].clone()
+}
+
+/// An invitation to show and pass on. On a server of one's own only the app itself can open it.
+pub fn invitation(code: str, server: str) -> str {
+    if server.is_empty() || server == bitchord.party.SERVER { return bitchord.playlist.invite_url(code) }
+    "bitchord://party/${std.text.ascii_upper_str(code)}?server=${bitchord.lrclib.escaped(server)}"
+}
+
+test "links: YouTube Music's own, and words around them" {
+    let song = Link.Song { video: "dQw4w9WgXcQ" }
+    for text in ["https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVM", "http://www.youtube.com/watch?list=x&v=dQw4w9WgXcQ#t=1", "Never Gonna\nhttps://youtu.be/dQw4w9WgXcQ?si=abc and more", "https://m.youtube.com/shorts/dQw4w9WgXcQ"] {
+        assert read(text) == song
+    }
+    assert read("https://music.youtube.com/playlist?list=PLabc") == .Page { browse: "VLPLabc" } && read("https://music.youtube.com/watch?list=OLAK5uy_x") == .Page { browse: "VLOLAK5uy_x" }
+    assert read("https://music.youtube.com/browse/MPREb_1") == .Page { browse: "MPREb_1" } && read("https://music.youtube.com/channel/UCab-1") == .Page { browse: "UCab-1" }
+    assert read("https://music.youtube.com/search?q=a+b%26c") == .Search { query: "a b&c" }
+    for bad in ["", "hello", "https://example.com/watch?v=dQw4w9WgXcQ", "https://music.youtube.com/", "https://youtube.com@example.com/watch?v=dQw4w9WgXcQ", "https://youtu.be/short", "https://music.youtube.com/browse/a%2Fb", "ftp://youtu.be/dQw4w9WgXcQ", "https://youtu.be"] { assert read(bad) == .Nothing }
+}
+
+test "links: files and invitations" {
+    assert read("/home/a/b c.flac") == .File { path: "/home/a/b c.flac" } && read("file:///home/a/b%20c.flac") == .File { path: "/home/a/b c.flac" } && read("file:///C:/a.mp3") == .File { path: "C:/a.mp3" } && read("C:\\a.mp3") == .File { path: "C:\\a.mp3" }
+    assert read(invitation("ab12cd", "")) == .Party { code: "AB12CD", server: "" } && read(invitation("AB12CD", bitchord.party.SERVER)) == .Party { code: "AB12CD", server: "" }
+    let own = invitation("ab12cd", "https://party.example.com")
+    assert own == "bitchord://party/AB12CD?server=https%3A%2F%2Fparty.example.com" && read(own) == .Party { code: "AB12CD", server: "https://party.example.com" }
+    assert read("bitchord://party?code=xyz789") == .Party { code: "XYZ789", server: "" }
+    // A server that can't be one is left out.
+    assert read("bitchord://party/AB12CD?server=a%20b") == .Party { code: "AB12CD", server: "" }
+    assert read("bitchord://party/AB1") == .Nothing && read("bitchord://other/AB12CD") == .Nothing && read("https://bitchord.kushagrasingh.in/other/AB12CD") == .Nothing
+}

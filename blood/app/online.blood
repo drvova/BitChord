@@ -195,6 +195,7 @@ pub fn Page.take(mut p: Page, body: [u8]) {
     if p.browse.is_empty() { return }
     let rest = bitchord.catalog.rest(body)
     p.own = rest.own
+    if p.title.is_empty() { p.title = rest.head.title.clone(); p.line = rest.head.subtitle.clone(); p.art = rest.head.art.clone() }
     p.taller = p.browse == HOME
     p.token = if p.taller { rest.shelves.clone() } else { rest.list.clone() }
 }

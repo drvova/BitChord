@@ -149,6 +149,10 @@ pub enum Msg {
     Enqueue { song: u64 }
     /// Plays a song and then others like it.
     SongRadio { song: u64 }
+    /// An address or a file from outside, a song's address to give away, and the party's.
+    Arrive { text: str }
+    Link { song: u64 }
+    Invite
     /// Downloads a song, as `Download` does the current one.
     Save { song: u64 }
     /// Downloads wait for Wi-Fi, or not.
@@ -238,6 +242,9 @@ pub struct State {
     story: Story = Story {}
     fitting: WatchInstall = WatchInstall {}
     away: Away = Away {}
+    arrival: Arrival = Arrival {}
+    /// What the clipboard is to have. Only a desktop's window can put it there.
+    priv copying: str = ""
     /// The way out, "" for a straight one.
     pub proxy: str = ""
     fresh: Fresh = Fresh {}
@@ -419,8 +426,12 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_addons(mut s, bitchord.net.Line.now())
             tend_install(mut s)
             tend_fresh(mut s, bitchord.net.Line.date())
+            tend_arrival(mut s)
             if s.together != s.room.on() { set_pace(mut s) }
         }
+        .Arrive { text } => { let _ = welcome(mut s, text) }
+        .Invite => if s.room.on() { let link = s.invitation(); pass_on(mut s, link) }
+        .Link { song } => if song < s.songs.len() && !number(s.songs[song]).is_empty() { let link = bitchord.catalog.link(number(s.songs[song])); pass_on(mut s, link) }
         .Show { tab } => { show(mut s, tab); look_at_season(mut s); s.drive.look = s.drive.on() }
         .Story { to } => narrate(mut s, move to)
         .History { days } => open_history(mut s, days)
@@ -638,7 +649,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.drive.busy() || s.fitting.busy() || s.addons.busy(s.query) || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0 || film_due(s) || s.sleeve.request != 0) && !s.ticking
+    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.arrival.busy() || s.drive.busy() || s.fitting.busy() || s.addons.busy(s.query) || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0 || film_due(s) || s.sleeve.request != 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }

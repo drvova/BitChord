@@ -91,7 +91,7 @@ priv const FILE: str = "file:"
 fn Edits.busy(e: Edits) -> bool { e.waiting.len() > 0 || e.heart.request != 0 || e.mine.load == .Waiting }
 
 /// Says something over the page for a moment.
-fn State.say(mut s: State, text: str) { s.toast = text.clone(); s.toast_left = SAID }
+pub fn State.say(mut s: State, text: str) { s.toast = text.clone(); s.toast_left = SAID }
 
 fn open_menu(mut s: State, song: Option<u64>, from: From) {
     if song is .Some(i) { if i >= s.songs.len() { return } }

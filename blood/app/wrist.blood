@@ -391,7 +391,7 @@ pub fn State.bytes_of(s: State, id: u64) -> str needs { std.sys.Fs } {
 priv fn number_at(cells: Vec<str>, i: u64) -> i64 { if i < cells.len() { std.num.parse_i64(cells[i]) ?? 0 } else { 0 } }
 
 /// Takes in one line from the shell.
-fn State.news(mut s: State, line: str, now: i64) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+fn State.news(mut s: State, line: str, now: i64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     let at = line.split("\t")
     match at[0] {
         "near" => if at.len() > 1 { s.wrist.name = at[1].clone() }
@@ -399,6 +399,8 @@ fn State.news(mut s: State, line: str, now: i64) needs { bitchord.audio.Player, 
         "far" => if !s.wrist.on { s.wrist.name = "" }
         "app" => if at.len() > 2 { s.wrist.fresher = number_at(at, 1) == 1; s.wrist.app = at[2].clone() }
         "install" => install_news(mut s, at)
+        // Opened from another app. An address has no tabs in it.
+        "open" => if at.len() > 1 && !welcome(mut s, at[1]) { s.say("BitChord can't open that") }
         "start" => to_wrist(mut s)
         "back" => from_wrist(mut s, number_at(at, 1) == 1)
         "lost" => if s.wrist.on { watch_lost(mut s, "The watch is out of reach") }

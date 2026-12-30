@@ -1,0 +1,227 @@
+/// QR codes, for a phone's camera to read off another's screen: ISO 18004's byte mode, up to 213 bytes, with
+/// level M, which still reads with a seventh of it hidden.
+namespace bitchord.qr
+
+@derive(Eq, Show)
+pub struct Code { pub side: u64, dark: Vec<bool>, kept: Vec<bool> }
+pub fn Code.at(c: Code, x: u64, y: u64) -> bool { c.dark[y * c.side + x] }
+fn Code.set(mut c: Code, x: u64, y: u64, on: bool) { c.dark[y * c.side + x] = on; c.kept[y * c.side + x] = true }
+
+// For versions 1 to 10: all its bytes, those of each block that mend the others, and how many blocks there are.
+priv const WHOLE: [u64; 10] = [26, 44, 70, 100, 134, 172, 196, 242, 292, 346]
+priv const MEND: [u64; 10] = [10, 16, 26, 18, 24, 16, 18, 22, 22, 26]
+priv const BLOCKS: [u64; 10] = [1, 1, 1, 2, 2, 4, 4, 4, 5, 5]
+/// Where the small squares are, besides 6 and the far end.
+priv const MIDDLE: [u64; 10] = [0, 0, 0, 0, 0, 0, 22, 24, 26, 28]
+
+/// The code for `text`, or none when it is too long for one that a screen shows well.
+pub fn code(text: str) -> Option<Code> {
+    let n = text.len()
+    for v in 1..11u64 {
+        let room = WHOLE[v - 1] - MEND[v - 1] * BLOCKS[v - 1]
+        // Four bits say that these are bytes, and eight or sixteen how many.
+        let head = if v < 10 { 12u64 } else { 20 }
+        if head + n * 8 > room * 8 { continue }
+        let bits: Vec<bool> = []
+        push(mut bits, 4, 4)
+        push(mut bits, n.to_u32(), head - 4)
+        for i in 0..n { push(mut bits, text.byte(i).to_u32(), 8) }
+        for _ in 0..std.num.min(4, room * 8 - bits.len()) { bits.push(false) }
+        while bits.len() % 8 != 0 { bits.push(false) }
+        let bytes: Vec<u8> = []
+        for i in 0..bits.len() / 8 {
+            let b: u8 = 0
+            for j in 0..8u64 { b = b << 1 | if bits[i * 8 + j] { 1 } else { 0 } }
+            bytes.push(b)
+        }
+        let odd = true
+        while bytes.len() < room { bytes.push(if odd { 0xEC } else { 0x11 }); odd = !odd }
+        return .Some(drawn(v, woven(v, bytes)))
+    }
+    .None
+}
+priv fn push(mut bits: Vec<bool>, value: u32, count: u64) { for i in 0..count { bits.push(value >> (count - 1 - i).to_u32() & 1 == 1) } }
+
+/// The bytes a block at a time, each with its mending ones, and then one byte of each in turn.
+priv fn woven(v: u64, bytes: Vec<u8>) -> Vec<u8> {
+    let count = BLOCKS[v - 1]
+    let mend = MEND[v - 1]
+    let short = WHOLE[v - 1] / count - mend
+    let shorts = count - WHOLE[v - 1] % count
+    let by = divisor(mend)
+    let blocks: Vec<Vec<u8>> = []
+    let ends: Vec<Vec<u8>> = []
+    let at: u64 = 0
+    for b in 0..count {
+        let len = short + if b >= shorts { 1 } else { 0 }
+        let part = bytes[at..at + len].to_vec()
+        at += len
+        ends.push(rest(part, by))
+        blocks.push(move part)
+    }
+    let out: Vec<u8> = []
+    for i in 0..short + 1 { for b in blocks { if i < b.len() { out.push(b[i]) } } }
+    for i in 0..mend { for e in ends { out.push(e[i]) } }
+    move out
+}
+
+/// The product of two numbers of the field that Reed and Solomon's bytes are in here, where x^8 is x^4 + x^3 + x^2 + 1.
+priv fn times(a: u8, b: u8) -> u8 {
+    let z: u32 = 0
+    for i in 0..8u32 { z = z << 1 ^ (z >> 7) * 0x11D; z = z ^ (b.to_u32() >> (7 - i) & 1) * a.to_u32() }
+    z.to_u8()
+}
+priv fn divisor(degree: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(degree, 0u8)
+    out[degree - 1] = 1
+    let root: u8 = 1
+    for _ in 0..degree {
+        for j in 0..degree { out[j] = times(out[j], root); if j + 1 < degree { out[j] = out[j] ^ out[j + 1] } }
+        root = times(root, 2)
+    }
+    move out
+}
+priv fn rest(part: Vec<u8>, by: Vec<u8>) -> Vec<u8> {
+    let n = by.len()
+    let out: Vec<u8> = Vec.filled(n, 0u8)
+    for b in part {
+        let lead = b ^ out[0]
+        for i in 0..n { out[i] = (if i + 1 < n { out[i + 1] } else { 0 }) ^ times(by[i], lead) }
+    }
+    move out
+}
+
+priv fn drawn(v: u64, bytes: Vec<u8>) -> Code {
+    let side = v * 4 + 17
+    let c = Code { side, dark: Vec.filled(side * side, false), kept: Vec.filled(side * side, false) }
+    for i in 0..side { c.set(6, i, i % 2 == 0); c.set(i, 6, i % 2 == 0) }
+    for (cx, cy) in [(3u64, 3u64), (side - 4, 3), (3, side - 4)] {
+        for y in 0..9u64 { for x in 0..9u64 {
+            // One wider than the square, for the white around it.
+            if cx + x < 4 || cy + y < 4 || cx + x - 4 >= side || cy + y - 4 >= side { continue }
+            let far = std.num.max(if x > 4 { x - 4 } else { 4 - x }, if y > 4 { y - 4 } else { 4 - y })
+            c.set(cx + x - 4, cy + y - 4, far != 2 && far != 4)
+        } }
+    }
+    if v > 1 {
+        let spots: Vec<u64> = [6]
+        if MIDDLE[v - 1] > 0 { spots.push(MIDDLE[v - 1]) }
+        spots.push(side - 7)
+        for cy in spots { for cx in spots {
+            if (cx == 6 && (cy == 6 || cy == side - 7)) || (cy == 6 && cx == side - 7) { continue }
+            for y in 0..5u64 { for x in 0..5u64 { c.set(cx + x - 2, cy + y - 2, x == 0 || x == 4 || y == 0 || y == 4 || (x == 2 && y == 2)) } }
+        } }
+    }
+    if v >= 7 {
+        let left = v.to_u32()
+        for _ in 0..12 { left = left << 1 ^ (left >> 11) * 0x1F25 }
+        let bits = v.to_u32() << 12 | left
+        for i in 0..18u64 { let on = bits >> i.to_u32() & 1 == 1; c.set(side - 11 + i % 3, i / 3, on); c.set(i / 3, side - 11 + i % 3, on) }
+    }
+    c.name(0)
+    c.fill(bytes)
+    // Of the eight ways to mix it up, the one that looks least like something else to a camera.
+    let best: u64 = 0
+    let least: u64 = 0xFFFFFFFF
+    for m in 0..8u64 {
+        c.name(m)
+        c.mix(m)
+        let bad = c.bad()
+        if bad < least { best = m; least = bad }
+        c.mix(m)
+    }
+    c.name(best)
+    c.mix(best)
+    move c
+}
+
+/// Says around the corners how it is mixed up. Level M's own number is 0.
+fn Code.name(mut c: Code, mask: u64) {
+    let left = mask.to_u32()
+    for _ in 0..10 { left = left << 1 ^ (left >> 9) * 0x537 }
+    let bits = (mask.to_u32() << 10 | left) ^ 0x5412
+    let n = c.side
+    for i in 0..15u64 {
+        let on = bits >> i.to_u32() & 1 == 1
+        if i < 6 { c.set(8, i, on) } else if i == 6 { c.set(8, 7, on) } else if i == 7 { c.set(8, 8, on) } else if i == 8 { c.set(7, 8, on) } else { c.set(14 - i, 8, on) }
+        if i < 8 { c.set(n - 1 - i, 8, on) } else { c.set(8, n - 15 + i, on) }
+    }
+    c.set(8, n - 8, true)
+}
+
+/// Up and down in columns two wide, from the right.
+fn Code.fill(mut c: Code, bytes: Vec<u8>) {
+    let n = c.side
+    let i: u64 = 0
+    let right = n - 1
+    let up = true
+    loop {
+        for step in 0..n {
+            let y = if up { n - 1 - step } else { step }
+            for x in [right, right - 1] {
+                if c.kept[y * n + x] || i >= bytes.len() * 8 { continue }
+                c.dark[y * n + x] = bytes[i / 8] >> (7 - i % 8).to_u8() & 1 == 1
+                i += 1
+            }
+        }
+        if right <= 1 { return }
+        right -= 2
+        up = !up
+        if right == 6 { right = 5 }
+    }
+}
+
+fn Code.mix(mut c: Code, mask: u64) {
+    for y in 0..c.side { for x in 0..c.side {
+        if c.kept[y * c.side + x] { continue }
+        let on = match mask {
+            0 => (x + y) % 2 == 0
+            1 => y % 2 == 0
+            2 => x % 3 == 0
+            3 => (x + y) % 3 == 0
+            4 => (x / 3 + y / 2) % 2 == 0
+            5 => x * y % 2 + x * y % 3 == 0
+            6 => (x * y % 2 + x * y % 3) % 2 == 0
+            _ => ((x + y) % 2 + x * y % 3) % 2 == 0
+        }
+        if on { c.dark[y * c.side + x] = !c.dark[y * c.side + x] }
+    } }
+}
+
+/// The standard's own marks against it: long runs, squares, what looks like a corner, and too much of one colour.
+fn Code.bad(c: Code) -> u64 {
+    let n = c.side
+    let out: u64 = 0
+    for across in [true, false] { for a in 0..n {
+        let run: u64 = 0
+        let last = false
+        let seen: u32 = 0
+        for b in 0..n {
+            let on = if across { c.at(b, a) } else { c.at(a, b) }
+            if b > 0 && on == last { run += 1 } else { run = 1; last = on }
+            if run == 5 { out += 3 } else if run > 5 { out += 1 }
+            seen = (seen << 1 | if on { 1 } else { 0 }) & 0x7FF
+            if b >= 10 && (seen == 0x5D0 || seen == 0x05D) { out += 40 }
+        }
+    } }
+    let dark: u64 = 0
+    for y in 0..n { for x in 0..n {
+        let on = c.at(x, y)
+        if on { dark += 1 }
+        if x > 0 && y > 0 && on == c.at(x - 1, y) && on == c.at(x, y - 1) && on == c.at(x - 1, y - 1) { out += 3 }
+    } }
+    let part = dark * 20 / (n * n)
+    out + if part > 10 { (part - 10) * 10 } else { (if part < 10 { 9 - part } else { 0 }) * 10 }
+}
+
+test "qr: a code is as large as its text asks for, and has its marks" {
+    let c = code("BITCHORD").get()?
+    assert c.side == 21 && c.at(0, 0) && !c.at(1, 1) && c.at(3, 3) && !c.at(7, 7) && c.at(20, 0) && c.at(0, 20) && c.at(8, 13)
+    let text = ""
+    for _ in 0..213 { text.push("x") }
+    assert code(text).get()?.side == 57
+    text.push("x")
+    assert code(text) is .None && code("").get()?.side == 21
+    // Annex I of the standard: this many mending bytes for these.
+    assert rest([0x10, 0x20, 0x0C, 0x56, 0x61, 0x80, 0xEC, 0x11, 0xEC, 0x11, 0xEC, 0x11, 0xEC, 0x11, 0xEC, 0x11], divisor(10)) == [0xA5, 0x24, 0xD4, 0xC1, 0xED, 0x36, 0xC7, 0x87, 0x2C, 0x55]
+}

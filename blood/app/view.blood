@@ -667,6 +667,7 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
                 columns(s, mut v, i, shelf, p.along[i], width)
             } else if shelf.list {
                 if headed && !shelf.title.is_empty() { section(s, mut v, "head", shelf.title) }
+                if i == 0 && s.sorts() && s.in_columns(width) && is_song(shelf.items[0]) && (!shelf.items[0].art.is_empty() || s.file_of(shelf.items[0]) is .Some(_) || bare(s, shelf.items[0])) { list_heads(s, mut v, shelf, width) }
                 // Of a long list only what is near the screen is drawn; the rest is room.
                 let n = shelf.items.len()
                 let near = if i == s.online.near_shelf { s.online.near_item } else if i < s.online.near_shelf { n } else { 0 }

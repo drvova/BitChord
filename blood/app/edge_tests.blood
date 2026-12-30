@@ -210,3 +210,20 @@ test "app: the numbers of the sleep timer, the speed and the crossfade stand on 
         assert place_of_text(scene, wide).y > at[5].y + 30.0
     }
 }
+
+test "app: a playlist in a window has heads over its columns, and a phone or an album without pictures has none" {
+    let s = album("VL1", "Playlist • Bo")
+    for i in 0u64..30 { s.online.opened[0].shelves[0].items[i].art = "https://p.test/b=w226-h226-l90-rj" }
+    assert place_of_text(drawn(s, (390.0, 844.0)), "Title").w == 0.0
+    s.desk.on = true
+    s.desk.across = 1100.0
+    let scene = drawn(s, (1100.0, 800.0))
+    let (title, artist) = (place_of_text(scene, "Title"), place_of_text(scene, "Artist"))
+    assert title.w > 0.0 && title.y < place_of_text(scene, "Song 0").y
+    assert std.f32.abs(title.x - place_of_text(scene, "Song 0").x) < 0.6 && std.f32.abs(artist.x - place_of_text(scene, "Ann").x) < 0.6
+    // The other way, and back to how it comes.
+    s.shelving.by = .TitleBack
+    assert place_of_text(drawn(s, (1100.0, 800.0)), "Song 9").w > 0.0
+    for i in 0u64..30 { s.online.opened[0].shelves[0].items[i].art = "" }
+    assert place_of_text(drawn(s, (1100.0, 800.0)), "Title").w == 0.0
+}

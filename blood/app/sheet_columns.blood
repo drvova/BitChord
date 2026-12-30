@@ -46,18 +46,33 @@ priv fn column_heads(s: State, mut v: ui.View<Msg>, width: f32) {
     let wide = width - 2.0 * GUTTER - 14.0 - s.row_art() - MORE - 34.0
     let albums = s.shown.any(|i| !s.songs[i].album.is_empty())
     v.row("columns", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, pad: ui.Insets { left: GUTTER + s.row_art() + 14.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
-        column_head(s, mut v, "Title", wide * TITLE_PART, own == .Title || own == .TitleBack, own == .TitleBack, if own == .Title { .TitleBack } else { .Title })
-        column_head(s, mut v, "Artist", wide * ARTIST_PART, own == .Usual, false, .Usual)
-        if albums { column_head(s, mut v, "Album", wide * (1.0 - TITLE_PART - ARTIST_PART), own == .Album, false, .Album) }
+        column_head(s, mut v, "Title", wide * TITLE_PART, own == .Title || own == .TitleBack, own == .TitleBack, .Some(.By { to: if own == .Title { .TitleBack } else { .Title }, own: true }))
+        column_head(s, mut v, "Artist", wide * ARTIST_PART, own == .Usual, false, .Some(.By { to: .Usual, own: true }))
+        if albums { column_head(s, mut v, "Album", wide * (1.0 - TITLE_PART - ARTIST_PART), own == .Album, false, .Some(.By { to: .Album, own: true })) }
     }
     rule(s, mut v, std.u64.MAX - 1, GUTTER)
 }
-priv fn column_head(s: State, mut v: ui.View<Msg>, name: str, width: f32, on: bool, back: bool, to: bitchord.order.By) {
+/// The same over a playlist: its title goes one way, the other, and back to how it comes. Who made an album is over it already.
+priv fn list_heads(s: State, mut v: ui.View<Msg>, shelf: bitchord.catalog.Shelf, width: f32) {
+    let by = s.shelving.by
+    let (_, album, long) = parted(shelf.items[0].subtitle)
+    let wide = width - 2.0 * GUTTER - 14.0 - s.row_art() - MORE - 34.0 - if long.is_empty() { 0.0 } else { LASTS }
+    v.row("columns", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, pad: ui.Insets { left: GUTTER + s.row_art() + 14.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        let next: bitchord.order.By = match by { .Title => .TitleBack, .TitleBack => .Usual, _ => .Title }
+        column_head(s, mut v, "Title", wide * TITLE_PART, by == .Title || by == .TitleBack, by == .TitleBack, .Some(.By { to: next, own: false }))
+        column_head(s, mut v, "Artist", wide * if album.is_empty() { 1.0 - TITLE_PART } else { ARTIST_PART }, false, false, .None)
+        if !album.is_empty() { column_head(s, mut v, "Album", wide * (1.0 - TITLE_PART - ARTIST_PART), false, false, .None) }
+    }
+    rule(s, mut v, std.u64.MAX - 1, GUTTER)
+}
+priv fn column_head(s: State, mut v: ui.View<Msg>, name: str, width: f32, on: bool, back: bool, to: Option<Arranging>) {
     // Its words stand over the column's, and what lights up reaches a little further.
-    let look = v.style(ui.Style { radius: 7.0, hover_bg: .Some(laid(s, 0.08)), pressed_bg: .Some(laid(s, 0.16)) })
+    let look = v.style(if to is .Some(_) { ui.Style { radius: 7.0, hover_bg: .Some(laid(s, 0.08)), pressed_bg: .Some(laid(s, 0.16)) } } else { ui.Style {} })
     v.row(name, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 28.0 }, gap: 2.0, align: .Center, style: look }) { mut v =>
-        v.on_click(.Arrange { to: .By { to, own: true } })
-        v.describe_label(s.tr(match to { .Usual => "By artist", .Album => "By album", .TitleBack => "Title, Z to A", _ => "Title, A to Z" }))
+        if to is .Some(what) {
+            v.on_click(.Arrange { to: what.clone() })
+            if what is .By { to, own } { v.describe_label(s.tr(order_name(to, own))) }
+        }
         words(mut v, "text", s.tr(name), 12.0, if on { SEMIBOLD } else { MEDIUM }, if on { white(s, 1.0) } else { muted(s) })
         if on { v.image_styled("way", ui.Size { w: 14.0, h: 14.0 }, s.gallery.icon(if back { .Up } else { .Down }), v.style(ui.Style { opacity: seen_as(s, 0.8) })) }
     }

@@ -38,12 +38,12 @@ test "app: a window on a computer has its pages on the left, the player along it
             shows(mut p, mut scene)
             let side = rect(scene, at(["side"]))
             let dock = rect(scene, bitchord.app.dock_id())
-            assert side.x == 0.0 && side.w == 232.0 && side.h == 800.0
-            assert dock.x == 0.0 && dock.w == 1243.0 && dock.y == 800.0 && dock.h == 92.0
+            assert side.x == 0.0 && side.w == 232.0 && side.h == 796.0
+            assert dock.x == 0.0 && dock.w == 1243.0 && dock.y == 796.0 && dock.h == 96.0
             assert scene.rect_of(bitchord.app.bar_id(0)) is .None
             // The page has all there is between them.
             let column = rect(scene, at(["page", "column"]))
-            assert column.x == 232.0 && column.w == 1011.0 && column.y + column.h <= 800.0
+            assert column.x == 232.0 && column.w == 1011.0 && column.y + column.h <= 796.0
             // The queue takes its room from the page, and gives it back.
             clicks(mut p, mut scene, dir, bitchord.app.dock_id().child("parts").child("right").child("acts").child("block").child("queue"))
             assert p.state.panel == .Queue && !p.state.open
@@ -132,4 +132,25 @@ test "app: a menu is where the pointer is and within the window, and a narrow wi
             assert rect(narrow, bitchord.app.bar_id(0)).w > 0.0
         }
     }
+}
+
+test "app: the button on a cover opens its page and plays it when it is there, unless one went elsewhere" {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
+        let p = seated(1243.0)
+        p.state.tab = .Home
+        let album = bitchord.catalog.Item { title: "Album", browse: "VLalbum" }
+        let songs: Vec<bitchord.catalog.Item> = [bitchord.catalog.Item { title: "First", subtitle: "Ann", video: "aaaaaaaaaaa" }, bitchord.catalog.Item { title: "Second", subtitle: "Ann", video: "bbbbbbbbbbb" }]
+        let _ = bitchord.app.update(mut p.state, .Start { item: album.clone() })
+        assert p.state.page().browse == "VLalbum" && p.state.queue.order.len() == 30
+        let top = p.state.online.opened.len() - 1
+        p.state.online.opened[top].load = .Ready
+        p.state.online.opened[top].shelves = [bitchord.catalog.Shelf { title: "", list: true, items: songs.clone() }]
+        let _ = bitchord.app.update(mut p.state, .Tick)
+        assert p.state.queue.order.len() == 2 && p.state.songs[p.state.song() ?? 0].title == "First"
+        // Left before it came.
+        let _ = bitchord.app.update(mut p.state, .Start { item: bitchord.catalog.Item { title: "Other", browse: "VLother" } })
+        let _ = bitchord.app.update(mut p.state, .Leave)
+        let _ = bitchord.app.update(mut p.state, .Tick)
+        assert p.state.desk.starts == "" && p.state.queue.order.len() == 2
+    } }
 }

@@ -3,7 +3,7 @@
 namespace bitchord.app
 
 priv const SIDE: f32 = 232.0
-priv const DOCK: f32 = 92.0
+priv const DOCK: f32 = 96.0
 priv const ASIDE: f32 = 340.0
 /// What a page keeps free at its sides, and how wide its column gets.
 priv const DESK_EDGE: f32 = 0.0
@@ -19,6 +19,8 @@ pub struct Window {
     pub across: f32 = 0.0
     /// Where the pointer was when a menu was asked for.
     priv spot: Option<(f32, f32)> = .None
+    /// The page that is to play when it is there.
+    starts: str = ""
 }
 
 pub fn State.desk(s: State) -> bool { s.desk.on && !s.tv && s.desk.across >= ROOMY }
@@ -85,14 +87,18 @@ priv fn seam(s: State, mut v: ui.View<Msg>, key: str, upright: bool) {
 }
 
 /// Something on the left that leads to a page. `on` is the one on show.
-priv fn place(s: State, mut v: ui.View<Msg>, key: str, label: str, high: f32, on: bool, move msg: Msg, sign: |mut ui.View<Msg>| -> ()) {
+priv fn place(s: State, mut v: ui.View<Msg>, key: str, label: str, high: f32, on: bool, move msg: Msg, sign: |mut ui.View<Msg>| -> ()) { place_with(s, mut v, key, label, "", high, on, move msg, sign) }
+priv fn place_with(s: State, mut v: ui.View<Msg>, key: str, label: str, under: str, high: f32, on: bool, move msg: Msg, sign: |mut ui.View<Msg>| -> ()) {
     let style = v.style(ui.Style { radius: 9.0, bg: if on { .Some(laid(s, 0.15)) } else { .None }, hover_bg: .Some(laid(s, if on { 0.15 } else { 0.08 })), pressed_bg: .Some(laid(s, 0.2)) })
     v.row(key, ui.Box { h: .Fixed { pt: high }, gap: 12.0, align: .Center, style, pad: sides(10.0, 0.0) }) { mut v =>
         v.on_click(move msg)
         v.describe_label(label)
         v.describe_radio(on)
         sign(mut v)
-        one_line(mut v, "text", label, 14.0, if on { SEMIBOLD } else { MEDIUM }, white(s, if on { 1.0 } else { 0.78 }), SIDE - 24.0 - 20.0 - 36.0 - 12.0)
+        v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+            one_line(mut v, "text", label, 14.0, if on { SEMIBOLD } else { MEDIUM }, white(s, if on { 1.0 } else { 0.78 }), SIDE - 24.0 - 20.0 - 36.0 - 12.0)
+            if !under.is_empty() { one_line(mut v, "under", under, 12.0, REGULAR, muted(s), SIDE - 24.0 - 20.0 - 36.0 - 12.0) }
+        }
     }
 }
 priv fn small_icon(s: State, mut v: ui.View<Msg>, i: Icon, on: bool) {
@@ -133,16 +139,16 @@ priv fn side(s: State, mut v: ui.View<Msg>, height: f32) {
         v.scroll("lists", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
             for p in s.shelving.kept.pins {
                 if p.browse.starts_with(LOCAL) { continue }
-                place(s, mut v, "pin ${p.browse}", p.title, 44.0, on == p.browse, .Follow { item: p.clone() }) { mut v => art(s, mut v, s.online.picture(p.art), 32.0, 6.0) }
+                place_with(s, mut v, "pin ${p.browse}", p.title, p.subtitle, 48.0, on == p.browse, .Follow { item: p.clone() }) { mut v => art(s, mut v, s.online.picture(p.art), 36.0, 6.0) }
             }
             for i in 0..s.lists.len() {
                 let l = s.lists[i]
-                place(s, mut v, "list ${l.key}", s.tr(l.name), 44.0, on == "$LOCAL${l.key}", .OpenList { at: i }) { mut v =>
-                    if l.key == LIKED || l.items.len() == 0 { tile_face(s, mut v, 32.0, if l.key == LIKED { .StarFill } else { .RowQueue }) } else {
+                place_with(s, mut v, "list ${l.key}", s.tr(l.name), s.tr(many_songs(l.items.len())), 48.0, on == "$LOCAL${l.key}", .OpenList { at: i }) { mut v =>
+                    if l.key == LIKED || l.items.len() == 0 { tile_face(s, mut v, 36.0, if l.key == LIKED { .StarFill } else { .RowQueue }) } else {
                         let pictures: Vec<ui.ImageId> = []
                         for at in faces_of(s, l.items) { pictures.push(face(s, l.items[at])) }
                         if pictures.len() == 0 { pictures.push(s.blank(l.name)) }
-                        faces(s, mut v, pictures, 32.0, 6.0)
+                        faces(s, mut v, pictures, 36.0, 6.0)
                     }
                 }
             }
@@ -187,7 +193,7 @@ priv fn dock(s: State, mut v: ui.View<Msg>, song: u64, full: f32) {
                     let liked = s.liked(song)
                     control(s, mut v, "like", if liked { "Remove from your liked songs" } else { "Like this song" }, if liked { .StarFill } else { .Star }, 40.0, if liked { 1.0 } else { 0.7 }, .Like { song })
                 }
-                v.col("middle", ui.Box { w: .Fixed { pt: mid }, gap: 2.0, align: .Center }) { mut v =>
+                v.col("middle", ui.Box { w: .Fixed { pt: mid }, gap: 6.0, align: .Center }) { mut v =>
                     dock_keys(s, mut v)
                     dock_line(s, mut v, std.f32.min(mid - 24.0, 680.0))
                 }
@@ -208,7 +214,7 @@ priv fn dock(s: State, mut v: ui.View<Msg>, song: u64, full: f32) {
         }
     }
 }
-priv const DOCK_KEYS: f32 = 46.0
+priv const DOCK_KEYS: f32 = 42.0
 priv fn dock_keys(s: State, mut v: ui.View<Msg>) {
     let rest = std.f32.clamp(s.slide.pause.at, 0.0, 1.0)
     let on = if s.queue.next_at(true) is .Some(_) { 0.94 } else { 0.42 }
@@ -231,11 +237,11 @@ priv fn dock_keys(s: State, mut v: ui.View<Msg>) {
 priv fn dock_line(s: State, mut v: ui.View<Msg>, width: f32) {
     let through = std.f32.clamp(if s.now.live { 1.0 } else if s.now.duration > 0.0 { (s.now.position / s.now.duration).to_f32() } else { 0.0 }, 0.0, 1.0)
     let clock: f32 = 48.0
-    v.row("line", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 24.0 }, align: .Center }) { mut v =>
+    v.row("line", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: GAUGE }, align: .Center }) { mut v =>
         v.row("at", ui.Box { w: .Fixed { pt: clock } }) { mut v => words(mut v, "text", bitchord.library.clock(s.now.position), 12.0, MEDIUM, muted(s)) }
-        v.stack("seek", ui.Box { w: .Fixed { pt: width - 2.0 * clock }, h: .Fixed { pt: 24.0 } }) { mut v =>
+        v.stack("seek", ui.Box { w: .Fixed { pt: width - 2.0 * clock }, h: .Fixed { pt: GAUGE } }) { mut v =>
+            gauge(s, mut v, width - 2.0 * clock, through)
             grip(s, mut v, "Position", through, true, true, .Seek { to: through }) { to => .Seek { to } }
-            groove(s, mut v, width - 2.0 * clock, 24.0, through, true)
         }
         v.row("left", ui.Box { w: .Fixed { pt: clock }, justify: .End }) { mut v => words(mut v, "text", if s.now.live { s.tr("Live") } else { bitchord.library.clock(s.now.duration) }, 12.0, MEDIUM, muted(s)) }
     }
@@ -291,6 +297,59 @@ priv fn popup(s: State, mut v: ui.View<Msg>, full: f32, box: ui.Box, body: |mut 
         v.col("drawer", ui.Box { w: .Fixed { pt: width }, style, ..box }) { mut v =>
             v.on_click(.Nothing)
             body(mut v, width)
+        }
+    }
+}
+
+/// Plays the page that was opened for that. A page that can't be played, or was left, isn't waited for.
+priv fn start_opened(mut s: State) -> bool needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let gone = s.online.opened.len() == 0 || s.page().browse != s.desk.starts || s.page().load == .Failed
+    if !gone && s.page().load != .Ready { return false }
+    s.desk.starts = ""
+    if gone { return false }
+    play_page(mut s, false)
+    wake(mut s)
+}
+
+/// The button on a cover the pointer is over. The picture of it is seen as long as that is so, and is the button's own under it.
+priv fn card_play(s: State, mut v: ui.View<Msg>, item: bitchord.catalog.Item) {
+    let still = v.style(ui.Style { blocks_input: false })
+    v.col("play corner", ui.Box { h: .Fill, align: .End, justify: .End, style: still, pad: ui.Insets.all(8.0) }) { mut v =>
+        v.stack("both", ui.Box { w: .Fixed { pt: 42.0 }, h: .Fixed { pt: 42.0 } }) { mut v =>
+            play_face(s, mut v, "seen", 1.0)
+            v.stack("play", ui.Box { w: .Fixed { pt: 42.0 }, h: .Fixed { pt: 42.0 } }) { mut v =>
+                v.on_click(.Start { item: item.clone() })
+                v.describe_label(s.tr("Play ${item.title}"))
+                play_face(s, mut v, "face", 0.82)
+            }
+        }
+    }
+}
+priv fn play_face(s: State, mut v: ui.View<Msg>, key: str, pressed: f32) {
+    let foot = ui.Color.srgb(206, 22, 34, 1.0)
+    let top = ui.Color.srgb(236, 40, 52, 1.0)
+    let look = v.style(ui.Style { radius: 12.0, bg: .Some(top), gradient: .Some(ui.Gradient { from: top, to: foot, vertical: true, rim_alpha: 0.12 }), shadow_blur: 12.0, shadow_dy: 4.0, shadow_alpha: 0.4, opacity: 0.0, hover_opacity: .Some(1.0), pressed_opacity: .Some(pressed), inherit_hover: true, blocks_input: false })
+    v.stack(key, ui.Box { w: .Fixed { pt: 42.0 }, h: .Fixed { pt: 42.0 }, style: look }) { mut v =>
+        v.canvas_static("glyph", ui.Size { w: 42.0, h: 42.0 }) { mut c => pause_bars(mut c, 42.0, 42.0, 1.0, ui.Color.srgb(255, 255, 255, 1.0)) }
+    }
+}
+
+priv const GAUGE: f32 = 32.0
+/// Where the song is, as on the scale of a tuner: a dark window with marks, lit as far as the needle.
+priv fn gauge(s: State, mut v: ui.View<Msg>, width: f32, at: f32) {
+    v.stack("window", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: GAUGE }, style: v.style(ui.Style { radius: 9.0, ..well(s) }) }) { mut v =>
+        v.canvas_static("marks", ui.Size { w: width, h: GAUGE }) { mut c =>
+            let edge: f32 = 12.0
+            let n = ((width - 2.0 * edge) / 7.0).to_u64()
+            let each = (width - 2.0 * edge) / n.to_f32()
+            let x = edge + (width - 2.0 * edge) * at
+            for i in 0..n + 1 {
+                let to = edge + each * i.to_f32()
+                let half: f32 = if i % 10 == 0 { 7.0 } else if i % 5 == 0 { 5.0 } else { 3.0 }
+                c.line(ui.canvas.Pt.new(to, GAUGE / 2.0 - half), ui.canvas.Pt.new(to, GAUGE / 2.0 + half), ui.canvas.StrokeStyle { width: 1.75, ink: white(s, if to <= x { 0.9 } else { 0.22 }), caps: ui.CAP_ROUND })
+            }
+            for (wide, much) in [(13.0f32, 0.07f32), (8.0, 0.12), (4.5, 0.24)] { c.line(ui.canvas.Pt.new(x, 1.5 + wide / 2.0), ui.canvas.Pt.new(x, GAUGE - 1.5 - wide / 2.0), ui.canvas.StrokeStyle { width: wide, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], much), caps: ui.CAP_ROUND }) }
+            c.line(ui.canvas.Pt.new(x, 5.5), ui.canvas.Pt.new(x, GAUGE - 5.5), ui.canvas.StrokeStyle { width: 2.5, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0), caps: ui.CAP_ROUND })
         }
     }
 }

@@ -32,6 +32,8 @@ pub enum Msg {
     Search { text: str }
     /// Goes to the field for that.
     Find
+    /// Opens a playlist or an album and plays it as soon as it is there.
+    Start { item: bitchord.catalog.Item }
     /// A song in the library, played from the list on screen.
     Play { song: u64 }
     /// An entry in the queue.
@@ -493,6 +495,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
     let back = msg == .Back || then == .Some(.Back)
     let again = act(mut s, move msg)
     if then is .Some(m) { if act(mut s, move m) { again = true } }
+    if !s.desk.starts.is_empty() { again = start_opened(mut s) || again }
     pose_anew(mut s, was, back, now)
     again
 }
@@ -733,6 +736,7 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
         .SleepOff => { close_menu(mut s); set_sleep(mut s, .Off); s.say("Sleep timer is off") }
         .Pick { part } => { if part == .Home { ask_for_home(mut s) }; if part == .Sound { look_at_sound(mut s) }; let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from, text: if part == .Proxy { s.proxy.clone() } else { "" } }; fill_shape(mut s) }
         .Paint => { s.painting = false; tend_glide(mut s, bitchord.net.Line.now()); pass_story(mut s, bitchord.net.Line.now()); pass_verse(mut s, bitchord.net.Line.now()) }
+        .Start { item } => { if !is_song(item) { s.desk.starts = item.browse.clone() }; return update(mut s, .Follow { item }) }
         .Find => { s.open = false; s.sheet = false; if s.desk() { s.steer.want = side_search_id() } else { show(mut s, .Search) } }
         .Search { text } => {
             if text == s.query { return false }

@@ -688,17 +688,17 @@ priv const TRACKS: u64 = 4
 priv fn shelf_heading(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.Shelf, r: Rail, along: u64, step: u64, width: f32) {
     let longer = r.most > 0.0
     let more = longer && along + step < shelf.items.len()
-    v.row("head", ui.Box { h: .Fixed { pt: if !s.tv && longer { 58.0 } else { 46.0 } - SPARE }, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+    v.row("head", ui.Box { h: .Fixed { pt: 46.0 - SPARE }, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
         v.row("title", ui.Box { align: .Center }) { mut v =>
             one_line(mut v, "text", s.tr(shelf.title), 20.0, SEMIBOLD, white(s, 1.0), width - 2.0 * GUTTER - 100.0)
             v.describe_heading()
         }
         // A remote goes along the entries themselves: `turning`.
         if !s.tv && longer {
-            block(s, mut v, "acts", 88.0, 42.0) { mut v, whole =>
-                let k = Key { w: whole / 2.0, h: 42.0 }
-                block_key(s, mut v, "before", "Earlier in ${shelf.title}", Key { place: -1.0, ..k }, .Along { shelf: i, rail: r, to: if along > step { along - step } else { 0 } }) { mut v => signed_with(s, mut v, .Before, k, if along > 0 { 0.92 } else { 0.25 }) }
-                block_key(s, mut v, "after", "More of ${shelf.title}", Key { place: 1.0, ..k }, .Along { shelf: i, rail: r, to: if more { along + step } else { along } }) { mut v => signed_with(s, mut v, .Chevron, k, if more { 0.92 } else { 0.25 }) }
+            // Only for who has no wheel that goes sideways, so they keep quiet.
+            v.row("acts", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
+                control(s, mut v, "before", "Earlier in ${shelf.title}", .Before, 34.0, if along > 0 { 0.6 } else { 0.16 }, .Along { shelf: i, rail: r, to: if along > step { along - step } else { 0 } })
+                control(s, mut v, "after", "More of ${shelf.title}", .Chevron, 34.0, if more { 0.6 } else { 0.16 }, .Along { shelf: i, rail: r, to: if more { along + step } else { along } })
             }
         }
     }
@@ -726,6 +726,7 @@ priv fn card(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item
                 let edge = v.style(ui.Style { radius: 12.0, inherit_hover: true, border: .Some(clear), hover_border: .Some(ui.Color.srgb(255, 255, 255, if s.handset { 0.0 } else { 0.35 })), pressed_border: .Some(ui.Color.srgb(255, 255, 255, 1.0)), border_w: 2.5 })
                 v.rect("edge", ui.Box { w: .Fixed { pt: inner }, h: .Fixed { pt: inner }, style: edge })
             }
+            if s.desk() && !s.sweeping() && !item.browse.starts_with(ARTIST) { card_play(s, mut v, item) }
         }
         gap(mut v, "under", 10.0)
         one_line(mut v, "title", item.title, 16.0, MEDIUM, white(s, 1.0), inner)

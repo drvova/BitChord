@@ -79,10 +79,14 @@ fn bring_file(mut s: State, path: str) needs { bitchord.net.Line, std.sys.Fs } {
     if found.entries.len() == 0 { s.say("There are no songs in that file"); return }
     let next = Import { sheet: true, file: true, phase: .Matching, name: if found.name.is_empty() { bitchord.listfile.stem(path) } else { found.name.clone() }, key: "own-${bitchord.net.Line.fresh()}" }
     let own = own_files(s)
+    let named: std.Map<str, u64> = std.Map.new()
+    for i in 0..s.songs.len() { named.insert(called(s.songs[i].title, s.songs[i].artist), i) }
     for e in found.entries {
         if next.tracks.len() >= MOST_TRACKS { next.note = "These are the first $MOST_TRACKS of ${found.entries.len()} songs"; break }
         let item = bitchord.catalog.Item {}
         if !e.path.is_empty() { let i = own.get(last_part(e.path)) ?? s.songs.len(); if i < s.songs.len() { item = row_of(s, i) } }
+        // Most files only say what it is called.
+        if !is_song(item) && e.video.is_empty() && !e.artist.is_empty() { let i = named.get(called(e.title, e.artist)) ?? s.songs.len(); if i < s.songs.len() { item = row_of(s, i) } }
         // Its title may still have to be asked for.
         if !is_song(item) && !e.video.is_empty() { item = bitchord.catalog.Item { title: e.title.clone(), subtitle: e.artist.clone(), video: e.video.clone(), art: "https://i.ytimg.com/vi/${e.video}/hqdefault.jpg" } }
         next.tracks.push(bitchord.spotify.Track { title: e.title.clone(), artist: e.artist.clone() })
@@ -96,6 +100,7 @@ priv fn own_files(s: State) -> std.Map<str, u64> {
     for i in 0..s.songs.len() { if s.songs[i].file() { out.insert(last_part(s.songs[i].path), i) } }
     out
 }
+priv fn called(title: str, artist: str) -> str { "${title.trim().lower()}\n${artist.trim().lower()}" }
 priv fn last_part(path: str) -> str { let from: u64 = 0; for i in 0..path.len() { if path.byte(i) == '/' || path.byte(i) == '\\' { from = i + 1 } }; path[from..path.len()].lower() }
 
 /// Writes the open page to a file: for another app on a phone, and into the music folder elsewhere.

@@ -53,6 +53,11 @@ test "app: a playlist comes in from a file, and goes out as one" {
             send(mut s, .Arrive { text: std.path.join(at, "My mix.xspf") })
             send(mut s, .Tick)
             assert !s.import.busy() && s.import.note == "Imported 3 of 3 songs into My mix" && s.lists.len() == 2 && s.lists[0].key != s.lists[1].key
+            // One that only says what a song is called finds it in the library, and asks nobody either.
+            std.sys.Fs.write(std.path.join(at, "names.csv"), std.bytes.of_str("Title,Artist\none, ANN\n"))?
+            send(mut s, .Arrive { text: std.path.join(at, "names.csv") })
+            send(mut s, .Tick)
+            assert !s.import.busy() && s.import.note == "Imported 1 of 1 songs into names"
             // The way in for Spotify is as it was.
             send(mut s, .Import { on: true })
             assert !s.import.file && s.import.note.is_empty()

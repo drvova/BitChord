@@ -84,6 +84,16 @@ Move up
 Move down
 Remove
 Keep it
+Pinned to the top of the library
+Not pinned any more
+By artist
+As it comes
+Title, A to Z
+Title, Z to A
+Newest first
+The other way round
+Hidden
+As YouTube Music has it
 Downloads once there is a network
 Downloads once there is Wi-Fi
 BitChord backup.json
@@ -383,6 +393,30 @@ Your listening
 1 play
 {} plays
 #ffffff
+{} of {} songs are here
+Looking through {}…
+Removed the downloads of {}
+{} isn't kept up to date any more
+{} has {} new songs. Its menu downloads them.
+All of {} is here
+Downloading 1 song of {}
+Downloading {} songs of {}
+YouTube Music can't be reached. These are the songs that are on this device.
+Remove its songs from this device
+Keep the songs, but add no more
+Leave it as it is
+Download what is missing
+Download all
+Remove the download
+kept head
+Downloaded
+after kept
+keeping heading
+DOWNLOADS
+Download liked songs
+Keep playlists up to date
+keeping footer
+Every song you like from now on, and all you liked before. Playlists you downloaded get the songs added to them since, but more than 50 at a time only when you say so. It looks when the app opens and every six hours while it plays, and never removes anything.
 Opening the song…
 You are in a party already
 BitChord can't play that kind of file
@@ -416,6 +450,11 @@ Asked from the top until one has the song
 Choose lyrics
 They are asked for this song
 Lyrics timing
+Arrange Home
+Tap a row to hide it
+Sort
+Every playlist and album is shown this way
+On This Device
 Songs keep their pitch
 Language
 Translate lyrics
@@ -437,6 +476,8 @@ Forget it all
 {} minutes
 End of this song
 Delete
+Take the pin out
+Pin to the library
 New playlist
 On this device
 YouTube Music
@@ -452,6 +493,7 @@ Play the music video
 Share
 Copy link
 Song details
+Move {} up
 Ask {} earlier
 Rename playlist
 Cancel
@@ -552,6 +594,8 @@ Sound format on the player
 Vibrate on touch
 look footer
 The player keeps the colours of the cover.
+home heading
+HOME
 lyrics heading
 LYRICS
 Look on for word by word
@@ -709,7 +753,6 @@ Discord
 Show what I play
 discord trouble
 after discord
-On This Device
 No songs yet
 Download some, or put MP3, FLAC or WAV files in
 Signing in…
@@ -760,6 +803,7 @@ Sign in for mixes made from what you play
 No mixes yet. Keep listening and they will come.
 Back
 Change this playlist
+More
 Try again
 Earlier in {}
 More of {}
@@ -855,6 +899,17 @@ Pairing code
 Look again
 Install
 Done
+Millions of songs, stream on BitChord
+after title
+What should we call you?
+Your name
+Friends see this when you listen together. You can change it later.
+before go
+Skip
+Next
+Connect your YouTube account
+Bring your library, playlists and mixes with you. Everything else works without it.
+Not now
 As written
 {} has no lyrics for this song
 Not asked

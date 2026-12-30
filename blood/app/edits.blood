@@ -50,6 +50,12 @@ pub enum Part {
     Sources
     Words
     Shift
+    /// The rows of Home, and the orders of a page and of this device's songs.
+    Home
+    /// What to do with a playlist that was downloaded whole.
+    Undownload
+    Order
+    OrderOwn
 }
 
 pub struct Menu {
@@ -177,6 +183,7 @@ fn like(mut s: State, song: u64) needs { std.sys.Fs } {
     if s.who.on() && !video.is_empty() {
         let was = s.heart_of(video) ?? false
         s.set_heart(video, on)
+        if on { like_kept(mut s, song) }
         s.edits.waiting.push(Edit { ask: bitchord.edits.like(video, on, s.who), undo: .Heart { video: video.clone(), was } })
         s.say(if on { "Added to Liked Music" } else { "Removed from Liked Music" })
         stale(mut s, HEARTS)
@@ -190,6 +197,7 @@ fn like(mut s: State, song: u64) needs { std.sys.Fs } {
     let left: Vec<bitchord.catalog.Item> = if on { [row.clone()] } else { [] }
     for x in s.lists[at].items { if !same_song(x, row) { left.push(x.clone()) } }
     s.lists[at].items = left
+    if on { like_kept(mut s, song) }
     if keep_list(mut s, LIKED) { s.say(if on { "Added to Liked Songs" } else { "Removed from Liked Songs" }) }
     sort_lists(mut s)
 }
@@ -408,6 +416,7 @@ fn rename_list(mut s: State) needs { std.sys.Fs } {
     if name.is_empty() || !s.editable() { return }
     close_menu(mut s)
     if s.local() is .Some(at) {
+        repin(mut s, "$LOCAL${s.lists[at].key}", name)
         s.lists[at].name = name
         let key = s.lists[at].key.clone()
         let _ = keep_list(mut s, key)
@@ -417,6 +426,7 @@ fn rename_list(mut s: State) needs { std.sys.Fs } {
     let browse = s.page().browse.clone()
     let top = s.online.opened.len() - 1
     s.online.opened[top].title = name.clone()
+    repin(mut s, browse, name)
     s.edits.waiting.push(Edit { ask: bitchord.edits.rename(browse, name, s.who), undo: .Reload { browse } })
     stale(mut s, MINE)
 }
@@ -424,8 +434,9 @@ fn rename_list(mut s: State) needs { std.sys.Fs } {
 fn delete_list(mut s: State) needs { std.sys.Fs } {
     if !s.editable() { return }
     close_menu(mut s)
-    if s.local() is .Some(_) { remove_list(mut s); return }
     let browse = s.page().browse.clone()
+    repin(mut s, browse, "")
+    if s.local() is .Some(_) { remove_list(mut s); return }
     s.edits.waiting.push(Edit { ask: bitchord.edits.delete(browse, s.who), done: "Deleted ${s.page().title}", undo: .Gone { browse } })
 }
 
@@ -457,7 +468,7 @@ priv fn without(all: Vec<bitchord.catalog.Item>, at: u64) -> Vec<bitchord.catalo
 /// Whether the menu's row can go up or down in the open playlist.
 pub fn State.can_shift(s: State, up: bool) -> bool {
     let .Page { shelf, at } = s.menu.from else { return false }
-    if !s.editable() || shelf >= s.page().shelves.len() { return false }
+    if !s.editable() || s.sorted() || shelf >= s.page().shelves.len() { return false }
     let all = s.page().shelves[shelf].items
     if up { return at > 0 && at < all.len() }
     // The last row that is here may not be the last there is.

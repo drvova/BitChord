@@ -47,6 +47,7 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
             }
         } }
         footer(s, mut v, "data footer", "Uses about a third of the data, and sounds a little duller. It goes for songs that start from now on, and for downloads.")
+        keeping_settings(s, mut v, card)
         if !s.tv {
             heading(s, mut v, "look heading", "LOOK")
             v.col("look", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v => 
@@ -59,6 +60,10 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
             } }
             footer(s, mut v, "look footer", "The player keeps the colours of the cover.")
         }
+        heading(s, mut v, "home heading", "HOME")
+        v.col("home", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+            line_to(s, mut v, "arrange", "Arrange Home", .TabHome, "", .Pick { part: .Home })
+        } }
         lock_settings(s, mut v, card)
         clip_settings(s, mut v, card)
         film_settings(s, mut v, card)

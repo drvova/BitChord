@@ -810,7 +810,8 @@ priv fn more_online(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchor
     send(mut s, .Show { tab: .Library })
     let item = bitchord.catalog.Item { title: "Tone/1", subtitle: "Song • Maker • 0:06", video: "dQw4w9WgXcQ" }
     send(mut s, .Follow { item: item.clone() })
-    ticks(mut s, 12)
+    // Its words are asked for in one place after another.
+    ticks(mut s, 40)
     assert !s.loading && s.queue.order.len() == 3 && s.lyrics.len() == 1 && title(s) == "Tone/1"
     send(mut s, .Radio)
     assert s.queue.order.len() == 1 && !s.radio

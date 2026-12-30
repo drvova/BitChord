@@ -22,6 +22,9 @@ pub struct Page {
     pub shelves: Vec<bitchord.catalog.Shelf> = []
     /// How many cards each shelf has been moved along.
     pub along: Vec<u64> = []
+    /// On Home: the titles of its shelves in the order they came, and the ones that aren't shown.
+    came: Vec<str> = []
+    hidden: Vec<bitchord.catalog.Shelf> = []
     /// Pages whose shelves go under this one's: `HOME_SUPPLEMENT_BROWSE_IDS`.
     pub more: Vec<str> = []
     /// What brings the next part of a long page, whether that is more shelves, and how many came.
@@ -191,6 +194,8 @@ pub fn Page.take(mut p: Page, body: [u8]) {
     let .Some(shelves) = bitchord.catalog.read(body) else { p.load = .Failed; return }
     p.along = std.Vec.filled<u64>(shelves.len(), 0)
     p.shelves = move shelves
+    p.came = []
+    p.hidden = []
     p.load = .Ready
     if p.browse.is_empty() { return }
     let rest = bitchord.catalog.rest(body)
@@ -219,6 +224,7 @@ pub fn Page.add(mut p: Page, body: [u8]) {
     for x in shelves {
         let known = x.title.is_empty() || x.items[0].tone != 0
         for y in p.shelves { if y.title == x.title { known = true } }
+        for y in p.hidden { if y.title == x.title { known = true } }
         if !known { p.shelves.push(x.clone()); p.along.push(0) }
     }
 }
@@ -254,7 +260,8 @@ priv fn wanted(s: State) -> Vec<str> {
         let from = if whole { if passed > 4 { passed - 4 } else { 0 } } else { p.along[i] }
         for at in from..std.num.min(all.len(), from + if whole { 40 } else if p.shelves[i].paged { COLUMNS_LOADED } else { CARDS_LOADED }) {
             if out.len() >= MAX_ART { return out }
-            if !all[at].art.is_empty() && !has(out, all[at].art) { out.push(all[at].art.clone()) }
+            let art = all[s.item_at(i, at)].art
+            if !art.is_empty() && !has(out, art) { out.push(art.clone()) }
         }
     }
     addon_pictures(s, mut out)

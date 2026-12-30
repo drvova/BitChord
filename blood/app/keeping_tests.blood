@@ -1,0 +1,118 @@
+/// Playlists and likes that are downloaded, and what is added to them.
+namespace bitchord.app_tests
+
+/// YouTube with one sound for every song but "gone", and a playlist that has the songs in the file "listed".
+layer Growing(at: str, move song: Vec<u8>): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, _who: str) -> u32 {
+        if body.contains("\"browseId\"") { return 6 }
+        if body.contains("gone") { return 7 }
+        if !body.is_empty() { 1 } else if url.contains("&range=0-") { 3 } else if url.contains("&range=") { 4 } else { 5 }
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let part = bitchord.audio.PART
+        match id {
+            1 => .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"adaptiveFormats\":[{\"mimeType\":\"audio/webm; codecs=\\\"opus\\\"\",\"url\":\"https://a.googlevideo.com/v?x=1\",\"contentLength\":\"${song.len()}\"}]}}") }
+            3 => .Back { body: song.slice(0, part) }
+            4 => .Back { body: song.slice(part, song.len()) }
+            6 => {
+                let listed = noted(at, "listed")
+                if listed.is_empty() { return .Failed }
+                let rows = ""
+                for x in listed.split(",") { rows.push("${if rows.is_empty() { "" } else { "," }}{\"musicResponsiveListItemRenderer\":{\"playlistItemData\":{\"videoId\":\"$x\"},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"T $x\"}]}}}]}}") }
+                .Back { body: std.bytes.of_str("{\"musicPlaylistShelfRenderer\":{\"contents\":[$rows]}}") }
+            }
+            7 => .Back { body: std.bytes.of_str("{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"This video is unavailable\"}}") }
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { true }
+    fn sign_in() -> bool { false }
+}
+
+test "app: a downloaded playlist gets what is added to it, and likes come by themselves" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-keeping")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let at = kept.path().clone()
+        std.sys.Fs.make_dir_all(std.path.join(at, "music"))?
+        note(at, "now", "1000000")
+        note(at, "listed", "aaaaaaaaaaa,bbbbbbbbbbb")
+        let (a, b, line) = (at.clone(), at.clone(), Vec.filled(700000, 7u8))
+        provide { bitchord.audio.Player, InParty(a), Growing(b, line) } { growing(at) }
+    }
+}
+
+/// The songs that are on this device, by the first letter of their number.
+priv fn here(s: bitchord.app.State) -> str {
+    let all: Vec<str> = []
+    for x in s.songs { if !x.from.is_empty() { all.push(x.from[0..1].clone()) } }
+    all.sort_by_key(|x| x.clone())
+    std.text.join(all, "")
+}
+priv fn growing(at: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
+    assert bitchord.audio.Player.open(false) == 1
+    let (music, settings) = (std.path.join(at, "music"), std.path.join(at, "kept/settings"))
+    let s = bitchord.app.State.new(music, settings)
+    send(mut s, .Open)
+    send(mut s, .WelcomeOn)
+    let list = bitchord.catalog.Item { title: "Mix", browse: "VLmix" }
+    send(mut s, .Follow { item: list.clone() })
+    ticks(mut s, 6)
+    assert s.page().shelves[0].items.len() == 2
+    send(mut s, .Keep { does: .All })
+    ticks(mut s, 60)
+    assert here(s) == "ab" && s.keeping.kept.all[0].name == "Mix"
+
+    // One is removed, two are added of which one can't be had, and it is looked at again only once the switch is on.
+    for i in 0..s.songs.len() { if s.songs[i].from == "aaaaaaaaaaa" { send(mut s, .Save { song: i }); break } }
+    note(at, "listed", "aaaaaaaaaaa,bbbbbbbbbbb,ccccccccccc,gonegonegon")
+    ticks(mut s, 40)
+    assert here(s) == "b"
+    send(mut s, .Flip { what: .KeepLists })
+    ticks(mut s, 90)
+    assert here(s) == "bc" && s.keeping.kept.all[0].items.len() == 3
+
+    // Not again until six hours later, also in another run of the app.
+    note(at, "listed", "ccccccccccc,ddddddddddd")
+    let again = bitchord.app.State.new(music, settings)
+    send(mut again, .Open)
+    ticks(mut again, 40)
+    assert here(again) == "bc"
+    note(at, "now", "30000000")
+    send(mut again, .Open)
+    ticks(mut again, 60)
+    assert here(again) == "bcd" && again.keeping.kept.all[0].items.len() == 2
+
+    // More than fifty only when asked.
+    let many = "ccccccccccc"
+    for i in 0..51u64 { many.push(",many${1000000 + i}") }
+    note(at, "listed", many)
+    note(at, "now", "60000000")
+    ticks(mut again, 40)
+    assert again.to_save.len() == 0 && again.keeping.kept.all[0].items.len() == 2
+
+    // Without the network it opens with what is here.
+    note(at, "listed", "")
+    send(mut again, .Follow { item: list.clone() })
+    ticks(mut again, 40)
+    assert again.page().load == .Ready && again.page().shelves[0].items.len() == 2 && !again.page().note.is_empty()
+
+    // A like brings its song, and turning that on brings the older ones.
+    again.songs.push(bitchord.library.Song { path: "yt:eeeeeeeeeee", title: "E", artist: "Ann", video: "eeeeeeeeeee" })
+    send(mut again, .Like { song: again.songs.len() - 1 })
+    ticks(mut again, 30)
+    assert here(again) == "bcd"
+    send(mut again, .Flip { what: .SaveLikes })
+    ticks(mut again, 60)
+    assert here(again) == "bcde"
+    again.songs.push(bitchord.library.Song { path: "yt:fffffffffff", title: "F", artist: "Ann", video: "fffffffffff" })
+    send(mut again, .Like { song: again.songs.len() - 1 })
+    ticks(mut again, 40)
+    assert here(again) == "bcdef"
+
+    // The playlist goes, with its songs.
+    send(mut again, .Follow { item: list })
+    ticks(mut again, 40)
+    send(mut again, .Keep { does: .Drop { songs: true } })
+    assert here(again) == "bef" && again.keeping.kept.all.len() == 1
+}

@@ -1,0 +1,53 @@
+/// The first time the app is opened: what to call the listener, and their YouTube account.
+/// `OnboardingScreen.kt` and `TvSetupScreen.kt`.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum Welcome { No, Name, Account }
+
+/// Greets somebody who has nothing here yet.
+fn welcome_first(mut s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() || !read(s.settings).is_empty() || s.who.on() || s.lists.len() > 0 || s.history.plays.len() > 0 || !s.room.name.is_empty() { return }
+    // A name is only for parties, and typing one with a remote is a chore.
+    s.welcome = if s.tv { .Account } else { .Name }
+}
+fn welcome_on(mut s: State) needs { std.sys.Fs } {
+    match s.welcome {
+        .No => ()
+        .Name => { s.room.name = s.room.name.trim().clone(); keep_room(s); s.welcome = .Account }
+        .Account => s.welcome = .No
+    }
+    // The settings written down are what says it isn't the first time any more.
+    keep(s)
+}
+
+pub fn hello_id() -> ui.Id { ui.key("root").child("welcome").child("card").child("name") }
+
+priv fn greeting(s: State, mut v: ui.View<Msg>, full: f32) {
+    let width = std.num.min(full - 48.0, 420.0)
+    v.col("welcome", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        arrows(mut v)
+        v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 14.0 }) { mut v =>
+            if s.welcome == .Name {
+                welcome_title(s, mut v, "Millions of songs, stream on BitChord")
+                gap(mut v, "after title", 14.0)
+                words(mut v, "ask", s.tr("What should we call you?"), 17.0, MEDIUM, white(s, 1.0))
+                party_field(s, mut v, "name", "Your name", s.room.name) { move text => .PartyName { text } }
+                words(mut v, "why", s.tr("Friends see this when you listen together. You can change it later."), 13.0, REGULAR, muted(s))
+                gap(mut v, "before go", 14.0)
+                pill(s, mut v, "go", if s.room.name.trim().is_empty() { "Skip" } else { "Next" }, width, .WelcomeOn)
+                return
+            }
+            welcome_title(s, mut v, "Connect your YouTube account")
+            words(mut v, "why", s.tr("Bring your library, playlists and mixes with you. Everything else works without it."), 15.0, REGULAR, muted(s))
+            gap(mut v, "before go", 14.0)
+            if !s.note.is_empty() { words(mut v, "note", s.tr(s.note), 14.0, REGULAR, white(s, 1.0)) }
+            let asking = s.signing == .Asking
+            pill(s, mut v, "in", if asking { "Signing in…" } else { "Sign in" }, width, if asking { .Nothing } else { .SignIn })
+            pill(s, mut v, "go", "Not now", width, .WelcomeOn)
+        }
+    }
+}
+priv fn welcome_title(s: State, mut v: ui.View<Msg>, text: str) {
+    v.row("title", ui.Box {}) { mut v => words(mut v, "text", s.tr(text), 32.0, BOLD, white(s, 1.0)); v.describe_heading() }
+}

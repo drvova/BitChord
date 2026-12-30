@@ -139,6 +139,9 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             if s.clip.full && s.clip_now() is .Some(_) { clip_full(s, mut v, width, height) }
             else if width >= WIDE && width > height { wide_player(s, mut v, song, width, height) } else { tall_player(s, mut v, song, width, height) }
             if s.card.sheet { card_sheet(s, mut v, width) } else if s.sheet { output_sheet(s, mut v, width) }
+        } else if s.welcome != .No {
+            greeting(s, mut v, width)
+            if s.signing == .Paste { cookie_sheet(s, mut v, width) }
         } else if s.story.told() {
             story(s, mut v, width, height)
         } else {
@@ -207,12 +210,13 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
         account(s, mut v, width)
         section(s, mut v, "lists", "Playlists")
         v.col("kept", ui.Box {}) { mut v =>
-            for i in 0..s.lists.len() { row_to(s, mut v, i, if s.lists[i].key == LIKED { .StarFill } else { .RowQueue }, s.lists[i].name, .OpenList { at: i }); rule(s, mut v, i, GUTTER + 40.0) }
+            playlists(s, mut v)
             row_to(s, mut v, s.lists.len() + 1, .Add, "New playlist", .MenuPart { part: .Name { fresh: true } })
             rule(s, mut v, s.lists.len() + 1, GUTTER + 40.0)
             row_to(s, mut v, s.lists.len(), .Add, if s.import.busy() { "Importing${progress(s.import)}" } else { "Import from Spotify" }, .Import { on: true })
         }
         gap(mut v, "after lists", 14.0)
+        kept_lists(s, mut v)
         section(s, mut v, "together", "Listen Together")
         v.col("party", ui.Box {}) { mut v => row_to(s, mut v, 0, .RowTogether, party_line(s), .Together { on: true }) }
         gap(mut v, "after party", 14.0)
@@ -223,7 +227,10 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
             if !note.is_empty() { footer(s, mut v, "discord trouble", note) }
             gap(mut v, "after discord", 14.0)
         }
-        section(s, mut v, "own", "On This Device")
+        v.row("own", ui.Box { align: .Center }) { mut v =>
+            v.row("name", ui.Box { w: .Fixed { pt: width - 62.0 } }) { mut v => section(s, mut v, "head", "On This Device") }
+            if s.shown.len() > 1 { control(s, mut v, "sort", "Sort", .Sort, 44.0, 0.65, .Pick { part: .OrderOwn }) }
+        }
         if s.shown.len() == 0 {
             v.col("empty", ui.Box { gap: 6.0, pad: sides(GUTTER, 6.0) }) { mut v =>
                 words(mut v, "none", s.tr("No songs yet"), 16.0, MEDIUM, white(s, 1.0))
@@ -451,7 +458,11 @@ priv fn search(s: State, mut v: ui.View<Msg>, width: f32) {
 /// Home and Explore.
 priv fn feed(s: State, mut v: ui.View<Msg>, width: f32, name: str) {
     // On a television the tabs right above say it.
-    if !s.tv { v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v => title(s, mut v, name, width - 40.0) } }
+    let home = s.tab == .Home && s.online.home.came.len() > 1
+    if !s.tv { v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+        title(s, mut v, name, width - 40.0 - if home { 44.0 } else { 0.0 })
+        if home { control(s, mut v, "arrange", "Arrange Home", .RowTune, 44.0, 0.65, .Pick { part: .Home }) }
+    } }
     let p = s.page()
     v.scroll("list", ui.Box { h: .Fill }) { mut v =>
         if s.tab == .Radio && !s.who.on() {
@@ -478,10 +489,10 @@ priv fn opened(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 4.0, align: .Center, pad: sides(6.0, 0.0) }) { mut v =>
         control(s, mut v, "leave", "Back", .Leave, 44.0, 1.0, .Leave)
         v.row("title", ui.Box { align: .Center }) { mut v =>
-            one_line(mut v, "text", p.title, 24.0, BOLD, white(s, 1.0), width - 72.0 - if s.editable() { 44.0 } else { 0.0 })
+            one_line(mut v, "text", p.title, 24.0, BOLD, white(s, 1.0), width - 72.0 - if s.has_menu() { 44.0 } else { 0.0 })
             v.describe_heading()
         }
-        if s.editable() { control(s, mut v, "more", "Change this playlist", .More, 44.0, 0.92, .ListMenu) }
+        if s.has_menu() { control(s, mut v, "more", if s.editable() { "Change this playlist" } else { "More" }, .More, 44.0, 0.92, .ListMenu) }
     }
     v.scroll("page${s.online.opened.len()}", ui.Box { h: .Fill }) { mut v =>
         if s.history_days() is .Some(days) { if s.adds() { total_spans(s, mut v) }; spans(s, mut v, days, p.note) }
@@ -537,7 +548,7 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
                 let to = if n <= LONG { n } else { std.num.min(from + LONG, n) }
                 let each = 60.0 + s.gallery.hairline()
                 if from > 0 { gap(mut v, "above", from.to_f32() * each) }
-                for at in from..to { online_row(s, mut v, i, at, shelf.items[at], at + 1 < n, width, (.None, .None), .None) }
+                for at in from..to { let x = s.item_at(i, at); online_row(s, mut v, i, x, shelf.items[x], at + 1 < n, width, (.None, .None), .None) }
                 if to < n { gap(mut v, "below", (n - to).to_f32() * each) }
             } else if shelf.grid {
                 if headed && !shelf.title.is_empty() { section(s, mut v, "head", shelf.title) }
@@ -546,7 +557,7 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
                 let from: u64 = 0
                 while from < shelf.items.len() {
                     v.row_ix(from, ui.Box { gap: CARD_GAP, pad: sides(GUTTER, 0.0) }) { mut v =>
-                        for at in from..std.num.min(from + across, shelf.items.len()) { card(s, mut v, at, shelf.items[at], side, (.None, .None)) }
+                        for at in from..std.num.min(from + across, shelf.items.len()) { let x = s.item_at(i, at); card(s, mut v, x, shelf.items[x], side, (.None, .None)) }
                     }
                     gap(mut v, "after$from", 18.0)
                     from += across

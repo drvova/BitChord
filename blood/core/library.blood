@@ -17,6 +17,8 @@ pub struct Song {
     pub far: str = ""
     /// The album it is from, where that is known.
     pub album: str = ""
+    /// For a file, when it came, in milliseconds, where somebody has asked.
+    pub added: i64 = 0
 }
 
 /// The formats the player decodes.

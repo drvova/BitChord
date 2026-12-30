@@ -92,6 +92,8 @@ fn tend_saving(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, st
     if !s.saving.feed.trouble.is_empty() {
         if put_off(mut s) { return }
         s.problem = .Some("Can't download ${s.saving.title}: ${s.saving.feed.trouble}")
+        let video = s.saving.feed.video.clone()
+        uncollect(mut s, video)
         stop_saving(mut s)
         return
     }
@@ -128,6 +130,8 @@ fn tend_saving(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, st
     } else {
         remove("$name.jpg")
         // The next ones would be fetched for nothing, on a full disk say.
+        uncollect(mut s, video)
+        for x in s.to_save.clone() { uncollect(mut s, x.video) }
         s.to_save = []
         s.problem = .Some("Can't download ${s.saving.title}: $lost")
     }

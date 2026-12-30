@@ -125,6 +125,9 @@ pub enum Msg {
     /// One of the switches in `switches.blood`.
     Flip { what: Switch }
     Wording { to: Wording }
+    Arrange { to: Arranging }
+    WelcomeOn
+    Keep { does: Keep }
     /// Opens the system's page where the player over the lock screen is allowed.
     LockAsk
     /// The pictures of a music video: `clip.blood`.
@@ -359,6 +362,9 @@ pub struct State {
     priv ahead: Asked = Asked {}
     priv suggested: Vec<u64> = []
     pub words: Words = Words {}
+    pub shelving: Shelving = Shelving {}
+    pub welcome: Welcome = .No
+    pub keeping: Keeping = Keeping {}
     /// The lyrics found last, as they came, and the song they are for.
     priv found: str = ""
     priv found_for: str = ""
@@ -426,6 +432,9 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
     match move msg {
         .Flip { what } => flip(mut s, what)
         .Wording { to } => word_it(mut s, to)
+        .Arrange { to } => arrange(mut s, move to)
+        .WelcomeOn => welcome_on(mut s)
+        .Keep { does } => keep_all(mut s, does)
         .LockAsk => s.wrist.orders.push("lock")
         .Tick => {
             s.ticking = false
@@ -437,6 +446,8 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_words(mut s, bitchord.net.Line.now())
             tend_meaning(mut s)
             tend_ahead(mut s)
+            tend_keeping(mut s, bitchord.net.Line.now())
+            open_kept(mut s)
             tend_saving(mut s)
             tend_account(mut s)
             tend_import(mut s)
@@ -533,7 +544,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .OpenList { at } => open_list(mut s, at)
         .Menu { song, from } => open_menu(mut s, .Some(song), from)
         .RowMenu { item, shelf, at } => if song_of(mut s, item) is .Some(song) { open_menu(mut s, .Some(song), .Page { shelf, at }) }
-        .ListMenu => if s.editable() { open_menu(mut s, .None, .Library) }
+        .ListMenu => if s.has_menu() { open_menu(mut s, .None, .Library) }
         .MenuPart { part } => {
             s.menu.on = true
             s.menu.part = part
@@ -624,7 +635,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         }
         .SleepAfter => { close_menu(mut s); set_sleep(mut s, .End); s.say("Music stops after this song") }
         .SleepOff => { close_menu(mut s); set_sleep(mut s, .Off); s.say("Sleep timer is off") }
-        .Pick { part } => { if part == .Sound { look_at_sound(mut s) }; let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from, text: if part == .Proxy { s.proxy.clone() } else { "" } } }
+        .Pick { part } => { if part == .Home { ask_for_home(mut s) }; if part == .Sound { look_at_sound(mut s) }; let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from, text: if part == .Proxy { s.proxy.clone() } else { "" } } }
         .Paint => { s.painting = false; tend_glide(mut s, bitchord.net.Line.now()); pass_story(mut s, bitchord.net.Line.now()); pass_verse(mut s, bitchord.net.Line.now()) }
         .Search { text } => {
             if text == s.query { return false }
@@ -680,7 +691,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); look_at_season(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); read_drive(mut s); read_addons(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); read_saves(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_arranged(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); look_at_season(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); read_drive(mut s); read_addons(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); read_saves(mut s); read_kept(mut s); welcome_first(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -688,7 +699,9 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.asks_details() || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.car.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.arrival.busy() || s.drive.busy() || s.fitting.busy() || s.addons.busy(s.query) || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0 || film_due(s) || s.sleeve.request != 0) && !s.ticking
+    tend_order(mut s)
+    if s.welcome != .No && s.who.on() { s.welcome = .No }
+    let wake = (s.now.playing || s.asks_details() || s.keeping.busy() || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.car.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.arrival.busy() || s.drive.busy() || s.fitting.busy() || s.addons.busy(s.query) || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0 || film_due(s) || s.sleeve.request != 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -917,6 +930,7 @@ fn library_of(s: State, query: str) -> Vec<u64> {
     for i in 0..s.songs.len() { if s.songs[i].video.is_empty() && !of_addon(s.songs[i].far) && bitchord.library.matches(s.songs[i], query) { shown.push(i) } }
     let songs = s.songs
     shown.sort_by_key(|i| "${songs[i].artist}\n${songs[i].title}")
+    order_own(s, mut shown)
     shown
 }
 
@@ -940,6 +954,7 @@ fn rescan(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     walk(s.music_dir, 0, beside(s, "server"), mut s.songs)
     add_far(mut s)
     s.songs.sort_by_key(|x| "${x.artist}\n${x.title}")
+    date_songs(mut s)
     filter(mut s)
 }
 

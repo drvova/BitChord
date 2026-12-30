@@ -72,7 +72,7 @@ fn read_room(mut s: State) needs { std.sys.Fs } {
     s.room.name = kept[1].clone()
     s.room.server = kept[2].clone()
 }
-priv fn keep_room(s: State) needs { std.sys.Fs } { let _ = write_private(beside(s, "party"), "${s.room.device}\n${s.room.name.replace("\n", " ")}\n${s.room.server.replace("\n", "")}\n") }
+fn keep_room(s: State) needs { std.sys.Fs } { let _ = write_private(beside(s, "party"), "${s.room.device}\n${s.room.name.replace("\n", " ")}\n${s.room.server.replace("\n", "")}\n") }
 
 /// Makes a party, or joins the one whose code was typed.
 fn enter_room(mut s: State, join: bool) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {

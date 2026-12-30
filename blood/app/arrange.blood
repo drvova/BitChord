@@ -1,0 +1,271 @@
+/// What the listener arranges: the order of lists, playlists pinned to the top of the library, and the
+/// rows of Home. The orders are in the settings; pins and rows in a file beside them, "arranged".
+namespace bitchord.app
+
+@derive(std.Json)
+pub struct Arranged {
+    pub home: Vec<bitchord.order.Row> = []
+    pub pins: Vec<bitchord.catalog.Item> = []
+}
+pub struct Shelving {
+    pub kept: Arranged = Arranged {}
+    /// The order of songs and cards on a page, and of this device's songs.
+    pub by: bitchord.order.By = .Usual
+    pub own: bitchord.order.By = .Usual
+    /// Rows of the page as `at` puts them; empty when they are as they came.
+    at: Vec<u64> = []
+    priv about: str = ""
+    priv shown: bitchord.order.By = .Usual
+    /// Rows or pins have changed since.
+    stale: bool = false
+    priv home_done: u64 = 0
+}
+@derive(Copy, Eq, Show)
+pub enum Arranging {
+    /// A row of Home by its place in the menu: shown or not, and one up.
+    Show { at: u64 }
+    Raise { at: u64 }
+    /// Home as YouTube Music has it.
+    Undo
+    By { to: bitchord.order.By, own: bool }
+    /// The open playlist goes to the top of the library, or back.
+    Pin
+}
+
+fn arrange(mut s: State, move to: Arranging) needs { std.sys.Fs } {
+    match move to {
+        .Show { at } => {
+            let rows = s.home_rows()
+            if at >= rows.len() { return }
+            rows[at].on = !rows[at].on
+            s.shelving.kept.home = rows
+        }
+        .Raise { at } => {
+            let rows = s.home_rows()
+            if at == 0 || at >= rows.len() { return }
+            let one = rows[at].clone()
+            rows[at] = rows[at - 1].clone()
+            rows[at - 1] = one
+            s.shelving.kept.home = rows
+        }
+        .Undo => s.shelving.kept.home = []
+        .By { to, own } => {
+            close_menu(mut s)
+            if own { s.shelving.own = to; date_songs(mut s); filter(mut s) } else { s.shelving.by = to }
+            keep(s)
+            return
+        }
+        .Pin => {
+            if !s.pinnable() { return }
+            let browse = s.page().browse.clone()
+            let on = !s.pinned(browse)
+            if on { s.shelving.kept.pins.push(bitchord.catalog.Item { title: s.page().title.clone(), browse }) } else { unpin(mut s, browse) }
+            close_menu(mut s)
+            s.say(if on { "Pinned to the top of the library" } else { "Not pinned any more" })
+        }
+    }
+    s.shelving.stale = true
+    s.shelving.home_done = 0
+    keep_arranged(s)
+}
+
+pub fn State.pinned(s: State, browse: str) -> bool {
+    for p in s.shelving.kept.pins { if p.browse == browse { return true } }
+    false
+}
+/// Playlists are what can be pinned, from here or from YouTube Music.
+fn State.pinnable(s: State) -> bool { s.online.opened.len() > 0 && s.page().load == .Ready && (s.local() is .Some(_) || s.page().browse.starts_with("VL")) }
+priv fn unpin(mut s: State, browse: str) {
+    let left: Vec<bitchord.catalog.Item> = []
+    for p in s.shelving.kept.pins { if p.browse != browse { left.push(p.clone()) } }
+    s.shelving.kept.pins = left
+}
+/// The playlist is gone, or has another name.
+fn repin(mut s: State, browse: str, name: str) needs { std.sys.Fs } {
+    if !s.pinned(browse) { return }
+    if name.is_empty() { unpin(mut s, browse) } else { for p in mut s.shelving.kept.pins { if p.browse == browse { p.title = name.clone() } } }
+    s.shelving.stale = true
+    keep_arranged(s)
+}
+
+fn read_arranged(mut s: State) needs { std.sys.Fs } {
+    let text = read(beside(s, "arranged"))
+    if text.is_empty() { return }
+    s.shelving.kept = try { std.json.decode<Arranged>(text)? } catch { std.json.Bad { .. } => Arranged {} }
+}
+fn keep_arranged(s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let _ = try {
+        std.sys.Fs.make_dir_all(std.path.parent(s.settings) ?? ".")?
+        std.sys.write_text(beside(s, "arranged"), std.json.encode<Arranged>(s.shelving.kept))?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+/// From a backup, where this device has nothing of its own.
+fn take_arranged(mut s: State, a: Arranged) needs { std.sys.Fs } {
+    if s.shelving.kept.home.len() == 0 { s.shelving.kept.home = a.home.clone() }
+    for p in a.pins { if !s.pinned(p.browse) { s.shelving.kept.pins.push(p.clone()) } }
+    s.shelving.stale = true
+    s.shelving.home_done = 0
+    keep_arranged(s)
+}
+
+// Home.
+
+/// Its rows for the menu, also the hidden ones.
+fn State.home_rows(s: State) -> Vec<bitchord.order.Row> { bitchord.order.rows(s.shelving.kept.home, s.online.home.came) }
+
+/// Puts the shelves of Home where they belong, whenever some came or the listener moved them.
+priv fn arrange_home(mut s: State) {
+    let total = s.online.home.shelves.len() + s.online.home.hidden.len()
+    if s.online.home.load != .Ready || total == 0 || total == s.shelving.home_done { return }
+    s.shelving.home_done = total
+    let all: Vec<(bitchord.catalog.Shelf, u64)> = []
+    for i in 0..s.online.home.shelves.len() { all.push((s.online.home.shelves[i].clone(), s.online.home.along[i])) }
+    for x in s.online.home.hidden { all.push((x.clone(), 0)) }
+    for x in all {
+        let known = false
+        for t in s.online.home.came { if t == x.0.title { known = true } }
+        if !known { s.online.home.came.push(x.0.title.clone()) }
+    }
+    // In the order they came, before anything was moved.
+    let row: Vec<u64> = []
+    for t in s.online.home.came { for i in 0..all.len() { if all[i].0.title == t { row.push(i) } } }
+    let titles: Vec<str> = []
+    for i in row { titles.push(all[i].0.title.clone()) }
+    let (shown, hidden) = bitchord.order.arrange(s.shelving.kept.home, titles)
+    let shelves: Vec<bitchord.catalog.Shelf> = []
+    let along: Vec<u64> = []
+    let away: Vec<bitchord.catalog.Shelf> = []
+    for i in shown { shelves.push(all[row[i]].0.clone()); along.push(all[row[i]].1) }
+    for i in hidden { away.push(all[row[i]].0.clone()) }
+    s.online.home.shelves = shelves
+    s.online.home.along = along
+    s.online.home.hidden = away
+}
+
+// Lists.
+
+/// The first shelf of the open page is a list or a grid that can be sorted.
+fn State.sorts(s: State) -> bool {
+    if s.online.opened.len() == 0 || s.replaying() || s.story.told() { return false }
+    let p = s.page()
+    if p.load != .Ready || p.shelves.len() == 0 || p.browse.starts_with(HISTORY) { return false }
+    let x = p.shelves[0]
+    (x.list || x.grid) && !x.paged && x.items.len() > 1 && (p.shelves.len() == 1 || p.is_album() || p.browse.starts_with("VL"))
+}
+/// Whether the page has anything for the menu in its corner.
+pub fn State.has_menu(s: State) -> bool { s.editable() || s.pinnable() || s.sorts() || s.collectable() }
+/// Which item is on row `row` of a shelf.
+pub fn State.item_at(s: State, shelf: u64, row: u64) -> u64 { if shelf == 0 && row < s.shelving.at.len() { s.shelving.at[row] } else { row } }
+/// The rows aren't as they are in the playlist, so none can be moved.
+fn State.sorted(s: State) -> bool { s.shelving.at.len() > 0 }
+
+/// Sorts the page on show again when it is another, has grown, or is to be in another order.
+fn tend_order(mut s: State) {
+    arrange_home(mut s)
+    if !s.sorts() || (s.shelving.by == .Usual && s.shelving.kept.pins.len() == 0) {
+        if s.shelving.at.len() > 0 { s.shelving.at = [] }
+        s.shelving.about = ""
+        return
+    }
+    let p = s.page()
+    let n = p.shelves[0].items.len()
+    let about = "$n ${s.online.opened.len()} ${p.browse}"
+    if about == s.shelving.about && s.shelving.by == s.shelving.shown && !s.shelving.stale { return }
+    let titles: Vec<str> = []
+    let first: Vec<u64> = []
+    for x in p.shelves[0].items { titles.push(x.title.clone()) }
+    for pin in s.shelving.kept.pins { for i in 0..n { if p.shelves[0].items[i].browse == pin.browse { first.push(i) } } }
+    s.shelving.at = if s.shelving.by == .Usual && first.len() == 0 { [] } else { bitchord.order.places(titles, s.shelving.by, first) }
+    s.shelving.about = about
+    s.shelving.shown = s.shelving.by
+    s.shelving.stale = false
+}
+/// The items of a shelf as they are shown.
+fn State.in_order(s: State, shelf: u64) -> Vec<bitchord.catalog.Item> {
+    let out: Vec<bitchord.catalog.Item> = []
+    let all = s.page().shelves[shelf].items
+    for i in 0..all.len() { out.push(all[s.item_at(shelf, i)].clone()) }
+    out
+}
+
+/// This device's songs, when the newest are to be first, have to say when they came.
+fn date_songs(mut s: State) needs { std.sys.Fs } {
+    if s.shelving.own != .Back { return }
+    for x in mut s.songs {
+        if x.added != 0 || !x.video.is_empty() || !x.far.is_empty() { continue }
+        x.added = try { std.sys.Fs.stat(x.path)?.modified.ns / 1000000 } catch { std.sys.IoError { .. } => 0 }
+    }
+}
+/// Puts songs of the library in the order chosen for it; they come by artist.
+fn order_own(s: State, mut shown: Vec<u64>) {
+    let songs = s.songs
+    match s.shelving.own {
+        .Usual => ()
+        // One that has no date came just now.
+        .Back => shown.sort_by_key(|i| if songs[i].added == 0 { std.i64.MIN } else { 0 - songs[i].added })
+        _ => {
+            let titles: Vec<str> = []
+            for i in shown { titles.push(songs[i].title.clone()) }
+            let was = shown.clone()
+            let to = bitchord.order.places(titles, s.shelving.own, [])
+            for i in 0..to.len() { shown[i] = was[to[i]] }
+        }
+    }
+}
+
+fn order_name(by: bitchord.order.By, own: bool) -> str {
+    match by {
+        .Usual => if own { "By artist" } else { "As it comes" }
+        .Title => "Title, A to Z"
+        .TitleBack => "Title, Z to A"
+        .Back => if own { "Newest first" } else { "The other way round" }
+    }
+}
+fn order_rows(s: State, own: bool) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    let now = if own { s.shelving.own } else { s.shelving.by }
+    for by in bitchord.order.ALL { out.push(Choice { glyph: if by == now { .Check } else { .Sort }, label: order_name(by, own), msg: .Arrange { to: .By { to: by, own } } }) }
+    out
+}
+fn home_choices(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    let rows = s.home_rows()
+    for i in 0..rows.len() {
+        let r = rows[i]
+        out.push(Choice { glyph: if r.on { .Check } else { .Dash }, label: r.title.clone(), plain: true, detail: if r.on { "" } else { "Hidden" }, msg: .Arrange { to: .Show { at: i } }, raise: if i > 0 { .Some(.Arrange { to: .Raise { at: i } }) } else { .None } })
+    }
+    if s.shelving.kept.home.len() > 0 { out.push(Choice { glyph: .Again, label: "As YouTube Music has it", msg: .Arrange { to: .Undo } }) }
+    out
+}
+
+/// The library's playlists: the pinned ones, and then the others of this device.
+priv fn playlists(s: State, mut v: ui.View<Msg>) {
+    let row: u64 = 0
+    for p in s.shelving.kept.pins {
+        let msg: Msg = .Follow { item: p.clone() }
+        let here = true
+        if p.browse.starts_with(LOCAL) {
+            here = false
+            for i in 0..s.lists.len() { if p.browse == "$LOCAL${s.lists[i].key}" { here = true; msg = .OpenList { at: i } } }
+        }
+        if !here { continue }
+        row_to(s, mut v, 1000 + row, .Pin, p.title, move msg)
+        rule(s, mut v, 1000 + row, GUTTER + 40.0)
+        row += 1
+    }
+    for i in 0..s.lists.len() {
+        if s.pinned("$LOCAL${s.lists[i].key}") { continue }
+        row_to(s, mut v, i, if s.lists[i].key == LIKED { .StarFill } else { .RowQueue }, s.lists[i].name, .OpenList { at: i })
+        rule(s, mut v, i, GUTTER + 40.0)
+    }
+}
+
+fn State.save_orders(s: State) -> str {
+    let out = ""
+    for i in 1..bitchord.order.ALL.len { if s.shelving.by == bitchord.order.ALL[i] { out.push(" sort=$i") } }
+    for i in 1..bitchord.order.ALL.len { if s.shelving.own == bitchord.order.ALL[i] { out.push(" sort-own=$i") } }
+    out
+}
+fn order_no(n: u64) -> bitchord.order.By { if n < bitchord.order.ALL.len { bitchord.order.ALL[n] } else { .Usual } }

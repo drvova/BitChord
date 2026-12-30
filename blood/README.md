@@ -118,6 +118,9 @@ still the full one, and nothing here changes it.
   [All your devices together](#all-your-devices-together).
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
 - Seven equalizer sliders, with BitChord's presets.
+- Home the way you want it: the button beside its title hides rows and moves them up. A row that is new comes behind yours. Playlists, here or
+  on YouTube Music, can be pinned to the top of the library, and playlists, albums and the songs on this device sorted by title, or turned
+  round; this device's also by when they came. The first time, the app asks what to call you and offers to sign in, and both can be skipped.
 - Home, Explore and search from YouTube Music. A song there plays in the app, while it is still
   arriving, and the songs beside it follow.
 - Signing in to YouTube Music, for your liked songs, playlists, albums, artists, subscriptions and podcasts, and the
@@ -171,6 +174,9 @@ still the full one, and nothing here changes it.
   the watch when it is out of sight, but may not let it start to play then, and the watch goes on showing it paused. Not even
   compiled for a watch yet: see [Tests of the Apple Watch app](#tests-of-the-apple-watch-app).
 - Radio: the queue goes on with songs like the last one.
+- Whole playlists and albums as downloads, from their menu. Two switches, both off at first, keep that up: every song you like is downloaded,
+  and downloaded playlists get the songs added to them since, more than 50 at a time only when you say so. Nothing is removed by itself.
+  Without a network a downloaded playlist opens with what is here.
 - Downloads, with the cover and the lyrics, into `YouTube Music` in your music folder. They play offline. A switch, on at first, has them
   wait for Wi-Fi on the phones. They also wait while there is no network, and go on with the part they were at. What is still to
   come is written down: a closed app goes on with it when it is opened again, at the start of the song it was at. When a song can't
@@ -234,6 +240,9 @@ still the full one, and nothing here changes it.
   what Google documents and tested without a car: nobody has seen it in one yet.
 - In Replay's story: playing a piece of each song, and the taps that the Kotlin app lets you feel. In its shared pictures, Arabic, Hebrew
   and Indian scripts aren't joined up and ordered as they should be. Saving one to the photos needs Android 10; sharing doesn't.
+- Looking for new songs in downloaded playlists while the app is closed: it looks when it opens, and every six hours while it plays. The Kotlin app
+  has Android wake it twice a day.
+- In the library: a grid in place of rows, a playlist's own menu without opening it, and the song number of a file on the device to sort an album by.
 - A song's likes and comments, which the Kotlin app reads off YouTube's web page by passing for a browser.
 - On the lock screen player: lyrics, moving and tall covers, and swiping to the next song. Xiaomi's phones have two more switches of their own
   for windows over the lock screen, which the app doesn't look at or lead you to.

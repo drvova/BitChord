@@ -262,10 +262,10 @@ fn adopt(mut s: State, item: bitchord.catalog.Item) -> u64 {
 /// Plays `item` and the songs beside it on the page.
 fn play_online(mut s: State, item: bitchord.catalog.Item) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
     let beside: Vec<bitchord.catalog.Item> = []
-    for shelf in s.page().shelves {
+    for i in 0..s.page().shelves.len() {
         let here = false
-        for x in shelf.items { if x == item { here = true } }
-        if here && beside.len() == 0 { beside = shelf.items.clone() }
+        for x in s.page().shelves[i].items { if x == item { here = true } }
+        if here && beside.len() == 0 { beside = s.in_order(i) }
     }
     if beside.len() == 0 { beside = addon_neighbours(s, item) }
     if beside.len() == 0 { beside = [item.clone()] }

@@ -1,0 +1,267 @@
+/// Playlists and albums that are downloaded whole, and the songs added to them since: `PlaylistSync.kt`.
+/// A check only ever adds. A song removed online keeps its file, and one removed here doesn't come back.
+namespace bitchord.app
+
+/// One that was downloaded, with its songs as they were at the last check. Without a network it opens from here.
+@derive(std.Json)
+pub struct Collected {
+    pub browse: str = ""
+    pub name: str = ""
+    pub items: Vec<bitchord.catalog.Item> = []
+}
+@derive(std.Json)
+pub struct Collection {
+    /// When all of them were last read to the end, in milliseconds.
+    pub checked: i64 = 0
+    pub all: Vec<Collected> = []
+}
+priv struct Reading {
+    browse: str
+    name: str
+    /// The listener asked for all of it.
+    asked: bool = false
+}
+pub struct Keeping {
+    pub kept: Collection = Collection {}
+    /// To look at the clock at the next tick.
+    due: bool = false
+    priv jobs: Vec<Reading> = []
+    priv page: Page = Page {}
+    /// Whether this round is a check of everything, and hasn't missed any so far.
+    priv round: bool = false
+    priv whole: bool = true
+}
+@derive(Copy, Eq, Show)
+pub enum Keep {
+    /// Everything on the open page, now and as one of those that are kept.
+    All
+    /// The open one isn't kept any more, and its songs go as well, or stay.
+    Drop { songs: bool }
+}
+
+/// How old the last check has to be for another.
+priv const CHECK_MS: i64 = 6 * 60 * 60 * 1000
+/// More new songs than this aren't fetched unasked: `ASK_ABOVE`.
+priv const ASK_ABOVE: u64 = 50
+
+fn Keeping.busy(k: Keeping) -> bool { k.due || k.jobs.len() > 0 }
+
+fn read_kept(mut s: State) needs { std.sys.Fs } {
+    let text = read(beside(s, "collected"))
+    if !text.is_empty() { s.keeping.kept = try { std.json.decode<Collection>(text)? } catch { std.json.Bad { .. } => Collection {} } }
+    s.keeping.due = s.has(.SaveLikes) || (s.has(.KeepLists) && s.keeping.kept.all.len() > 0)
+}
+priv fn write_kept(s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let _ = write_private(beside(s, "collected"), std.json.encode<Collection>(s.keeping.kept))
+}
+
+/// Its place among those that are kept.
+fn State.collected(s: State, browse: str) -> Option<u64> {
+    for i in 0..s.keeping.kept.all.len() { if s.keeping.kept.all[i].browse == browse { return .Some(i) } }
+    .None
+}
+/// Whether the open page is something to be downloaded whole.
+fn State.collectable(s: State) -> bool {
+    if s.online.opened.len() == 0 || s.page().load != .Ready || s.page().shelves.len() == 0 { return false }
+    let p = s.page()
+    if !(p.is_album() || p.browse.starts_with("VL") || s.local() is .Some(_)) { return false }
+    for x in p.shelves[0].items { if !x.video.is_empty() { return true } }
+    false
+}
+/// How much of the open one is on this device.
+fn State.collected_line(s: State) -> str {
+    let .Some(at) = s.collected(s.page().browse) else { return "" }
+    let here: std.Map<str, bool> = std.Map.new()
+    for x in s.songs { if !x.from.is_empty() { here.insert(x.from.clone(), true) } }
+    let (n, all): (u64, u64) = (0, 0)
+    for x in s.keeping.kept.all[at].items { if !x.video.is_empty() { all += 1; if here.get(x.video) ?? false { n += 1 } } }
+    "$n of $all songs are here"
+}
+
+fn keep_all(mut s: State, does: Keep) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if s.online.opened.len() == 0 { return }
+    let (browse, name) = (s.page().browse.clone(), s.page().title.clone())
+    close_menu(mut s)
+    match does {
+        .All => { s.keeping.jobs.push(Reading { browse, name: name.clone(), asked: true }); s.say("Looking through $name…") }
+        .Drop { songs } => {
+            let .Some(at) = s.collected(browse) else { return }
+            let gone = s.keeping.kept.all[at].items.clone()
+            let left: Vec<Collected> = []
+            for x in s.keeping.kept.all { if x.browse != browse { left.push(x.clone()) } }
+            s.keeping.kept.all = left
+            write_kept(s)
+            // Or they would all come again at once.
+            if (browse == HEARTS || browse == "$LOCAL$LIKED") && s.has(.SaveLikes) { flip(mut s, .SaveLikes) }
+            if songs { drop_songs(mut s, gone) }
+            s.say(if songs { "Removed the downloads of $name" } else { "$name isn't kept up to date any more" })
+        }
+    }
+}
+/// Removes files, but not of songs that another one that is kept has too.
+priv fn drop_songs(mut s: State, gone: Vec<bitchord.catalog.Item>) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    let stays: std.Map<str, bool> = std.Map.new()
+    for x in s.keeping.kept.all { for y in x.items { stays.insert(y.video.clone(), true) } }
+    for x in gone {
+        if x.video.is_empty() || (stays.get(x.video) ?? false) { continue }
+        for i in 0..s.songs.len() { if number(s.songs[i]) == x.video {
+            // That calls one off that is still to come, too.
+            if s.kept(i) != .No { download(mut s, i) }
+            break
+        } }
+    }
+}
+
+/// A song of one that is kept didn't come: it is new again at the next check.
+fn uncollect(mut s: State, video: str) needs { std.sys.Fs } {
+    let any = false
+    for i in 0..s.keeping.kept.all.len() {
+        let left: Vec<bitchord.catalog.Item> = []
+        for x in s.keeping.kept.all[i].items { if x.video != video { left.push(x.clone()) } }
+        if left.len() != s.keeping.kept.all[i].items.len() { s.keeping.kept.all[i].items = left; any = true }
+    }
+    if any { write_kept(s) }
+}
+
+/// A song that was liked a moment ago comes to this device, if likes do.
+fn like_kept(mut s: State, song: u64) needs { std.sys.Fs } {
+    if !s.has(.SaveLikes) || number(s.songs[song]).is_empty() || s.now.live && s.song() == .Some(song) { return }
+    if s.kept(song) == .No { s.to_save.push(s.songs[song].clone()); keep_saves(s) }
+}
+
+/// Goes on with the checks and with what was asked for.
+fn tend_keeping(mut s: State, now: i64) needs { bitchord.net.Net, std.sys.Fs } {
+    if s.keeping.jobs.len() == 0 {
+        if s.keeping.round {
+            s.keeping.round = false
+            if s.keeping.whole { s.keeping.kept.checked = now; write_kept(s) }
+        }
+        s.keeping.due = false
+        // A clock that was put back counts as time gone by.
+        let since = now - s.keeping.kept.checked
+        if s.keeping.kept.checked != 0 && since >= 0 && since < CHECK_MS { return }
+        plan_check(mut s)
+        if s.keeping.jobs.len() == 0 { return }
+        s.keeping.round = true
+        s.keeping.whole = true
+    }
+    let browse = s.keeping.jobs[0].browse.clone()
+    if browse.starts_with(LOCAL) {
+        for i in 0..s.lists.len() { if browse == "$LOCAL${s.lists[i].key}" { let items = s.lists[i].items.clone(); collect(mut s, move items) } }
+        next_job(mut s)
+        return
+    }
+    if s.keeping.page.browse != browse { s.keeping.page = Page { browse: browse.clone(), load: .Waiting } }
+    let who = s.who.clone()
+    turn(mut s.keeping.page, who)
+    if s.keeping.page.load == .Waiting || s.keeping.page.growing() { return }
+    if s.keeping.page.load == .Ready && s.keeping.page.shelves.len() > 0 { let items = s.keeping.page.shelves[0].items.clone(); collect(mut s, move items) } else {
+        if s.keeping.jobs[0].asked { s.say("Can't reach YouTube Music") }
+        s.keeping.whole = false
+    }
+    next_job(mut s)
+}
+priv fn next_job(mut s: State) {
+    s.keeping.page = Page {}
+    s.keeping.jobs = s.keeping.jobs.slice(1, s.keeping.jobs.len()).clone()
+}
+priv fn plan_check(mut s: State) {
+    let likes = if s.who.on() { HEARTS.clone() } else { "$LOCAL$LIKED" }
+    if s.has(.KeepLists) { for x in s.keeping.kept.all {
+        // An album doesn't grow.
+        if x.browse == likes && s.has(.SaveLikes) || !(x.browse.starts_with("VL") || x.browse.starts_with(LOCAL)) { continue }
+        s.keeping.jobs.push(Reading { browse: x.browse.clone(), name: x.name.clone() })
+    } }
+    // Turning that on was asking for all of them, the first time.
+    if s.has(.SaveLikes) { s.keeping.jobs.push(Reading { browse: likes.clone(), name: if s.who.on() { "Liked Music" } else { "Liked Songs" }, asked: s.collected(likes) is .None }) }
+}
+/// Has the check run at the next tick, whenever the last one was.
+fn check_now(mut s: State) { s.keeping.kept.checked = 0; s.keeping.due = true }
+
+/// Sends for what is new in `items`, the whole list of the first job.
+priv fn collect(mut s: State, move items: Vec<bitchord.catalog.Item>) needs { std.sys.Fs } {
+    let job = Reading { browse: s.keeping.jobs[0].browse.clone(), name: s.keeping.jobs[0].name.clone(), asked: s.keeping.jobs[0].asked }
+    let at = s.collected(job.browse)
+    // It isn't to be kept any more since the check began.
+    if at is .None && !job.asked { return }
+    let known: std.Map<str, bool> = std.Map.new()
+    // Asked for again, the ones that were removed here come back too.
+    if at is .Some(i) && !job.asked { for x in s.keeping.kept.all[i].items { known.insert(x.video.clone(), true) } }
+    let fresh: Vec<bitchord.catalog.Item> = []
+    for x in items { if !x.video.is_empty() && !(known.get(x.video) ?? false) { known.insert(x.video.clone(), true); fresh.push(x.clone()) } }
+    if fresh.len() > ASK_ABOVE && !job.asked { s.say("${job.name} has ${fresh.len()} new songs. Its menu downloads them."); return }
+    let here: std.Map<str, bool> = std.Map.new()
+    for x in s.songs { if !x.from.is_empty() { here.insert(x.from.clone(), true) } }
+    for x in s.to_save { here.insert(x.video.clone(), true) }
+    if s.saving.feed.on() { here.insert(s.saving.feed.video.clone(), true) }
+    let n: u64 = 0
+    for x in fresh {
+        if here.get(x.video) ?? false { continue }
+        s.to_save.push(bitchord.library.Song { path: "yt:${x.video}", title: x.title.clone(), artist: bitchord.catalog.artist(x), video: x.video.clone(), art: x.art.clone() })
+        n += 1
+    }
+    if at is .Some(i) { s.keeping.kept.all[i].items = items } else { s.keeping.kept.all.push(Collected { browse: job.browse, name: job.name.clone(), items }) }
+    write_kept(s)
+    if n > 0 { keep_saves(s) }
+    if job.asked || n > 0 { s.say(if n == 0 { "All of ${job.name} is here" } else if n == 1 { "Downloading 1 song of ${job.name}" } else { "Downloading $n songs of ${job.name}" }) }
+}
+
+/// Without a network, one that is kept opens as it was at the last check.
+fn open_kept(mut s: State) {
+    let top = s.online.opened.len()
+    if top == 0 || s.online.opened[top - 1].load != .Failed { return }
+    let .Some(at) = s.collected(s.online.opened[top - 1].browse) else { return }
+    let one = s.keeping.kept.all[at]
+    let here: Vec<bitchord.catalog.Item> = []
+    let kept: std.Map<str, bool> = std.Map.new()
+    for x in s.songs { if !x.from.is_empty() { kept.insert(x.from.clone(), true) } }
+    for x in one.items { if kept.get(x.video) ?? false { here.push(x.clone()) } }
+    if here.len() == 0 { return }
+    s.online.opened[top - 1].shelves = [bitchord.catalog.Shelf { list: true, items: here }]
+    s.online.opened[top - 1].along = [0]
+    s.online.opened[top - 1].note = "YouTube Music can't be reached. These are the songs that are on this device."
+    s.online.opened[top - 1].load = .Ready
+}
+
+fn drop_rows() -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    out.push(Choice { glyph: .Bin, label: "Remove its songs from this device", msg: .Keep { does: .Drop { songs: true } } })
+    out.push(Choice { glyph: .Saved, label: "Keep the songs, but add no more", msg: .Keep { does: .Drop { songs: false } } })
+    out.push(Choice { glyph: .Leave, label: "Leave it as it is", msg: .CloseMenu })
+    out
+}
+/// The rows for it in a playlist's menu.
+fn keep_choices(s: State, mut out: Vec<Choice>) {
+    if !s.collectable() { return }
+    let kept = s.collected(s.page().browse) is .Some(_)
+    out.push(Choice { glyph: .Save, label: if kept { "Download what is missing" } else { "Download all" }, detail: s.collected_line(), msg: .Keep { does: .All } })
+    if kept { out.push(Choice { glyph: .Saved, label: "Remove the download", msg: .MenuPart { part: .Undownload } }) }
+}
+
+/// Those from YouTube Music, in the library; the ones made here are there already.
+priv fn kept_lists(s: State, mut v: ui.View<Msg>) {
+    let n: u64 = 0
+    for x in s.keeping.kept.all { if !x.browse.starts_with(LOCAL) && !s.pinned(x.browse) { n += 1 } }
+    if n == 0 { return }
+    section(s, mut v, "kept head", "Downloaded")
+    v.col("collected", ui.Box {}) { mut v =>
+        for i in 0..s.keeping.kept.all.len() {
+            let x = s.keeping.kept.all[i]
+            if x.browse.starts_with(LOCAL) || s.pinned(x.browse) { continue }
+            row_to(s, mut v, i, .Saved, x.name, .Follow { item: bitchord.catalog.Item { title: x.name.clone(), browse: x.browse.clone() } })
+            rule(s, mut v, i, GUTTER + 40.0)
+        }
+    }
+    gap(mut v, "after kept", 14.0)
+}
+
+priv fn keeping_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
+    heading(s, mut v, "keeping heading", "DOWNLOADS")
+    v.col("keeping", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+        flip_row(s, mut v, "Download liked songs", .RowLiked, .SaveLikes)
+        rule(s, mut v, 0, 56.0)
+        flip_row(s, mut v, "Keep playlists up to date", .Again, .KeepLists)
+    } }
+    footer(s, mut v, "keeping footer", "Every song you like from now on, and all you liked before. Playlists you downloaded get the songs added to them since, but more than 50 at a time only when you say so. It looks when the app opens and every six hours while it plays, and never removes anything.")
+}

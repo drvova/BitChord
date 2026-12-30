@@ -59,6 +59,7 @@ test "replay: a year is added up, told and handed on" {
             let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
             // Nothing was played, so there is nothing to tell.
             send(mut s, .Open)
+            s.welcome = .No
             send(mut s, .Story { to: .Page { span: .All } })
             assert s.replaying() && s.story.sum.empty() && s.story.arts.len() == 0
             assert drawn(s, (390.0, 844.0)).rect_of(ui.key("root")) is .Some(_)

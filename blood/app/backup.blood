@@ -8,10 +8,11 @@ priv struct Backup {
     settings: str = ""
     history: str = ""
     lists: Vec<List> = []
+    arranged: Arranged = Arranged {}
 }
 const BACKUP: str = "BitChord backup.json"
 
-fn backup_text(s: State) -> str { std.json.encode<Backup>(Backup { bitchord: 1, settings: s.save(), history: bitchord.history.write(s.history.plays), lists: s.lists.clone() }) }
+fn backup_text(s: State) -> str { std.json.encode<Backup>(Backup { bitchord: 1, settings: s.save(), history: bitchord.history.write(s.history.plays), lists: s.lists.clone(), arranged: s.shelving.kept.clone() }) }
 fn write_backup(mut s: State) needs { std.sys.Fs } {
     let done = try {
         std.sys.Fs.make_dir_all(s.music_dir)?
@@ -48,6 +49,7 @@ fn take_backup(mut s: State, text: str) -> bool needs { bitchord.net.Line, std.s
         if !keep_list(mut s, one.key) { return true }
     }
     sort_lists(mut s)
+    take_arranged(mut s, all.arranged)
     // What was played here is counted as this device's before other plays come in between.
     fold_totals(mut s, true)
     let plays = bitchord.history.read(all.history)

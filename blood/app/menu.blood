@@ -70,6 +70,10 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Sources => ("Lyrics sources", "Asked from the top until one has the song")
                 .Words => ("Choose lyrics", "They are asked for this song")
                 .Shift => ("Lyrics timing", s.shift_name())
+                .Home => ("Arrange Home", "Tap a row to hide it")
+                .Undownload => (s.page().title.clone(), s.collected_line())
+                .Order => ("Sort", "Every playlist and album is shown this way")
+                .OrderOwn => ("Sort", "On This Device")
                 .Speed => ("Playback speed", "Songs keep their pitch")
                 .Speech => ("Language", "")
                 .Tongue => ("Translate lyrics", "Lyrics you look at go to Google Translate for it")
@@ -81,9 +85,9 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .WhichWatch => ("Which one is yours?", "The address is under the code on the watch")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
             }
-            let named = s.menu.part == .Song || s.menu.part == .Details || s.menu.part == .List
+            let named = s.menu.part == .Song || s.menu.part == .Details || s.menu.part == .List || s.menu.part == .Undownload
             one_line(mut v, "title", if named { title } else { s.tr(title) }, 17.0, SEMIBOLD, white(s, 1.0), room)
-            if !under.is_empty() { one_line(mut v, "under", if named || s.menu.part == .Lists { under } else { s.tr(under) }, 14.0, REGULAR, muted(s), room) }
+            if !under.is_empty() { one_line(mut v, "under", if named && s.menu.part != .Undownload || s.menu.part == .Lists { under } else { s.tr(under) }, 14.0, REGULAR, muted(s), room) }
         }
     }
 }
@@ -102,6 +106,10 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
         .Sources => return source_rows(s)
         .Words => return wording_rows(s)
         .Shift => return shift_rows()
+        .Home => return home_choices(s)
+        .Undownload => return drop_rows()
+        .Order => return order_rows(s, false)
+        .OrderOwn => return order_rows(s, true)
         .Speech => {
             out.push(Choice { glyph: if s.speech.is_empty() { .Check } else { .Leave }, label: "System", detail: bitchord.phrases.name(bitchord.phrases.tag(s.native)), msg: .Speech { to: "" } })
             for t in bitchord.phrases.TONGUES { out.push(Choice { glyph: if s.speech == t.0 { .Check } else { .Lyrics }, label: t.1.clone(), msg: .Speech { to: t.0.clone() } }) }
@@ -131,6 +139,10 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
             out.push(Choice { glyph: .Leave, label: "Keep it", msg: .CloseMenu })
         }
         .List => {
+            if s.pinnable() { let on = s.pinned(s.page().browse); out.push(Choice { glyph: if on { .TakeOut } else { .Pin }, label: if on { "Take the pin out" } else { "Pin to the library" }, msg: .Arrange { to: .Pin } }) }
+            if s.sorts() { out.push(Choice { glyph: .Sort, label: "Sort", detail: order_name(s.shelving.by, false), msg: .Pick { part: .Order } }) }
+            keep_choices(s, mut out)
+            if !s.editable() { return out }
             out.push(Choice { glyph: .Pencil, label: "Rename", msg: .MenuPart { part: .Name { fresh: false } } })
             out.push(Choice { glyph: .Bin, label: "Delete", msg: .MenuPart { part: .Sure } })
         }
@@ -209,7 +221,7 @@ priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32) {
             one_line(mut v, "label", label, 16.0, REGULAR, white(s, 1.0), width - if c.raise is .Some(_) { 100.0 } else { 56.0 })
             if !detail.is_empty() { words(mut v, "detail", detail, 12.0, REGULAR, muted(s)) }
         }
-        if c.raise is .Some(m) { v.row("raise", ui.Box { w: .Hug }) { mut v => control(s, mut v, "up", "Ask $label earlier", .Up, 40.0, 0.8, m.clone()) } }
+        if c.raise is .Some(m) { v.row("raise", ui.Box { w: .Hug }) { mut v => control(s, mut v, "up", if s.menu.part == .Home { "Move $label up" } else { "Ask $label earlier" }, .Up, 40.0, 0.8, m.clone()) } }
     }
 }
 

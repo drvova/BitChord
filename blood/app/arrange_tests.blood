@@ -1,0 +1,110 @@
+/// What the listener arranges, and the first time the app is opened.
+namespace bitchord.app_tests
+
+test "app: lists sort, playlists are pinned, Home is arranged, and a new listener is greeted once" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-arranged")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        for name in ["Ann - Harbour", "Bo - Anchor", "Cy - \"Zebra\""] { std.sys.Fs.write(std.path.join(dir, "$name.wav"), silence(60))? }
+        note(dir, "now", "1000")
+        let line = dir.clone()
+        provide { bitchord.audio.Player, InParty(line), Offline } { arranged(dir) }
+    }
+}
+
+priv fn heads(s: bitchord.app.State) -> str { let out = ""; for x in s.page().shelves { out = "$out${x.title}/" }; out }
+priv fn own(s: bitchord.app.State) -> str { let out = ""; for i in s.shown { out = "$out${s.songs[i].title}/" }; out }
+priv fn seen_rows(s: bitchord.app.State) -> str { let out = ""; let all = s.page().shelves[0].items; for i in 0..all.len() { out = "$out${all[s.item_at(0, i)].title}/" }; out }
+priv fn row_named(title: str) -> bitchord.catalog.Shelf { bitchord.catalog.Shelf { title: title.clone(), items: [bitchord.catalog.Item { title: "x", browse: "VLx" }] } }
+
+priv fn fill_home(mut s: bitchord.app.State, titles: [str]) {
+    s.online.home.load = .Ready
+    for t in titles { s.online.home.shelves.push(row_named(t)); s.online.home.along.push(0) }
+}
+
+priv fn arranged(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
+    assert bitchord.audio.Player.open(false) == 1
+    let at = std.path.join(dir, "kept/settings")
+    let s = bitchord.app.State.new(dir, at)
+    send(mut s, .Open)
+    // The first time.
+    assert s.welcome == .Name
+    send(mut s, .PartyName { text: " Vera " })
+    send(mut s, .WelcomeOn)
+    assert s.welcome == .Account && s.room.name == "Vera"
+    send(mut s, .WelcomeOn)
+    assert s.welcome == .No
+
+    // This device's songs.
+    assert own(s) == "Harbour/Anchor/\"Zebra\"/"
+    send(mut s, .Arrange { to: .By { to: .Title, own: true } })
+    assert own(s) == "Anchor/Harbour/\"Zebra\"/"
+    send(mut s, .Rescan)
+    assert own(s) == "Anchor/Harbour/\"Zebra\"/"
+
+    // A playlist: its rows are shown and played in another order, and stay what they are.
+    for name in ["First", "Second"] {
+        send(mut s, .MenuPart { part: .Name { fresh: true } })
+        send(mut s, .MenuName { text: name.clone() })
+        send(mut s, .MakeList { online: false })
+    }
+    for i in 0..3 {
+        send(mut s, .Menu { song: i, from: .Library })
+        send(mut s, .AddHere { at: 1 })
+    }
+    send(mut s, .OpenList { at: 1 })
+    let was = seen_rows(s)
+    assert was == "Harbour/Anchor/\"Zebra\"/"
+    send(mut s, .Arrange { to: .By { to: .TitleBack, own: false } })
+    assert seen_rows(s) == "\"Zebra\"/Harbour/Anchor/"
+    let zebra = s.page().shelves[0].items[2].clone()
+    send(mut s, .Follow { item: zebra })
+    assert s.queue.at == 0 && title(s) == "\"Zebra\""
+    send(mut s, .Next)
+    assert title(s) == "Harbour"
+    // Row 0 of the playlist is still Harbour, wherever it is shown, and moving rows has to wait.
+    let harbour = s.page().shelves[0].items[0].clone()
+    send(mut s, .RowMenu { item: harbour, shelf: 0, at: 0 })
+    assert !s.can_shift(false)
+    send(mut s, .TakeOut)
+    assert seen_rows(s) == "\"Zebra\"/Anchor/"
+
+    // Pinned, and known by another name.
+    send(mut s, .Arrange { to: .Pin })
+    let browse = s.page().browse.clone()
+    assert s.pinned(browse)
+    send(mut s, .MenuPart { part: .Name { fresh: false } })
+    send(mut s, .MenuName { text: "Renamed" })
+    send(mut s, .RenameList)
+    assert s.shelving.kept.pins[0].title == "Renamed"
+    send(mut s, .Leave)
+
+    // Home.
+    fill_home(mut s, ["Picks", "Charts", "New"])
+    send(mut s, .Show { tab: .Home })
+    assert heads(s) == "Picks/Charts/New/"
+    send(mut s, .Arrange { to: .Raise { at: 2 } })
+    send(mut s, .Arrange { to: .Show { at: 0 } })
+    assert heads(s) == "New/Charts/"
+    // More of it comes, some of it again.
+    s.online.home.shelves.push(row_named("Late"))
+    s.online.home.along.push(0)
+    ticks(mut s, 1)
+    assert heads(s) == "New/Charts/Late/"
+
+    let again = bitchord.app.State.new(dir, at)
+    send(mut again, .Open)
+    assert again.welcome == .No && again.room.name == "Vera" && again.pinned(browse)
+    assert own(again) == "Anchor/Harbour/\"Zebra\"/" && again.shelving.by == .TitleBack
+    fill_home(mut again, ["Picks", "New"])
+    send(mut again, .Show { tab: .Home })
+    assert heads(again) == "New/"
+    send(mut again, .Arrange { to: .Undo })
+    assert heads(again) == "Picks/New/"
+
+    // A playlist that goes takes its pin with it.
+    send(mut again, .OpenList { at: if again.lists[0].name == "Renamed" { 0 } else { 1 } })
+    send(mut again, .DeleteList)
+    assert !again.pinned(browse) && again.lists.len() == 1
+}

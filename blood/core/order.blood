@@ -1,0 +1,90 @@
+/// The order things are shown in: the songs of a list, and the rows of Home as the listener arranged
+/// them (`HomeLayout.kt`).
+namespace bitchord.order
+
+@derive(Copy, Eq, Show)
+pub enum By { Usual, Title, TitleBack, Back }
+pub const ALL: [By; 4] = [.Usual, .Title, .TitleBack, .Back]
+
+/// Which of `titles` comes where: the places of those in `first`, in that order, and then of the others.
+pub fn places(titles: [str], by: By, first: [u64]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let taken = std.Vec.filled<bool>(titles.len(), false)
+    for i in first { if i < titles.len() && !taken[i] { taken[i] = true; out.push(i) } }
+    let rest: Vec<u64> = []
+    for i in 0..titles.len() { if !taken[i] { rest.push(i) } }
+    if by == .Title || by == .TitleBack {
+        let keys: Vec<(str, u64)> = []
+        for i in rest { keys.push((plain(titles[i]), i)) }
+        keys.sort_by_key(|k| k.0.clone())
+        rest = []
+        for k in keys { rest.push(k.1) }
+    }
+    let n = rest.len()
+    for i in 0..n { out.push(if by == .Back || by == .TitleBack { rest[n - 1 - i] } else { rest[i] }) }
+    out
+}
+/// A title as it is sorted: what it begins with besides quotes and brackets.
+priv fn plain(title: str) -> str {
+    let from: u64 = 0
+    while from < title.len() && (title.byte(from) == '"' || title.byte(from) == '(' || title.byte(from) == '[' || title.byte(from) == '\'' || title.byte(from) == ' ') { from += 1 }
+    title[from..title.len()].lower()
+}
+
+/// A row of Home. `key` is what it is known by when the page comes again.
+@derive(Eq, Show, std.Json)
+pub struct Row { pub key: str = "", pub title: str = "", pub on: bool = true }
+
+pub fn key(title: str) -> str { title.trim().lower() }
+
+/// The rows there are to arrange: those that were, as they were left, and behind them the ones of
+/// `came` that are new. Without a layout that is what came.
+pub fn rows(layout: [Row], came: [str]) -> Vec<Row> {
+    let out: Vec<Row> = []
+    for r in layout { if !r.key.is_empty() && !known(out, r.key) { out.push(r.clone()) } }
+    for t in came {
+        let k = key(t)
+        if !k.is_empty() && !known(out, k) { out.push(Row { key: k, title: t.clone() }) }
+    }
+    out
+}
+priv fn known(all: [Row], k: str) -> bool {
+    for r in all { if r.key == k { return true } }
+    false
+}
+
+/// What to show of `came`, in order, and what is hidden, both as places in it. A row nobody has touched
+/// comes behind those that were, so that a new one is seen.
+pub fn arrange(layout: [Row], came: [str]) -> (Vec<u64>, Vec<u64>) {
+    let shown: Vec<u64> = []
+    let hidden: Vec<u64> = []
+    let taken = std.Vec.filled<bool>(came.len(), false)
+    for r in layout { for i in 0..came.len() {
+        if taken[i] || r.key.is_empty() || key(came[i]) != r.key { continue }
+        taken[i] = true
+        if r.on { shown.push(i) } else { hidden.push(i) }
+    } }
+    for i in 0..came.len() { if !taken[i] { shown.push(i) } }
+    (shown, hidden)
+}
+
+test "order: titles sort without quotes and case, pins go first, and any order can be turned round" {
+    let t: [str] = ["b", "\"C\"", "(a)", "D"]
+    assert places(t, .Usual, []) == [0, 1, 2, 3]
+    assert places(t, .Title, []) == [2, 0, 1, 3]
+    assert places(t, .TitleBack, []) == [3, 1, 0, 2]
+    assert places(t, .Back, []) == [3, 2, 1, 0]
+    assert places(t, .Title, [3, 3, 9, 1]) == [3, 1, 2, 0]
+}
+
+test "order: Home keeps its order and what is hidden, and shows what is new behind it" {
+    let came: [str] = ["Quick picks", "Charts", "New albums", ""]
+    let nobody: Vec<Row> = []
+    assert arrange(nobody, came) == ([0, 1, 2, 3], [])
+    let r = rows(nobody, came)
+    assert r.len() == 3 && r[1] == Row { key: "charts", title: "Charts" }
+    let mine: [Row] = [Row { key: "new albums", title: "New albums" }, Row { key: "gone", title: "Gone" }, Row { key: "quick picks", title: "Quick picks", on: false }]
+    assert arrange(mine, came) == ([2, 1, 3], [0])
+    let all = rows(mine, came)
+    assert all.len() == 4 && all[1].title == "Gone" && !all[2].on && all[3].key == "charts"
+}

@@ -148,7 +148,7 @@ fn source_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
     for i in 0..s.words.turns.len() {
         let t = s.words.turns[i]
-        out.push(Choice { glyph: if t.on { .Check } else { .TakeOut }, label: t.source.name(), plain: true, detail: if t.on { t.source.about() } else { "Not asked" }, msg: .Wording { to: .Ask { source: t.source } }, raise: if i == 0 { .None } else { .Some(.Wording { to: .Raise { source: t.source } }) } })
+        out.push(Choice { glyph: if t.on { .Check } else { .Dash }, label: t.source.name(), plain: true, detail: if t.on { t.source.about() } else { "Not asked" }, msg: .Wording { to: .Ask { source: t.source } }, raise: if i == 0 { .None } else { .Some(.Wording { to: .Raise { source: t.source } }) } })
     }
     out
 }

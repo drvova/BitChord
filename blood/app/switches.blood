@@ -15,12 +15,15 @@ pub enum Switch {
     LockAwake
     /// Lyrics with whole lines give way to some that light up each word.
     WordByWord
+    /// Songs that are liked are downloaded, and so is what is added to playlists that were.
+    SaveLikes
+    KeepLists
 }
-priv const SWITCHES: [Switch; 8] = [.Feels, .Nerds, .Lock, .LockPaused, .LockClock, .LockButtons, .LockAwake, .WordByWord]
+priv const SWITCHES: [Switch; 10] = [.Feels, .Nerds, .Lock, .LockPaused, .LockClock, .LockButtons, .LockAwake, .WordByWord, .SaveLikes, .KeepLists]
 
 /// As it is in the settings, so it has to stay what it is.
 priv fn Switch.key(c: Switch) -> str {
-    match c { .Feels => "feels", .Nerds => "nerds", .Lock => "lock", .LockPaused => "lock-paused", .LockClock => "lock-clock", .LockButtons => "lock-buttons", .LockAwake => "lock-awake", .WordByWord => "word-by-word" }
+    match c { .Feels => "feels", .Nerds => "nerds", .Lock => "lock", .LockPaused => "lock-paused", .LockClock => "lock-clock", .LockButtons => "lock-buttons", .LockAwake => "lock-awake", .SaveLikes => "save-likes", .KeepLists => "keep-lists", .WordByWord => "word-by-word" }
 }
 /// How it is until somebody touches it.
 priv fn Switch.at_first(c: Switch) -> bool { c == .Feels || c == .LockClock || c == .LockButtons }
@@ -35,6 +38,7 @@ fn flip(mut s: State, c: Switch) needs { std.sys.Fs } {
     for x in s.flipped { if x != c { rest.push(x) } }
     if rest.len() == was { rest.push(c) }
     s.flipped = rest
+    if (c == .SaveLikes || c == .KeepLists) && s.has(c) { check_now(mut s) }
     // The system has a page for that.
     if c == .Lock && s.has(c) && s.lock_may == .Some(false) { s.wrist.orders.push("lock") }
     keep(s)

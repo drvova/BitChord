@@ -96,7 +96,10 @@ def names(port):
     one = label("Chromecast-1", "_googlecast", "_tcp", "local")
     record = lambda name, kind, data: name + struct.pack(">HHIH", kind, 1, 120, len(data)) + data
     while True:
-        b, who = s.recvfrom(9000)
+        try: b, who = s.recvfrom(9000)
+        except OSError as e: print("mDNS:", e, flush=True); continue
+        # What everybody else on the network asks goes by, too.
+        if service[:-1].lower() in b.lower(): print("mDNS from", who, len(b), "bytes", b[:4].hex(), flush=True)
         if b[2] & 128 or service[:-1].lower() not in b.lower() or who[1] == 5353: continue
         s.sendto(b[:2] + struct.pack(">HHHHH", 0x8400, 0, 1, 0, 3) + record(service, 12, one) + record(one, 33, struct.pack(">HHH", 0, 0, port) + host)
                  + record(one, 16, b"\x08fn=Attic") + record(host, 1, socket.inet_aton(me)), who)
@@ -128,6 +131,15 @@ web = ThreadingHTTPServer((me, 0), Den)
 for f, a in ((attic_door, door), (names, door.getsockname()[1]), (search, web.server_port)): threading.Thread(target=f, args=(a,), daemon=True).start()
 threading.Thread(target=web.serve_forever, daemon=True).start()
 print("at home on", me, flush=True)
+# Whether the stand-in can be found at all: it asks for itself, as the app will.
+def ask():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(3)
+    s.sendto(b"\0\0\0\0\0\1\0\0\0\0\0\0\x0b_googlecast\x04_tcp\x05local\0\0\x0c\x80\1", ("224.0.0.251", 5353))
+    try: print("the Chromecast answers", len(s.recvfrom(9000)[0]), "bytes from", s.getsockname(), flush=True)
+    except OSError as e: print("the Chromecast doesn't answer:", e, flush=True)
+time.sleep(.5)
+ask()
 open(report + ".ready", "w").close()
 for _ in range(1200):
     if os.path.exists(report + ".stop"): break

@@ -4,6 +4,9 @@
 #include "codes.h"
 #if defined(_WIN32)
 #include <windows.h>
+// Words that Windows' headers keep for themselves.
+#undef near
+#undef far
 #else
 #include <pthread.h>
 #endif

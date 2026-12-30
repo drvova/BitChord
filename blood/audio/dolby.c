@@ -9,7 +9,7 @@ typedef int bc_dolby_is_in_the_host;
 // Before the names of this file are hidden, which is not for theirs.
 #include <errno.h>
 #include <math.h>
-#include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #pragma GCC visibility push(hidden)
@@ -36,12 +36,18 @@ typedef int bc_dolby_is_in_the_host;
 
 struct Dolby { AC3DecodeContext s; };
 
-static pthread_once_t tables = PTHREAD_ONCE_INIT;
+// Written once, by whoever comes first: others wait that moment. Without pthread_once, which Windows doesn't have.
+static atomic_int tables;
+static void write_tables(void) {
+    int none = 0;
+    if (atomic_compare_exchange_strong(&tables, &none, 1)) { ac3_tables_init(); atomic_store(&tables, 2); }
+    while (atomic_load(&tables) != 2) {}
+}
 
 Dolby *dolby_open(void) {
     Dolby *d = malloc(sizeof *d);
     if (!d) return NULL;
-    pthread_once(&tables, ac3_tables_init);
+    write_tables();
     dolby_reset(d, true);
     return d;
 }

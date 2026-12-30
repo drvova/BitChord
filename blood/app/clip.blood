@@ -196,7 +196,7 @@ fn clip_view(s: State, mut v: ui.View<Msg>, w: f32, h: f32, full: bool) {
     v.col("clip", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center, style: back }) { mut v =>
         v.on_click(.Video { to: .Full })
         v.describe_label(s.tr(if full { "Back to the player" } else { "Show the video in full" }))
-        if !full { let high = v.height(); grabbed(s, mut v, .Player, high - 15.0 - s.under - TAB_BAR - 8.0 - MINI) }
+        if !full { let high = v.height(); grabbed(s, mut v, .Player, s.rise(high)) }
         v.image_styled("picture", ui.Size { w: wide, h: high }, picture, look)
     }
 }

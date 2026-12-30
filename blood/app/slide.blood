@@ -109,7 +109,7 @@ pub fn State.lifted(s: State) -> bool { s.open && (s.slide.player.at > 0.0 || s.
 /// Which drawer is out, 0 for none. The cards in the middle count too: they come the same way.
 pub fn State.drawer(s: State) -> u64 {
     if s.menu.on { 1 } else if s.story.share && !s.open { 5 }
-    else if s.open { if s.card.sheet { 4 } else if s.choir.sheet { 3 } else if s.sheet { 2 } else { 0 } }
+    else if s.open || (s.desk() && (s.card.sheet || s.choir.sheet || s.sheet)) { if s.card.sheet { 4 } else if s.choir.sheet { 3 } else if s.sheet { 2 } else { 0 } }
     else if s.signing == .Paste { 6 } else if s.import.sheet { 7 } else if s.room.sheet { 8 } else { 0 }
 }
 /// What puts it away.
@@ -140,7 +140,7 @@ fn pose_anew(mut s: State, was: Standing, back: bool, now: i64) {
         s.slide.turn.put(if is.panel == .Cover { 0.0 } else { 1.0 })
         s.slide.pause.put(if is.playing { 0.0 } else { 1.0 })
         s.slide.aside.put(0.0)
-    } else if is.open {
+    } else if is.open || s.desk() {
         if (is.panel == .Cover) != (was.panel == .Cover) { s.slide.turn.send(if is.panel == .Cover { 0.0 } else { 1.0 }, false, now) }
         if is.playing != was.playing { s.slide.pause.send(if is.playing { 0.0 } else { 1.0 }, false, now) }
         if is.song != was.song { s.slide.aside.start(if back { -1.0 } else { 1.0 }, true, now) }
@@ -176,7 +176,8 @@ fn pass_slide(mut s: State, now: i64) -> Option<Msg> {
 /// Has the player or the drawer slide out of sight, and only then go.
 fn slide_away(mut s: State, on: Grab, now: i64) -> Option<Msg> {
     if on == .Drawer {
-        if !s.lively() { return .Some(shuts(s.drawer())) }
+        // A menu of a computer is gone at once, as the next key may already be for what is behind it.
+        if !s.lively() || s.pops() { return .Some(shuts(s.drawer())) }
         s.slide.drawer.send(1.0, true, now)
     } else {
         if !s.lively() { return .Some(.Fold) }
@@ -280,7 +281,7 @@ fn look_at_drawer(mut s: State, scene: ui.Scene<Msg>) {
 
 /// Lets a finger take hold of what was just opened.
 priv fn grabbed(s: State, mut v: ui.View<Msg>, on: Grab, span: f32) {
-    if !s.lively() { return }
+    if !s.lively() || (on == .Drawer && s.desk()) { return }
     let wide = v.width()
     v.on_drag { ev =>
         let does: Contact = match ev.kind { .Start => .Down, .Move => .Move, .End => .Up, .Cancel => .Lost }
@@ -293,7 +294,7 @@ priv fn grabbed(s: State, mut v: ui.View<Msg>, on: Grab, span: f32) {
 /// How many points it is down, and how much of the way it has come.
 fn State.sunk(s: State, height: f32) -> f32 { std.f32.max(s.slide.drawer.at, 0.0) * if s.slide.tall > 0.0 { s.slide.tall } else { height } }
 fn State.come(s: State) -> f32 { std.f32.clamp(1.0 - s.slide.drawer.at, 0.0, 1.0) }
-priv fn shade_of(s: State, dark: f32) -> ui.Color { ui.Color.srgb(0, 0, 0, dark * s.come()) }
+priv fn shade_of(s: State, dark: f32) -> ui.Color { ui.Color.srgb(0, 0, 0, if s.pops() { 0.0 } else { dark * s.come() }) }
 /// Pulled further up than it goes, it gets longer.
 fn State.longer(s: State) -> f32 { std.f32.max(-s.slide.drawer.at, 0.0) * s.slide.tall }
 
@@ -302,9 +303,10 @@ priv fn drawer(s: State, mut v: ui.View<Msg>, full: f32, whole: bool, box: ui.Bo
     let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
     v.button_box("away", "", .Fill, .Fill, clear, .Away { on: .Drawer })
     v.describe_label(s.tr("Close"))
+    if s.desk() { popup(s, mut v, full, box, body); return }
     let height = v.height()
     v.col("foot", ui.Box { h: .Fixed { pt: height + s.sunk(height) }, align: .Center, justify: .End }) { mut v =>
-        let width = std.num.min(full, 640.0)
+        let width = s.drawer_wide(full)
         let style = v.style(ui.Style { bg: .Some(raised(s)), radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }) })
         let pad = ui.Insets { bottom: box.pad.bottom + s.under + s.longer(), ..box.pad }
         v.col("drawer", ui.Box { w: .Fixed { pt: width }, style, pad, ..box }) { mut v =>

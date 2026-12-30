@@ -1,0 +1,296 @@
+/// The app in a window on a computer: what there is on the left, the page as wide as there is room for, the player along the
+/// foot, and the queue or the lyrics on the right. A window too narrow for that is laid out as a phone is.
+namespace bitchord.app
+
+priv const SIDE: f32 = 232.0
+priv const DOCK: f32 = 92.0
+priv const ASIDE: f32 = 340.0
+/// What a page keeps free at its sides, and how wide its column gets.
+priv const DESK_EDGE: f32 = 0.0
+priv const DESK_MAX: f32 = 2000.0
+/// How wide a window has to be, and a page that has the queue beside it and not over it.
+priv const ROOMY: f32 = 900.0
+priv const PAGE_MIN: f32 = 480.0
+
+pub struct Window {
+    /// The shell of a computer switches it on.
+    pub on: bool = false
+    /// How wide the window is.
+    pub across: f32 = 0.0
+    /// Where the pointer was when a menu was asked for.
+    priv spot: Option<(f32, f32)> = .None
+}
+
+pub fn State.desk(s: State) -> bool { s.desk.on && !s.tv && s.desk.across >= ROOMY }
+/// How much of the right side the queue or the lyrics have.
+fn State.beside(s: State) -> f32 {
+    if !s.desk() || s.open || s.song() is .None { return 0.0 }
+    ASIDE * if s.lively() { std.f32.clamp(s.slide.turn.at, 0.0, 1.0) } else if s.panel == .Cover { 0.0 } else { 1.0 }
+}
+/// What is on the page's left, on its right and under it.
+fn State.around(s: State, full: f32) -> (f32, f32, f32) {
+    if !s.desk() { return (0.0, 0.0, 0.0) }
+    let right = if full - SIDE - ASIDE >= PAGE_MIN { s.beside() } else { 0.0 }
+    (SIDE, right, if s.song() is .Some(_) { DOCK } else { 0.0 })
+}
+/// How wide a page's column is in a window of `full`.
+fn State.column(s: State, full: f32) -> f32 {
+    let bench = s.tab == .Equalizer && s.online.opened.len() == 0
+    if !s.desk() { return std.f32.min(if s.tv { full - 2.0 * (TV_SIDE - GUTTER) } else { full }, if bench && !s.tv { BENCH_MAX } else { PAGE_MAX }) }
+    let (left, right, _) = s.around(full)
+    std.f32.min(full - left - right - 2.0 * DESK_EDGE, if bench { BENCH_MAX } else if s.tab == .Settings && s.online.opened.len() == 0 { PAGE_MAX } else { DESK_MAX })
+}
+/// How far the player rises out of its bar.
+fn State.rise(s: State, high: f32) -> f32 { if s.desk() { high - DOCK } else { high - 15.0 - s.under - TAB_BAR - 8.0 - MINI } }
+/// How high a row with a cover is, and the cover.
+fn State.row_high(s: State) -> f32 { if s.desk() { 52.0 } else { 60.0 } }
+/// Where the line between two of them starts.
+fn State.row_rule(s: State) -> f32 { GUTTER + s.row_art() + 16.0 }
+fn State.row_art(s: State) -> f32 { if s.desk() { 40.0 } else { 52.0 } }
+
+/// Learns how wide the window is, and where a menu was asked for. True when that changes what is drawn.
+fn look_at_desk(mut s: State, scene: ui.Scene<Msg>) -> bool {
+    if !s.desk.on { return false }
+    let was = (s.desk.across, s.desk.spot)
+    if scene.rect_of(ui.key("root")) is .Some(r) { s.desk.across = r.w }
+    if !s.pops() { s.desk.spot = .None } else if s.desk.spot is .None { s.desk.spot = .Some((scene.eph.pointer_x, scene.eph.pointer_y)) }
+    was != (s.desk.across, s.desk.spot)
+}
+
+/// What a computer's keys do wherever one is. A field has the first go at them.
+priv fn shortcuts(s: State, mut v: ui.View<Msg>) {
+    if s.song() is .Some(_) { v.key(.Space, ui.Mods {}, .Toggle) }
+    // Ctrl, and Command on a Mac.
+    let held = ui.Mods { cmd: true }
+    v.key(.Right, held, .Next)
+    v.key(.Left, held, .Back)
+    v.key(.Up, held, .Volume { to: std.f32.min(s.loudness() + 0.05, 1.0) })
+    v.key(.Down, held, .Volume { to: std.f32.max(s.loudness() - 0.05, 0.0) })
+    v.key(.Char { ch: 102 }, held, .Find)
+    v.key(.Char { ch: 44 }, held, .Show { tab: .Settings })
+    for i in 0..PLACES { v.key(.Char { ch: 49 + i.to_u32() }, held, .Show { tab: TABS[i].0 }) }
+    if s.online.opened.len() > 0 && !s.open { v.key(.Left, ui.Mods { opt: true }, .Leave) }
+}
+/// The tabs on the left. The search is a field over them.
+priv const PLACES: u64 = 4
+
+pub fn side_search_id() -> ui.Id { ui.key("root").child("side").child("well").child("search") }
+pub fn dock_id() -> ui.Id { ui.key("root").child("bars").child("mini") }
+
+/// The edge between two parts of the window.
+priv fn seam(s: State, mut v: ui.View<Msg>, key: str, upright: bool) {
+    let hair = s.gallery.hairline()
+    let ink = v.style(ui.Style { bg: .Some(outline(s)) })
+    v.rect(key, if upright { ui.Box { w: .Fixed { pt: hair }, h: .Fill, style: ink } } else { ui.Box { h: .Fixed { pt: hair }, style: ink } })
+}
+
+/// Something on the left that leads to a page. `on` is the one on show.
+priv fn place(s: State, mut v: ui.View<Msg>, key: str, label: str, high: f32, on: bool, move msg: Msg, sign: |mut ui.View<Msg>| -> ()) {
+    let style = v.style(ui.Style { radius: 9.0, bg: if on { .Some(laid(s, 0.15)) } else { .None }, hover_bg: .Some(laid(s, if on { 0.15 } else { 0.08 })), pressed_bg: .Some(laid(s, 0.2)) })
+    v.row(key, ui.Box { h: .Fixed { pt: high }, gap: 12.0, align: .Center, style, pad: sides(10.0, 0.0) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        v.describe_radio(on)
+        sign(mut v)
+        one_line(mut v, "text", label, 14.0, if on { SEMIBOLD } else { MEDIUM }, white(s, if on { 1.0 } else { 0.78 }), SIDE - 24.0 - 20.0 - 36.0 - 12.0)
+    }
+}
+priv fn small_icon(s: State, mut v: ui.View<Msg>, i: Icon, on: bool) {
+    let look = v.style(ui.Style { opacity: seen_as(s, if on { 1.0 } else { 0.7 }) })
+    v.image_styled("icon", ui.Size { w: 20.0, h: 20.0 }, s.gallery.icon(i), look)
+}
+priv fn seen_as(s: State, opacity: f32) -> f32 { if s.bright() { faint(opacity) } else { seen(opacity) } }
+
+/// The left side: the search, the pages, the listener's own playlists, and the settings.
+priv fn side(s: State, mut v: ui.View<Msg>, height: f32) {
+    let high = height - if s.song() is .Some(_) { DOCK } else { 0.0 }
+    let ground = v.style(ui.Style { bg: .Some(grey(s, if s.bright() { 0.035 } else { 0.05 })) })
+    v.col("side", ui.Box { w: .Fixed { pt: SIDE }, h: .Fixed { pt: high }, gap: 2.0, style: ground, pad: ui.Insets.all(12.0) }) { mut v =>
+        v.on_click(.Nothing)
+        let field = v.style(ui.Style {
+            bg: .Some(ui.Color.clear()), pad: sides(8.0, 8.0), font: ui.Font.sized(14.0, REGULAR)
+            color: .Some(if s.query.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0))
+        })
+        let box = v.style(ui.Style { radius: 10.0, ..well(s) })
+        v.row("well", ui.Box { h: .Fixed { pt: 36.0 }, align: .Center, style: box, pad: ui.Insets { left: 10.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+            v.row("glyph", ui.Box { w: .Hug }) { mut v => icon(s, mut v, .Find, 0.55) }
+            v.field("search", s.tr("Search"), s.query, ui.FieldSpec { h: .Fixed { pt: 36.0 }, style: field }) { move text => .Search { text } }
+            if !s.query.is_empty() { control(s, mut v, "clear", "Clear the search", .Cross, 34.0, 0.65, .Search { text: "" }) }
+        }
+        gap(mut v, "under", 8.0)
+        let front = s.online.opened.len() == 0
+        for i in 0..PLACES {
+            let t = TABS[i]
+            let on = front && s.tab == t.0
+            place(s, mut v, t.2, s.tr(t.2), 36.0, on, .Show { tab: t.0 }) { mut v => small_icon(s, mut v, t.1, on) }
+        }
+        gap(mut v, "over lists", 10.0)
+        v.row("lists head", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets { left: 10.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+            v.row("name", ui.Box {}) { mut v => words(mut v, "text", s.tr("Playlists"), 12.0, SEMIBOLD, muted(s)); v.describe_heading() }
+            control(s, mut v, "add", "New playlist", .Add, 32.0, 0.7, .MenuPart { part: .Name { fresh: true } })
+        }
+        let on = if front { "" } else { s.page().browse.clone() }
+        v.scroll("lists", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
+            for p in s.shelving.kept.pins {
+                if p.browse.starts_with(LOCAL) { continue }
+                place(s, mut v, "pin ${p.browse}", p.title, 44.0, on == p.browse, .Follow { item: p.clone() }) { mut v => art(s, mut v, s.online.picture(p.art), 32.0, 6.0) }
+            }
+            for i in 0..s.lists.len() {
+                let l = s.lists[i]
+                place(s, mut v, "list ${l.key}", s.tr(l.name), 44.0, on == "$LOCAL${l.key}", .OpenList { at: i }) { mut v =>
+                    if l.key == LIKED || l.items.len() == 0 { tile_face(s, mut v, 32.0, if l.key == LIKED { .StarFill } else { .RowQueue }) } else {
+                        let pictures: Vec<ui.ImageId> = []
+                        for at in faces_of(s, l.items) { pictures.push(face(s, l.items[at])) }
+                        if pictures.len() == 0 { pictures.push(s.blank(l.name)) }
+                        faces(s, mut v, pictures, 32.0, 6.0)
+                    }
+                }
+            }
+            if s.who.on() { for i in 0..SHELVES.len {
+                place(s, mut v, "mine $i", s.tr(SHELVES[i].0), 36.0, on == SHELVES[i].1, .Follow { item: bitchord.catalog.Item { title: SHELVES[i].0.clone(), browse: SHELVES[i].1.clone() } }) { mut v => small_icon(s, mut v, SHELVES[i].2, false) }
+            } }
+        }
+        gap(mut v, "over foot", 6.0)
+        if !s.who.on() && s.signing != .Asking { place(s, mut v, "sign in", s.tr("Sign in"), 36.0, false, .SignIn) { mut v => small_icon(s, mut v, .RowPerson, false) } }
+        place(s, mut v, "equalizer", s.tr("Equalizer"), 36.0, front && s.tab == .Equalizer, .Show { tab: .Equalizer }) { mut v => small_icon(s, mut v, .RowTune, front && s.tab == .Equalizer) }
+        place(s, mut v, "settings", s.tr("Settings"), 36.0, front && s.tab == .Settings, .Show { tab: .Settings }) { mut v => small_icon(s, mut v, .Settings, front && s.tab == .Settings) }
+    }
+    v.row("side edge", ui.Box { w: .Fixed { pt: SIDE }, h: .Fixed { pt: high }, justify: .End, style: v.style(ui.Style { blocks_input: false }) }) { mut v => seam(s, mut v, "line", true) }
+}
+
+/// The song and the keys to play it with, along the foot of the window.
+priv fn dock(s: State, mut v: ui.View<Msg>, song: u64, full: f32) {
+    let still = v.style(ui.Style { blocks_input: false })
+    v.col("bars", ui.Box { h: .Fill, justify: .End, style: still }) { mut v =>
+        let come = if s.lifted() { std.f32.clamp(s.slide.player.at * 5.0 - 4.0, 0.0, 1.0) } else { 1.0 }
+        let ground = v.style(ui.Style { bg: .Some(grey(s, if s.bright() { 0.02 } else { 0.075 })), opacity: come })
+        v.col("mini", ui.Box { h: .Fixed { pt: DOCK }, style: ground }) { mut v =>
+            v.on_click(.Nothing)
+            seam(s, mut v, "line", false)
+            let ends = std.f32.clamp((full - 32.0) * 0.28, 236.0, 400.0)
+            let mid = full - 32.0 - 2.0 * ends
+            v.row("parts", ui.Box { h: .Fill, align: .Center, pad: sides(16.0, 0.0) }) { mut v =>
+                v.row("left", ui.Box { w: .Fixed { pt: ends }, gap: 4.0, align: .Center }) { mut v =>
+                    let look = v.style(ui.Style { radius: 10.0, hover_bg: .Some(laid(s, 0.08)), pressed_bg: .Some(laid(s, 0.16)) })
+                    let room = ends - 40.0 - 4.0 - 12.0
+                    let wide = 56.0 + 12.0 + 12.0 + std.f32.min(room - 80.0, std.f32.max(v.measure_text(s.songs[song].title, ui.Font.sized(14.0, SEMIBOLD)), v.measure_text(s.songs[song].artist, ui.Font.sized(13.0, REGULAR))) + 1.0)
+                    v.row("song", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 64.0 }, gap: 12.0, align: .Center, style: look, pad: sides(4.0, 0.0) }) { mut v =>
+                        v.on_click(.Expand)
+                        v.on_right_click(.Menu { song, from: .Player })
+                        v.describe_label(s.tr("Open the player"))
+                        art(s, mut v, s.gallery.stage.thumb, 56.0, 8.0)
+                        v.col("text", ui.Box { gap: 2.0 }) { mut v =>
+                            one_line(mut v, "title", s.songs[song].title, 14.0, SEMIBOLD, white(s, 1.0), wide - 80.0)
+                            one_line(mut v, "artist", s.songs[song].artist, 13.0, REGULAR, muted(s), wide - 80.0)
+                        }
+                    }
+                    let liked = s.liked(song)
+                    control(s, mut v, "like", if liked { "Remove from your liked songs" } else { "Like this song" }, if liked { .StarFill } else { .Star }, 40.0, if liked { 1.0 } else { 0.7 }, .Like { song })
+                }
+                v.col("middle", ui.Box { w: .Fixed { pt: mid }, gap: 2.0, align: .Center }) { mut v =>
+                    dock_keys(s, mut v)
+                    dock_line(s, mut v, std.f32.min(mid - 24.0, 680.0))
+                }
+                v.row("right", ui.Box { w: .Fixed { pt: ends }, gap: 12.0, align: .Center, justify: .End }) { mut v =>
+                    block(s, mut v, "acts", 132.0, 44.0) { mut v, whole =>
+                        let k = Key { w: whole / 3.0, h: 44.0 }
+                        icon_key(s, mut v, "lyrics", "Lyrics", .Lyrics, kept(k, -1.0, s.panel == .Lyrics && !s.open), .Turn { panel: .Lyrics })
+                        icon_key(s, mut v, "queue", "Queue", .Queue, kept(k, 0.0, s.panel == .Queue && !s.open), .Turn { panel: .Queue })
+                        icon_key(s, mut v, "output", "Audio output", .Output, Key { place: 1.0, ..k }, .Outputs)
+                    }
+                    let room = std.f32.min(ends - 132.0 - 18.0 - 2.0 * 12.0, 130.0)
+                    if !s.straight() && !s.has(.NoVolume) {
+                        horn(s, mut v, "loud", true)
+                        loud_line(s, mut v, room)
+                    }
+                }
+            }
+        }
+    }
+}
+priv const DOCK_KEYS: f32 = 46.0
+priv fn dock_keys(s: State, mut v: ui.View<Msg>) {
+    let rest = std.f32.clamp(s.slide.pause.at, 0.0, 1.0)
+    let on = if s.queue.next_at(true) is .Some(_) { 0.94 } else { 0.42 }
+    block(s, mut v, "transport", 280.0, DOCK_KEYS) { mut v, whole =>
+        let k = Key { w: whole / 5.0, h: DOCK_KEYS }
+        let f = face_of(s, k)
+        icon_key(s, mut v, "shuffle", "Shuffle", .Shuffle, kept(k, -1.0, s.queue.shuffled), .Shuffle)
+        block_key(s, mut v, "back", "Previous song", Key { place: 0.0, ..k }, .Back) { mut v => v.canvas_static("glyph", f) { mut c => skips(mut c, f.w, f.h, false, grey(s, 0.94)) } }
+        block_key(s, mut v, "toggle", if s.now.playing { "Pause" } else { "Play" }, Key { place: 0.0, hot: true, ..k }, .Toggle) { mut v => v.canvas_static("glyph", f) { mut c => pause_bars(mut c, f.w, f.h, rest, ui.Color.srgb(255, 255, 255, 1.0)) } }
+        block_key(s, mut v, "next", "Next song", Key { place: 0.0, ..k }, .Next) { mut v => v.canvas_static("glyph", f) { mut c => skips(mut c, f.w, f.h, true, grey(s, on)) } }
+        let (label, glyph) = match s.queue.repeat {
+            .Off => ("Repeat", Icon.Repeat)
+            .All => ("Repeating the queue", Icon.Repeat)
+            .One => ("Repeating this song", Icon.RepeatOne)
+        }
+        icon_key(s, mut v, "repeat", label, glyph, kept(k, 1.0, s.queue.repeat != .Off), .Repeat)
+    }
+}
+/// Where the song is, between the two times.
+priv fn dock_line(s: State, mut v: ui.View<Msg>, width: f32) {
+    let through = std.f32.clamp(if s.now.live { 1.0 } else if s.now.duration > 0.0 { (s.now.position / s.now.duration).to_f32() } else { 0.0 }, 0.0, 1.0)
+    let clock: f32 = 48.0
+    v.row("line", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 24.0 }, align: .Center }) { mut v =>
+        v.row("at", ui.Box { w: .Fixed { pt: clock } }) { mut v => words(mut v, "text", bitchord.library.clock(s.now.position), 12.0, MEDIUM, muted(s)) }
+        v.stack("seek", ui.Box { w: .Fixed { pt: width - 2.0 * clock }, h: .Fixed { pt: 24.0 } }) { mut v =>
+            grip(s, mut v, "Position", through, true, true, .Seek { to: through }) { to => .Seek { to } }
+            groove(s, mut v, width - 2.0 * clock, 24.0, through, true)
+        }
+        v.row("left", ui.Box { w: .Fixed { pt: clock }, justify: .End }) { mut v => words(mut v, "text", if s.now.live { s.tr("Live") } else { bitchord.library.clock(s.now.duration) }, 12.0, MEDIUM, muted(s)) }
+    }
+}
+
+/// The queue or the lyrics on the right, which come in from that side.
+priv fn aside(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
+    let shown = s.beside()
+    if shown <= 0.0 { return }
+    let clip = v.style(ui.Style { clip_children: true, blocks_input: false })
+    v.row("aside", ui.Box { h: .Fixed { pt: height - DOCK }, style: clip, pad: ui.Insets { left: full - shown, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        let ground = v.style(ui.Style { bg: .Some(black(s)) })
+        v.stack("sheet", ui.Box { w: .Fixed { pt: ASIDE }, h: .Fill, style: ground }) { mut v =>
+            v.on_click(.Nothing)
+            v.col("in", ui.Box { h: .Fill, pad: ui.Insets { left: 20.0, top: 0.0, right: 20.0, bottom: 0.0, specified: true } }) { mut v =>
+                if s.panel == .Cover { return }
+                v.row("head", ui.Box { h: .Fixed { pt: 60.0 }, align: .Center }) { mut v =>
+                    v.row("title", ui.Box {}) { mut v => words(mut v, "text", s.tr(if s.panel == .Queue { "Queue" } else { "Lyrics" }), 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
+                    control(s, mut v, "close", "Close", .Cross, 36.0, 0.7, .Turn { panel: s.panel })
+                }
+                panel(s, mut v, ASIDE - 40.0)
+            }
+            seam(s, mut v, "line", true)
+        }
+    }
+}
+
+/// Whether what `drawer` draws is a menu beside the pointer or over its key, and not a drawer.
+fn State.pops(s: State) -> bool {
+    if !s.desk() { return false }
+    if s.menu.on { return form_of(s) is .None && !(s.menu.part is .Name { .. }) }
+    s.sheet && !s.open && !s.story.share
+}
+/// How wide a drawer is, or the menu in its place.
+fn State.drawer_wide(s: State, full: f32) -> f32 { if !s.desk() { std.f32.min(full, 640.0) } else if s.menu.on { 320.0 } else if s.sheet { 400.0 } else { 520.0 } }
+
+/// `drawer` on a computer.
+priv fn popup(s: State, mut v: ui.View<Msg>, full: f32, box: ui.Box, body: |mut ui.View<Msg>, f32| -> ()) {
+    let height = v.height()
+    let width = s.drawer_wide(full)
+    let tall = if s.slide.tall > 0.0 { s.slide.tall } else { height * 0.5 }
+    let spare: f32 = 12.0
+    let middle = ((full - width) / 2.0, (height - tall) / 2.0)
+    // One is drawn before it is known where it goes, and then not seen.
+    let (at, known) = if s.menu.on && s.pops() {
+        if s.desk.spot is .Some(p) { if p.0 < 0.0 { (middle, true) } else { (p, true) } } else { (middle, false) }
+    } else if s.pops() { ((full - width - 16.0, height - DOCK - tall - 8.0), s.desk.spot is .Some(_)) } else { (middle, true) }
+    let x = std.f32.max(std.f32.min(at.0, full - width - spare), spare)
+    let y = std.f32.max(std.f32.min(at.1, height - tall - spare), spare)
+    v.col("foot", ui.Box { h: .Fill, style: v.style(ui.Style { blocks_input: false }), pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        let look = s.arriving(ui.Style { bg: .Some(raised(s)), radius: 16.0, border: .Some(white(s, 0.12)), border_w: 0.5, shadow_blur: 30.0, shadow_dy: 10.0, shadow_alpha: 0.5 })
+        let style = v.style(if known { look } else { ui.Style { opacity: 0.0, ..look } })
+        v.col("drawer", ui.Box { w: .Fixed { pt: width }, style, ..box }) { mut v =>
+            v.on_click(.Nothing)
+            body(mut v, width)
+        }
+    }
+}

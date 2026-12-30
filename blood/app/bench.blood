@@ -4,8 +4,8 @@ namespace bitchord.app
 
 priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 12.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
-        head_key(s, mut v, "leave", "Back to the settings", .Leave, .Show { tab: .Settings })
-        title(s, mut v, "Equalizer", width - 2.0 * GUTTER - HEAD - 24.0 - 52.0)
+        if !s.desk() { head_key(s, mut v, "leave", "Back to the settings", .Leave, .Show { tab: .Settings }) }
+        title(s, mut v, "Equalizer", width - 2.0 * GUTTER - if s.desk() { 0.0 } else { HEAD + 12.0 } - 12.0 - 52.0)
         let look = v.style(edged(s, ui.Style { radius: 12.0 }))
         v.row("on", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 44.0 }, align: .Center, style: look }) { mut v =>
             v.on_click(.Bypass)

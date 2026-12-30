@@ -340,7 +340,7 @@ fn home_lists(s: State, mut v: ui.View<Msg>) {
         for h in s.homes.all { for m in h.mixes {
             tile_row(s, mut v, row, .Icon { glyph: .RowQueue }, m.name, if s.homes.all.len() > 1 { if h.house.jelly { "Jellyfin" } else { "Subsonic" } } else { many_songs(m.songs.len()) }, .House { to: .Mix { key: h.house.key.clone(), id: m.id.clone() } })
             row += 1
-            if row < n { rule(s, mut v, row, GUTTER + 68.0) }
+            if row < n { rule(s, mut v, row, s.row_rule()) }
         } }
     }
     gap(mut v, "after home", 14.0)

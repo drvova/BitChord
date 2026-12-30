@@ -63,15 +63,17 @@ pub fn main() -> u8 {
         if bitchord.audio.Player.open(true) != 0 { std.sys.Stdio.eprintln("bitchord: no sound output found") }
         let state = bitchord.app.State.new(music_dir(), settings())
         state.slide.lively = true
+        state.desk.on = true
+        state.desk.across = 1240.0
         // Linux, and not macOS or Windows.
         state.one_way = try { std.sys.Fs.exists("/proc/version")? } catch { std.sys.IoError { .. } => false }
         state.hears(bitchord.net.tongue())
         // For a computer under a television, and for trying it out.
         state.tv = std.sys.Env.var("BITCHORD_TV") is .Some(_)
-        let shell = ui.Window.open(1080.0, 720.0, "BitChord", .Dark, .Standard {})
+        let shell = ui.Window.open(1240.0, 800.0, "BitChord", .Dark, .Standard {})
         if !shell.is_open() {
             bitchord.audio.Player.door(1)
-            shell = ui.Window.open(1080.0, 720.0, "BitChord", .Dark, .Standard {})
+            shell = ui.Window.open(1240.0, 800.0, "BitChord", .Dark, .Standard {})
         }
         if !shell.is_open() { bitchord.audio.Player.door(2); return 2 }
         defer shell.close()
@@ -81,7 +83,7 @@ pub fn main() -> u8 {
         let spoken = state.spoken()
         let heavy = state.faces()[1].1.clone()
         let host = shell.host_handle()
-        let scene = ui.Scene.new<bitchord.app.Msg>(1080.0, 720.0)
+        let scene = ui.Scene.new<bitchord.app.Msg>(1240.0, 800.0)
         ui.dispatch_with(mut scene, mut state, .Open, bitchord.app.draw) { mut s, move msg, move cmds =>
             if act(mut s, move msg) { cmds.after(std.time.millis(s.beat_ms()), .Tick) }
             if tend(mut s, host) { cmds.after(std.time.millis(s.nap()), .Paint) }

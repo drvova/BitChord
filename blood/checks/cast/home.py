@@ -134,12 +134,16 @@ print("at home on", me, flush=True)
 # Whether the stand-in can be found at all: it asks for itself, as the app will.
 def ask():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.settimeout(3)
+    s.settimeout(1.5)
     s.sendto(b"\0\0\0\0\0\1\0\0\0\0\0\0\x0b_googlecast\x04_tcp\x05local\0\0\x0c\x80\1", ("224.0.0.251", 5353))
-    try: print("the Chromecast answers", len(s.recvfrom(9000)[0]), "bytes from", s.getsockname(), flush=True)
+    try: print("the Chromecast answers", len(s.recvfrom(9000)[0]), "bytes from", s.getsockname(), flush=True); return True
     except OSError as e: print("the Chromecast doesn't answer:", e, flush=True)
 time.sleep(.5)
-ask()
+# On Windows a socket now and then hears nothing on this port, which the system has too. Another one does.
+for _ in range(5):
+    if ask(): break
+    threading.Thread(target=names, args=(door.getsockname()[1],), daemon=True).start()
+    time.sleep(.2)
 open(report + ".ready", "w").close()
 for _ in range(1200):
     if os.path.exists(report + ".stop"): break

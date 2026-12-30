@@ -8,10 +8,11 @@ priv fn stored(x: f32) -> f32 { std.f32.pow(std.f32.clamp(x, 0.0, 1.0), 1.0 / 2.
 /// `Paint` now, to load the pictures that came into view.
 pub fn State.look(mut s: State, mut scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) -> bool needs { ui.WindowHost } {
     look_at_drawer(mut s, scene)
+    let sized = look_at_desk(mut s, scene)
     let moved = look(mut s, scene)
     let shown = look_at_sleeve(mut s, scene)
     let named = look_at_name(mut s, scene)
     let stepped = s.follow(mut scene)
     let pushed = follow_finger(mut s, mut scene)
-    moved || stepped || pushed || shown || named
+    moved || stepped || pushed || shown || named || sized
 }

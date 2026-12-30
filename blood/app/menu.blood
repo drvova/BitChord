@@ -31,12 +31,13 @@ priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
     v.stack("menu", ui.Box { h: .Fill, style: shade }) { mut v =>
         v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure || ((s.menu.part == .Sleep || s.menu.part == .Tongue || s.menu.part == .Speed || s.menu.part == .Details || s.menu.part == .Sound || s.menu.part == .Words || s.menu.part == .Shift) && s.menu.song is .Some(_)) { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .Away { on: .Drawer } })
         arrows(mut v)
+        let each = menu_line(s)
         // As much of it as fits, and the rest scrolls.
-        let tall = std.num.min(rows.len().to_f32() * ROW, std.f32.floor((height - s.above - s.under - 130.0) / ROW) * ROW)
-        let fits = tall >= rows.len().to_f32() * ROW
+        let tall = std.num.min(rows.len().to_f32() * each, std.f32.floor((height - s.above - s.under - 130.0) / each) * each)
+        let fits = tall >= rows.len().to_f32() * each
         drawer(s, mut v, full, fits, ui.Box { pad: ui.Insets { left: 20.0, top: 10.0, right: 20.0, bottom: 14.0, specified: true } }) { mut v, width =>
             menu_head(s, mut v, width - 40.0)
-            if rows.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: ROW }, align: .Center }) { mut v => words(mut v, "text", s.tr("Nothing here"), 16.0, REGULAR, muted(s)) } }
+            if rows.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: each }, align: .Center }) { mut v => words(mut v, "text", s.tr("Nothing here"), 16.0, REGULAR, muted(s)) } }
             v.scroll("rows", ui.Box { h: .Fixed { pt: tall } }) { mut v =>
                 for i in 0..rows.len() { menu_row(s, mut v, i, rows[i], width - 40.0) }
             }
@@ -44,6 +45,7 @@ priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
     }
 }
 priv const ROW: f32 = 50.0
+priv fn menu_line(s: State) -> f32 { if s.desk() { 38.0 } else { ROW } }
 
 /// The song, or the playlist, that the menu is about.
 priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
@@ -232,13 +234,13 @@ priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32) {
     let label = if c.plain { c.label.clone() } else { s.tr(c.label) }
     let detail = s.tr(c.detail)
     let style = v.style(edged(s, ui.Style { radius: 12.0, hover_bg: .Some(white(s, 0.06)), pressed_bg: .Some(white(s, if s.tv { 0.16 } else { 0.10 })) }))
-    v.row_ix(i, ui.Box { h: .Fixed { pt: ROW }, gap: 16.0, align: .Center, style, pad: sides(6.0, 0.0) }) { mut v =>
+    v.row_ix(i, ui.Box { h: .Fixed { pt: menu_line(s) }, gap: 16.0, align: .Center, style, pad: sides(6.0, 0.0) }) { mut v =>
         v.on_click(c.msg.clone())
         v.describe_label("$label $detail")
         v.row("glyph", ui.Box { w: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, c.glyph, 0.92) }
         let room = width - if c.raise is .Some(_) { 100.0 } else { 56.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
-            one_line(mut v, "label", label, 16.0, REGULAR, white(s, 1.0), room)
+            one_line(mut v, "label", label, if s.desk() { 14.0 } else { 16.0 }, REGULAR, white(s, 1.0), room)
             if !detail.is_empty() { one_line(mut v, "detail", detail, 12.0, REGULAR, muted(s), room) }
         }
         if c.raise is .Some(m) { v.row("raise", ui.Box { w: .Hug }) { mut v => control(s, mut v, "up", if s.menu.part == .Home { "Move $label up" } else { "Ask $label earlier" }, .Up, 40.0, 0.8, m.clone()) } }
@@ -329,6 +331,6 @@ priv fn said(s: State, mut v: ui.View<Msg>, full: f32) {
             v.describe_label(s.tr(s.toast))
             one_line(mut v, "text", s.tr(s.toast), 14.0, MEDIUM, white(s, 1.0), width - 32.0)
         }
-        if !s.menu.on { gap(mut v, "lift", if s.open { 84.0 + s.under } else { clearance(s) }) }
+        if !s.menu.on { gap(mut v, "lift", if s.open { 84.0 + s.under } else { clearance(s) + s.around(full).2 }) }
     }
 }

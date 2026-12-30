@@ -30,6 +30,8 @@ pub enum Msg {
     /// There are pictures still to load. The shell answers it with `State.tend`.
     Paint
     Search { text: str }
+    /// Goes to the field for that.
+    Find
     /// A song in the library, played from the list on screen.
     Play { song: u64 }
     /// An entry in the queue.
@@ -348,6 +350,8 @@ pub struct State {
     pub tv: bool = false
     priv steer: Steer = Steer {}
     glide: Glide = Glide {}
+    /// `desk.blood`
+    pub desk: Window = Window {}
     sleeve: Sleeve = Sleeve {}
     glow: Glow = Glow {}
     pub open: bool = false
@@ -729,8 +733,11 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
         .SleepOff => { close_menu(mut s); set_sleep(mut s, .Off); s.say("Sleep timer is off") }
         .Pick { part } => { if part == .Home { ask_for_home(mut s) }; if part == .Sound { look_at_sound(mut s) }; let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from, text: if part == .Proxy { s.proxy.clone() } else { "" } }; fill_shape(mut s) }
         .Paint => { s.painting = false; tend_glide(mut s, bitchord.net.Line.now()); pass_story(mut s, bitchord.net.Line.now()); pass_verse(mut s, bitchord.net.Line.now()) }
+        .Find => { s.open = false; s.sheet = false; if s.desk() { s.steer.want = side_search_id() } else { show(mut s, .Search) } }
         .Search { text } => {
             if text == s.query { return false }
+            // The field on a computer is over every page.
+            if s.desk() && (s.tab != .Search || s.online.opened.len() > 0) { show(mut s, .Search) }
             s.query = move text
             s.all_matches = false
             s.online.search(s.query)

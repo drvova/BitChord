@@ -307,7 +307,7 @@ priv enum Face { Icon { glyph: Icon }, Covers { of: Vec<bitchord.catalog.Item> }
 priv fn tile_row(s: State, mut v: ui.View<Msg>, i: u64, face_: Face, label: str, detail: str, move msg: Msg) {
     let label = s.tr(label)
     let style = v.style(ui.Style { hover_bg: .Some(laid(s, 0.06)), pressed_bg: .Some(laid(s, if s.tv { 0.26 } else { 0.14 })) })
-    v.row_ix(i, ui.Box { h: .Fixed { pt: 60.0 }, gap: 14.0, align: .Center, style, pad: ends_on(.Chevron) }) { mut v =>
+    v.row_ix(i, ui.Box { h: .Fixed { pt: s.row_high() }, gap: 14.0, align: .Center, style, pad: ends_on(.Chevron) }) { mut v =>
         v.on_click(move msg)
         v.describe_label(label)
         match face_ {
@@ -315,21 +315,21 @@ priv fn tile_row(s: State, mut v: ui.View<Msg>, i: u64, face_: Face, label: str,
                 let pictures: Vec<ui.ImageId> = []
                 for at in faces_of(s, of) { pictures.push(face(s, of[at])) }
                 if pictures.len() == 0 { pictures.push(s.blank(label)) }
-                faces(s, mut v, pictures, 52.0, 8.0)
+                faces(s, mut v, pictures, s.row_art(), 8.0)
             }
             .Icon { glyph } => {
-                tile_face(s, mut v, 52.0, glyph)
+                tile_face(s, mut v, s.row_art(), glyph)
             }
             .Star => {
                 if s.panel_of.star.is_none() {
                     let tile = v.style(ui.Style { radius: 8.0, bg: .Some(tinted(if s.bright() { washed(ROSE, 0.36) } else { dimmed(ROSE, 0.13) })) })
-                    v.row("glyph", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: tile }) { mut v => icon(s, mut v, .StarFill, 1.0) }
-                } else { faces(s, mut v, [s.panel_of.star], 52.0, 8.0) }
+                    v.row("glyph", ui.Box { w: .Fixed { pt: s.row_art() }, h: .Fixed { pt: s.row_art() }, align: .Center, justify: .Center, style: tile }) { mut v => icon(s, mut v, .StarFill, 1.0) }
+                } else { faces(s, mut v, [s.panel_of.star], s.row_art(), 8.0) }
             }
         }
         v.col("text", ui.Box { gap: 2.0 }) { mut v =>
             if detail.is_empty() { words(mut v, "label", label, 16.0, MEDIUM, white(s, 1.0)); return }
-            one_line(mut v, "label", label, 16.0, MEDIUM, white(s, 1.0), std.f32.min(v.width(), PAGE_MAX) - 2.0 * GUTTER - 66.0 - 34.0)
+            one_line(mut v, "label", label, 16.0, MEDIUM, white(s, 1.0), s.column(v.width()) - 2.0 * GUTTER - 66.0 - 34.0)
             words(mut v, "detail", s.tr(detail), 14.0, REGULAR, muted(s))
         }
         icon(s, mut v, .Chevron, 0.4)

@@ -250,7 +250,7 @@ priv fn kept_lists(s: State, mut v: ui.View<Msg>) {
             let x = s.keeping.kept.all[i]
             if x.browse.starts_with(LOCAL) || s.pinned(x.browse) { continue }
             tile_row(s, mut v, i, .Icon { glyph: .Saved }, x.name, "", .Follow { item: bitchord.catalog.Item { title: x.name.clone(), browse: x.browse.clone() } })
-            rule(s, mut v, i, GUTTER + 68.0)
+            rule(s, mut v, i, s.row_rule())
         }
     }
     gap(mut v, "after kept", 14.0)

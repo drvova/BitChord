@@ -1,0 +1,135 @@
+namespace bitchord.app_tests
+
+/// A window of a computer with thirty songs, one of them on.
+priv fn seated(across: f32) -> bitchord.app.Phone {
+    let p = sliding_phone()
+    p.state.handset = false
+    p.state.slide.lively = false
+    p.state.tab = .Library
+    p.state.desk.on = true
+    p.state.desk.across = across
+    p.state.songs[3].title = "The one that is on"
+    move p
+}
+priv fn rect(scene: ui.Scene<bitchord.app.Msg>, id: ui.Id) -> ui.Rect { scene.rect_of(id) ?? ui.Rect.zero() }
+priv fn at(names: [str]) -> ui.Id { let id = ui.key("root"); for n in names { id = id.child(n) }; id }
+priv fn hits(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>, dir: str, key: ui.KeyIn, mods: ui.Mods) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    points(mut p, mut scene, dir, .Key { key, mods })
+    let _ = p.state.follow(mut scene)
+    shows(mut p, mut scene)
+}
+priv fn clicks(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>, dir: str, id: ui.Id) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let r = rect(scene, id)
+    assert r.w > 0.0
+    points(mut p, mut scene, dir, .Down { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 })
+    points(mut p, mut scene, dir, .Up { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 })
+}
+
+test "app: a window on a computer has its pages on the left, the player along its foot and the queue on the right" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-desk")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        note(dir, "ms", "1000")
+        provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
+            let p = seated(1243.0)
+            let scene = ui.Scene.open<bitchord.app.Msg>(1024, 1243.0, 892.0)
+            scene.prefer(.Instant)
+            shows(mut p, mut scene)
+            let side = rect(scene, at(["side"]))
+            let dock = rect(scene, bitchord.app.dock_id())
+            assert side.x == 0.0 && side.w == 232.0 && side.h == 800.0
+            assert dock.x == 0.0 && dock.w == 1243.0 && dock.y == 800.0 && dock.h == 92.0
+            assert scene.rect_of(bitchord.app.bar_id(0)) is .None
+            // The page has all there is between them.
+            let column = rect(scene, at(["page", "column"]))
+            assert column.x == 232.0 && column.w == 1011.0 && column.y + column.h <= 800.0
+            // The queue takes its room from the page, and gives it back.
+            clicks(mut p, mut scene, dir, bitchord.app.dock_id().child("parts").child("right").child("acts").child("block").child("queue"))
+            assert p.state.panel == .Queue && !p.state.open
+            assert rect(scene, at(["aside", "sheet"])).x == 903.0 && rect(scene, at(["page", "column"])).w == 671.0
+            clicks(mut p, mut scene, dir, at(["aside", "sheet", "in", "head", "close"]))
+            assert p.state.panel == .Cover && scene.rect_of(at(["aside", "sheet"])) is .None && rect(scene, at(["page", "column"])).w == 1011.0
+            // Another page from the left, and the settings no wider than they are read well.
+            clicks(mut p, mut scene, dir, at(["side", "settings"]))
+            assert p.state.tab == .Settings && rect(scene, at(["page", "column"])).w == 860.0
+            clicks(mut p, mut scene, dir, at(["side", "Home"]))
+            assert p.state.tab == .Home
+            // The song in the foot opens the player.
+            clicks(mut p, mut scene, dir, bitchord.app.dock_id().child("parts").child("left").child("song"))
+            assert p.state.open
+        }
+    }
+}
+
+test "app: keys of a computer: to the search, about the pages, louder, and a letter in a field stays one" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-desk")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        note(dir, "ms", "1000")
+        provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
+            let p = seated(1243.0)
+            let scene = ui.Scene.open<bitchord.app.Msg>(1024, 1243.0, 892.0)
+            scene.prefer(.Instant)
+            shows(mut p, mut scene)
+            let held = ui.Mods { cmd: true }
+            hits(mut p, mut scene, dir, .Char { ch: 49 }, held)
+            assert p.state.tab == .Home
+            p.state.volume = 0.5
+            shows(mut p, mut scene)
+            hits(mut p, mut scene, dir, .Down, held)
+            assert std.f32.abs(p.state.volume - 0.45) < 0.001
+            hits(mut p, mut scene, dir, .Char { ch: 102 }, held)
+            assert scene.focused() == bitchord.app.side_search_id()
+            // Typing goes to the results, and a space is a space.
+            hits(mut p, mut scene, dir, .Char { ch: 97 }, ui.Mods {})
+            assert p.state.query == "a" && p.state.tab == .Search && scene.focused() == bitchord.app.side_search_id()
+            hits(mut p, mut scene, dir, .Space, ui.Mods {})
+            assert p.state.query == "a "
+            // As well after a menu that was put away with a key.
+            hits(mut p, mut scene, dir, .Char { ch: 52 }, held)
+            points(mut p, mut scene, dir, .Move { x: 600.0, y: 600.0 })
+            let _ = bitchord.app.update(mut p.state, .Menu { song: 5, from: .Library })
+            shows(mut p, mut scene)
+            hits(mut p, mut scene, dir, .Escape, ui.Mods {})
+            assert !p.state.menu.on && p.state.tab == .Library
+            hits(mut p, mut scene, dir, .Char { ch: 102 }, held)
+            assert scene.focused() == bitchord.app.side_search_id()
+        }
+    }
+}
+
+test "app: a menu is where the pointer is and within the window, and a narrow window stays a phone's" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-desk")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        note(dir, "ms", "1000")
+        provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
+            let p = seated(1243.0)
+            let scene = ui.Scene.open<bitchord.app.Msg>(1024, 1243.0, 892.0)
+            scene.prefer(.Instant)
+            shows(mut p, mut scene)
+            let box = at(["menu", "foot", "drawer"])
+            for (x, y) in [(500.0f32, 300.0f32), (1200.0, 880.0)] {
+                points(mut p, mut scene, dir, .Move { x, y })
+                let _ = bitchord.app.update(mut p.state, .Menu { song: 5, from: .Library })
+                for _ in 0..3 { shows(mut p, mut scene); let _ = bitchord.app.look_at_desk(mut p.state, scene) ; bitchord.app.look_at_drawer(mut p.state, scene) }
+                shows(mut p, mut scene)
+                let r = rect(scene, box)
+                assert r.w == 320.0 && r.x == std.f32.min(x, 1243.0 - 320.0 - 12.0)
+                assert r.y >= 12.0 && r.y + r.h <= 880.5
+                if y == 300.0 { assert r.y == 300.0 }
+                let _ = bitchord.app.update(mut p.state, .CloseMenu)
+                let _ = bitchord.app.look_at_desk(mut p.state, scene)
+            }
+            let small = seated(700.0)
+            let narrow = ui.Scene.open<bitchord.app.Msg>(1024, 700.0, 892.0)
+            narrow.prefer(.Instant)
+            shows(mut small, mut narrow)
+            assert !small.state.desk() && narrow.rect_of(at(["side"])) is .None
+            assert rect(narrow, bitchord.app.bar_id(0)).w > 0.0
+        }
+    }
+}

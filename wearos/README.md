@@ -19,13 +19,11 @@ build type, and the app listens only while it is on screen or playing.
 
 | Path | What it is |
 | --- | --- |
-| `protocol/.../WearProtocol.kt` | Paths, keys and commands. Compiled into both `:app` and `:wearos` |
+| `protocol/.../WearProtocol.kt` | Paths, keys and commands. `Watch.java` below speaks it too |
 | `src/main/java/.../data/PhoneLink.kt` | The watch's view of the phone: Data Layer state in, messages out |
 | `src/main/java/.../ui/**` | Now Playing, Up Next, More, connection screens |
 | `src/main/java/.../playback/**` | The watch as the speaker: `Speaker`, its player service, the phone-backed data source |
-| `../app/src/main/java/.../wear/WearBridge.kt` | Phone side: publishes state, runs the watch's commands, `WatchSpeaker`, the stream server |
-| `../app/src/main/java/.../playback/cast/RemoteSpeaker.kt` | The receiver seam Cast and the watch share |
-| `../tv/src/main/java/.../wear/WearBridge.kt` | No-op stand-in, so the TV build carries none of it |
+| `../blood/android/java/.../blood/Watch.java` | Phone side: publishes state and runs the watch's commands |
 
 ## Dev and prod
 
@@ -36,31 +34,30 @@ the same signing key. So the watch app takes the phone app's ids:
 | --- | --- | --- |
 | `devDebug` | `com.dev.bitchord` | the phone's `devDebug` (debug key) |
 | `prodRelease` | `com.music.bitchord` | the phone's `prodRelease` (release key) |
+| `bloodDebug` | `com.music.bitchord.blood` | the app in `../blood`, whose `android/wear.sh` builds and signs it |
+
+The first two pair with the original Kotlin app, which isn't in this repository any more.
 
 A watch build only finds a phone build of the same flavor **and** signed with
-the same key. Published phone APKs are signed in CI with the key from
-`secrets.KEYSTORE_BASE64`, which is not the keystore in a local checkout, so
-the prod watch APK for those phones has to come from CI too. `android.yml`
-uploads it as `bitchord-wear-prod-release-signed`.
+the same key.
 
 ## Build and install
 
+Build the phone app first, and then this one, which signs it with the same key:
+
 ```bash
-./gradlew :wearos:assembleDevDebug :wearos:assembleProdRelease
+sh blood/android/build.sh
+sh blood/android/wear.sh
 ```
 
-APKs land in `wearos/build/outputs/apk/<flavor>/<type>/BitChordWear-*.apk`.
 To install on a Galaxy Watch, turn on Developer options → ADB debugging and
 Wireless debugging on the watch, then:
 
 ```bash
 adb pair <watch-ip>:<pairing-port>
 adb connect <watch-ip>:<port>
-adb -s <watch-ip>:<port> install -r wearos/build/outputs/apk/dev/debug/BitChordWear-dev-debug.apk
+adb -s <watch-ip>:<port> install -r blood/target/android/bitchord-watch.apk
 ```
-
-The phone needs a BitChord build that includes `WearBridge` (anything from this
-change on), from the same flavor and signed with the same key.
 
 Debug builds are shrunk and non-debuggable, because an un-R8'd, debuggable
 Compose app is noticeably slower on a watch CPU. To get a debugger back, pass

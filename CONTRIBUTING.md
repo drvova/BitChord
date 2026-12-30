@@ -19,43 +19,13 @@ When contributing:
 - Include relevant testing and validation details with your PR.
 - Address review feedback promptly and keep discussions focused on technical merits.
 
-## Development Setup
-The project requires the following tools:
-- **JDK**: Java Development Kit 17 (Eclipse Temurin 17 recommended).
-- **Android SDK**: `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`.
-- **C/C++ NDK & CMake**: CMake 3.22.1+ and Android NDK (for native audio DSP components configured under `app/src/main/cpp`).
-- **Listen Together Backend (Optional)**: Go 1.22+ if developing or testing the party server (`backend/`).
-
-## Build and Test Commands
-Run Gradle commands from the repository root.
-
-Build:
-```bash
-./gradlew assembleDevDebug
-```
-
-Windows:
-```powershell
-.\gradlew.bat assembleDevDebug
-```
-
-Tests:
-```bash
-./gradlew testDevDebugUnitTest
-```
-
-Windows:
-```powershell
-.\gradlew.bat testDevDebugUnitTest
-```
-
-Run a specific test:
-```bash
-./gradlew testDevDebugUnitTest --tests "com.music.bitchord.playback.audio.DirectAudioStreamingRegressionTest"
-```
+## Development Setup, Build and Tests
+- **The app** (`blood/`): Blood 0.0.26. [`blood/README.md`](blood/README.md) says what each system needs, how to build for it, and how to run the tests.
+- **The Wear OS app** (`wearos/`): JDK 17 and an Android SDK with platform 36. Build it with `./gradlew :wearos:assembleBloodDebug` from the repository root.
+- **The Listen Together server** (`backend/`): Go 1.22+. Run `go test ./...` in that folder.
 
 ## Code Quality
-- Follow idiomatic Kotlin and Jetpack Compose conventions.
+- Follow the style of the code around yours. `blood lint` must stay clean.
 - Maintain the project's existing architecture and separation of concerns (UI, domain logic, playback services, and data repositories).
 - Write unit tests for new logic, fixes, and edge cases.
 - Contributors should run relevant tests, must not introduce new failures, and should document known pre-existing failures when applicable.

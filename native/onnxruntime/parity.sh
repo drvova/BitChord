@@ -2,7 +2,7 @@
 # Checks the reduced runtime against the official one on a connected phone.
 #
 # For each ABI the phone can run, both models go through the official AAR's
-# libonnxruntime.so and through app/libs' reduced one at ALL_OPT (what the app
+# libonnxruntime.so and through blood/assets' reduced one at ALL_OPT (what the app
 # uses), and through the reduced one at BASIC_OPT (the trackers' fallback).
 # Every output is compared with the official result. Run after build.sh, from
 # the same Linux shell; ADB may point at the Windows adb.exe under WSL, with
@@ -15,7 +15,7 @@ WORK="${WORK:-$HOME/ort-build}"
 NDK="${ANDROID_NDK:-$WORK/android-ndk-r27}"
 ADB="${ADB:-adb}"
 SRC="$WORK/onnxruntime"
-AAR="$REPO/app/libs/onnxruntime-android-1.28.0-automix.aar"
+AAR="$REPO/blood/assets/onnxruntime-android-1.28.0-automix.aar"
 OFFICIAL="$WORK/official.aar"
 DEV=/data/local/tmp/ortparity
 TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -40,7 +40,7 @@ echo "phone runs: $abilist"
 rm -rf "$LOCAL" && mkdir -p "$LOCAL"
 adbx shell "rm -rf $DEV && mkdir -p $DEV"
 for model in beat_this_final0_q8.onnx vocals_umxhq_int8.onnx; do
-    adbx push -q "$(wslpath -w "$REPO/app/src/main/assets/$model" 2>/dev/null || echo "$REPO/app/src/main/assets/$model")" "$DEV/$model" >/dev/null
+    adbx push -q "$(wslpath -w "$REPO/blood/assets/models/$model" 2>/dev/null || echo "$REPO/blood/assets/models/$model")" "$DEV/$model" >/dev/null
 done
 
 host() { wslpath -w "$1" 2>/dev/null || echo "$1"; }

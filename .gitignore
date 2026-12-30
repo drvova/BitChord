@@ -2,7 +2,6 @@
 .gradle/
 .vscode/
 /build/
-/app/build/
 build/
 gradle-app.setting
 !gradle-wrapper.jar

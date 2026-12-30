@@ -1,8 +1,9 @@
 # BitChord in Blood
 
 The start of a BitChord written in [Blood](https://github.com/anomalyco/blood): one core, one player and
-one interface for desktop, Android and iOS. It plays the music files on your device and browses YouTube Music. The Kotlin app is
-still the full one, and nothing here changes it.
+one interface for desktop, Android and iOS. It plays the music files on your device and browses YouTube Music. It is a port of
+[BitChord](https://github.com/TeamBitChord/BitChord) 1.12, called the Kotlin app below. That one's source was in this repository until
+commit `18f11629`.
 
 | Folder | What is in it |
 | --- | --- |
@@ -11,6 +12,7 @@ still the full one, and nothing here changes it.
 | `net/` | Requests, each on a thread of its own, over Blood's HTTP client. |
 | `app/` | The state, what each action does, and every screen. |
 | `desktop/`, `android/`, `ios/` | What each system needs to start it. |
+| `assets/` | The typefaces, the models and the icon, which the apps have in common. |
 | `watchos/` | The Apple Watch app, in Swift, because Blood has nothing for watches. The Wear OS app is in `../wearos/`. |
 
 ## What it does
@@ -539,5 +541,5 @@ is FAAD2 2.11.1 without its DRM and SSR parts (GPL 2 or later). Code from FAAD2 
 written anew in `around.h`.
 `audio/vendor/dst` is a decoder for packed DSD, FFmpeg's by Peter Ross, as DSD-Nexus has it (LGPL 2.1 or later).
 `audio/study.h`, `audio/hear.h` and `core/heard.blood` are Orchard's song analysis, in C and in Blood, and stay under the AGPL 3 or later.
-The apps come with [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.0 (MIT, Microsoft), for Android the Kotlin app's own cut of it, and
-with the Kotlin app's two models. `../native/onnxruntime` says how that cut is made.
+The apps come with [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.0 (MIT, Microsoft), for Android a smaller cut of it, and
+with the Kotlin app's two models, all in `assets/`. `../native/onnxruntime` says how that cut is made.

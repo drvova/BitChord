@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds app/libs/onnxruntime-android-<version>-automix.aar: the official
+# Builds blood/assets/onnxruntime-android-<version>-automix.aar: the official
 # onnxruntime-android AAR with its libonnxruntime.so replaced by one built from
 # the same tag with only the operators BitChord's models use: Automix's two and
 # Karaoke's stem separator.
@@ -39,7 +39,7 @@ NDK="${ANDROID_NDK:-$WORK/android-ndk-r27}"
 CMAKE="${CMAKE:-$(command -v cmake || echo "$WORK/tools/cmake/bin/cmake")}"
 NINJA="${NINJA:-$(command -v ninja || echo "$WORK/tools/ninja")}"
 SRC="$WORK/onnxruntime"
-OUT="$REPO/app/libs/onnxruntime-android-$ORT_VERSION-automix.aar"
+OUT="$REPO/blood/assets/onnxruntime-android-$ORT_VERSION-automix.aar"
 JOBS="${JOBS:-$(nproc)}"
 
 export PATH="$(dirname "$NINJA"):$(dirname "$CMAKE"):$PATH"

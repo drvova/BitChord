@@ -54,7 +54,7 @@ if [ -n "${ONNXRUNTIME_XCFRAMEWORK:-}" ]; then
     if [ "$sdk" = iphonesimulator ]; then slice=$(ls -d "$ONNXRUNTIME_XCFRAMEWORK"/ios-*simulator); else slice=$ONNXRUNTIME_XCFRAMEWORK/ios-arm64; fi
     hears="-DBITCHORD_ONNXRUNTIME_LINKED -F $slice -framework onnxruntime -framework CoreML -framework Accelerate -lc++"
     mkdir -p "$app/models"
-    cp ../app/src/main/assets/beat_this_final0_q8.onnx ../app/src/main/assets/vocals_umxhq_int8.onnx "$app/models/"
+    cp assets/models/*.onnx "$app/models/"
 fi
 # Discord's SDK isn't ours to pass on, so it is only in a build that was given one.
 discord=
@@ -91,7 +91,7 @@ if [ -n "$discord" ]; then
     plutil -insert CFBundleURLTypes.1 -json "{\"CFBundleURLSchemes\":[\"discord-$DISCORD_APP_ID\"]}" "$app/Info.plist"
     plutil -insert LSApplicationQueriesSchemes -json '["discord"]' "$app/Info.plist"
 fi
-for cut in regular medium semibold bold heavy; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$app/fonts/"; done
+cp assets/fonts/*.otf "$app/fonts/"
 cp ios/icons/*.png "$app/"
 # The Mac's own trusted certificates, for YouTube Music: Blood's TLS can't read the phone's.
 cp "${BITCHORD_ROOTS:-/etc/ssl/cert.pem}" "$app/cert.pem"
@@ -110,7 +110,7 @@ if [ "${2:-}" = watch ]; then
     # The icon is the Android app's. Xcode's tool for it wants the watchOS simulator, and without that the app has a blank one.
     icon=$out/watch.xcassets/AppIcon.appiconset
     mkdir -p "$icon"
-    sips -z 1024 1024 ../app/src/main/ic_launcher-playstore.png --out "$icon/icon.png" >/dev/null
+    sips -z 1024 1024 assets/icon.png --out "$icon/icon.png" >/dev/null
     echo '{"images":[{"filename":"icon.png","idiom":"universal","platform":"watchos","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' >"$icon/Contents.json"
     if xcrun actool "$out/watch.xcassets" --compile "$watch" --platform "$watch_sdk" --minimum-deployment-target 10.0 --target-device watch \
         --app-icon AppIcon --output-partial-info-plist "$out/icon.plist" >"$out/icon.log" 2>&1; then

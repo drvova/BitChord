@@ -9,33 +9,19 @@ cd "$(dirname "$0")/.."
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
 out=${1:-target/android}
-mkdir -p "$out/lib/arm64-v8a" "$out/res/mipmap-xxxhdpi" "$out/res/mipmap-anydpi" "$out/res/drawable-xhdpi" "$out/res/values" "$out/res/drawable" "$out/res/layout" "$out/res/xml" "$out/res/font" "$out/assets/fonts"
+mkdir -p "$out/lib/arm64-v8a" "$out/res/values" "$out/res/font" "$out/assets/fonts"
 
 blood build bitchord.android --emit cdylib --target android-arm64 -o "$out/lib/arm64-v8a/libapp.so"
 
-# The Kotlin app's own icon and typefaces, so there is one copy of each.
-for cut in regular medium semibold bold heavy; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$out/assets/fonts/"; done
-cp ../app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp "$out/res/mipmap-xxxhdpi/"
-# The icons to choose from.
-cp ../app/src/main/res/mipmap-xxxhdpi/ic_*_foreground.png ../app/src/main/res/mipmap-xxxhdpi/ic_glass_*.png "$out/res/mipmap-xxxhdpi/"
-for icon in ../app/src/main/res/mipmap-anydpi/ic_*.xml; do case $icon in *ic_launcher*) ;; *) cp "$icon" "$out/res/mipmap-anydpi/" ;; esac; done
-cp ../app/src/main/res/drawable/ic_neon_background.xml ../app/src/main/res/drawable/ic_monochrome_background.xml ../app/src/main/res/drawable/ic_launcher_foreground.xml "$out/res/drawable/"
-# And its widgets.
-kotlin=../app/src/main/res
-for what in pill compact pill_preview compact_preview; do cp "$kotlin/layout/widget_media_$what.xml" "$out/res/layout/"; done
-cp "$kotlin/xml/widget_media_pill.xml" "$kotlin/xml/widget_media_square.xml" "$out/res/xml/"
-cp "$kotlin"/drawable/ic_widget_*.xml "$kotlin"/drawable/widget_*.xml "$kotlin/drawable/ic_notification_logo.xml" "$out/res/drawable/"
-# The car's pictures, and what says that the app has something for one.
-cp "$kotlin"/drawable/ic_auto_tab_*.xml "$kotlin"/drawable/ic_auto_row_*.xml "$kotlin"/drawable/ic_auto_shuffle_*.xml "$kotlin"/drawable/ic_notification_shuffle*.xml "$kotlin"/drawable/ic_notification_star*.xml android/car/*.xml "$out/res/drawable/"
-cp "$kotlin/xml/automotive_app_desc.xml" "$out/res/xml/"
-cp android/lock_torch.xml "$out/res/drawable/ic_lock_torch.xml"
-cp "$kotlin/font/sf_pro_display_semibold.otf" "$out/res/font/"
-cp ../tv/src/main/res/drawable-xhdpi/tv_banner.png "$out/res/drawable-xhdpi/"
+cp assets/fonts/*.otf "$out/assets/fonts/"
+# The icons to choose from, the widgets, the car's pictures and the television's banner.
+cp -R android/res/. "$out/res/"
+cp assets/fonts/sf_pro_display_semibold.otf "$out/res/font/"
 
-# Automix's models, and what runs them: the Kotlin app's own cut of ONNX Runtime (../native/onnxruntime).
+# Automix's models, and what runs them: a cut of ONNX Runtime (../native/onnxruntime).
 mkdir -p "$out/assets/models"
-cp ../app/src/main/assets/beat_this_final0_q8.onnx ../app/src/main/assets/vocals_umxhq_int8.onnx "$out/assets/models/"
-unzip -p ../app/libs/onnxruntime-android-1.28.0-automix.aar jni/arm64-v8a/libonnxruntime.so > "$out/lib/arm64-v8a/libonnxruntime.so"
+cp assets/models/*.onnx "$out/assets/models/"
+unzip -p assets/onnxruntime-android-1.28.0-automix.aar jni/arm64-v8a/libonnxruntime.so > "$out/lib/arm64-v8a/libonnxruntime.so"
 
 # Each library is checked against its sum, and opened up in a folder of its own.
 libraries=$out/libraries

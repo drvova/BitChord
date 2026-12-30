@@ -29,7 +29,7 @@ MEANT = {("home", "off the screen"), ("explore", "off the screen"), ("radio", "o
 
 def walk(look, out, quick):
     look, out = pathlib.Path(look).resolve(), pathlib.Path(out).resolve()
-    fonts = pathlib.Path(__file__).resolve().parents[2] / "app/src/main/res/font"
+    fonts = pathlib.Path(__file__).resolve().parents[1] / "assets/fonts"
     # In other letters nothing is where it was.
     if not fonts.is_dir(): sys.exit(f"the letters of the app aren't in {fonts}")
 

@@ -3,9 +3,8 @@ package com.music.bitchord.wear
 /**
  * The wire between the phone app and the watch app.
  *
- * One file, compiled into both — `:app` and `:wearos` each add this directory
- * as a source root — so a key renamed on one side cannot quietly stop matching
- * the other. Nothing here may reach for a class either app does not have.
+ * The phone's side of it is `blood/android/java/com/music/bitchord/blood/Watch.java`,
+ * which has these names written out: rename one here and it has to change there too.
  *
  * Which phone a watch talks to is not decided here at all. The Wearable Data
  * Layer only ever delivers between apps with the same package name *and* the

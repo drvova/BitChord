@@ -5,10 +5,10 @@ cd "$(dirname "$0")/.."
 out=${1:-target/desktop}
 mkdir -p "$out/fonts"
 blood build bitchord.desktop.main -o "$out/bitchord"
-# The Kotlin app's own typefaces, so there is one copy of them.
-for cut in regular medium semibold bold heavy; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$out/fonts/"; done
+# The typefaces and models are in assets, for all of the apps.
+cp assets/fonts/*.otf "$out/fonts/"
 
-# Automix's models are the Kotlin app's too. What runs them, ONNX Runtime (MIT), comes from its makers, checked against its sum.
+# What runs the models, ONNX Runtime (MIT), comes from its makers, checked against its sum.
 # Without it the app mixes by what it measures itself: BITCHORD_NO_ONNXRUNTIME=1 leaves both out.
 ort=1.28.0 sum=
 case "$(uname -s)-$(uname -m)" in
@@ -28,7 +28,7 @@ runtime() {
     # A new file each time: an app that is running has the old one open.
     rm -f "$out/$as"
     cp "$dir/lib/$lib" "$out/$as" && cp "$dir/LICENSE" "$out/models/onnxruntime-LICENSE" && cp "$dir/ThirdPartyNotices.txt" "$out/models/onnxruntime-notices.txt" &&
-        cp ../app/src/main/assets/beat_this_final0_q8.onnx ../app/src/main/assets/vocals_umxhq_int8.onnx "$out/models/"
+        cp assets/models/*.onnx "$out/models/"
 }
 if [ -n "${BITCHORD_NO_ONNXRUNTIME:-}" ]; then :
 elif [ -z "$sum" ]; then echo "No ONNX Runtime for this machine: Automix goes without its models" >&2

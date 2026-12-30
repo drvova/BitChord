@@ -11,7 +11,7 @@ plugins {
  *
  * It holds no library, streams nothing and runs no Palette or blur of its own —
  * the phone sends it what is playing, the cover as a 240px JPEG, and the mesh
- * colours the phone's player already computed (see WearBridge in :app). Which is
+ * colours the phone's player already computed. Which is
  * what keeps it small and smooth on a Galaxy Watch 4 class watch.
  *
  * It has to share the phone app's application id *and* signing key, because the
@@ -45,7 +45,7 @@ android {
     }
 
     sourceSets {
-        // The phone <-> watch protocol, shared with :app. See WearProtocol.
+        // The phone <-> watch protocol, as the phone app has it. See WearProtocol.
         getByName("main") { java.srcDir("protocol") }
     }
 
@@ -69,7 +69,7 @@ android {
     }
 
     signingConfigs {
-        // The phone's keystore, found the same way app/build.gradle.kts finds it.
+        // The phone's keystore.
         val store = signing.getProperty("storeFile")?.let { rootProject.file(it) }
         if (store != null && store.exists()) {
             create("release") {

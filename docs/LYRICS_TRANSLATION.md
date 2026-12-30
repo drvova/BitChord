@@ -1,5 +1,7 @@
 # Lyrics translation
 
+> This describes the original Kotlin app, whose source is in this repository's history up to commit `18f11629`. The files it names are there.
+
 ## Overview
 
 BitChord can translate the currently displayed lyrics into the language selected

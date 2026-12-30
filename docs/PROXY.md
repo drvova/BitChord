@@ -1,5 +1,7 @@
 # Proxy support
 
+> This describes the original Kotlin app, whose source is in this repository's history up to commit `18f11629`. The files it names are there.
+
 BitChord can send its HTTP and HTTPS traffic through an HTTP or SOCKS5 proxy.
 The setting is under **Settings → Network → Proxy**. A per-source override is
 available from each user-added addon's row on **Settings → Sources**.

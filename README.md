@@ -30,6 +30,11 @@
 > [!IMPORTANT]
 > BitChord is not affiliated with, endorsed by, or connected to YouTube or Google in any way. Use it at your own discretion.
 
+> [!NOTE]
+> This is a fork of [BitChord](https://github.com/TeamBitChord/BitChord), ported from Kotlin to [Blood](https://github.com/anomalyco/blood) for Android, iOS, desktop, TV and watches.
+> The app is in [`blood/`](blood/README.md), which also says how to build it and what it doesn't do yet. The Wear OS app is in [`wearos/`](wearos/README.md), and the Listen Together server in [`backend/`](backend/README.md).
+> The features and downloads below are the original's.
+
 ---
 
 <div align="center">

@@ -1,5 +1,7 @@
 # Third-party native code
 
+> This describes the original Kotlin app, whose source is in this repository's history up to commit `18f11629`. The files it names are there.
+
 ## Fetched at build time
 
 | Library | Upstream | Version | License | Used by |

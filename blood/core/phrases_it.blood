@@ -96,6 +96,14 @@ Impossibile scrivere nella cartella della musica
 Nessun {} nella cartella della musica
 Impossibile leggere quel backup
 Ripristinato
+Torna alle impostazioni
+Equalizzatore
+Premi OK su una banda, poi spostala su o giù. Premi di nuovo OK per lasciarla.
+Inclinazione {}
+Manuale
+Contorno {}
+{} hertz
+PRESET
 Home
 Di recente
 Brani che ti piacciono
@@ -230,7 +238,6 @@ Stereo
 {} canali
 {} · {} bit
 {} · {} kbps
-Equalizzatore
 Regola per le mie cuffie
 Audio spaziale
 Stesso volume per tutti i brani
@@ -640,10 +647,7 @@ Imposta
 Salva questa curva
 Con un nome già usato sostituisce quella esistente.
 Salva
-FILTRI
 Non c'è ancora nessun filtro. Aggiungine uno con il più.
-Scegli un filtro in base al numero.
-Trascina un punto: di lato per la frequenza, su o giù per il guadagno.
 PREAMP
 Automatico
 Attuale
@@ -655,7 +659,6 @@ I file sono il testo usato da Equalizer APO, Room EQ Wizard e AutoEq.
 QUESTO FILTRO
 Tipo
 Rimuovi questo filtro
-Più Q è alto, più il filtro è stretto.
 Aggiungi un filtro
 Filtro {}
 La curva dei filtri
@@ -852,13 +855,9 @@ Pulsanti torcia e BitChord
 Il player sta sopra la schermata di blocco del telefono, il cui PIN e impronta restano invariati. Scorri in su o premi Indietro per arrivarci. Android ti chiede di consentire a BitChord di mostrarsi sopra le altre app.
 ELENCO
 Dinamico
-Manuale
 Parametrico
-TONO
 Inclinazione
 Contorno
-Inclinazione {}
-Contorno {}
 Ampio
 Mirato
 Tono: inclinazione {}, contorno {}
@@ -1052,12 +1051,6 @@ Automix: {}
 Niente dopo questo brano
 Riproduci {}
 Nessun testo per questo brano
-Torna alle impostazioni
-BANDE
-Premi OK su una banda, poi spostala su o giù. Premi di nuovo OK per lasciarla.
-Trascina una banda in su per esaltarla o in giù per attenuarla.
-PRESET
-{} hertz
 Nessun orologio mostra ancora un codice
 Digita le sei cifre mostrate dall'orologio
 BitChord non è arrivato sull'orologio
@@ -1140,4 +1133,18 @@ Shelving alti
 Passa basso
 Passa alto
 Notch
+Piatto
+Acustico
+Più bassi
+Meno bassi
+Voce
+Più alti
+Meno alti
+Parlato
+Elettronica
+Classica
+Casse piccole
+Notte fonda
+A sinistra è più caldo e a destra più brillante; in basso toglie i medi, in alto li porta avanti. Mirato agisce su zone più strette, quindi il resto cambia meno.
+A sinistra è più caldo e a destra più brillante; in basso toglie i medi, in alto li porta avanti. Ampio sposta insieme zone larghe del suono.
 "#

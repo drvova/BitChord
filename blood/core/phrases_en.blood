@@ -96,6 +96,14 @@ Can't write to the music folder
 There is no {} in the music folder
 That backup can't be read
 Restored
+Back to the settings
+Equalizer
+Press OK on a band, then move it up or down. OK again lets go.
+Tilt {}
+Manual
+Contour {}
+{} hertz
+PRESET
 Home
 Lately
 Liked Songs
@@ -230,7 +238,6 @@ Stereo
 {} channels
 {} · {}-bit
 {} · {} kbps
-Equalizer
 Tune for my headphones
 Spatial sound
 Same loudness for all songs
@@ -640,10 +647,7 @@ Set
 Save this curve
 Under a name that is taken it replaces that one.
 Save
-FILTERS
 There is no filter yet. Add one with the plus.
-Choose a filter by its number.
-Drag a point: sideways for the frequency, up or down for the gain.
 PREAMP
 Automatic
 Now
@@ -655,7 +659,6 @@ The files are the text that Equalizer APO, Room EQ Wizard and AutoEq use.
 THIS FILTER
 Kind
 Remove this filter
-The higher Q is, the narrower the filter.
 Add a filter
 Filter {}
 The curve of the filters
@@ -852,13 +855,9 @@ Flashlight and BitChord buttons
 The player stands over the phone's own lock screen, whose PIN and fingerprint stay as they are. Swipe up or press Back to get there. Android asks you to let BitChord draw over other apps for it.
 LIST
 Dynamic
-Manual
 Parametric
-TONE
 Tilt
 Contour
-Tilt {}
-Contour {}
 Broad
 Focused
 Tone: tilt {}, contour {}
@@ -1052,12 +1051,6 @@ Automix: {}
 Nothing after this song
 Play {}
 No lyrics for this song
-Back to the settings
-BANDS
-Press OK on a band, then move it up or down. OK again lets go.
-Drag a band up to boost it, or down to cut it.
-PRESET
-{} hertz
 No watch shows a code yet
 Type the six digits the watch shows
 BitChord didn't get onto the watch
@@ -1140,4 +1133,18 @@ High shelf
 Low pass
 High pass
 Notch
+Flat
+Acoustic
+Bass boost
+Bass cut
+Vocal
+Treble boost
+Treble cut
+Spoken word
+Electronic
+Classical
+Small speakers
+Late night
+Left is warmer and right is brighter; down scoops the middle out, up brings it forward. Focused works on narrower stretches, so the rest changes less.
+Left is warmer and right is brighter; down scoops the middle out, up brings it forward. Broad moves wide stretches of the sound at once.
 "#

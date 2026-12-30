@@ -58,7 +58,7 @@ priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
     let out: Vec<(str, Vec<bitchord.app.Msg>)> = [
         ("home", [.Show { tab: .Home }]), ("explore", [.Show { tab: .Explore }]), ("radio", [.Show { tab: .Radio }])
         ("library", [.Show { tab: .Library }]), ("search", [.Show { tab: .Search }]), ("search-found", [.Show { tab: .Search }, .Search { text: "over" }])
-        ("settings", [.Show { tab: .Settings }]), ("equalizer", [.Tone { to: .At { x: 3, y: -2 } }, .Show { tab: .Equalizer }]), ("equalizer-manual", [.Tone { to: .Pad { on: false } }, .Preset { index: 9 }, .Show { tab: .Equalizer }]), ("equalizer-own", [.Tone { to: .Own }, .Shape { to: .Choose { at: 0 } }, .Shape { to: .Gain { to: 7.0 } }, .Shape { to: .Choose { at: 3 } }, .Shape { to: .Gain { to: -6.5 } }, .Shape { to: .Q { to: 2.2 } }, .Show { tab: .Equalizer }])
+        ("settings", [.Show { tab: .Settings }]), ("equalizer", [.Tone { to: .At { x: 3, y: -2 } }, .Show { tab: .Equalizer }]), ("equalizer-manual", [.Tone { to: .Pad { on: false } }, .Preset { index: 9 }, .Show { tab: .Equalizer }]), ("equalizer-own", [.Tone { to: .Own }, .Shape { to: .Choose { at: 0 } }, .Shape { to: .Gain { to: 7.0 } }, .Shape { to: .Choose { at: 1 } }, .Shape { to: .Gain { to: -6.5 } }, .Shape { to: .Q { to: 2.2 } }, .Show { tab: .Equalizer }])
         ("player", [.Expand]), ("player-waits", [.Expand, .Toggle]), ("player-colours", [.Wear { cloth: .Colours }, .Expand]), ("player-lyrics", [.Expand, .Turn { panel: .Lyrics }]), ("player-queue", [.Expand, .Turn { panel: .Queue }])
         ("list", [.Show { tab: .Library }, .OpenList { at: 0 }])
         ("list-menu", [.Show { tab: .Library }, .OpenList { at: 0 }, .ListMenu])

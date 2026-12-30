@@ -96,6 +96,14 @@ Không thể ghi vào thư mục nhạc
 Không có {} trong thư mục nhạc
 Không đọc được bản sao lưu đó
 Đã khôi phục
+Về cài đặt
+Bộ chỉnh âm
+Nhấn OK trên một dải, rồi chỉnh lên hoặc xuống. Nhấn OK lần nữa để thả.
+Độ nghiêng {}
+Thủ công
+Contour {}
+{} héc
+CÀI SẴN
 Trang chủ
 Gần đây
 Bài hát đã thích
@@ -230,7 +238,6 @@ Stereo
 {} kênh
 {} · {}-bit
 {} · {} kbps
-Bộ chỉnh âm
 Tinh chỉnh cho tai nghe của tôi
 Âm thanh không gian
 Cân bằng âm lượng mọi bài
@@ -640,10 +647,7 @@ Gain
 Lưu đường cong này
 Nếu trùng tên đã có, đường cong cũ sẽ bị thay thế.
 Lưu
-BỘ LỌC
 Chưa có bộ lọc nào. Thêm bằng dấu cộng.
-Chọn bộ lọc theo số của nó.
-Kéo một điểm: sang ngang để đổi tần số, lên hoặc xuống để đổi gain.
 PREAMP
 Tự động
 Hiện tại
@@ -655,7 +659,6 @@ Các tệp là văn bản mà Equalizer APO, Room EQ Wizard và AutoEq sử dụ
 BỘ LỌC NÀY
 Loại
 Xóa bộ lọc này
-Q càng cao thì bộ lọc càng hẹp.
 Thêm bộ lọc
 Bộ lọc {}
 Đường cong của các bộ lọc
@@ -852,13 +855,9 @@ Nút đèn pin và BitChord
 Trình phát hiện đè lên màn hình khóa của điện thoại, còn mã PIN và vân tay vẫn như cũ. Vuốt lên hoặc nhấn Quay lại để vào đó. Để làm vậy, Android yêu cầu bạn cho phép BitChord hiển thị trên ứng dụng khác.
 DANH SÁCH
 Động
-Thủ công
 Tham số
-ÂM SẮC
 Độ nghiêng
 Contour
-Độ nghiêng {}
-Contour {}
 Rộng
 Hẹp
 Âm sắc: độ nghiêng {}, contour {}
@@ -1052,12 +1051,6 @@ Automix: {}
 Không còn gì sau bài này
 Phát {}
 Bài này không có lời
-Về cài đặt
-DẢI TẦN
-Nhấn OK trên một dải, rồi chỉnh lên hoặc xuống. Nhấn OK lần nữa để thả.
-Kéo một dải lên để tăng, xuống để giảm.
-CÀI SẴN
-{} héc
 Chưa có đồng hồ nào hiện mã
 Nhập sáu chữ số đồng hồ đang hiện
 BitChord không vào được đồng hồ
@@ -1140,4 +1133,18 @@ High shelf
 Low pass
 High pass
 Notch
+Phẳng
+Mộc
+Tăng trầm
+Giảm trầm
+Giọng hát
+Tăng bổng
+Giảm bổng
+Giọng nói
+Điện tử
+Cổ điển
+Loa nhỏ
+Đêm khuya
+Bên trái ấm hơn, bên phải sáng hơn; xuống dưới giảm âm trung, lên trên làm nổi âm trung. Tập trung tác động lên dải hẹp hơn nên phần còn lại ít thay đổi.
+Bên trái ấm hơn, bên phải sáng hơn; xuống dưới giảm âm trung, lên trên làm nổi âm trung. Rộng thay đổi các dải âm lớn cùng lúc.
 "#

@@ -96,6 +96,14 @@ Müzik klasörüne yazılamıyor
 Müzik klasöründe {} yok
 Bu yedek okunamıyor
 Geri yüklendi
+Ayarlara dön
+Ekolayzır
+Bir bandın üstünde OK'a basıp yukarı ya da aşağı hareket ettirin. Tekrar OK bırakır.
+Eğim {}
+Manuel
+Kontur {}
+{} hertz
+ÖN AYAR
 Ana sayfa
 Son zamanlarda
 Beğenilen şarkılar
@@ -230,7 +238,6 @@ Stereo
 {} kanal
 {} · {}-bit
 {} · {} kbps
-Ekolayzır
 Kulaklığıma göre ayarla
 Uzamsal ses
 Tüm şarkılarda aynı ses yüksekliği
@@ -640,10 +647,7 @@ Uygula
 Bu eğriyi kaydet
 Kullanılan bir ad verilirse onun yerine geçer.
 Kaydet
-FİLTRELER
 Henüz filtre yok. Artı ile bir tane ekleyin.
-Numarasıyla bir filtre seçin.
-Bir noktayı sürükleyin: yana frekans, yukarı veya aşağı kazanç.
 PREAMP
 Otomatik
 Şu an
@@ -655,7 +659,6 @@ Dosyalar, Equalizer APO, Room EQ Wizard ve AutoEq'in kullandığı metindir.
 BU FİLTRE
 Tür
 Bu filtreyi kaldır
-Q ne kadar yüksekse filtre o kadar dardır.
 Filtre ekle
 Filtre {}
 Filtrelerin eğrisi
@@ -852,13 +855,9 @@ El feneri ve BitChord düğmeleri
 Oynatıcı, telefonun kendi kilit ekranının üstünde durur; PIN ve parmak izi olduğu gibi kalır. Oraya geçmek için yukarı kaydırın ya da Geri'ye basın. Android, BitChord'un diğer uygulamaların üzerinde görünmesine izin vermenizi ister.
 LİSTE
 Dinamik
-Manuel
 Parametrik
-TON
 Eğim
 Kontur
-Eğim {}
-Kontur {}
 Geniş
 Odaklı
 Ton: eğim {}, kontur {}
@@ -1052,12 +1051,6 @@ Automix: {}
 Bu şarkıdan sonra bir şey yok
 Çal: {}
 Bu şarkının sözleri yok
-Ayarlara dön
-BANTLAR
-Bir bandın üstünde OK'a basıp yukarı ya da aşağı hareket ettirin. Tekrar OK bırakır.
-Güçlendirmek için bandı yukarı, kısmak için aşağı sürükleyin.
-ÖN AYAR
-{} hertz
 Henüz kod gösteren saat yok
 Saatin gösterdiği altı rakamı yazın
 BitChord saate yüklenemedi
@@ -1140,4 +1133,18 @@ Yüksek raf
 Alçak geçiren
 Yüksek geçiren
 Çentik
+Düz
+Akustik
+Daha çok bas
+Daha az bas
+Vokal
+Daha çok tiz
+Daha az tiz
+Konuşma
+Elektronik
+Klasik
+Küçük hoparlör
+Gece geç
+Sol daha sıcak, sağ daha parlaktır; aşağısı ortaları geri çeker, yukarısı öne çıkarır. Odaklı daha dar aralıklarda çalışır, geri kalanı daha az değişir.
+Sol daha sıcak, sağ daha parlaktır; aşağısı ortaları geri çeker, yukarısı öne çıkarır. Geniş, sesin büyük aralıklarını birden değiştirir.
 "#

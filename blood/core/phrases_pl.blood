@@ -96,6 +96,14 @@ Nie można zapisać w folderze z muzyką
 W folderze z muzyką nie ma {}
 Nie można odczytać tej kopii zapasowej
 Przywrócono
+Wróć do ustawień
+Equalizer
+Naciśnij OK na paśmie i przesuń je w górę lub w dół. Ponowne OK puszcza.
+Nachylenie {}
+Ręczny
+Kontur {}
+{} Hz
+USTAWIENIE
 Główna
 Ostatnio
 Polubione utwory
@@ -230,7 +238,6 @@ Stereo
 Kanały: {}
 {} · {} bit
 {} · {} kbps
-Equalizer
 Dostrój do moich słuchawek
 Dźwięk przestrzenny
 Równa głośność utworów
@@ -640,10 +647,7 @@ Ustaw
 Zapisz tę krzywą
 Pod zajętą nazwą zastąpi tamtą.
 Zapisz
-FILTRY
 Nie ma jeszcze żadnego filtra. Dodaj go plusem.
-Wybierz filtr po numerze.
-Przeciągnij punkt: w bok zmienia częstotliwość, w górę lub w dół wzmocnienie.
 PRZEDWZMACNIACZ
 Automatycznie
 Teraz
@@ -655,7 +659,6 @@ Pliki to tekst używany przez Equalizer APO, Room EQ Wizard i AutoEq.
 TEN FILTR
 Rodzaj
 Usuń ten filtr
-Im wyższe Q, tym węższy filtr.
 Dodaj filtr
 Filtr {}
 Krzywa filtrów
@@ -852,13 +855,9 @@ Przyciski latarki i BitChord
 Odtwarzacz stoi nad ekranem blokady telefonu, a jego PIN i odcisk palca działają jak dotąd. Przesuń w górę lub naciśnij Wstecz, by tam przejść. Android prosi o zgodę na wyświetlanie BitChord nad innymi aplikacjami.
 LISTA
 Dynamiczny
-Ręczny
 Parametryczny
-BARWA
 Nachylenie
 Kontur
-Nachylenie {}
-Kontur {}
 Szeroki
 Skupiony
 Barwa: nachylenie {}, kontur {}
@@ -1052,12 +1051,6 @@ Automix: {}
 Po tym utworze nic nie ma
 Odtwórz {}
 Brak tekstu dla tego utworu
-Wróć do ustawień
-PASMA
-Naciśnij OK na paśmie i przesuń je w górę lub w dół. Ponowne OK puszcza.
-Przeciągnij pasmo w górę, by wzmocnić, lub w dół, by osłabić.
-USTAWIENIE
-{} Hz
 Żaden zegarek nie pokazuje jeszcze kodu
 Wpisz sześć cyfr z zegarka
 BitChord nie trafił na zegarek
@@ -1140,4 +1133,18 @@ Półkowy górny
 Dolnoprzepustowy
 Górnoprzepustowy
 Notch
+Płaski
+Akustyczny
+Więcej basu
+Mniej basu
+Wokal
+Więcej wysokich
+Mniej wysokich
+Mowa
+Elektroniczna
+Klasyczna
+Małe głośniki
+Późna noc
+W lewo jest cieplej, w prawo jaśniej; w dół cofa środek, w górę go wysuwa. Skupiony działa na węższych zakresach, więc reszta zmienia się mniej.
+W lewo jest cieplej, w prawo jaśniej; w dół cofa środek, w górę go wysuwa. Szeroki przesuwa naraz duże zakresy dźwięku.
 "#

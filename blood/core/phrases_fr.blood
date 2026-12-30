@@ -96,6 +96,14 @@ Impossible d'écrire dans le dossier de musique
 Aucun {} dans le dossier de musique
 Cette sauvegarde est illisible
 Restauré
+Retour aux réglages
+Égaliseur
+Appuyez sur OK sur une bande, puis déplacez-la vers le haut ou le bas. OK à nouveau pour lâcher.
+Inclinaison {}
+Manuel
+Contour {}
+{} hertz
+PRÉRÉGLAGE
 Accueil
 Dernièrement
 Chansons aimées
@@ -230,7 +238,6 @@ Stéréo
 {} canaux
 {} · {} bits
 {} · {} kbps
-Égaliseur
 Ajuster à mon casque
 Son spatial
 Même volume pour tous les titres
@@ -640,10 +647,7 @@ Appliquer
 Enregistrer cette courbe
 Sous un nom déjà pris, elle remplace l'ancienne.
 Enregistrer
-FILTRES
 Il n'y a pas encore de filtre. Ajoutez-en un avec le plus.
-Choisissez un filtre par son numéro.
-Faites glisser un point : sur les côtés pour la fréquence, vers le haut ou le bas pour le gain.
 PRÉAMPLI
 Automatique
 Actuel
@@ -655,7 +659,6 @@ Les fichiers sont au format texte qu'utilisent Equalizer APO, Room EQ Wizard et 
 CE FILTRE
 Type
 Retirer ce filtre
-Plus Q est élevé, plus le filtre est étroit.
 Ajouter un filtre
 Filtre {}
 La courbe des filtres
@@ -852,13 +855,9 @@ Boutons lampe torche et BitChord
 Le lecteur se place par-dessus l'écran de verrouillage du téléphone, dont le code et l'empreinte restent inchangés. Balayez vers le haut ou appuyez sur Retour pour y accéder. Android vous demande d'autoriser BitChord à s'afficher par-dessus les autres apps.
 LISTE
 Dynamique
-Manuel
 Paramétrique
-TONALITÉ
 Inclinaison
 Contour
-Inclinaison {}
-Contour {}
 Large
 Ciblé
 Tonalité : inclinaison {}, contour {}
@@ -1052,12 +1051,6 @@ Automix : {}
 Rien après ce titre
 Lire {}
 Pas de paroles pour ce titre
-Retour aux réglages
-BANDES
-Appuyez sur OK sur une bande, puis déplacez-la vers le haut ou le bas. OK à nouveau pour lâcher.
-Faites glisser une bande vers le haut pour l'amplifier, vers le bas pour l'atténuer.
-PRÉRÉGLAGE
-{} hertz
 Aucune montre n'affiche encore de code
 Saisissez les six chiffres affichés par la montre
 BitChord n'a pas pu arriver sur la montre
@@ -1140,4 +1133,18 @@ Plateau aigu
 Passe-bas
 Passe-haut
 Coupe-bande
+Neutre
+Acoustique
+Plus de graves
+Moins de graves
+Voix
+Plus d'aigus
+Moins d'aigus
+Parole
+Électronique
+Classique
+Petites enceintes
+Tard le soir
+À gauche c'est plus chaud, à droite plus brillant ; en bas les médiums reculent, en haut ils ressortent. Ciblé agit sur des zones plus étroites, donc le reste change moins.
+À gauche c'est plus chaud, à droite plus brillant ; en bas les médiums reculent, en haut ils ressortent. Large déplace de grandes zones du son à la fois.
 "#

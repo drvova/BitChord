@@ -96,6 +96,14 @@ Schreiben in den Musikordner nicht möglich
 Im Musikordner gibt es kein {}
 Dieses Backup ist nicht lesbar
 Wiederhergestellt
+Zurück zu den Einstellungen
+Equalizer
+Drücke OK auf einem Band und bewege es hoch oder runter. Erneut OK lässt los.
+Neigung {}
+Manuell
+Kontur {}
+{} Hertz
+VORGABE
 Start
 Kürzlich
 Lieblingssongs
@@ -230,7 +238,6 @@ Stereo
 {} Kanäle
 {} · {} Bit
 {} · {} kbps
-Equalizer
 An meine Kopfhörer anpassen
 Raumklang
 Gleiche Lautstärke für alle Songs
@@ -640,10 +647,7 @@ Verstärkung
 Diese Kurve speichern
 Ein bereits vergebener Name ersetzt die alte Kurve.
 Speichern
-FILTER
 Noch kein Filter vorhanden. Füge mit dem Plus einen hinzu.
-Wähle einen Filter über seine Nummer.
-Zieh einen Punkt: seitwärts für die Frequenz, nach oben oder unten für den Gain.
 PREAMP
 Automatisch
 Aktuell
@@ -655,7 +659,6 @@ Die Dateien enthalten den Text, den Equalizer APO, Room EQ Wizard und AutoEq ver
 DIESER FILTER
 Typ
 Diesen Filter entfernen
-Je höher Q, desto schmaler der Filter.
 Filter hinzufügen
 Filter {}
 Die Kurve der Filter
@@ -852,13 +855,9 @@ Taschenlampen- und BitChord-Tasten
 Der Player liegt über dem Sperrbildschirm des Handys, PIN und Fingerabdruck bleiben unverändert. Nach oben wischen oder Zurück, um dorthin zu kommen. Android bittet dich, BitChord das Einblenden über anderen Apps zu erlauben.
 LISTE
 Dynamisch
-Manuell
 Parametrisch
-KLANG
 Neigung
 Kontur
-Neigung {}
-Kontur {}
 Breit
 Gezielt
 Klang: Neigung {}, Kontur {}
@@ -1052,12 +1051,6 @@ Automix: {}
 Nach diesem Song kommt nichts
 {} abspielen
 Kein Songtext für diesen Song
-Zurück zu den Einstellungen
-BÄNDER
-Drücke OK auf einem Band und bewege es hoch oder runter. Erneut OK lässt los.
-Band nach oben ziehen zum Anheben, nach unten zum Absenken.
-VORGABE
-{} Hertz
 Noch zeigt keine Uhr einen Code
 Gib die sechs Ziffern von der Uhr ein
 BitChord kam nicht auf die Uhr
@@ -1140,4 +1133,18 @@ High-Shelf
 Tiefpass
 Hochpass
 Notch
+Neutral
+Akustik
+Mehr Bass
+Weniger Bass
+Gesang
+Mehr Höhen
+Weniger Höhen
+Sprache
+Elektronisch
+Klassik
+Kleine Boxen
+Spätabends
+Links ist wärmer, rechts heller; unten nimmt die Mitten zurück, oben hebt sie hervor. Gezielt wirkt auf schmalere Bereiche, sodass sich der Rest weniger ändert.
+Links ist wärmer, rechts heller; unten nimmt die Mitten zurück, oben hebt sie hervor. Breit bewegt große Bereiche des Klangs auf einmal.
 "#

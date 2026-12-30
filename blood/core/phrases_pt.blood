@@ -96,6 +96,14 @@ Não foi possível gravar na pasta de música
 Não há {} na pasta de música
 Não dá para ler esse backup
 Restaurado
+Voltar aos ajustes
+Equalizador
+Pressione OK numa banda e mova-a para cima ou para baixo. OK de novo solta.
+Inclinação {}
+Manual
+Contorno {}
+{} hertz
+PREDEFINIÇÃO
 Início
 Ultimamente
 Músicas curtidas
@@ -230,7 +238,6 @@ Estéreo
 {} canais
 {} · {} bits
 {} · {} kbps
-Equalizador
 Ajustar para meus fones
 Áudio espacial
 Mesmo volume em todas as músicas
@@ -640,10 +647,7 @@ Definir
 Salvar esta curva
 Com um nome já usado, substitui a anterior.
 Salvar
-FILTROS
 Ainda não há nenhum filtro. Adicione um com o botão de mais.
-Escolha um filtro pelo número.
-Arraste um ponto: para os lados para a frequência, para cima ou para baixo para o ganho.
 PRÉ-AMPLIFICADOR
 Automático
 Atual
@@ -655,7 +659,6 @@ Os arquivos são o texto que o Equalizer APO, o Room EQ Wizard e o AutoEq usam.
 ESTE FILTRO
 Tipo
 Remover este filtro
-Quanto maior o Q, mais estreito é o filtro.
 Adicionar um filtro
 Filtro {}
 A curva dos filtros
@@ -852,13 +855,9 @@ Botões de lanterna e BitChord
 O player fica sobre a própria tela de bloqueio do celular, cujo PIN e digital continuam iguais. Deslize para cima ou pressione Voltar para chegar lá. O Android pede que você permita que o BitChord se sobreponha a outros apps.
 LISTA
 Dinâmico
-Manual
 Paramétrico
-TOM
 Inclinação
 Contorno
-Inclinação {}
-Contorno {}
 Amplo
 Focado
 Tom: inclinação {}, contorno {}
@@ -1052,12 +1051,6 @@ Automix: {}
 Nada depois desta música
 Tocar {}
 Não há letra para esta música
-Voltar aos ajustes
-BANDAS
-Pressione OK numa banda e mova-a para cima ou para baixo. OK de novo solta.
-Arraste uma banda para cima para reforçar, ou para baixo para cortar.
-PREDEFINIÇÃO
-{} hertz
 Nenhum relógio está mostrando um código ainda
 Digite os seis dígitos que o relógio mostra
 O BitChord não foi instalado no relógio
@@ -1140,4 +1133,18 @@ Shelf de agudos
 Passa-baixa
 Passa-alta
 Notch
+Plano
+Acústico
+Mais graves
+Menos graves
+Vocal
+Mais agudos
+Menos agudos
+Fala
+Eletrônica
+Clássica
+Caixas pequenas
+Fim de noite
+À esquerda é mais quente e à direita mais brilhante; para baixo recua os médios, para cima os destaca. Focado atua em faixas mais estreitas, então o resto muda menos.
+À esquerda é mais quente e à direita mais brilhante; para baixo recua os médios, para cima os destaca. Amplo move faixas largas do som de uma vez.
 "#

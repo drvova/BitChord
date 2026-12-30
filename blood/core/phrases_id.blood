@@ -96,6 +96,14 @@ Tidak dapat menulis ke folder musik
 Tidak ada {} di folder musik
 Cadangan itu tidak bisa dibaca
 Dipulihkan
+Kembali ke pengaturan
+Equalizer
+Tekan OK pada band, lalu naikkan atau turunkan. OK lagi untuk melepas.
+Kemiringan {}
+Manual
+Kontur {}
+{} hertz
+PRESET
 Beranda
 Belakangan ini
 Lagu yang disukai
@@ -230,7 +238,6 @@ Stereo
 {} kanal
 {} · {}-bit
 {} · {} kbps
-Equalizer
 Setel untuk headphone saya
 Suara spasial
 Kekerasan sama untuk semua lagu
@@ -640,10 +647,7 @@ Terapkan
 Simpan kurva ini
 Dengan nama yang sudah dipakai, kurva lama diganti.
 Simpan
-FILTER
 Belum ada filter. Tambahkan dengan tombol plus.
-Pilih filter lewat nomornya.
-Seret titik: ke samping untuk frekuensi, ke atas atau bawah untuk gain.
 PREAMP
 Otomatis
 Sekarang
@@ -655,7 +659,6 @@ File-nya berupa teks yang dipakai Equalizer APO, Room EQ Wizard, dan AutoEq.
 FILTER INI
 Jenis
 Hapus filter ini
-Makin tinggi Q, makin sempit filternya.
 Tambah filter
 Filter {}
 Kurva filter
@@ -852,13 +855,9 @@ Tombol senter dan BitChord
 Pemutar berada di atas layar kunci ponsel, yang PIN dan sidik jarinya tetap berlaku. Geser ke atas atau tekan Kembali untuk ke sana. Android meminta Anda mengizinkan BitChord tampil di atas aplikasi lain.
 DAFTAR
 Dinamis
-Manual
 Parametrik
-NADA
 Kemiringan
 Kontur
-Kemiringan {}
-Kontur {}
 Lebar
 Fokus
 Nada: kemiringan {}, kontur {}
@@ -1052,12 +1051,6 @@ Automix: {}
 Tidak ada lagi setelah lagu ini
 Putar {}
 Tidak ada lirik untuk lagu ini
-Kembali ke pengaturan
-BAND
-Tekan OK pada band, lalu naikkan atau turunkan. OK lagi untuk melepas.
-Seret band ke atas untuk menguatkan, atau ke bawah untuk memangkas.
-PRESET
-{} hertz
 Belum ada jam tangan yang menampilkan kode
 Ketik enam digit yang ditampilkan jam tangan
 BitChord tidak berhasil dipasang di jam tangan
@@ -1140,4 +1133,18 @@ High shelf
 Low pass
 High pass
 Notch
+Datar
+Akustik
+Bas lebih
+Bas kurang
+Vokal
+Treble lebih
+Treble kurang
+Ucapan
+Elektronik
+Klasik
+Speaker kecil
+Larut malam
+Kiri lebih hangat dan kanan lebih cerah; bawah mengurangi nada tengah, atas menonjolkannya. Terfokus bekerja di rentang yang lebih sempit, jadi sisanya lebih sedikit berubah.
+Kiri lebih hangat dan kanan lebih cerah; bawah mengurangi nada tengah, atas menonjolkannya. Luas menggerakkan rentang suara yang lebar sekaligus.
 "#

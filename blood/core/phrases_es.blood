@@ -96,6 +96,14 @@ No se puede escribir en la carpeta de música
 No hay ningún {} en la carpeta de música
 No se puede leer esa copia de seguridad
 Restaurado
+Volver a los ajustes
+Ecualizador
+Pulsa OK en una banda y muévela arriba o abajo. Pulsa OK de nuevo para soltarla.
+Inclinación {}
+Manual
+Contorno {}
+{} hercios
+PRESET
 Inicio
 Últimamente
 Canciones que te gustan
@@ -230,7 +238,6 @@ Estéreo
 {} canales
 {} · {} bits
 {} · {} kbps
-Ecualizador
 Ajustar a mis auriculares
 Sonido espacial
 Mismo volumen para todas
@@ -640,10 +647,7 @@ Aplicar
 Guardar esta curva
 Con un nombre que ya existe, sustituye a la anterior.
 Guardar
-FILTROS
 Aún no hay ningún filtro. Añade uno con el signo más.
-Elige un filtro por su número.
-Arrastra un punto: a los lados para la frecuencia, arriba o abajo para la ganancia.
 PREAMPLIFICADOR
 Automático
 Actual
@@ -655,7 +659,6 @@ Los archivos son el texto que usan Equalizer APO, Room EQ Wizard y AutoEq.
 ESTE FILTRO
 Tipo
 Quitar este filtro
-Cuanto más alto es Q, más estrecho es el filtro.
 Añadir un filtro
 Filtro {}
 La curva de los filtros
@@ -852,13 +855,9 @@ Botones de linterna y BitChord
 El reproductor se coloca sobre la pantalla de bloqueo del teléfono, cuyo PIN y huella siguen igual. Desliza hacia arriba o pulsa Atrás para llegar a ella. Android te pide que permitas a BitChord mostrarse sobre otras apps.
 LISTA
 Dinámico
-Manual
 Paramétrico
-TONO
 Inclinación
 Contorno
-Inclinación {}
-Contorno {}
 Amplio
 Enfocado
 Tono: inclinación {}, contorno {}
@@ -1052,12 +1051,6 @@ Mezcla automática: {}
 No hay nada después de esta canción
 Reproducir {}
 No hay letra para esta canción
-Volver a los ajustes
-BANDAS
-Pulsa OK en una banda y muévela arriba o abajo. Pulsa OK de nuevo para soltarla.
-Arrastra una banda hacia arriba para realzarla o hacia abajo para atenuarla.
-PRESET
-{} hercios
 Aún ningún reloj muestra un código
 Escribe los seis dígitos que muestra el reloj
 BitChord no llegó al reloj
@@ -1140,4 +1133,18 @@ Shelving de agudos
 Paso bajo
 Paso alto
 Notch
+Plano
+Acústico
+Más graves
+Menos graves
+Voz
+Más agudos
+Menos agudos
+Voz hablada
+Electrónica
+Clásica
+Altavoz pequeño
+De noche
+A la izquierda es más cálido y a la derecha más brillante; abajo quita medios y arriba los realza. Enfocado actúa en zonas más estrechas, así que el resto cambia menos.
+A la izquierda es más cálido y a la derecha más brillante; abajo quita medios y arriba los realza. Amplio mueve zonas anchas del sonido a la vez.
 "#

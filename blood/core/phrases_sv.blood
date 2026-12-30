@@ -96,6 +96,14 @@ Kan inte skriva till musikmappen
 Det finns ingen {} i musikmappen
 Säkerhetskopian kan inte läsas
 Återställd
+Tillbaka till inställningarna
+Equalizer
+Tryck OK på ett band och flytta det upp eller ner. OK igen släpper.
+Lutning {}
+Manuell
+Kontur {}
+{} hertz
+FÖRINSTÄLLNING
 Hem
 På sistone
 Gillade låtar
@@ -230,7 +238,6 @@ Stereo
 {} kanaler
 {} · {} bitar
 {} · {} kbps
-Equalizer
 Anpassa till mina hörlurar
 Rumsligt ljud
 Samma ljudstyrka för alla låtar
@@ -640,10 +647,7 @@ Ställ in
 Spara den här kurvan
 Med ett upptaget namn ersätter den den kurvan.
 Spara
-FILTER
 Det finns inget filter än. Lägg till ett med plustecknet.
-Välj ett filter efter dess nummer.
-Dra en punkt: i sidled för frekvens, uppåt eller nedåt för förstärkning.
 PREAMP
 Automatisk
 Nu
@@ -655,7 +659,6 @@ Filerna är den text som Equalizer APO, Room EQ Wizard och AutoEq använder.
 DET HÄR FILTRET
 Typ
 Ta bort det här filtret
-Ju högre Q, desto smalare filter.
 Lägg till ett filter
 Filter {}
 Filtrens kurva
@@ -852,13 +855,9 @@ Knappar för ficklampa och BitChord
 Spelaren ligger över telefonens egen låsskärm, vars PIN-kod och fingeravtryck gäller som förut. Svep uppåt eller tryck Tillbaka för att komma dit. Android ber dig låta BitChord visas över andra appar.
 LISTA
 Dynamisk
-Manuell
 Parametrisk
-TON
 Lutning
 Kontur
-Lutning {}
-Kontur {}
 Bred
 Fokuserad
 Ton: lutning {}, kontur {}
@@ -1052,12 +1051,6 @@ Automix: {}
 Inget efter den här låten
 Spela {}
 Ingen text för den här låten
-Tillbaka till inställningarna
-BAND
-Tryck OK på ett band och flytta det upp eller ner. OK igen släpper.
-Dra ett band uppåt för att höja, eller nedåt för att sänka.
-FÖRINSTÄLLNING
-{} hertz
 Ingen klocka visar någon kod än
 Skriv de sex siffrorna som klockan visar
 BitChord kom inte in på klockan
@@ -1140,4 +1133,18 @@ High shelf
 Lågpass
 Högpass
 Notch
+Rak
+Akustisk
+Mer bas
+Mindre bas
+Sång
+Mer diskant
+Mindre diskant
+Tal
+Elektroniskt
+Klassiskt
+Små högtalare
+Sen kväll
+Vänster är varmare och höger ljusare; nedåt drar undan mellanregistret, uppåt lyfter fram det. Fokuserad verkar på smalare områden, så resten ändras mindre.
+Vänster är varmare och höger ljusare; nedåt drar undan mellanregistret, uppåt lyfter fram det. Bred flyttar stora delar av ljudet på en gång.
 "#

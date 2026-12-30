@@ -76,7 +76,7 @@ priv fn curve(s: State, mut v: ui.View<Msg>, wide: f32) {
     let first = if s.tone.pad { s.tr("Tilt ${signed(s.tone.x)}") } else if bitchord.eq.matching_preset(s.bands) is .Some(i) { s.tr(bitchord.eq.presets()[i].name) } else { s.tr("Manual") }
     let second = if s.tone.pad { s.tr("Contour ${signed(s.tone.y)}") } else { "" }
     readout(s, mut v, wide, [first, second], decibels_said(c.preamp_db))
-    drawn_curve(s, mut v, wide, s.bent(places()), 15.0)
+    drawn_curve(s, mut v, wide, s.bent(places()), 12.0)
 }
 priv fn places() -> Vec<f32> { let at: Vec<f32> = []; for i in 0..SPANS + 1 { at.push(bitchord.parametric.hertz(i.to_f32() / SPANS.to_f32())) }; at }
 
@@ -103,11 +103,11 @@ priv fn drawn_curve(s: State, mut v: ui.View<Msg>, width: f32, does: Vec<f32>, m
         }
         for hz in [50.0f32, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0] {
             let x = EDGE + wide * bitchord.parametric.place(hz)
-            c.line(ui.canvas.Pt.new(x, OVER), ui.canvas.Pt.new(x, OVER + tall), ui.canvas.StrokeStyle { width: 1.0, ink: dim_ink(0.06) })
+            c.line(ui.canvas.Pt.new(x, OVER), ui.canvas.Pt.new(x, OVER + tall), ui.canvas.StrokeStyle { width: 1.0, ink: dim_ink(if hz == 100.0 || hz == 1000.0 || hz == 10000.0 { 0.06 } else { 0.025 }) })
         }
     }
     let on = s.eq_on
-    let (full, soft, faint) = if on { (glow_ink(1.0), glow_ink(0.16), glow_ink(0.20)) } else { (dim_ink(0.5), dim_ink(0.06), dim_ink(0.08)) }
+    let (full, soft, faint) = if on { (glow_ink(1.0), glow_ink(0.07), glow_ink(0.20)) } else { (dim_ink(0.5), dim_ink(0.03), dim_ink(0.08)) }
     v.canvas_static("curve", size) { mut c =>
         let mid = OVER + tall / 2.0
         for i in 0..SPANS {
@@ -117,7 +117,7 @@ priv fn drawn_curve(s: State, mut v: ui.View<Msg>, width: f32, does: Vec<f32>, m
                 c.tri_solid(ui.canvas.Pt.new(x0, mid), ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), faint, 0)
                 c.tri_solid(ui.canvas.Pt.new(x0, mid), ui.canvas.Pt.new(x1, y1), ui.canvas.Pt.new(x1, mid), faint, 0)
             }
-            c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), ui.canvas.StrokeStyle { width: 8.0, ink: soft })
+            for width in [9.0f32, 5.0] { c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), ui.canvas.StrokeStyle { width, ink: soft }) }
             c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), ui.canvas.StrokeStyle { width: 2.2, ink: full, caps: ui.CAP_ROUND })
         }
     }
@@ -226,13 +226,15 @@ pub enum Knob { Hz, Gain, Q }
 /// How far a finger goes from one end of a knob to the other.
 priv const TURN: f32 = 200.0
 priv const KNOB: f32 = 72.0
+priv const RING: f32 = 26.0
 
 priv fn turned(knob: Knob, at: f32, by: f32) -> Msg { .Shape { to: .Turn { knob, by, from: .Some(at) } } }
 
 /// A knob with a ring of marks round it, red as far as it is turned; from the middle where that is nothing. It turns with a
 /// finger that goes up or to the right, wherever that began.
 priv fn knob(s: State, mut v: ui.View<Msg>, which: Knob, label: str, value: str, at: f32, wide: f32, middle: bool) {
-    let side = KNOB + 26.0
+    let side = std.f32.min(KNOB + RING, wide - 8.0)
+    let across = side - RING
     let day = s.bright()
     v.col(label, ui.Box { w: .Fixed { pt: wide }, gap: 0.0, align: .Center }) { mut v =>
         v.stack("knob", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
@@ -254,17 +256,17 @@ priv fn knob(s: State, mut v: ui.View<Msg>, which: Knob, label: str, value: str,
                     c.line(bowl_at(side, side, a, turn), bowl_at(side, side, b, turn), ui.canvas.StrokeStyle { width: 2.0, ink: if lit { ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0) } else { white(s, 0.18) }, caps: ui.CAP_ROUND })
                 }
             }
-            let edge = (side - KNOB) / 2.0
+            let edge = (side - across) / 2.0
             let (from, to) = if day { (ui.Color.srgb(255, 255, 255, 1.0), ui.Color.srgb(214, 214, 220, 1.0)) } else { (ui.Color.srgb(70, 70, 74, 1.0), ui.Color.srgb(24, 24, 26, 1.0)) }
             let body = v.style(ui.Style { corners: .Capsule, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: if day { 0.0 } else { 0.22 } }), border: .Some(ui.Color.srgb(0, 0, 0, if day { 0.12 } else { 0.6 })), border_w: 0.5, shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: if day { 0.22 } else { 0.6 } })
-            v.col("body", ui.Box { pad: set_in(edge) }) { mut v => v.rect("disc", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, style: body }) }
+            v.col("body", ui.Box { pad: set_in(edge) }) { mut v => v.rect("disc", ui.Box { w: .Fixed { pt: across }, h: .Fixed { pt: across }, style: body }) }
             // Its top is hollow, so it is lit the other way round.
             let (high, low) = if day { (ui.Color.srgb(226, 226, 231, 1.0), ui.Color.srgb(250, 250, 252, 1.0)) } else { (ui.Color.srgb(30, 30, 32, 1.0), ui.Color.srgb(52, 52, 55, 1.0)) }
             let top = v.style(ui.Style { corners: .Capsule, bg: .Some(high), gradient: .Some(ui.Gradient { from: high, to: low, vertical: true, rim_alpha: 0.0 }) })
-            v.col("top", ui.Box { pad: set_in(edge + 9.0) }) { mut v => v.rect("disc", ui.Box { w: .Fixed { pt: KNOB - 18.0 }, h: .Fixed { pt: KNOB - 18.0 }, style: top }) }
+            v.col("top", ui.Box { pad: set_in(edge + 9.0) }) { mut v => v.rect("disc", ui.Box { w: .Fixed { pt: across - 18.0 }, h: .Fixed { pt: across - 18.0 }, style: top }) }
             v.canvas_static("pointer", ui.Size { w: side, h: side }) { mut c =>
                 let turn = std.f32.TAU * (0.375 + 0.75 * at)
-                c.line(bowl_at(side, side, KNOB / 2.0 - 17.0, turn), bowl_at(side, side, KNOB / 2.0 - 5.0, turn), ui.canvas.StrokeStyle { width: 3.0, ink: if day { ui.Color.srgb(28, 28, 31, 1.0) } else { ui.Color.srgb(255, 255, 255, 0.95) }, caps: ui.CAP_ROUND })
+                c.line(bowl_at(side, side, across / 2.0 - 17.0, turn), bowl_at(side, side, across / 2.0 - 5.0, turn), ui.canvas.StrokeStyle { width: 3.0, ink: if day { ui.Color.srgb(28, 28, 31, 1.0) } else { ui.Color.srgb(255, 255, 255, 0.95) }, caps: ui.CAP_ROUND })
             }
         }
         one_line(mut v, "value", value, 14.0, SEMIBOLD, white(s, 1.0), wide - 6.0)

@@ -25,6 +25,8 @@ pub enum Part {
     Fade
     /// What the lyrics are translated to.
     Tongue
+    /// The language of the app.
+    Speech
     /// ListenBrainz's token, Last.fm's keys, and the proxy's address.
     Token
     LastFm

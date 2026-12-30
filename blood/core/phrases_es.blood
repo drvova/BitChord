@@ -1,0 +1,787 @@
+/// The phrases of `phrases_en.blood`, line by line.
+namespace bitchord.phrases
+
+const ES: str = r#"
+
+
+Listas de reproducción
+Álbumes
+Artistas
+Suscripciones
+
+
+
+
+
+
+
+
+
+
+
+Se añadió {}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Addons
+
+
+Descargando
+
+
+
+
+
+
+Descargar
+
+
+
+
+Playing from {}
+
+
+
+ADDONS
+Desactivado
+Activado
+Añadir un complemento
+
+
+
+
+
+
+
+
+
+
+
+
+Añadir
+
+
+Nombre
+Cambiar nombre
+Quality
+
+
+Activar
+
+
+
+
+Quitar
+
+
+
+
+
+
+
+
+
+
+Minutos
+Artistas principales
+Canciones principales
+Álbumes principales
+
+
+
+
+Reloj
+Artista principal
+Canción principal
+
+
+Pasaste
+con música.
+
+no dejó de aparecer.
+En total,
+
+Esta vez,
+concentró tu atención.
+En conjunto,
+Tus géneros
+definieron tu sonido.
+Tus artistas principales
+El resto de tus canciones principales
+Álbumes en los que viviste
+Esta semana
+Todo el tiempo
+
+Tu
+Resumen anual
+ya está listo.
+
+
+Exploraste
+Álbumes diferentes
+
+Cuándo escuchas más
+
+Álbum principal
+Género principal
+
+Repasemos lo que escuchaste.
+Este año escuchaste durante
+
+Eso son
+de música.
+Tu día más intenso fue
+{} minutos de música en un día
+
+Cobrabas vida hacia las
+Tu sonido de este año
+Tu artista principal de este año fue…
+
+Y tu canción del año…
+
+Tu año, mes a mes
+Este año exploraste
+Tu {}
+Minutos escuchados
+MINUTOS ESCUCHADOS
+CANCIONES PRINCIPALES
+ARTISTAS PRINCIPALES
+ÁLBUMES PRINCIPALES
+GÉNEROS PRINCIPALES
+CALCULADO EN ESTE DISPOSITIVO CON BITCHORD
+
+
+BitChord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Diaria
+Semanal
+Mensual
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Nunca
+
+
+
+
+Desconectar
+
+
+
+Restaurar
+Restaurando…
+
+
+
+
+
+
+
+
+
+
+
+
+¿Desconectar Google Drive?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Canciones que te gustan
+
+
+
+
+Song will play next
+Agregó a la cola
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+DAC USB
+
+
+
+
+
+
+
+
+
+
+Portada animada
+Reproducir portada animada con datos móviles
+
+
+
+
+
+
+
+
+
+
+{} reproducciones
+
+
+
+
+
+
+No se pudo abrir ese enlace
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Cerrar
+Añadir a la lista
+
+
+
+Temporizador
+
+
+Traducir letra
+
+
+
+
+
+
+Fundido cruzado
+
+
+
+
+
+
+
+
+
+Eliminar
+Nueva lista
+
+
+
+
+Me gusta
+Reproducir después
+Agregar a la cola
+Quitar de la cola
+
+Quitar de esta playlist
+Iniciar radio
+Compartir
+
+Cambiar nombre de la playlist
+Cancelar
+
+
+
+
+
+
+
+
+
+Clave de API
+
+Proxy
+
+
+
+
+Contraseña
+Música en una carpeta compartida
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{} canciones
+
+
+
+Después de esta canción
+
+
+
+Ajustes
+
+
+Ecualizador
+
+
+
+
+
+
+Mezcla automática
+
+
+REPRODUCCIÓN
+
+Omitir silencios
+
+
+
+
+Con Wi-Fi
+
+Con datos móviles
+Descargar solo mediante Wi-Fi
+
+
+
+
+
+
+
+
+LYRICS
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+WebDAV
+SMB
+
+
+
+
+BITCHORD PARA WEAR OS
+Actualizar
+
+
+
+
+
+
+
+
+
+
+
+
+
+semana
+
+
+
+Álbum
+Sencillo
+Iniciar sesión
+
+Ecualizador
+Ajustes
+
+Miembro desde {}
+
+
+
+
+
+
+Escucha un poco más y BitChord convertirá tu historial en un Replay.
+
+
+
+Géneros principales
+
+
+Sueles escuchar más cerca de las {}
+
+Compartir mi Replay
+
+
+
+
+
+
+
+
+Guardar
+
+LISTA
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lyrics
+
+
+
+
+
+Compartir la letra
+Vídeo
+Imagen
+
+
+
+Biblioteca
+Inicio
+Explorar
+Radio
+
+
+
+
+
+
+Escuchar juntos
+
+Discord
+
+
+
+
+
+
+Iniciando sesión…
+Iniciar sesión
+Cerrar sesión
+Iniciar sesión en YouTube Music
+
+
+
+
+
+
+
+
+
+
+
+
+Importar
+Uniéndose…
+
+
+
+
+
+
+Tú
+
+Anfitrión
+
+
+
+
+
+
+Inicia una fiesta
+
+
+Unirse
+Servidor
+
+Buscar
+
+
+
+
+
+
+Volver
+
+Intentar de nuevo
+
+
+
+Artista desconocido
+
+Pausar
+Reproducir
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Audio output
+Cola
+
+This phone
+
+
+
+Jugando
+
+
+
+
+Aleatorio
+
+
+
+
+
+
+
+
+
+
+
+
+BANDS
+
+
+
+
+PRESET
+
+
+
+
+
+Vinculando…
+
+Vinculando…
+
+
+Instalado. Ya puedes desactivar de nuevo la depuración inalámbrica.
+Buscando tu reloj en la red Wi-Fi…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Instalar en tu reloj
+
+Código de vinculación
+
+Instalar
+Listo
+Ningún reloj conectado
+
+
+
+
+
+
+
+"#

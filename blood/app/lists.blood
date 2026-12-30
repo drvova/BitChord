@@ -166,7 +166,7 @@ priv fn match_tracks(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     for i in 0..s.import.jobs.len() {
         let j = s.import.jobs[i]
         if j.request == 0 {
-            let (url, body) = bitchord.catalog.search(bitchord.spotify.query(s.import.tracks[j.at]))
+            let (url, body) = bitchord.catalog.search(bitchord.spotify.query(s.import.tracks[j.at]), "")
             j.request = bitchord.net.Net.start(url, body, "")
             left.push(j)
             continue

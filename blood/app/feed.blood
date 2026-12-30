@@ -86,7 +86,7 @@ fn Feed.turn(mut f: Feed, who: bitchord.account.Session) needs { bitchord.audio.
     if f.rest > 0 { f.rest -= 1; return }
     if f.request == 0 {
         if f.url.is_empty() {
-            let me = if f.signed { who.clone() } else { bitchord.account.Session {} }
+            let me = if f.signed { who.clone() } else { bitchord.account.Session { tongue: who.tongue.clone() } }
             let (url, body) = bitchord.catalog.player(f.video, me)
             f.request = bitchord.net.Net.start(url, body, if f.signed { who.save() } else { "" })
             return

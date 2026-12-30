@@ -35,6 +35,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
         surface: ui.android.Surface.new<bitchord.app.Msg>(256, .Dark)
         phone: bitchord.app.Phone.new(MUSIC, SETTINGS)
     }
+    app.phone.state.hears(provide { bitchord.net.Worker } { bitchord.net.tongue() })
     app.phone.state.above = ABOVE
     app.phone.state.under = UNDER
     if provide { Device } { Device.is_tv() } { app.phone.on_tv() }

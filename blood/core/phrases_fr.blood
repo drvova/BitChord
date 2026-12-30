@@ -1,0 +1,787 @@
+/// The phrases of `phrases_en.blood`, line by line.
+namespace bitchord.phrases
+
+const FR: str = r#"
+
+
+Playlists
+Albums
+Artistes
+Abonnements
+
+
+
+
+
+
+
+
+
+
+
+{} ajoutée
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Addons
+
+
+Téléchargement
+
+
+
+
+
+
+Télécharger
+
+
+
+
+Playing from {}
+
+
+
+ADDONS
+Désactivé
+Activé
+Ajouter une extension
+
+
+
+
+
+
+
+
+
+
+
+
+Ajouter
+
+
+Nom
+Renommer
+Qualité
+
+
+Activer
+
+
+
+
+Retirer
+
+
+
+
+
+
+
+
+
+
+Minutes
+Meilleurs artistes
+Meilleures chansons
+Meilleurs albums
+
+
+
+
+Horloge
+Meilleur artiste
+Meilleure chanson
+
+
+Vous avez passé
+avec la musique.
+
+est revenu sans cesse.
+Au total,
+
+Cette fois,
+a retenu toute votre attention.
+Ensemble,
+Vos genres
+ont façonné votre style.
+Vos artistes préférés
+Le reste de vos titres préférés
+Les albums où vous avez vécu
+Cette semaine
+Depuis toujours
+
+Votre
+Replay
+est prêt.
+
+
+Vous avez exploré
+Albums différents
+
+Quand vous écoutez le plus
+
+Meilleur album
+Meilleur genre
+
+Revenons sur ce que vous avez écouté.
+Cette année, vous avez écouté pendant
+
+Soit
+de musique.
+Votre plus grosse journée a été le
+{} minutes de musique en une journée
+
+Vous vous animiez vers
+Votre son de l'année
+Votre artiste préféré de l'année était…
+
+Et votre titre de l'année…
+
+Votre année, mois par mois
+Cette année, vous avez exploré
+Votre {}
+Minutes écoutées
+MINUTES ÉCOUTÉES
+MEILLEURES CHANSONS
+MEILLEURS ARTISTES
+MEILLEURS ALBUMS
+MEILLEURS GENRES
+CALCULÉ SUR CET APPAREIL AVEC BITCHORD
+
+
+BitChord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Quotidienne
+Hebdo
+Mensuel
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Jamais
+
+
+
+
+Déconnecter
+
+
+
+Restaurer
+Restauration…
+
+
+
+
+
+
+
+
+
+
+
+
+Déconnecter Google Drive ?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Chansons aimées
+
+
+
+
+La chanson sera lue ensuite
+A ajouté à la file
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+DAC USB
+
+
+
+
+
+
+
+
+
+
+Pochette animée
+Lire la pochette animée avec les données mobiles
+
+
+
+
+
+
+
+
+
+
+{} écoutes
+
+
+
+
+
+
+Impossible d'ouvrir ce lien
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Fermer
+Ajouter à la playlist
+
+
+
+Minuteur de veille
+
+
+Traduire les paroles
+
+
+
+
+
+
+Fondu enchaîné
+
+
+
+
+
+
+
+
+
+Supprimer
+Nouvelle playlist
+
+
+
+
+J'aime
+Lire ensuite
+Ajouter à la file d'attente
+Retirer de la file d'attente
+
+Retirer de cette playlist
+Lancer la radio
+Partager
+
+Renommer la playlist
+Annuler
+
+
+
+
+
+
+
+
+
+Clé API
+
+Proxy
+
+
+
+
+Mot de passe
+La musique sur un partage réseau
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{} morceaux
+
+
+
+Après cette chanson
+
+
+
+Paramètres
+
+
+Égaliseur
+
+
+
+
+
+
+Automix
+
+
+LECTURE
+
+Ignorer les silences
+
+
+
+
+En Wi-Fi
+
+En données mobiles
+Télécharger uniquement en Wi-Fi
+
+
+
+
+
+
+
+
+LYRICS
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+WebDAV
+SMB
+
+
+
+
+BITCHORD POUR WEAR OS
+Mettre à jour
+
+
+
+
+
+
+
+
+
+
+
+
+
+semaine
+
+
+
+Album
+Single
+Se connecter
+
+Égaliseur
+Paramètres
+
+Membre depuis {}
+
+
+
+
+
+
+Écoutez encore un peu et BitChord transformera votre historique en Replay.
+
+
+
+Meilleurs genres
+
+
+Vous écoutez surtout vers {}
+
+Partager mon Replay
+
+
+
+
+
+
+
+
+Enregistrer
+
+LISTE
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lyrics
+
+
+
+
+
+Partager les paroles
+Vidéo
+Image
+
+
+
+Bibliothèque
+Accueil
+Explorer
+Radio
+
+
+
+
+
+
+Écouter ensemble
+
+Discord
+
+
+
+
+
+
+Connexion en cours…
+Se connecter
+Se déconnecter
+Se connecter à YouTube Music
+
+
+
+
+
+
+
+
+
+
+
+
+Importer
+Connexion…
+
+
+
+
+
+
+Vous
+
+Hôte
+
+
+
+
+
+
+Lancer une session
+
+
+Rejoindre
+Serveur
+
+Rechercher
+
+
+
+
+
+
+Retour
+
+Réessayer
+
+
+
+Artiste inconnu
+
+Pause
+Lecture
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Audio output
+File d'attente
+
+This phone
+
+
+
+Lecture
+
+
+
+
+Aléatoire
+
+
+
+
+
+
+
+
+
+
+
+
+BANDES
+
+
+
+
+PRÉRÉGLAGE
+
+
+
+
+
+Association…
+
+Association…
+
+
+Installé. Vous pouvez désactiver à nouveau le débogage sans fil.
+Recherche de votre montre sur le Wi-Fi…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Installer sur votre montre
+
+Code d'association
+
+Installer
+Terminé
+Aucune montre connectée
+
+
+
+
+
+
+
+"#

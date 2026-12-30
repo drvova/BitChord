@@ -1,0 +1,787 @@
+/// The phrases of `phrases_en.blood`, line by line.
+namespace bitchord.phrases
+
+const IT: str = r#"
+
+
+Playlist
+Album
+Artisti
+Iscrizioni
+
+
+
+
+
+
+
+
+
+
+
+{} aggiunto
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Addon
+
+
+Download in corso
+
+
+
+
+
+
+Download
+
+
+
+
+Playing from {}
+
+
+
+ADDON
+Disattivato
+Attivo
+Aggiungi un componente aggiuntivo
+
+
+
+
+
+
+
+
+
+
+
+
+Aggiungi
+
+
+Nome
+Rinomina
+Quality
+
+
+Attiva
+
+
+
+
+Rimuovi
+
+
+
+
+
+
+
+
+
+
+Minuti
+Artisti più ascoltati
+Brani più ascoltati
+Album più ascoltati
+
+
+
+
+Orologio
+Artista più ascoltato
+Brano più ascoltato
+
+
+Hai passato
+con la musica.
+
+è tornato più e più volte.
+In totale,
+
+Questa volta,
+ha catturato la tua attenzione.
+Insieme,
+I tuoi generi
+hanno definito il tuo stile.
+I tuoi artisti preferiti
+Gli altri tuoi brani preferiti
+Gli album in cui hai vissuto
+Questa settimana
+Sempre
+
+Il tuo
+Replay
+è pronto.
+
+
+Hai esplorato
+Album diversi
+
+Quando ascolti di più
+
+Album più ascoltato
+Genere più ascoltato
+
+Ripercorriamo quello che hai ascoltato.
+Quest'anno hai ascoltato per
+
+Cioè
+di musica.
+Il tuo giorno più intenso è stato
+{} minuti di musica in un giorno
+
+Ti accendevi verso le
+Il tuo sound di quest'anno
+Il tuo artista preferito di quest'anno è stato…
+
+E il tuo brano dell'anno…
+
+Il tuo anno, mese per mese
+Quest'anno hai esplorato
+Il tuo {}
+Minuti ascoltati
+MINUTI ASCOLTATI
+BRANI PIÙ ASCOLTATI
+ARTISTI PIÙ ASCOLTATI
+ALBUM PIÙ ASCOLTATI
+GENERI PIÙ ASCOLTATI
+CONTEGGIATO SU QUESTO DISPOSITIVO CON BITCHORD
+
+
+BitChord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Giornaliero
+Settimanale
+Mensile
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Mai
+
+
+
+
+Disconnetti
+
+
+
+Ripristina
+Ripristino…
+
+
+
+
+
+
+
+
+
+
+
+
+Scollegare Google Drive?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Brani che ti piacciono
+
+
+
+
+Song will play next
+Ha aggiunto alla coda
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+DAC USB
+
+
+
+
+
+
+
+
+
+
+Copertina animata
+Riproduci copertina animata con dati mobili
+
+
+
+
+
+
+
+
+
+
+{} riproduzioni
+
+
+
+
+
+
+Impossibile aprire quel link
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Chiudi
+Aggiungi alla playlist
+
+
+
+Timer di spegnimento
+
+
+Traduci testo
+
+
+
+
+
+
+Dissolvenza incrociata
+
+
+
+
+
+
+
+
+
+Elimina
+Nuova playlist
+
+
+
+
+Mi piace
+Riproduci dopo
+Aggiungi alla coda
+Rimuovi dalla coda
+
+Rimuovi da questa playlist
+Avvia radio
+Condividi
+
+Rinomina playlist
+Annulla
+
+
+
+
+
+
+
+
+
+Chiave API
+
+Proxy
+
+
+
+
+Password
+Musica su una condivisione di rete
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{} brani
+
+
+
+Dopo questo brano
+
+
+
+Impostazioni
+
+
+Equalizzatore
+
+
+
+
+
+
+Automix
+
+
+RIPRODUZIONE
+
+Salta i silenzi
+
+
+
+
+Via Wi-Fi
+
+Con dati mobili
+Scarica solo via Wi-Fi
+
+
+
+
+
+
+
+
+LYRICS
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+WebDAV
+SMB
+
+
+
+
+BITCHORD PER WEAR OS
+Aggiorna
+
+
+
+
+
+
+
+
+
+
+
+
+
+settimana
+
+
+
+Album
+Singolo
+Accedi
+
+Equalizzatore
+Impostazioni
+
+Membro da {}
+
+
+
+
+
+
+Ascolta ancora un po' e BitChord trasformerà la tua cronologia in un Replay.
+
+
+
+Generi più ascoltati
+
+
+Ascolti soprattutto verso le {}
+
+Condividi il mio Replay
+
+
+
+
+
+
+
+
+Salva
+
+ELENCO
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lyrics
+
+
+
+
+
+Condividi il testo
+Video
+Immagine
+
+
+
+Libreria
+Home
+Esplora
+Radio
+
+
+
+
+
+
+Ascoltare insieme
+
+Discord
+
+
+
+
+
+
+Accesso in corso…
+Accedi
+Esci
+Accedi a YouTube Music
+
+
+
+
+
+
+
+
+
+
+
+
+Importa
+Accesso…
+
+
+
+
+
+
+Tu
+
+Host
+
+
+
+
+
+
+Avvia un party
+
+
+Entra
+Server
+
+Cerca
+
+
+
+
+
+
+Indietro
+
+Riprova
+
+
+
+Artista sconosciuto
+
+Pausa
+Riproduci
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Audio output
+Coda
+
+This phone
+
+
+
+In riproduzione
+
+
+
+
+Casuale
+
+
+
+
+
+
+
+
+
+
+
+
+BANDS
+
+
+
+
+PRESET
+
+
+
+
+
+Associazione in corso…
+
+Associazione in corso…
+
+
+Installato. Puoi disattivare di nuovo il Debug wireless.
+Ricerca del tuo orologio sul Wi-Fi…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Installa sul tuo orologio
+
+Codice di associazione
+
+Installa
+Fatto
+Nessun orologio connesso
+
+
+
+
+
+
+
+"#

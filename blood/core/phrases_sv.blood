@@ -1,0 +1,787 @@
+/// The phrases of `phrases_en.blood`, line by line.
+namespace bitchord.phrases
+
+const SV: str = r#"
+
+
+Spellistor
+Album
+Artister
+Prenumerationer
+
+
+
+
+
+
+
+
+
+
+
+Lade till {}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Tillägg
+
+
+Laddar ner
+
+
+
+
+
+
+Ladda ner
+
+
+Från {}
+
+Spelar från {}
+
+
+
+TILLÄGG
+Av
+På
+Lägg till ett tillägg
+
+
+
+
+
+
+
+
+
+
+
+
+Lägg till
+
+
+Namn
+Byt namn
+Kvalitet
+
+
+Slå på
+
+
+
+
+Ta bort
+
+
+
+
+
+
+
+
+
+
+Minuter
+Toppartister
+Topplåtar
+Toppalbum
+
+
+
+
+Klocka
+Toppartist
+Topplåt
+
+
+Du tillbringade
+med musik.
+
+kom tillbaka gång på gång.
+Totalt
+
+Den här gången
+höll din uppmärksamhet.
+Tillsammans
+Dina genrer
+formade ditt sound.
+Dina toppartister
+Resten av dina topplåtar
+Album du levde i
+Den här veckan
+All tid
+
+Din
+Replay
+är klar.
+
+
+Du utforskade
+Olika album
+
+När du lyssnar mest
+
+Toppalbum
+Toppgenre
+
+Låt oss se tillbaka på vad du har spelat.
+I år lyssnade du i
+
+Det är
+musik.
+Din största dag var
+{} minuter musik på en dag
+
+Du vaknade till liv runt
+Ditt sound i år
+Din toppartist i år var…
+
+Och din årets låt…
+
+Ditt år, månad för månad
+I år utforskade du
+Ditt {}
+Minuter lyssnade
+MINUTER LYSSNADE
+TOPPLÅTAR
+TOPPARTISTER
+TOPPALBUM
+TOPPGENRER
+RÄKNAT PÅ DEN HÄR ENHETEN MED BITCHORD
+
+
+BitChord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Dagligen
+Veckovis
+Månadsvis
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Aldrig
+
+
+
+
+Koppla från
+
+
+
+Återställ
+Återställer…
+
+
+
+
+
+
+
+
+
+
+
+
+Koppla från Google Drive?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Gillade låtar
+
+
+
+
+Låten spelas härnäst
+Lade till i kön
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+USB-DAC
+
+
+
+
+
+
+
+
+
+
+Animerat omslag
+Spela animerat omslag över mobilnät
+
+
+
+
+
+
+
+
+
+
+{} uppspelningar
+
+
+
+
+
+
+Kunde inte öppna den länken
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Stäng
+Lägg till i spellista
+
+
+
+Sömntimer
+
+
+Översätt låttext
+
+
+
+
+
+
+Övertoning
+
+
+
+
+
+
+
+
+
+Radera
+Ny spellista
+
+
+
+
+Gilla
+Spela nästa
+Lägg till i kö
+Ta bort från kön
+
+Ta bort från den här spellistan
+Starta radio
+Dela
+
+Byt namn på spellista
+Avbryt
+
+
+
+
+
+
+
+
+
+API-nyckel
+
+Proxy
+
+
+
+
+Lösenord
+Musik på en fildelning
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Ansluter…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{} låtar
+
+
+
+Efter den här låten
+
+
+
+Inställningar
+
+
+Equalizer
+
+
+
+
+
+
+AutoMix
+
+
+UPPSPELNING
+
+Hoppa över tystnad
+
+
+
+
+På Wi-Fi
+
+På mobildata
+Ladda ner endast via Wi-Fi
+
+
+
+
+
+
+
+
+LÅTTEXT
+
+
+
+
+
+Ansluter…
+
+
+
+
+
+
+
+
+WebDAV
+SMB
+
+
+
+
+BITCHORD FÖR WEAR OS
+Uppdatera
+
+
+
+
+
+
+
+
+
+
+
+
+
+vecka
+
+
+
+Album
+Singel
+Logga in
+
+Equalizer
+Inställningar
+
+Medlem sedan {}
+
+
+
+
+
+
+Lyssna lite mer så förvandlar BitChord din historik till en Replay.
+
+
+
+Toppgenrer
+
+
+Du lyssnar mest runt {}
+
+Dela min Replay
+
+
+
+
+
+
+
+
+Spara
+
+LISTA
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Låttext
+
+
+
+
+
+Dela text
+Video
+Bild
+
+
+
+Bibliotek
+Hemma
+Utforska
+Radio
+
+
+
+
+
+
+Lyssna tillsammans
+
+Discord
+
+
+
+
+
+
+Loggar in…
+Logga in
+Logga ut
+Logga in på YouTube Music
+
+
+
+
+
+
+
+
+
+
+
+
+Importera
+Går med…
+
+
+
+
+
+
+Du
+
+Värd
+
+
+
+
+
+
+Starta en fest
+
+
+Gå med
+Server
+
+Sök
+
+
+
+
+
+
+Tillbaka
+
+Försök igen
+
+
+
+Okänd artist
+
+Pausa
+Spela
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Ljudutgång
+Kö
+
+Den här telefonen
+
+
+
+Spelar
+Spela upp i klockans högtalare eller hörlurar
+
+
+
+Blanda
+Upprepa
+
+
+
+
+Fortsätt spela
+
+
+
+
+
+
+BAND
+
+
+
+
+FÖRINSTÄLLNING
+
+
+
+
+
+Parkopplar…
+
+Parkopplar…
+
+
+Installerad. Du kan stänga av Trådlös felsökning igen.
+Letar efter din klocka på Wi-Fi…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Installera på din klocka
+
+Parkopplingskod
+
+Installera
+Klar
+Ingen klocka ansluten
+
+
+
+
+
+
+
+"#

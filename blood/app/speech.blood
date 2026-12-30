@@ -1,0 +1,33 @@
+/// The language of the app: which one, and what it calls things. `AppLanguageDialog.kt`.
+namespace bitchord.app
+
+/// `text` in the app's language. Only for what the app says itself, not for names of songs and lists.
+fn State.tr(s: State, text: str) -> str { if s.lexicon.tag == "en" { text.clone() } else { s.lexicon.say(text) } }
+
+/// Takes the language that was chosen, or else the system's. Pages from YouTube Music come in it from then on.
+fn attune(mut s: State) {
+    let tag: str = if s.speech.is_empty() { bitchord.phrases.tag(s.native) } else { s.speech }
+    if s.lexicon.tag != tag { s.lexicon = bitchord.phrases.load(tag) }
+    s.who.tongue = if tag == "en" { "" } else if tag == "he" { "iw" } else { tag }
+}
+
+/// The system's language, from the shell: "de-AT", "zh_TW.UTF-8".
+pub fn State.hears(mut s: State, raw: str) {
+    if s.native == raw { return }
+    s.native = raw.clone()
+    attune(mut s)
+}
+
+/// Another one, or "" for the system's. What is on show from YouTube Music was in the old one.
+fn choose_speech(mut s: State, tag: str) needs { std.sys.Fs } {
+    let was = s.lexicon.tag.clone()
+    s.speech = tag.clone()
+    attune(mut s)
+    if s.lexicon.tag != was { anew_pages(mut s) }
+    keep(s)
+}
+
+fn State.speech_name(s: State) -> str { if s.speech.is_empty() { "System" } else { bitchord.phrases.name(s.speech) } }
+
+/// The tag of the language in use.
+pub fn State.spoken(s: State) -> str { s.lexicon.tag.clone() }

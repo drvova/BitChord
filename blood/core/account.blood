@@ -13,6 +13,8 @@ pub struct Session {
     /// Which of the cookie's accounts.
     pub index: str = "0"
     pub visitor: str = ""
+    /// The language that pages are asked for in, "" for English. It isn't kept with the rest.
+    pub tongue: str = ""
 }
 
 pub fn Session.on(s: Session) -> bool { !s.cookie.is_empty() }

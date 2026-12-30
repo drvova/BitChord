@@ -121,7 +121,7 @@ fn qr_code(s: State, mut v: ui.View<Msg>, text: str, side: f32) {
     let inner = cell * code.side.to_f32()
     let paper = v.style(ui.Style { bg: .Some(ui.Color.srgb(255, 255, 255, 1.0)), radius: 16.0 })
     v.col("qr", ui.Box { w: .Fixed { pt: inner + 28.0 }, h: .Fixed { pt: inner + 28.0 }, align: .Center, justify: .Center, style: paper }) { mut v =>
-        v.describe_label("The invitation as a QR code")
+        v.describe_label(s.tr("The invitation as a QR code"))
         // A canvas takes 256 strokes.
         let from: u64 = 0
         while from < code.side {

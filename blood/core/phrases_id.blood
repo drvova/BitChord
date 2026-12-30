@@ -1,0 +1,787 @@
+/// The phrases of `phrases_en.blood`, line by line.
+namespace bitchord.phrases
+
+const ID: str = r#"
+
+
+Playlist
+Album
+Artis
+Langganan
+
+
+
+
+
+
+
+
+
+
+
+{} ditambahkan
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Addon
+
+
+Mengunduh
+
+
+
+
+
+
+Unduh
+
+
+
+
+Playing from {}
+
+
+
+ADDON
+Nonaktif
+Aktif
+Tambah addon
+
+
+
+
+
+
+
+
+
+
+
+
+Tambahkan
+
+
+Nama
+Ganti nama
+Quality
+
+
+Aktifkan
+
+
+
+
+Hapus
+
+
+
+
+
+
+
+
+
+
+Menit
+Artis teratas
+Lagu teratas
+Album teratas
+
+
+
+
+Jam
+Artis teratas
+Lagu teratas
+
+
+Anda menghabiskan
+bersama musik.
+
+terus Anda dengarkan.
+Secara keseluruhan,
+
+Kali ini,
+menyita perhatian Anda.
+Bersama-sama,
+Genre Anda
+membentuk selera musik Anda.
+Artis teratasmu
+Lagu teratasmu lainnya
+Album yang kamu tinggali
+Minggu ini
+Sepanjang waktu
+
+Replay
+Replay
+Anda sudah siap.
+
+
+Anda menjelajahi
+Album yang berbeda
+
+Saat Anda paling banyak mendengarkan
+
+Album teratas
+Genre teratas
+
+Mari lihat kembali apa yang kamu putar.
+Tahun ini kamu mendengarkan selama
+
+Itu sama dengan
+musik.
+Hari tersibukmu adalah
+{} menit musik dalam sehari
+
+Kamu paling bersemangat sekitar
+Suaramu tahun ini
+Artis teratasmu tahun ini adalah…
+
+Dan lagu tahun inimu…
+
+Tahunmu, bulan demi bulan
+Tahun ini kamu menjelajahi
+{} kamu
+Menit yang didengarkan
+MENIT YANG DIDENGARKAN
+LAGU TERATAS
+ARTIS TERATAS
+ALBUM TERATAS
+GENRE TERATAS
+DIHITUNG DI PERANGKAT INI DENGAN BITCHORD
+
+
+BitChord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Harian
+Mingguan
+Bulanan
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Belum pernah
+
+
+
+
+Putuskan
+
+
+
+Pulihkan
+Memulihkan…
+
+
+
+
+
+
+
+
+
+
+
+
+Putuskan Google Drive?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lagu yang disukai
+
+
+
+
+Song will play next
+Menambahkan ke antrean
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+DAC USB
+
+
+
+
+
+
+
+
+
+
+Sampul animasi
+Putar sampul animasi lewat data seluler
+
+
+
+
+
+
+
+
+
+
+{} diputar
+
+
+
+
+
+
+Tidak dapat membuka tautan itu
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Tutup
+Tambahkan ke playlist
+
+
+
+Timer tidur
+
+
+Terjemahkan lirik
+
+
+
+
+
+
+Crossfade
+
+
+
+
+
+
+
+
+
+Hapus
+Playlist baru
+
+
+
+
+Suka
+Putar berikutnya
+Tambahkan ke antrean
+Hapus dari antrean
+
+Hapus dari playlist ini
+Mulai radio
+Bagikan
+
+Ganti nama playlist
+Batal
+
+
+
+
+
+
+
+
+
+Kunci API
+
+Proksi
+
+
+
+
+Kata sandi
+Musik di folder berbagi
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{} lagu
+
+
+
+Setelah lagu ini
+
+
+
+Pengaturan
+
+
+Equalizer
+
+
+
+
+
+
+Automix
+
+
+PEMUTARAN
+
+Lewati keheningan
+
+
+
+
+Saat Wi-Fi
+
+Saat data seluler
+Unduh hanya lewat Wi-Fi
+
+
+
+
+
+
+
+
+LYRICS
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+WebDAV
+SMB
+
+
+
+
+BITCHORD UNTUK WEAR OS
+Perbarui
+
+
+
+
+
+
+
+
+
+
+
+
+
+minggu
+
+
+
+Album
+Single
+Masuk
+
+Equalizer
+Pengaturan
+
+Anggota sejak {}
+
+
+
+
+
+
+Dengarkan sedikit lebih banyak dan BitChord akan mengubah riwayat Anda menjadi Replay.
+
+
+
+Genre teratas
+
+
+Anda paling banyak mendengarkan sekitar {}
+
+Bagikan Replay saya
+
+
+
+
+
+
+
+
+Simpan
+
+DAFTAR
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lyrics
+
+
+
+
+
+Bagikan lirik
+Video
+Gambar
+
+
+
+Perpustakaan
+Beranda
+Jelajahi
+Radio
+
+
+
+
+
+
+Dengar bersama
+
+Discord
+
+
+
+
+
+
+Sedang masuk…
+Masuk
+Keluar
+Masuk ke YouTube Music
+
+
+
+
+
+
+
+
+
+
+
+
+Impor
+Bergabung…
+
+
+
+
+
+
+Kamu
+
+Tuan rumah
+
+
+
+
+
+
+Mulai pesta
+
+
+Ikut
+Server
+
+Cari
+
+
+
+
+
+
+Kembali
+
+Coba Lagi
+
+
+
+Artis tidak dikenal
+
+Jeda
+Putar
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Audio output
+Antrean
+
+This phone
+
+
+
+Bermain
+
+
+
+
+Acak
+
+
+
+
+
+
+
+
+
+
+
+
+BANDS
+
+
+
+
+PRESET
+
+
+
+
+
+Memasangkan…
+
+Memasangkan…
+
+
+Terpasang. Anda dapat mematikan Debugging nirkabel lagi.
+Mencari jam tangan Anda di Wi-Fi…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Pasang di jam tangan Anda
+
+Kode pemasangan
+
+Pasang
+Selesai
+Tidak ada jam tangan yang terhubung
+
+
+
+
+
+
+
+"#

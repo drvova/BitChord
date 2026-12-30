@@ -27,7 +27,7 @@ fn beside(s: State, name: str) -> str { if s.settings.is_empty() { "" } else { s
 
 /// Takes up the sign-in kept from last time.
 fn State.remember(mut s: State) needs { std.sys.Fs } {
-    if bitchord.account.read(read(beside(s, "account"))) is .Some(who) { s.who = who.clone() }
+    if bitchord.account.read(read(beside(s, "account"))) is .Some(who) { s.who = who.clone(); attune(mut s) }
 }
 
 fn sign_in(mut s: State) needs { bitchord.net.Net } {
@@ -53,8 +53,13 @@ fn sign_out(mut s: State) needs { std.sys.Fs } {
 /// Another account sees other pages.
 priv fn take_up(mut s: State, who: bitchord.account.Session) {
     s.who = who.clone()
+    attune(mut s)
     forget_edits(mut s)
     close_menu(mut s)
+    anew_pages(mut s)
+}
+/// Asks for every page again.
+fn anew_pages(mut s: State) {
     s.online.leave()
     let gone = [s.online.home.request, s.online.radio.request]
     for id in gone { if id != 0 { s.online.dropped.push(id) } }

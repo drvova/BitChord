@@ -10,10 +10,10 @@ priv fn season(s: State, mut v: ui.View<Msg>, width: f32) {
         let look = v.style(ui.Style { radius: 18.0, gradient: .Some(ui.Gradient { from: ui.Color.srgb(250, 45, 72, 1.0), to: ui.Color.srgb(126, 44, 200, 1.0) }), hover_bg: .Some(ui.Color.srgb(255, 70, 94, 1.0)), pressed_bg: .Some(ui.Color.srgb(220, 36, 62, 1.0)) })
         v.row("card", ui.Box { h: .Fixed { pt: 76.0 }, gap: 14.0, align: .Center, style: look, pad: sides(18.0, 0.0) }) { mut v =>
             v.on_click(.Story { to: .Tell { year: true } })
-            v.describe_label("Your ${s.story.season} in BitChord")
+            v.describe_label(s.tr("Your ${s.story.season} in BitChord"))
             v.col("text", ui.Box { gap: 2.0 }) { mut v =>
-                words(mut v, "title", "Your ${s.story.season} in BitChord", 19.0, HEAVY, ui.Color.srgb(255, 255, 255, 1.0))
-                words(mut v, "line", "The songs, artists and days that made it", 13.5, MEDIUM, ui.Color.srgb(255, 255, 255, 0.8))
+                words(mut v, "title", s.tr("Your ${s.story.season} in BitChord"), 19.0, HEAVY, ui.Color.srgb(255, 255, 255, 1.0))
+                words(mut v, "line", s.tr("The songs, artists and days that made it"), 13.5, MEDIUM, ui.Color.srgb(255, 255, 255, 0.8))
             }
         }
     }
@@ -36,8 +36,8 @@ priv fn replay(s: State, mut v: ui.View<Msg>, width: f32) {
     }
     if r.sum.empty() {
         v.col("empty", ui.Box { gap: 8.0, align: .Center, pad: sides(30.0, 70.0) }) { mut v =>
-            words(mut v, "title", if r.span == .All { "Your Replay starts here" } else { "Nothing here yet" }, 21.0, BOLD, white(s, 1.0))
-            words(mut v, "line", if s.keeps { "Listen a little more and BitChord will turn your history into a Replay." } else { "Turn on \"Remember what I play\" in the settings, and BitChord will turn it into a Replay." }, 15.0, REGULAR, muted(s))
+            words(mut v, "title", s.tr(if r.span == .All { "Your Replay starts here" } else { "Nothing here yet" }), 21.0, BOLD, white(s, 1.0))
+            words(mut v, "line", s.tr(if s.keeps { "Listen a little more and BitChord will turn your history into a Replay." } else { "Turn on \"Remember what I play\" in the settings, and BitChord will turn it into a Replay." }), 15.0, REGULAR, muted(s))
         }
         return
     }
@@ -52,7 +52,7 @@ priv fn replay(s: State, mut v: ui.View<Msg>, width: f32) {
     chart(s, mut v, "artists", "Top artists", r.sum.artists, r.looks.artists, true, width)
     chart(s, mut v, "albums", "Top albums", r.sum.albums, r.looks.albums, false, width)
     chart(s, mut v, "genres", "Top genres", r.sum.genres, [], false, width)
-    if r.sum.genres.len() == 0 && r.genres && r.request != 0 { v.col("asking", ui.Box { pad: sides(GUTTER, 10.0) }) { mut v => words(mut v, "text", "Looking up your artists' genres…", 14.0, REGULAR, muted(s)) } }
+    if r.sum.genres.len() == 0 && r.genres && r.request != 0 { v.col("asking", ui.Box { pad: sides(GUTTER, 10.0) }) { mut v => words(mut v, "text", s.tr("Looking up your artists' genres…"), 14.0, REGULAR, muted(s)) } }
     section(s, mut v, "shape", "Listening shape")
     v.col("habits", ui.Box { gap: 10.0, pad: sides(GUTTER, 0.0) }) { mut v =>
         v.row("tiles", ui.Box { gap: 10.0 }) { mut v =>
@@ -64,12 +64,12 @@ priv fn replay(s: State, mut v: ui.View<Msg>, width: f32) {
             }
         }
         let tile = v.style(ui.Style { radius: 14.0, bg: .Some(raised(s)) })
-        if r.sum.peak() is .Some(h) { v.col("peak", ui.Box { style: tile, pad: sides(16.0, 14.0) }) { mut v => words(mut v, "text", "You listen most around ${bitchord.replay.hour(h).lower()}", 15.0, MEDIUM, white(s, 0.9)) } }
-        if r.sum.busiest() is .Some((day, ms)) { v.col("day", ui.Box { style: tile, pad: sides(16.0, 14.0) }) { mut v => words(mut v, "text", "Your biggest day was ${bitchord.replay.day(day)}, with ${bitchord.replay.heard(ms)}", 15.0, MEDIUM, white(s, 0.9)) } }
+        if r.sum.peak() is .Some(h) { v.col("peak", ui.Box { style: tile, pad: sides(16.0, 14.0) }) { mut v => words(mut v, "text", s.tr("You listen most around ${bitchord.replay.hour(h).lower()}"), 15.0, MEDIUM, white(s, 0.9)) } }
+        if r.sum.busiest() is .Some((day, ms)) { v.col("day", ui.Box { style: tile, pad: sides(16.0, 14.0) }) { mut v => words(mut v, "text", s.tr("Your biggest day was ${bitchord.replay.day(day)}, with ${bitchord.replay.heard(ms)}"), 15.0, MEDIUM, white(s, 0.9)) } }
         gap(mut v, "a", 4.0)
         wide_pill(s, mut v, "share", "Share my Replay", room, .Share, .Story { to: .Share { whole: true } })
         switch_row(s, mut v, "genres", "Look up genres", .RowTune, r.genres, .Story { to: .Genres })
-        words(mut v, "note", "Counted on this device. Genres are asked of MusicBrainz, which is told an artist's name and nothing else.", 12.5, REGULAR, muted(s))
+        words(mut v, "note", s.tr("Counted on this device. Genres are asked of MusicBrainz, which is told an artist's name and nothing else."), 12.5, REGULAR, muted(s))
     }
 }
 /// The large card with the minutes: `ReplayHeroCard`.
@@ -78,16 +78,16 @@ priv fn front(s: State, mut v: ui.View<Msg>, w: f32) {
     let look = v.style(ui.Style { radius: 22.0, clip_children: true, bg: .Some(ui.Color.srgb(60, 40, 90, 1.0)) })
     v.stack("front", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: look }) { mut v =>
         v.on_click(.Story { to: .Tell { year: false } })
-        v.describe_label("${bitchord.replay.grouped(s.story.sum.ms / 60000)} minutes listened. Plays the story")
+        v.describe_label(s.tr("${bitchord.replay.grouped(s.story.sum.ms / 60000)} minutes listened. Plays the story"))
         if !s.story.front.is_none() { v.image_styled("colours", ui.Size { w, h }, s.story.front, v.style(ui.Style { radius: 22.0 })) }
         v.col("text", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, justify: .SpaceBetween, pad: sides(20.0, 18.0) }) { mut v =>
             v.row("head", ui.Box { justify: .SpaceBetween }) { mut v =>
                 words(mut v, "label", s.story.label, 15.0, BOLD, ui.Color.srgb(255, 255, 255, 1.0))
-                words(mut v, "since", if s.story.since.is_empty() { "" } else { "SINCE ${s.story.since}" }, 12.0, SEMIBOLD, ui.Color.srgb(255, 255, 255, 0.6))
+                words(mut v, "since", s.tr(if s.story.since.is_empty() { "" } else { "SINCE ${s.story.since}" }), 12.0, SEMIBOLD, ui.Color.srgb(255, 255, 255, 0.6))
             }
             v.col("sum", ui.Box { gap: 0.0 }) { mut v =>
                 words(mut v, "minutes", bitchord.replay.grouped(s.story.sum.ms / 60000), 50.0, HEAVY, ui.Color.srgb(255, 255, 255, 1.0))
-                words(mut v, "what", "minutes listened · ${bitchord.replay.count(s.story.sum.plays, "play", "plays")}", 15.0, SEMIBOLD, ui.Color.srgb(255, 255, 255, 0.8))
+                words(mut v, "what", s.tr("minutes listened · ${bitchord.replay.count(s.story.sum.plays, "play", "plays")}"), 15.0, SEMIBOLD, ui.Color.srgb(255, 255, 255, 0.8))
             }
         }
     }
@@ -118,7 +118,7 @@ priv fn chart(s: State, mut v: ui.View<Msg>, key: str, title: str, all: Vec<bitc
                 v.col("text", ui.Box { w: .Fixed { pt: room }, gap: 2.0 }) { mut v =>
                     one_line(mut v, "title", if named { bitchord.replay.titled(r.title) } else { r.title }, 16.0, MEDIUM, white(s, 1.0), room)
                     let much = "${bitchord.replay.heard(r.ms)} · ${bitchord.replay.count(r.plays, "play", "plays")}"
-                    if !named { one_line(mut v, "under", if r.under.is_empty() { much } else { "${r.under} · $much" }, 13.0, REGULAR, muted(s), room) }
+                    if !named { one_line(mut v, "under", s.tr(if r.under.is_empty() { much } else { "${r.under} · $much" }), 13.0, REGULAR, muted(s), room) }
                 }
             }
         }
@@ -144,7 +144,7 @@ priv fn story(s: State, mut v: ui.View<Msg>, width: f32, height: f32) {
         let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
         v.row("touch", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, style: clear }) { mut v =>
             v.on_click(.Nothing)
-            v.describe_label("${r.cards[r.at].name()}, ${r.at + 1} of ${r.cards.len()}")
+            v.describe_label(s.tr("${r.cards[r.at].name()}, ${r.at + 1} of ${r.cards.len()}"))
             v.on_drag { ev =>
                 let does: Contact = match ev.kind { .Start => .Down, .Move => .Move, .End => .Up, .Cancel => .Lost }
                 .Some(.Story { to: .Finger { touch: Touch { does, x: ev.x, y: ev.y, dx: ev.dx, dy: ev.dy }, width } })
@@ -161,7 +161,7 @@ priv fn story(s: State, mut v: ui.View<Msg>, width: f32, height: f32) {
                 v.row_ix(i, ui.Box { w: .Fixed { pt: each }, h: .Fixed { pt: 2.5 }, style: track }) { mut v => if much > 0.0 { v.rect("done", ui.Box { w: .Fixed { pt: std.f32.max(each * much, 2.5) }, h: .Fixed { pt: 2.5 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(ui.Color.srgb(255, 255, 255, 1.0)) }) }) } }
             } }
             v.row("head", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, justify: .SpaceBetween }) { mut v =>
-                words(mut v, "label", if r.label.len() == 4 { "Replay ${r.label[2..4]}" } else { "Replay · ${r.label}" }, 15.0, BOLD, ui.Color.srgb(255, 255, 255, 1.0))
+                words(mut v, "label", s.tr(if r.label.len() == 4 { "Replay ${r.label[2..4]}" } else { "Replay · ${r.label}" }), 15.0, BOLD, ui.Color.srgb(255, 255, 255, 1.0))
                 on_colour(s, mut v, "close", "Close", 34.0, .Story { to: .Close }) { mut v =>
                     v.canvas_static("cross", ui.Size { w: 12.0, h: 12.0 }) { mut c =>
                         let pen = ui.canvas.StrokeStyle { width: 2.0, ink: ui.Color.srgb(255, 255, 255, 1.0), caps: ui.CAP_ROUND }
@@ -197,13 +197,13 @@ priv fn share_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
         v.key(.Escape, ui.Mods {}, .Story { to: .Unshare })
         let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
         v.button_box("away", "", .Fill, .Fill, clear, .Story { to: .Unshare })
-        v.describe_label("Close")
+        v.describe_label(s.tr("Close"))
         v.col("foot", ui.Box { h: .Fill, align: .Center, justify: .End }) { mut v =>
             let width = std.num.min(full, 640.0)
             let drawer = v.style(ui.Style { bg: .Some(raised(s)), radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }) })
             v.col("drawer", ui.Box { w: .Fixed { pt: width }, gap: 14.0, align: .Center, style: drawer, pad: ui.Insets { left: 20.0, top: 18.0, right: 20.0, bottom: 22.0 + s.under, specified: true } }) { mut v =>
                 v.on_click(.Nothing)
-                words(mut v, "title", if s.story.whole { "Share my Replay" } else { "Share this card" }, 20.0, SEMIBOLD, white(s, 1.0))
+                words(mut v, "title", s.tr(if s.story.whole { "Share my Replay" } else { "Share this card" }), 20.0, SEMIBOLD, white(s, 1.0))
                 let w = std.f32.min(full * 0.52, std.f32.min(230.0, (v.height() - 240.0) * 9.0 / 16.0))
                 let edge = v.style(ui.Style { radius: 18.0, bg: .Some(white(s, 0.08)), clip_children: true })
                 v.stack("preview", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: w * 16.0 / 9.0 }, style: edge }) { mut v =>

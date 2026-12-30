@@ -1,0 +1,181 @@
+/// What the app says, in other languages. `phrases_en.blood` has every phrase, one on a line, with `{}` for what is put
+/// into it, and the other files have the same lines in theirs. An empty line isn't translated yet and stays English.
+namespace bitchord.phrases
+
+/// The languages of the Kotlin app: the tag that settings and YouTube Music know, and its own name.
+pub const TONGUES: [(str, str); 20] = [
+    ("en", "English"), ("es", "Español"), ("fr", "Français"), ("de", "Deutsch"), ("pl", "Polski"), ("pt", "Português"), ("id", "Bahasa Indonesia")
+    ("hi", "हिन्दी"), ("ja", "日本語"), ("ru", "Русский"), ("zh-CN", "简体中文"), ("zh-TW", "繁體中文"), ("he", "עברית"), ("it", "Italiano")
+    ("tr", "Türkçe"), ("th", "ไทย"), ("vi", "Tiếng Việt"), ("ko", "한국어"), ("sv", "Svenska"), ("fa", "فارسی")
+]
+
+priv fn lines_of(tag: str) -> str {
+    match tag {
+        "es" => ES
+        "fr" => FR
+        "de" => DE
+        "pl" => PL
+        "pt" => PT
+        "id" => ID
+        "hi" => HI
+        "ja" => JA
+        "ru" => RU
+        "zh-CN" => ZH_CN
+        "zh-TW" => ZH_TW
+        "he" => HE
+        "it" => IT
+        "tr" => TR
+        "th" => TH
+        "vi" => VI
+        "ko" => KO
+        "sv" => SV
+        "fa" => FA
+        _ => ""
+    }
+}
+
+/// The tag of the language that a system calls `raw`, like `de_AT.UTF-8`, or "en" for one that isn't here. `LocaleTags.kt`.
+pub fn tag(raw: str) -> str {
+    let low = raw.lower().replace("_", "-")
+    if low.starts_with("zh") {
+        for x in ["hant", "tw", "hk", "mo"] { if low.contains(x) && !low.contains("hans") { return "zh-TW" } }
+        return "zh-CN"
+    }
+    let base = low.split("-")[0].split(".")[0].clone()
+    let base: str = if base == "iw" { "he" } else if base == "in" { "id" } else { base }
+    for t in TONGUES { if t.0 == base { return base } }
+    "en"
+}
+/// A language's own name.
+pub fn name(tag: str) -> str {
+    for t in TONGUES { if t.0 == tag { return t.1.clone() } }
+    ""
+}
+
+/// A phrase that something is put into: what stands between.
+pub struct Shape { pub parts: Vec<str>, pub into: str }
+
+pub struct Words {
+    pub tag: str = "en"
+    pub whole: Map<str, str> = Map.new()
+    pub shapes: Vec<Shape> = []
+}
+
+pub fn load(tag: str) -> Words {
+    let out = Words { tag: tag.clone() }
+    let theirs = lines_of(tag)
+    if theirs.is_empty() { return out }
+    let mine = EN.split("\n")
+    let other = theirs.split("\n")
+    for i in 0..std.num.min(mine.len(), other.len()) {
+        let from = mine[i].trim()
+        let to = other[i].trim()
+        if from.is_empty() || to.is_empty() || from == to { continue }
+        if !from.contains("{}") { out.whole.insert(from.clone(), to.clone()); continue }
+        let parts: Vec<str> = []
+        for p in from.split("{}") { parts.push(p.clone()) }
+        out.shapes.push(Shape { parts, into: to.clone() })
+    }
+    // The one that says most is asked first: "{} of {} songs" before "{} songs".
+    out.shapes.sort_by { a, b => said_by(b).cmp(said_by(a)) }
+    out
+}
+priv fn said_by(x: Shape) -> u64 {
+    let n: u64 = 0
+    for p in x.parts { n += p.len() }
+    n
+}
+
+/// What fills the holes of `x` in `text`, if it has that shape.
+priv fn Shape.fits(x: Shape, text: str) -> Option<Vec<str>> {
+    let last = x.parts.len() - 1
+    if text.len() < said_by(x) || !text.starts_with(x.parts[0]) || !text.ends_with(x.parts[last]) { return .None }
+    let at = x.parts[0].len()
+    let end = text.len() - x.parts[last].len()
+    let fill: Vec<str> = []
+    for i in 1..last {
+        if at > end { return .None }
+        let found = at + (try { text[at..end].find(x.parts[i])? } catch { std.NotFound => return .None })
+        fill.push(text[at..found].clone())
+        at = found + x.parts[i].len()
+    }
+    if at > end { return .None }
+    fill.push(text[at..end].clone())
+    .Some(fill)
+}
+
+/// `text` in the language, as far as it has it. What was put into a phrase is looked up too, and stays when it isn't one.
+pub fn Words.say(w: Words, text: str) -> str { w.told(text, 0) }
+
+priv fn Words.told(w: Words, text: str, deep: u64) -> str {
+    if text.is_empty() || w.whole.len() == 0 || deep > 3 { return text.clone() }
+    if w.whole.lookup(text) is .Some(x) { return x.clone() }
+    for x in w.shapes {
+        let .Some(fill) = x.fits(text) else { continue }
+        let out = x.into.clone()
+        // `{1}` and `{2}` where a language has them the other way around.
+        for i in 0..fill.len() {
+            let what = w.told(fill[i], deep + 1)
+            if x.into.contains("{1}") { out = out.replace("{${i + 1}}", what) } else { out = first(out, what) }
+        }
+        return out
+    }
+    // Sentences and lists are made of more than one.
+    for between in [". ", " · ", " • ", ": ", ", "] {
+        if !text.contains(between) { continue }
+        let out = ""
+        let parts = text.split(between)
+        let any = false
+        let all = true
+        for i in 0..parts.len() {
+            // A sentence is known with its full stop.
+            let whole = between == ". " && i + 1 < parts.len()
+            let piece = if whole { "${parts[i]}." } else { parts[i].clone() }
+            let said = w.told(piece, deep + 1)
+            if said != piece { any = true } else { all = false }
+            out.push(said)
+            if i + 1 < parts.len() { out.push(if whole { " " } else { between }) }
+        }
+        // A comma is as likely in the middle of a sentence as in a list.
+        if any && (all || between != ", ") { return out }
+    }
+    text.clone()
+}
+/// `text` with its first `{}` filled.
+priv fn first(text: str, what: str) -> str {
+    let at = try { text.find("{}")? } catch { std.NotFound => return text.clone() }
+    "${text[0..at]}$what${text[at + 2..text.len()]}"
+}
+
+test "phrases: every language has a line for each phrase, with as many holes" {
+    let mine = EN.split("\n")
+    for t in TONGUES {
+        if t.0 == "en" { continue }
+        let other = lines_of(t.0).split("\n")
+        assert other.len() == mine.len()
+        for i in 0..mine.len() {
+            if other[i].is_empty() { continue }
+            let holes = mine[i].split("{}").len() - 1
+            let theirs = other[i].split("{}").len() - 1
+            if other[i].contains("{1}") { theirs = 0; for k in 1..=holes { if other[i].contains("{$k}") { theirs += 1 } } }
+            assert holes == theirs
+        }
+    }
+}
+
+test "phrases: a system's name for a language is understood" {
+    assert tag("de_AT.UTF-8") == "de" && tag("iw") == "he" && tag("zh_Hant_HK") == "zh-TW" && tag("zh") == "zh-CN" && tag("pt-BR") == "pt"
+    assert tag("C") == "en" && tag("nl_NL") == "en" && tag("") == "en"
+}
+
+test "phrases: phrases are found whole, with something in them, and one after the other" {
+    let w = Words { tag: "de" }
+    for x in [("Off", "Aus"), ("Playlists", "Playlists!"), ("It is only here.", "Es ist nur hier."), ("Songs", "Titel")] { w.whole.insert(x.0.clone(), x.1.clone()) }
+    w.shapes.push(Shape { parts: ["Added ", " to ", ""], into: "Zu {2} kommt {1}" })
+    w.shapes.push(Shape { parts: ["", " songs"], into: "{} Titel" })
+    assert w.say("Off") == "Aus" && w.say("Offer") == "Offer" && w.say("") == ""
+    assert w.say("Added A to B") == "Zu B kommt A" && w.say("12 songs") == "12 Titel"
+    assert w.say("Sleep: Off") == "Sleep: Aus" && w.say("12 songs · Ann") == "12 Titel · Ann"
+    assert w.say("It is only here. 3 songs") == "Es ist nur hier. 3 Titel"
+    assert Words {}.say("Off") == "Off"
+}

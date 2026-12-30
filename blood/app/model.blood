@@ -132,6 +132,8 @@ pub enum Msg {
     Theme
     /// Has the lyrics translated, or not, with "".
     Tongue { to: str }
+    /// The app itself in language `to`, or "" for the system's.
+    Speech { to: str }
     /// Opens a list to pick from.
     Pick { part: Part }
     /// Opens the menu of a song, of a row on an online page, or of the open playlist.
@@ -255,6 +257,10 @@ pub struct State {
     pub sing: bool = false
     pub wide: bool = false
     pub tongue: str = ""
+    /// The language of the app: what was chosen, "" for the system's, which is `native`, and its phrases.
+    pub speech: str = ""
+    priv native: str = ""
+    lexicon: bitchord.phrases.Words = bitchord.phrases.Words {}
     pub meanings: Meaning = Meaning {}
     /// Plays are written down.
     pub keeps: bool = true
@@ -439,6 +445,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Story { to } => narrate(mut s, move to)
         .Verse { to } => share_verse(mut s, to)
         .History { days } => open_history(mut s, days)
+        .Speech { to } => { close_menu(mut s); choose_speech(mut s, to) }
         .Tongue { to } => { s.tongue = move to; close_menu(mut s); keep(s) }
         .Covers { mobile } => { switch_covers(mut s, mobile); keep(s) }
         .Theme => { s.light = !s.light; keep(s) }

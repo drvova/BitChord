@@ -14,7 +14,7 @@ priv fn album(browse: str, line: str) -> bitchord.app.State {
 }
 
 test "app: an album's film is only looked for while its page and its cover are on show" {
-    assert album("MPREb_1", "Album • Bo").online.opened[0].credit() == "Bo" && album("MPREb_1", "EP • 2019").online.opened[0].credit() == "Ann" && album("MPREb_1", "").online.opened[0].credit() == "Ann"
+    assert album("MPREb_1", "Album • Bo").online.opened[0].credit(bitchord.app.State.new("", "")) == "Bo" && album("MPREb_1", "EP • 2019").online.opened[0].credit(bitchord.app.State.new("", "")) == "Ann" && album("MPREb_1", "").online.opened[0].credit(bitchord.app.State.new("", "")) == "Ann"
     assert bitchord.app.album_key(album("MPREb_1", "Album • Bo")) == "Roads\nBo\nalbum" && bitchord.app.album_key(album("VL1", "Album • Bo")) == ""
     let s = album("MPREb_1", "Album • Bo")
     s.settings = "/nowhere"

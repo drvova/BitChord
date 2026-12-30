@@ -7,6 +7,8 @@ namespace bitchord.catalog
 pub struct Item {
     pub title: str = ""
     pub subtitle: str = ""
+    /// Who it is by, where the line above links to them.
+    pub by: str = ""
     /// Where its picture is.
     pub art: str = ""
     pub video: str = ""
@@ -40,7 +42,7 @@ pub const VERSION: str = "1.20260707.12.00"
 fn context(who: bitchord.account.Session) -> str {
     let visitor = if who.visitor.is_empty() { "" } else { ",\"visitorData\":${quoted(who.visitor)}" }
     let user = if who.user.is_empty() { "" } else { ",\"user\":{\"lockedSafetyMode\":false,\"onBehalfOfUser\":${quoted(who.user)}}" }
-    "\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"$VERSION\",\"hl\":\"en\",\"gl\":\"US\"$visitor}$user}"
+    "\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"$VERSION\",\"hl\":\"${if who.tongue.is_empty() { "en" } else { who.tongue }}\",\"gl\":\"US\"$visitor}$user}"
 }
 
 /// The address and the body to ask for a page with.
@@ -58,8 +60,8 @@ pub fn radio(video: str, who: bitchord.account.Session) -> (str, str) {
     ("$ORIGIN/youtubei/v1/next?prettyPrint=false", "{${context(who)},\"videoId\":${quoted(video)},\"playlistId\":${quoted("RDAMVM$video")},\"isAudioOnly\":true}")
 }
 /// Only songs: the filter behind the "Songs" chip.
-pub fn search(query: str) -> (str, str) {
-    ("$ORIGIN/youtubei/v1/search?prettyPrint=false", "{${context(bitchord.account.Session {})},\"query\":${quoted(query)},\"params\":\"EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D\"}")
+pub fn search(query: str, tongue: str) -> (str, str) {
+    ("$ORIGIN/youtubei/v1/search?prettyPrint=false", "{${context(bitchord.account.Session { tongue: tongue.clone() })},\"query\":${quoted(query)},\"params\":\"EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D\"}")
 }
 /// The song's own page, for a browser or the YouTube Music app.
 pub fn link(video: str) -> str { "$ORIGIN/watch?v=$video" }
@@ -134,8 +136,25 @@ pub fn from_youtube(url: str) -> bool {
     url[8..end].ends_with(".googlevideo.com")
 }
 
+/// The part of a line that links to an artist, or "". It is the credit in every language.
+priv fn credited(n: std.json.DocNode) -> str {
+    let part = ""
+    let linked = false
+    if n.get("runs") is .Some(all) {
+        let it = all.elems()
+        while it.next(all) is .Some(r) {
+            let said = text(r, ["text"])
+            if said.trim() == "•" { if linked { return part }; part = ""; continue }
+            part.push(said)
+            if text(r, ["navigationEndpoint", "browseEndpoint", "browseId"]).starts_with("UC") { linked = true }
+        }
+    }
+    if linked { part } else { "" }
+}
+
 /// Who a song is by: the first part of the line under it, past the word for what it is.
 pub fn artist(item: Item) -> str {
+    if !item.by.is_empty() { return item.by.clone() }
     let parts = item.subtitle.split(" • ")
     let kind = false
     for k in ["Song", "Video", "Episode", "Single"] { if parts[0] == k { kind = true } }
@@ -324,7 +343,9 @@ priv fn row(n: std.json.DocNode) -> Item {
     let i = Item { art: if n.get("thumbnail") is .Some(t) { picture(t, PICTURES) } else { "" } }
     if n.get("flexColumns") is .Some(columns) {
         if columns.at(0) is .Some(c) { i.title = runs(c, ["musicResponsiveListItemFlexColumnRenderer", "text"]) }
-        if columns.at(1) is .Some(c) { i.subtitle = runs(c, ["musicResponsiveListItemFlexColumnRenderer", "text"]) }
+        if columns.at(1) is .Some(c) { i.subtitle = runs(c, ["musicResponsiveListItemFlexColumnRenderer", "text"])
+            if c.get("musicResponsiveListItemFlexColumnRenderer") is .Some(x) { if x.get("text") is .Some(t) { i.by = credited(t) } }
+        }
     }
     // An unavailable song has a row and no id.
     i.video = text(n, ["playlistItemData", "videoId"])

@@ -1,0 +1,787 @@
+/// Every phrase of the app. `phrases.blood` says how this works.
+namespace bitchord.phrases
+
+const EN: str = r#"
+Liked Music
+VLLM
+Playlists
+Albums
+Artists
+Subscriptions
+Podcasts
+That isn't the cookie of a signed-in YouTube Music
+YouTube Music didn't accept this sign-in
+Signed in until the app closes
+an addon
+Can't write that down, so it lasts until the app closes
+{} has that address already
+That is as many as there can be
+Looking at that address…
+{} is gone. What was downloaded stays
+No manifest at that URL
+Added {}
+The addon's answer can't be read
+the server doesn't send it
+its addon was removed
+{} is switched off
+the addon doesn't have it
+its link has run out. Search for it again
+the addon sends something else each time
+what the addon sends isn't a song that BitChord can play
+it is too long
+the addon broke off
+The
+This
+Nothing
+there is no room for it on this device
+Addons
+Its addon was removed
+{} doesn't allow downloads
+Downloading
+Can't download {}: {}
+Can't download {}
+Downloaded {}
+Can't write to {}
+Can't be downloaded
+{} doesn't allow it
+Download
+Stop downloading, at {}%
+Remove download
+From {}
+YouTube Music doesn't play it. This is {}'s copy
+Playing from {}
+Coming from {}
+Coming from {}, {}%
+addon heading
+ADDONS
+Off
+On
+Add an addon
+addon footer
+Point BitChord at an addon server you host or were given a link to. It is then searched beside YouTube Music, and its songs play and download from there.
+What you search goes to each that is on, and their songs come from them. When YouTube Music won't play a song, they are asked for the same recording, the first one first. Their addresses are in no backup.
+addon head
+On {}
+On Your Addons
+addon finds
+Show everything the addons found
+Show all {}
+Looking…
+Nothing here
+The address of an addon server you host or were given a link to. Whoever runs it sees what you search and play there. BitChord comes with none and suggests none.
+Add
+Rename addon
+Only here. Leave it empty for the addon's own name.
+Name
+Rename
+Quality
+Remove {}?
+Its address is forgotten. Downloaded songs stay.
+Turn on
+Turn off
+It isn't asked for anything
+Move up
+Move down
+Remove
+Keep it
+Downloads once there is a network
+Downloads once there is Wi-Fi
+BitChord backup.json
+Saved as {}
+Can't write to the music folder
+There is no {} in the music folder
+That backup can't be read
+Restored
+Intro
+Minutes
+Top artists
+Top songs
+Top albums
+Genres
+Habits
+Summary
+Biggest day
+Clock
+Top artist
+Top song
+Months
+Discovery
+You spent
+with music.
+All {},
+kept coming back.
+In total,
+filled your {}.
+This time,
+held your attention.
+Together,
+your genres
+shaped your sound.
+Your top artists
+The rest of your top songs
+Albums you lived in
+This week
+All time
+time here
+Your
+Replay
+is ready.
+, mostly around {}
+That's {}{}.
+You explored
+different albums
+Your biggest day, {}
+When you listen the most
+in music.
+Top album
+Top genre
+Your {} in BitChord
+Let's look back at what you played.
+This year you listened for
+{}.{} days
+That's
+of music.
+Your biggest day was
+{} minutes of music in one day
+{}'s song: {}
+You came alive around
+Your sound this year
+Your top artist this year was…
+{} minutes together  ·  {}
+And your song of the year…
+Played {}
+Your year, month by month
+This year you explored
+Your {}
+Minutes listened
+MINUTES LISTENED
+TOP SONGS
+TOP ARTISTS
+TOP ALBUMS
+TOP GENRES
+COUNTED ON THIS DEVICE WITH BITCHORD
+Replay {}
+Replay · {}
+BitChord
+Can't reach {} from here
+Volume
+didn't connect
+doesn't take it
+stopped listening
+didn't come for the sound
+PIC
+APIC
+RIFF
+fLaC
+The Discord app isn't on this phone.
+Discord didn't take it. It is asked again soon.
+Discord didn't take it. Open the Discord app and see that you are signed in.
+Your Discord account isn't linked any more. Switch this on to link it again.
+Your Discord account wasn't linked.
+Discord asks you to link your account first.
+Your Discord account is linked. Switching this off unlinks it.
+1. Make a project for yourself
+Any type. The ID it shows isn't the one
+2. Turn on the Google Drive API
+In that project
+3. There, create one more client
+Type: TVs and Limited Input devices
+Daily
+Weekly
+Monthly
+No app here opens it
+A device
+Google Drive is still busy with the last thing
+Disconnected here, but Google wasn't told
+Disconnected from Google Drive
+Google heard no yes
+Google doesn't give a code. Try again later
+Google gave no lasting key. Try again
+Can't write down the sign-in
+Connected to Google Drive
+Google doesn't answer
+Google heard a no
+That code is too old. Try again
+Google Drive wants you to sign in again
+Google Drive didn't keep the backup
+Another device went on with this one's backup, so this one has its own now
+Backed up to Google Drive
+That backup didn't come over whole. Try again
+Deleted. Automatic backups are off
+Deleted
+The backup is over 5 MB, too big for Google Drive
+Can't write down which backup is this device's
+Asking Google
+Sign in again
+Working
+Never
+drive heading
+GOOGLE DRIVE
+Google Drive
+Stop waiting for Google
+Disconnect
+Back up now
+By itself
+Also on mobile data
+Restore
+Restoring
+Your devices
+Open {} in any browser and type {} there.
+One backup for each device, in a folder of your Drive that only this app sees. It backs up by itself while the app is open. What each device played goes there too, for Your listening on all of them.
+The same as above, in a folder of your Drive that only this app sees. Google wants a client ID for it, which you make for free. It takes a few minutes, once.
+drive footer
+In a browser with your Google account
+Back up by itself
+While the app is open
+Backups in Google Drive
+Choose one to restore or delete it
+Restore {}?
+Its settings replace yours, the rest is added
+Disconnect Google Drive?
+The backups there are left alone
+4. Type that client's ID here
+And its secret. Keep both for other devices
+Looking in Google Drive…
+{}, this device
+Likes, playlists and history are added to yours
+Delete it from Google Drive
+Do nothing
+Forgets the client ID and secret here
+Stay connected
+The ID and secret of the client of the type "TVs and Limited Input devices". They stay on this device, in a file of their own. The name is what your other devices see.
+Client ID
+Client secret
+A name for this device
+Go on
+Type this at Google
+Open {} here or on another device, type the code below and say yes. This goes on by itself then.
+Code
+Open the page
+Added to Liked Music
+Removed from Liked Music
+Liked Songs
+Added to Liked Songs
+Removed from Liked Songs
+Can't reach YouTube Music
+It's playing now
+Song will play next
+Added to the queue
+Can't write the playlist down
+Already in {}
+Added to {}
+VLSE
+{} is on YouTube Music
+Made {}
+Deleted {}
+{} is gone
+{} kHz
+{}.{} kHz
+· bit-perfect
+{} · {} · {}-bit{}
+Sends songs to a USB DAC as they are, at their own rate and depth. It switches off the equalizer, equal loudness, spatial sound, taking the voice out, speed, skipping silence, crossfades, Automix and BitChord's volume: the DAC gets the music at full volume.
+No USB DAC is plugged in, so songs play as usual.
+Not bit-perfect: this song isn't lossless, so its sound is rounded to whole numbers, once.
+Bit-perfect: the song's {} bits, and zeros after them.
+Bit-perfect.
+{} · {} · {}-bit. {} The rest of these settings, down to the speed, has no part in it.
+Songs go to {} as they are.
+Waits for {} to be free.
+Something else uses {}, so this song plays as usual.
+with {} bits
+{} doesn't take {}{}, so this song plays as usual.
+This one is live, or has more than two channels, so it plays as usual.
+The sound goes to a speaker on your network.
+You chose another output. {} is on the player's list of them.
+Windows lets no app have {} to itself, so this song plays as usual. In the sound settings of Windows, in the DAC's advanced properties, allow apps to take exclusive control of it.
+{} couldn't be opened, or didn't stay open, so this song plays as usual.
+dac heading
+USB DAC
+Bit-perfect USB
+dac footer
+Set the volume on the DAC
+Too long to play
+it is a live broadcast
+Can't play this one
+YouTube turned this network away as a bot
+That file isn't in the music folder any more
+covers heading
+COVERS
+Animated cover art
+Play animated cover over cellular
+covers footer
+Plays the looping video a few songs have instead of a still sleeve, from a list that people keep by hand. Whoever hosts such a video sees when it is first fetched.
+Covers stand still on this computer. Moving ones take Linux or a Mac with the ffmpeg program installed.
+ListenBrainz doesn't know that token
+Connected to ListenBrainz as {}
+ListenBrainz doesn't take the token any more
+Most played
+Lately
+Your listening
+1 play
+{} plays
+#ffffff
+Opening the song…
+You are in a party already
+BitChord can't play that kind of file
+That file isn't there any more
+Leave the party to play a file
+Couldn't open that link
+There is no way to share here
+The invitation as a QR code
+and {} more
+Not found on YouTube Music: {}{}
+That isn't a link to a Spotify playlist
+Can't open that playlist. It has to be public, and you have to be online.
+Can't read that playlist. It has to be public.
+Spotify gave only the first {} songs
+Can't reach YouTube Music. Try again later.
+Imported {} of {} songs into {}{}
+More for {}
+Normal
+Off, songs join without a gap
+{} seconds
+Close
+Add to playlist
+Delete {}?
+It is only on this device.
+It goes from YouTube Music too, everywhere.
+Sleep timer
+Playback speed
+Songs keep their pitch
+Translate lyrics
+Lyrics you look at go to Google Translate for it
+Forget what you listened to?
+Google Drive forgets it later, ListenBrainz doesn't
+ListenBrainz keeps what it was told.
+Turn on bit-perfect USB?
+It plays at full volume: turn the DAC down first
+Crossfade
+While Automix is off
+Which one is yours?
+The address is under the code on the watch
+Turn it on
+Leave it off
+Forget it all
+{} minutes more
+{} minutes
+End of this song
+Delete
+New playlist
+On this device
+YouTube Music
+Looking on YouTube Music…
+Remove from liked songs
+Like
+Play next
+Add to queue
+Remove from queue
+Take the voice out
+Remove from this playlist
+Start radio
+Share
+Copy link
+Rename playlist
+Cancel
+Keep on this device
+Create
+Create on YouTube Music
+ListenBrainz
+Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.
+User token
+Connect
+Last.fm
+Last.fm wants a key for every app. Make one for free at last.fm/api/account/create, and then say yes in the browser. Songs you play go to your public list there.
+API key
+Shared secret
+Proxy
+Address
+Use it
+Music on a server
+A folder on a server that speaks WebDAV, as Nextcloud and most network drives do. Its songs join your library, and each comes here before it plays. Without https only for a server at home.
+Password
+Music on a file share
+A shared folder of a Windows PC or a network drive at home. Its songs join your library, and each comes here before it plays. Leave the name empty to come as a guest.
+a DAC gets songs as they are
+everybody in a party changes songs at once
+blending is off
+Forgotten
+Disconnected from ListenBrainz
+Disconnected from {}
+The server's songs are out of the library
+The share's songs are out of the library
+Music stops {}
+Music stops after this song
+Sleep timer is off
+Can't play {}
+Sleep timer: good night
+That isn't the address of a server
+A code has {} letters and numbers
+Busy. Try again.
+The host took you out of the party
+The party is over
+The party server can't be reached
+The party server can't be reached. It may be asleep: try again in a minute.
+A party plays at one speed
+Songs don't repeat in a party
+Only the host controls the music
+Chromecast
+On your network
+Connecting…
+Playing, a few seconds behind
+Say yes in the browser
+A key has 32 letters and digits, and so has a secret
+{} heard no yes
+{} doesn't answer
+{} doesn't take that key
+Connected to {} as {}
+{} said no
+{} doesn't let the app in any more
+BitChord {} is out: see the settings
+GitHub doesn't answer
+This is the newest version
+No proxy
+Everything goes through the proxy
+{} songs so far
+1 song
+{} songs
+Write it as smb://server/share/folder
+The server doesn't answer, or doesn't let you in
+Found {} on the server
+After this song
+In 1 minute
+In {} minutes
+Back to the library
+Settings
+sound heading
+SOUND
+Equalizer
+Same loudness for all songs
+Spatial sound
+sound footer
+Loudness is what YouTube measured, or a file's ReplayGain tag. Spatial sound is for headphones. Taking the voice out works where it is in the middle of the mix, and stays on until the app closes.
+between heading
+BETWEEN SONGS
+Automix
+Automix does it
+playback heading
+PLAYBACK
+Speed
+Skip silence
+playback footer
+A party plays at one speed, with its silences.
+data heading
+SAVE DATA
+On Wi-Fi
+Stream smaller songs
+On mobile data
+Download over Wi-Fi only
+data footer
+Uses about a third of the data, and sounds a little duller. It goes for songs that start from now on, and for downloads.
+look heading
+LOOK
+Light theme
+look footer
+The player keeps the colours of the cover.
+lyrics heading
+LYRICS
+Translate to
+history heading
+WHAT YOU LISTEN TO
+Remember what I play
+Tell YouTube Music too
+Connecting
+Libre.fm
+history footer
+YouTube Music is told of its own songs, as you.
+Choose a connected one again to disconnect.
+The rest stays on this device.
+It stays on this device.
+server heading
+MUSIC ON A SERVER
+WebDAV
+SMB
+Look for new songs there
+server footer
+Its songs join your library. The last gigabyte of them stays on this device. SMB is what Windows and network drives share folders with.
+watch heading
+BITCHORD FOR WEAR OS
+Update
+watch footer
+backup heading
+BACKUP
+Back up to the music folder
+Restore from there
+backup footer
+Likes, playlists, history and settings, in one file. Not your songs, and nothing that signs you in.
+net heading
+NETWORK AND APP
+Look for updates every day
+Look for an update
+Get BitChord {}
+This is {}
+Week
+Month
+Year
+MPREb
+Album
+Single
+sign in
+page {} {}
+equalizer
+settings
+tab {}{}
+Member since {}
+Saved to your photos
+Saved in Pictures, under BitChord
+That picture couldn't be {}
+The songs, artists and days that made it
+Your Replay starts here
+Nothing here yet
+Listen a little more and BitChord will turn your history into a Replay.
+Turn on "Remember what I play" in the settings, and BitChord will turn it into a Replay.
+Play the story
+Play the songs
+Top genres
+Looking up your artists' genres…
+Listening shape
+You listen most around {}
+Your biggest day was {}, with {}
+Share my Replay
+Look up genres
+Counted on this device. Genres are asked of MusicBrainz, which is told an artist's name and nothing else.
+{} minutes listened. Plays the story
+SINCE {}
+minutes listened · {}
+Share this
+Share this card
+Making it…
+Save
+OggS
+LIST
+INFO
+Can't write to the settings folder
+That device isn't in Google Drive any more
+That device's listening can't be read whole
+There are too many files in Google Drive
+Another device took this one's place
+Another device took this one's place. This is {} now
+This device goes on as {}
+This device isn't counted any more
+Removed
+Added up
+Your Google Drive gets it by the month.
+Lately on this device
+This device
+All devices
+Removing
+Not up to date
+1 month
+{} months
+What they played adds up in Your listening
+Go on as {}?
+For when this device takes its place
+Its months leave Google Drive
+What it played goes, and can't be brought back
+Not counted
+Not in Google Drive yet
+Sent nothing yet
+Add up now
+Last: {}
+Count this device again
+Go on as this device
+When it was reset, or this one replaces it
+From Google Drive and from the sum
+Go on as it
+If it is still in use, that one gets a new name
+Remove it
+Your listening stays on this device
+If it is still in use, it comes back
+That's all the text one card can hold
+That card couldn't be made
+That film couldn't be made
+BitChord {}.{}
+That picture couldn't be made
+Lyrics
+That {} couldn't be {}
+Making it… {}%
+Share 1 line
+Share {} lines
+Pick some lines
+Share lyrics
+Video
+Image
+Story
+Card
+Show BitChord on it
+Library
+Home
+Explore
+Radio
+Look for songs again
+Shuffle everything
+Play everything
+Importing{}
+Import from Spotify
+after lists
+Listen Together
+after party
+Discord
+Show what I play
+discord trouble
+after discord
+On This Device
+No songs yet
+Download some, or put MP3, FLAC or WAV files in
+Signing in…
+Sign in
+Sign out
+Sign in to YouTube Music
+Paste the Cookie header here
+It signs in to your Google account, so give it to nobody. BitChord keeps it on this computer and sends it only to YouTube.
+Sign in at music.youtube.com in your browser.
+Press F12, choose Network, and reload the page.
+Choose the first request and copy the value of its Cookie header.
+Hide
+Reading the playlist
+Finding {} of {} songs on YouTube Music
+Reading the songs
+Stop
+Paste a playlist's link here
+The playlist has to be public. Its songs are looked up on YouTube Music, and the playlist is kept on this device.
+Import
+Joining…
+Start or join a party
+Party {}, {} listening
+Party {}, connecting…
+Others join with this code
+Share the invitation
+Copy the invitation
+You
+Away
+Host
+Only the host controls
+The host controls the music. Pausing here pauses only this device.
+Whatever anyone plays, pauses or skips happens for everybody. Files on this device stay on it.
+Leave
+Your name, as others see it
+One moment…
+Start a party
+Or join one
+Code or invitation
+Join
+Server
+The server sees the name, the songs and this device's address. Everybody in a party needs the same one.
+Search
+Songs and artists
+In Your Library
+Show every match in your library
+On YouTube Music
+Sign in for mixes made from what you play
+No mixes yet. Keep listening and they will come.
+Back
+Change this playlist
+Try again
+Earlier in {}
+More of {}
+Loading
+Unknown artist
+Open the player
+Pause
+Play
+Next song
+Coming from your server, {}%
+Live on YouTube Music
+Playing from YouTube Music
+Playing from Library
+Close the player
+Back to the cover
+Remove from your liked songs
+Like this song
+More for this song
+{}. Open it in YouTube Music
+Show the lyrics
+Position
+Live
+Previous song
+Audio output
+Queue
+This TV
+This phone
+No sound output
+No sound output found
+Songs as they are
+Playing
+Play on your watch's speaker or headphones
+Looking for speakers on your network
+Off for the DAC
+Playback settings
+Shuffle
+Repeat
+Repeating the queue
+Repeating this song
+Automix between songs
+Similar songs at the end
+Continue Playing
+Automix: {}
+Nothing after this song
+Play {}
+No lyrics for this song
+Back to the settings
+bands heading
+BANDS
+bands footer
+Press OK on a band, then move it up or down. OK again lets go.
+Drag a band up to boost it, or down to cut it.
+presets heading
+PRESET
+{} hertz
+No watch shows a code yet
+Type the six digits the watch shows
+BitChord didn't get onto the watch
+BitChord is on your watch
+Pairing
+Installed
+Pairing…
+Installing BitChord on your watch… {}%
+Your watch is unpacking it…
+Installed. You can turn Wireless debugging off again.
+Looking for your watch on Wi-Fi…
+Found a watch at {}. If yours shows that address, type the six-digit code above it.
+Found {} watches. You choose yours next.
+No watch found yet. Is it on the same Wi-Fi as this phone, and does it show its code?
+This phone isn't on Wi-Fi. It has to be on the same one as the watch.
+No watch was found. It has to be on the same Wi-Fi and show its code. Guest networks often keep devices apart.
+That code wasn't right. Type the one the watch shows now.
+The watch stopped answering, and pairing timed out. Keep its screen on, and try again with the code it shows now.
+The watch no longer shows that code. Tap Pair new device on it again.
+The watch was found but can't be reached. Is it still on the same Wi-Fi? Some networks keep devices apart.
+The watch took the code, but then wasn't found on the Wi-Fi. Turn its Wireless debugging off and on, and pair again.
+The watch took the code, but then didn't let this phone in. Turn its Wireless debugging off and on, and pair again.
+The connection to the watch broke off, and nothing was installed. Keep it near and awake, and try again.
+The watch has a BitChord that somebody else signed. Uninstall that one on the watch first.
+There isn't enough space on the watch. Remove something there, and try again.
+The watch has a newer BitChord than the one in here.
+BitChord doesn't run on this watch: its Wear OS is too old, or it has another kind of processor.
+The watch doesn't allow it. Look at its screen for a question, and try again.
+That isn't a Wear OS watch, so nothing was installed on it.
+The watch app in this BitChord is damaged. Install BitChord on the phone again.
+Stopped. Nothing goes to the watch any more.
+The watch refused it without saying why.
+The watch refused it: {}.
+That didn't work: the watch said something unexpected. Try again.
+Puts BitChord on a Wear OS watch over Wi-Fi, with no computer. The watch shows a code for it.
+Install on your watch
+Install on another watch
+Pairing code
+Look again
+Install
+Done
+No watch connected
+A party plays on the phone
+A live broadcast plays on the phone
+The watch doesn't answer
+The watch can't play {}
+BitChord can't open that
+The watch is out of reach
+Can't play there
+"#

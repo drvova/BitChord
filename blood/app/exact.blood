@@ -80,5 +80,5 @@ priv fn exact_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
 
 /// In place of the volume's slider, which does nothing now.
 priv fn own_volume(s: State, mut v: ui.View<Msg>) {
-    v.row("level", ui.Box { align: .Center, justify: .Center }) { mut v => words(mut v, "text", "Set the volume on the DAC", 14.0, REGULAR, white(s, 0.6)) }
+    v.row("level", ui.Box { align: .Center, justify: .Center }) { mut v => words(mut v, "text", s.tr("Set the volume on the DAC"), 14.0, REGULAR, white(s, 0.6)) }
 }

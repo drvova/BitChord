@@ -1,0 +1,787 @@
+/// The phrases of `phrases_en.blood`, line by line.
+namespace bitchord.phrases
+
+const TR: str = r#"
+
+
+Çalma listeleri
+Albümler
+Sanatçılar
+Abonelikler
+
+
+
+
+
+
+
+
+
+
+
+{} eklendi
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Eklentiler
+
+
+İndiriliyor
+
+
+
+
+
+
+İndir
+
+
+
+
+Playing from {}
+
+
+
+EKLENTILER
+Kapalı
+Açık
+Eklenti ekle
+
+
+
+
+
+
+
+
+
+
+
+
+Ekle
+
+
+Ad
+Yeniden adlandır
+Kalite
+
+
+Aç
+
+
+
+
+Kaldır
+
+
+
+
+
+
+
+
+
+
+Dakika
+En çok dinlenen sanatçılar
+En çok dinlenen şarkılar
+En çok dinlenen albümler
+
+
+
+
+Saat
+En çok dinlenen sanatçı
+En çok dinlenen şarkı
+
+
+Müzikle
+geçirdin.
+
+tekrar tekrar dinlendi.
+Toplamda,
+
+Bu sefer,
+ilgini çekti.
+Birlikte,
+Türlerin
+tarzını şekillendirdi.
+En çok dinlediğin sanatçılar
+Diğer en çok dinlediğin şarkılar
+İçinde yaşadığın albümler
+Bu hafta
+Tüm zamanlar
+
+Senin
+Replay
+hazır.
+
+
+Keşfettin:
+Farklı albümler
+
+En çok ne zaman dinlediğin
+
+En çok dinlenen albüm
+En çok dinlenen tür
+
+Neler dinlediğine bir bakalım.
+Bu yıl şu kadar müzik dinledin:
+
+Bu
+müzik demek.
+En yoğun günün
+Bir günde {} dakika müzik
+
+En canlı olduğun saat
+Bu yılki sound'un
+Bu yılki en çok dinlediğin sanatçı…
+
+Ve yılın şarkın…
+
+Ay ay yılın
+Bu yıl keşfettiğin
+{} yılın
+Dinlenen dakika
+DINLENEN DAKIKA
+EN ÇOK DINLENEN ŞARKILAR
+EN ÇOK DINLENEN SANATÇILAR
+EN ÇOK DINLENEN ALBÜMLER
+EN ÇOK DINLENEN TÜRLER
+BU CIHAZDA BITCHORD ILE SAYILDI
+
+
+BitChord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Günlük
+Haftalık
+Aylık
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Hiç
+
+
+
+
+Bağlantıyı kes
+
+
+
+Geri yükle
+Geri yükleniyor…
+
+
+
+
+
+
+
+
+
+
+
+
+Google Drive bağlantısı kesilsin mi?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Beğenilen şarkılar
+
+
+
+
+Şarkı sonra çalacak
+Sıraya ekledi
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+USB DAC
+
+
+
+
+
+
+
+
+
+
+Hareketli kapak resmi
+Mobil veri ile hareketli kapağı oynat
+
+
+
+
+
+
+
+
+
+
+{} oynatma
+
+
+
+
+
+
+Bu bağlantı açılamadı
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Kapat
+Çalma listesine ekle
+
+
+
+Uyku zamanlayıcısı
+
+
+Sözleri çevir
+
+
+
+
+
+
+Çapraz geçiş
+
+
+
+
+
+
+
+
+
+Sil
+Yeni çalma listesi
+
+
+
+
+Beğen
+Sonra çal
+Sıraya ekle
+Sıradan kaldır
+
+Bu çalma listesinden kaldır
+Radyoyu başlat
+Paylaş
+
+Çalma listesini yeniden adlandır
+İptal
+
+
+
+
+
+
+
+
+
+API anahtarı
+
+Proxy
+
+
+
+
+Parola
+Paylaşılan klasördeki müzikler
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{} şarkı
+
+
+
+Bu şarkıdan sonra
+
+
+
+Ayarlar
+
+
+Ekolayzır
+
+
+
+
+
+
+Automix
+
+
+OYNATMA
+
+Sessizliği atla
+
+
+
+
+Wi-Fi'de
+
+Mobil veride
+Yalnızca Wi-Fi üzerinden indir
+
+
+
+
+
+
+
+
+LYRICS
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+WebDAV
+SMB
+
+
+
+
+WEAR OS IÇIN BITCHORD
+Güncelle
+
+
+
+
+
+
+
+
+
+
+
+
+
+hafta
+
+
+
+Albüm
+Tekli
+Giriş yap
+
+Ekolayzır
+Ayarlar
+
+{} tarihinden beri üye
+
+
+
+
+
+
+Biraz daha dinle, BitChord geçmişini bir Replay'e dönüştürsün.
+
+
+
+En çok dinlenen türler
+
+
+En çok {} civarında dinliyorsun
+
+Replay'imi paylaş
+
+
+
+
+
+
+
+
+Kaydet
+
+LISTE
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lyrics
+
+
+
+
+
+Şarkı sözlerini paylaş
+Video
+Görsel
+
+
+
+Kitaplık
+Ana sayfa
+Keşfet
+Radyo
+
+
+
+
+
+
+Birlikte dinle
+
+Discord
+
+
+
+
+
+
+Giriş yapılıyor…
+Giriş yap
+Çıkış yap
+YouTube Music'e giriş yap
+
+
+
+
+
+
+
+
+
+
+
+
+İçe aktar
+Katılınıyor…
+
+
+
+
+
+
+Sen
+
+Kurucu
+
+
+
+
+
+
+Parti başlat
+
+
+Katıl
+Sunucu
+
+Ara
+
+
+
+
+
+
+Geri
+
+Tekrar Dene
+
+
+
+Bilinmeyen sanatçı
+
+Duraklat
+Çal
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Audio output
+Sıra
+
+This phone
+
+
+
+Çalıyor
+
+
+
+
+Karışık
+
+
+
+
+
+
+
+
+
+
+
+
+BANTLAR
+
+
+
+
+ÖN AYAR
+
+
+
+
+
+Eşleniyor…
+
+Eşleniyor…
+
+
+Yüklendi. Kablosuz hata ayıklamayı tekrar kapatabilirsiniz.
+Saatiniz Wi-Fi üzerinde aranıyor…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Saatinize yükleyin
+
+Eşleme kodu
+
+Yükle
+Tamam
+Bağlı saat yok
+
+
+
+
+
+
+
+"#

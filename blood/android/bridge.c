@@ -102,6 +102,22 @@ bool bitchord_is_tv(void) { return tv; }
 static bool with_java(bool (*what)(JNIEnv *, const char *), const char *text);
 #include "dac.h"
 
+// Locale.getDefault().toLanguageTag(), for net/tongue.c
+static char tongue[96];
+const char *bitchord_tongue(void) { return tongue; }
+static void hear_tongue(JNIEnv *env) {
+    if ((*env)->PushLocalFrame(env, 8) != 0) { (*env)->ExceptionClear(env); return; }
+    jclass locale = (*env)->FindClass(env, "java/util/Locale");
+    jmethodID get = locale ? (*env)->GetStaticMethodID(env, locale, "getDefault", "()Ljava/util/Locale;") : NULL;
+    jobject own = get ? (*env)->CallStaticObjectMethod(env, locale, get) : NULL;
+    jmethodID tag = own ? (*env)->GetMethodID(env, locale, "toLanguageTag", "()Ljava/lang/String;") : NULL;
+    jstring name = tag ? (*env)->CallObjectMethod(env, own, tag) : NULL;
+    const char *text = name && !(*env)->ExceptionCheck(env) ? (*env)->GetStringUTFChars(env, name, NULL) : NULL;
+    if (text) { snprintf(tongue, sizeof tongue, "%s", text); (*env)->ReleaseStringUTFChars(env, name, text); }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    (*env)->PopLocalFrame(env, NULL);
+}
+
 // getPackageManager().hasSystemFeature("android.software.leanback")
 static bool leanback(JNIEnv *env) {
     if ((*env)->PushLocalFrame(env, 8) != 0) { (*env)->ExceptionClear(env); return false; }
@@ -174,6 +190,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     activity = (*env)->NewGlobalRef(env, a->clazz);
     window = a;
     tv = leanback(env);
+    hear_tongue(env);
     keep_assets(env);
     // The library exports nothing else, so Java is told where these are.
     const JNINativeMethod ways[] = {

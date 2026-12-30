@@ -20,11 +20,11 @@ priv const ALBUM: str = "MPREb"
 fn Page.is_album(p: Page) -> bool { p.browse.starts_with(ALBUM) }
 
 /// Who an album is by: from the line under its card, less what it is and its year, or else from its first song.
-fn Page.credit(p: Page) -> str {
+fn Page.credit(p: Page, s: State) -> str {
     let named: Vec<str> = []
     for part in p.line.split(" • ") {
         let kind = part.trim().is_empty() || (part.len() == 4 && (std.num.parse_i64(part) ?? 0) > 0)
-        for k in ["Album", "Single", "EP"] { if part == k { kind = true } }
+        for k in ["Album", "Single", "EP"] { if part == k || part == s.tr(k) { kind = true } }
         if !kind { named.push(part.clone()) }
     }
     if named.len() > 0 { return named[0].clone() }
@@ -37,7 +37,7 @@ fn album_key(s: State) -> str {
     if s.online.opened.len() == 0 { return "" }
     let p = s.page()
     if !p.is_album() || p.load != .Ready { return "" }
-    let by = p.credit()
+    let by = p.credit(s)
     if by.is_empty() { "" } else { "${p.title}\n$by\nalbum" }
 }
 

@@ -170,7 +170,7 @@ fn turn(mut p: Page, who: bitchord.account.Session) needs { bitchord.net.Net } {
     // Asked for again at the next tick when too much is under way.
     if p.request == 0 {
         // A search is the one thing asked for without saying who asks.
-        if p.browse.is_empty() { let (url, body) = bitchord.catalog.search(p.query); p.request = bitchord.net.Net.start(url, body, ""); return }
+        if p.browse.is_empty() { let (url, body) = bitchord.catalog.search(p.query, who.tongue); p.request = bitchord.net.Net.start(url, body, ""); return }
         let (url, body) = if longer { bitchord.catalog.more(p.token, who) } else if further { bitchord.catalog.page(p.more[0], "", who) } else { bitchord.catalog.page(p.browse, p.params, who) }
         p.request = bitchord.net.Net.start(url, body, who.save())
         return

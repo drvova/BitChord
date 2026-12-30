@@ -4,7 +4,7 @@ namespace bitchord.app
 priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 4.0, align: .Center, pad: sides(6.0, 0.0) }) { mut v =>
         control(s, mut v, "leave", "Back to the library", .Leave, 44.0, 1.0, .Show { tab: .Library })
-        title(s, mut v, "Settings")
+        title(s, mut v, "Settings", width - 70.0)
     }
     let inset = sides(GUTTER, 0.0)
     let card = ui.Style { radius: 14.0, bg: .Some(raised(s)), clip_children: true }
@@ -49,7 +49,11 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
         footer(s, mut v, "data footer", "Uses about a third of the data, and sounds a little duller. It goes for songs that start from now on, and for downloads.")
         if !s.tv {
             heading(s, mut v, "look heading", "LOOK")
-            v.col("look", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v => switch_row(s, mut v, "light", "Light theme", .Sun, s.light, .Theme) } }
+            v.col("look", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v => 
+                switch_row(s, mut v, "light", "Light theme", .Sun, s.light, .Theme)
+                rule(s, mut v, 0, 56.0)
+                line_to(s, mut v, "speech", "Language", .Lyrics, s.speech_name(), .Pick { part: .Speech })
+            } }
             footer(s, mut v, "look footer", "The player keeps the colours of the cover.")
         }
         film_settings(s, mut v, card)
@@ -114,10 +118,12 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
 
 /// A row that says how something is set, and opens where that is changed.
 priv fn line_to(s: State, mut v: ui.View<Msg>, key: str, label: str, glyph: Icon, value: str, move msg: Msg) {
+    let label = s.tr(label)
+    let value = s.tr(value)
     let edge = v.style(ui.Style { hover_bg: .Some(grey(s, 0.06)), pressed_bg: .Some(grey(s, if s.tv { 0.26 } else { 0.14 })) })
     v.row(key, ui.Box { h: .Fixed { pt: 52.0 }, style: edge, gap: 16.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
         v.on_click(move msg)
-        v.describe_label("$label: $value")
+        v.describe_label(s.tr("$label: $value"))
         v.row("glyph", ui.Box { w: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, glyph, 1.0) }
         v.row("label", ui.Box {}) { mut v => words(mut v, "text", label, 16.0, REGULAR, white(s, 1.0)) }
         v.row("value", ui.Box { w: .Hug }) { mut v => words(mut v, "text", value, 15.0, REGULAR, muted(s)) }
@@ -133,8 +139,8 @@ priv fn spans(s: State, mut v: ui.View<Msg>, days: i64, sum: str) {
             let look = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(white(s, if on { 0.24 } else { 0.08 })), hover_bg: .Some(white(s, 0.20)), pressed_bg: .Some(white(s, 0.30)) }))
             v.row(x.1, ui.Box { w: .Fixed { pt: if x.0 == 0 { 84.0 } else { 70.0 } }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style: look }) { mut v =>
                 v.on_click(.History { days: x.0 })
-                v.describe_label(x.1)
-                words(mut v, "text", x.1, 14.0, MEDIUM, white(s, 1.0))
+                v.describe_label(s.tr(x.1))
+                words(mut v, "text", s.tr(x.1), 14.0, MEDIUM, white(s, 1.0))
             }
         }
     }

@@ -13,8 +13,17 @@ pub extern service Worker {
     /// Opens a web address outside the app.
     fn open(url: [u8]) -> bool = "bc_net_open"
     fn hand(path: [u8], keep: bool) -> bool = "bc_net_hand"
+    /// The language that the system is set to, as it calls it.
+    fn tongue(mut out: [u8]) -> u64 = "bc_net_tongue"
     /// Shows Google's sign-in page, where there is a way to. False where there is not.
     fn sign_in() -> bool = "bc_net_sign_in"
+}
+
+/// The language that the system is set to, like "de-AT" or "zh_TW.UTF-8", or "".
+pub fn tongue() -> str needs { Worker } {
+    let out: Vec<u8> = Vec.filled(96, 0u8)
+    let n = Worker.tongue(mut out)
+    std.text.from_utf8_slice(out[0..n]) ?? ""
 }
 
 /// For the threads.

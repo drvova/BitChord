@@ -14,6 +14,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
         // The Files app shows Documents, and a computer can copy into it.
         phone: bitchord.app.Phone.new(std.path.join(home, "Documents"), std.path.join(home, "Library/Application Support/settings"))
     }
+    app.phone.state.hears(provide { bitchord.net.Worker } { bitchord.net.tongue() })
     match std.hot.try_box_new<App>(move app) { .Ok(handle) => handle, .Err(_) => 0 }
 }
 

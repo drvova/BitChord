@@ -22,7 +22,7 @@ test "catalog: nothing in an answer can trap the reader, and what is asked is al
     }
     let cut: u64 = 0
     while cut < HOME.len() { let _ = bitchord.catalog.read(std.bytes.of_str(HOME).slice(0, cut)); cut += 97 }
-    let doc = std.json.Doc.parse_bytes(std.bytes.of_str(bitchord.catalog.search("say \"hi\"\n\\").1))?
+    let doc = std.json.Doc.parse_bytes(std.bytes.of_str(bitchord.catalog.search("say \"hi\"\n\\", "").1))?
     let .Some(q) = doc.root().get("query") else { assert false; return }
     assert q.as_str() == .Some("say \"hi\"\n\\")
 }

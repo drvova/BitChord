@@ -1,0 +1,787 @@
+/// The phrases of `phrases_en.blood`, line by line.
+namespace bitchord.phrases
+
+const DE: str = r#"
+
+
+Playlists
+Alben
+Künstler
+Abos
+
+
+
+
+
+
+
+
+
+
+
+{} hinzugefügt
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Addons
+
+
+Wird heruntergeladen
+
+
+
+
+
+
+Herunterladen
+
+
+
+
+Playing from {}
+
+
+
+ADDONS
+Aus
+An
+Add-on hinzufügen
+
+
+
+
+
+
+
+
+
+
+
+
+Hinzufügen
+
+
+Name
+Umbenennen
+Quality
+
+
+Einschalten
+
+
+
+
+Entfernen
+
+
+
+
+
+
+
+
+
+
+Minuten
+Meistgehörte Künstler
+Meistgehörte Songs
+Meistgehörte Alben
+
+
+
+
+Uhr
+Top-Künstler
+Top-Song
+
+
+Du hast
+mit Musik verbracht.
+
+zurück.
+Insgesamt füllten
+
+Diesmal hat
+deine Aufmerksamkeit gefesselt.
+Zusammen prägten
+Deine Genres
+deinen Sound.
+Deine Top-Künstler
+Deine weiteren Top-Songs
+Alben, in denen du gelebt hast
+Diese Woche
+Gesamt
+
+Dein
+Replay
+ist bereit.
+
+
+Du hast
+Verschiedene Alben
+
+Wann du am meisten hörst
+
+Top-Album
+Top-Genre
+
+Schauen wir zurück auf das, was du gehört hast.
+Dieses Jahr hast du Musik gehört für
+
+Das sind
+Musik.
+Dein größter Tag war
+{} Minuten Musik an einem Tag
+
+Am aktivsten warst du gegen
+Dein Sound in diesem Jahr
+Dein Top-Künstler in diesem Jahr war…
+
+Und dein Song des Jahres…
+
+Dein Jahr, Monat für Monat
+Dieses Jahr hast du entdeckt
+Dein {}
+Gehörte Minuten
+GEHÖRTE MINUTEN
+MEISTGEHÖRTE SONGS
+MEISTGEHÖRTE KÜNSTLER
+MEISTGEHÖRTE ALBEN
+MEISTGEHÖRTE GENRES
+AUF DIESEM GERÄT MIT BITCHORD GEZÄHLT
+
+
+BitChord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Täglich
+Wöchentlich
+Monatlich
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Nie
+
+
+
+
+Trennen
+
+
+
+Wiederherstellen
+Wird wiederhergestellt…
+
+
+
+
+
+
+
+
+
+
+
+
+Google Drive trennen?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lieblingssongs
+
+
+
+
+Song will play next
+Zur Warteschlange hinzugefügt
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+USB-DAC
+
+
+
+
+
+
+
+
+
+
+Animiertes Cover
+Animiertes Cover bei mobilen Daten abspielen
+
+
+
+
+
+
+
+
+
+
+{} Wiedergaben
+
+
+
+
+
+
+Dieser Link konnte nicht geöffnet werden
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Schließen
+Zur Playlist hinzufügen
+
+
+
+Sleep-Timer
+
+
+Songtext übersetzen
+
+
+
+
+
+
+Überblendung
+
+
+
+
+
+
+
+
+
+Löschen
+Neue Playlist
+
+
+
+
+Gefällt mir
+Als Nächstes wiedergeben
+Zur Warteschlange hinzufügen
+Aus der Warteschlange entfernen
+
+Aus dieser Playlist entfernen
+Radio starten
+Teilen
+
+Playlist umbenennen
+Abbrechen
+
+
+
+
+
+
+
+
+
+API-Schlüssel
+
+Proxy
+
+
+
+
+Passwort
+Musik auf einer Dateifreigabe
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{} Titel
+
+
+
+Nach diesem Song
+
+
+
+Einstellungen
+
+
+Equalizer
+
+
+
+
+
+
+Automix
+
+
+WIEDERGABE
+
+Stille überspringen
+
+
+
+
+Bei WLAN
+
+Bei mobilen Daten
+Nur über WLAN herunterladen
+
+
+
+
+
+
+
+
+LYRICS
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+WebDAV
+SMB
+
+
+
+
+BITCHORD FÜR WEAR OS
+Aktualisieren
+
+
+
+
+
+
+
+
+
+
+
+
+
+Woche
+
+
+
+Album
+Single
+Anmelden
+
+Equalizer
+Einstellungen
+
+Mitglied seit {}
+
+
+
+
+
+
+Höre etwas mehr, und BitChord verwandelt deinen Verlauf in ein Replay.
+
+
+
+Meistgehörte Genres
+
+
+Du hörst am meisten gegen {}
+
+Mein Replay teilen
+
+
+
+
+
+
+
+
+Speichern
+
+LISTE
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lyrics
+
+
+
+
+
+Songtext teilen
+Video
+Bild
+
+
+
+Bibliothek
+Start
+Entdecken
+Radio
+
+
+
+
+
+
+Gemeinsam hören
+
+Discord
+
+
+
+
+
+
+Wird angemeldet…
+Anmelden
+Abmelden
+Bei YouTube Music anmelden
+
+
+
+
+
+
+
+
+
+
+
+
+Importieren
+Wird beigetreten…
+
+
+
+
+
+
+Du
+
+Host
+
+
+
+
+
+
+Party starten
+
+
+Beitreten
+Server
+
+Suchen
+
+
+
+
+
+
+Zurück
+
+Erneut versuchen
+
+
+
+Unbekannter Künstler
+
+Pause
+Wiedergabe
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Audio output
+Warteschlange
+
+This phone
+
+
+
+Spielt
+
+
+
+
+Zufallswiedergabe
+
+
+
+
+
+
+
+
+
+
+
+
+BANDS
+
+
+
+
+PRESET
+
+
+
+
+
+Kopplung läuft…
+
+Kopplung läuft…
+
+
+Installiert. Du kannst das Debugging über WLAN wieder ausschalten.
+Suche nach deiner Uhr im WLAN…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Auf deiner Uhr installieren
+
+Kopplungscode
+
+Installieren
+Fertig
+Keine Uhr verbunden
+
+
+
+
+
+
+
+"#

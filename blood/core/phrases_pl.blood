@@ -1,0 +1,787 @@
+/// The phrases of `phrases_en.blood`, line by line.
+namespace bitchord.phrases
+
+const PL: str = r#"
+
+
+Playlisty
+Albumy
+Artyści
+Subskrypcje
+
+
+
+
+
+
+
+
+
+
+
+Dodano {}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Dodatki
+
+
+Pobieranie
+
+
+
+
+
+
+Pobierz
+
+
+
+
+Playing from {}
+
+
+
+DODATKI
+Wyłączone
+Włączone
+Dodaj wtyczkę
+
+
+
+
+
+
+
+
+
+
+
+
+Dodaj
+
+
+Nazwa
+Zmień nazwę
+Quality
+
+
+Włącz
+
+
+
+
+Usuń
+
+
+
+
+
+
+
+
+
+
+Minuty
+Topowi artyści
+Top piosenek
+Topowe albumy
+
+
+
+
+Zegar
+Najlepszy artysta
+Najlepsza piosenka
+
+
+Spędziłeś
+przy muzyce.
+
+ciągle powracał.
+W sumie,
+
+Tym razem,
+przykuł twoją uwagę.
+Razem,
+Twoje gatunki
+ukształtowały twoje brzmienie.
+Twoi najlepsi wykonawcy
+Pozostałe Twoje najlepsze utwory
+Albumy, w których mieszkałeś
+W tym tygodniu
+Cały czas
+
+Twój
+Replay
+jest gotowy.
+
+
+Odkrywałeś
+Różne albumy
+
+Kiedy słuchasz najwięcej
+
+Najlepszy album
+Najlepszy gatunek
+
+Spójrzmy wstecz na to, czego słuchałeś.
+W tym roku słuchałeś przez
+
+To
+muzyki.
+Twój najbardziej muzyczny dzień to
+{} minut muzyki w jeden dzień
+
+Ożywiałeś się około
+Twoje brzmienie tego roku
+Twój najczęściej słuchany wykonawca tego roku to…
+
+A Twój utwór roku to…
+
+Twój rok, miesiąc po miesiącu
+W tym roku odkryłeś
+Twój {}
+Przesłuchane minuty
+PRZESŁUCHANE MINUTY
+TOP PIOSENEK
+TOPOWI ARTYŚCI
+TOPOWE ALBUMY
+TOPOWE GATUNKI
+OBLICZONO NA TYM URZĄDZENIU Z BITCHORD
+
+
+BitChord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Codziennie
+Tydzień
+Miesiąc
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Nigdy
+
+
+
+
+Rozłącz
+
+
+
+Przywracanie
+Przywracanie…
+
+
+
+
+
+
+
+
+
+
+
+
+Odłączyć Dysk Google?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Polubione utwory
+
+
+
+
+Song will play next
+Dodano do kolejki
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+DAC USB
+
+
+
+
+
+
+
+
+
+
+Animowana okładka
+Odtwarzaj animowaną okładkę w sieci komórkowej
+
+
+
+
+
+
+
+
+
+
+{} odtworzeń
+
+
+
+
+
+
+Nie udało się otworzyć tego linku
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Zamknij
+Dodaj do playlisty
+
+
+
+Wyłącznik czasowy
+
+
+Przetłumacz tekst
+
+
+
+
+
+
+Crossfade
+
+
+
+
+
+
+
+
+
+Usuń
+Nowa playlista
+
+
+
+
+Lubię
+Odtwarzaj dalej
+Dodaj do kolejki
+Usuń z kolejki
+
+Usuń z tej playlisty
+Uruchom radio
+Udostępnij
+
+Zmień nazwę playlisty
+Anuluj
+
+
+
+
+
+
+
+
+
+Klucz API
+
+Proxy
+
+
+
+
+Hasło
+Muzyka w udziale sieciowym
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{} utworów
+
+
+
+Po tej piosence
+
+
+
+Ustawienia
+
+
+Equalizer
+
+
+
+
+
+
+Automix
+
+
+ODTWARZANIE
+
+Pomiń ciszę
+
+
+
+
+Na Wi-Fi
+
+Na danych komórkowych
+Pobieraj tylko przez Wi-Fi
+
+
+
+
+
+
+
+
+LYRICS
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+WebDAV
+SMB
+
+
+
+
+BITCHORD NA WEAR OS
+Zaktualizuj
+
+
+
+
+
+
+
+
+
+
+
+
+
+tydzień
+
+
+
+Album
+Singiel
+Zaloguj
+
+Equalizer
+Ustawienia
+
+Członek od {}
+
+
+
+
+
+
+Posłuchaj trochę więcej, a BitChord przekształci twoją historię w Replay.
+
+
+
+Topowe gatunki
+
+
+Słuchasz muzyki głównie około {}
+
+Udostępnij mój Replay
+
+
+
+
+
+
+
+
+Zapisz
+
+LISTA
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lyrics
+
+
+
+
+
+Udostępnij tekst
+Wideo
+Obraz
+
+
+
+Biblioteka
+Główna
+Odkrywaj
+Radio
+
+
+
+
+
+
+Słuchajcie razem
+
+Discord
+
+
+
+
+
+
+Logowanie…
+Zaloguj
+Wyloguj
+Zaloguj się do YouTube Music
+
+
+
+
+
+
+
+
+
+
+
+
+Importuj
+Dołączanie…
+
+
+
+
+
+
+Ty
+
+Gospodarz
+
+
+
+
+
+
+Rozpocznij imprezę
+
+
+Dołącz
+Serwer
+
+Szukaj
+
+
+
+
+
+
+Cofnij
+
+Spróbuj ponownie
+
+
+
+Nieznany artysta
+
+Wstrzymaj
+Odtwórz
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Audio output
+Kolejka
+
+This phone
+
+
+
+Gra
+
+
+
+
+Losowo
+
+
+
+
+
+
+
+
+
+
+
+
+BANDS
+
+
+
+
+PRESET
+
+
+
+
+
+Parowanie…
+
+Parowanie…
+
+
+Zainstalowano. Możesz ponownie wyłączyć debugowanie bezprzewodowe.
+Szukanie zegarka w sieci Wi-Fi…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Zainstaluj na zegarku
+
+Kod parowania
+
+Zainstaluj
+Gotowe
+Brak połączonego zegarka
+
+
+
+
+
+
+
+"#

@@ -1,0 +1,787 @@
+/// The phrases of `phrases_en.blood`, line by line.
+namespace bitchord.phrases
+
+const PT: str = r#"
+
+
+Playlists
+Álbuns
+Artistas
+Inscrições
+
+
+
+
+
+
+
+
+
+
+
+{} adicionado
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Addons
+
+
+Baixando
+
+
+
+
+
+
+Baixar
+
+
+
+
+Playing from {}
+
+
+
+ADDONS
+Desativado
+Ativado
+Adicionar extensão
+
+
+
+
+
+
+
+
+
+
+
+
+Adicionar
+
+
+Nome
+Renomear
+Quality
+
+
+Ativar
+
+
+
+
+Remover
+
+
+
+
+
+
+
+
+
+
+Minutos
+Artistas mais ouvidos
+Músicas mais tocadas
+Álbuns mais ouvidos
+
+
+
+
+Relógio
+Principal artista
+Principal música
+
+
+Você passou
+ouvindo música.
+
+continuou voltando.
+No total,
+
+Desta vez,
+prendeu sua atenção.
+Juntos,
+Seus gêneros
+moldaram seu som.
+Seus principais artistas
+O resto das suas principais músicas
+Álbuns em que você morou
+Esta semana
+Todo o tempo
+
+Seu
+Replay
+está pronto.
+
+
+Você explorou
+Álbuns diferentes
+
+Quando você mais ouve
+
+Principal álbum
+Principal gênero
+
+Vamos relembrar o que você ouviu.
+Este ano você ouviu por
+
+Isso dá
+de música.
+Seu maior dia foi
+{} minutos de música em um dia
+
+Você ganhava vida por volta das
+Seu som deste ano
+Seu artista principal deste ano foi…
+
+E sua música do ano…
+
+Seu ano, mês a mês
+Este ano você explorou
+Seu {}
+Minutos ouvidos
+MINUTOS OUVIDOS
+MÚSICAS MAIS TOCADAS
+ARTISTAS MAIS OUVIDOS
+ÁLBUNS MAIS OUVIDOS
+GÊNEROS MAIS OUVIDOS
+CONTABILIZADO NESTE DISPOSITIVO COM BITCHORD
+
+
+BitChord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Diário
+Semanal
+Mensal
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Nunca
+
+
+
+
+Desconectar
+
+
+
+Restaurar
+Restaurando…
+
+
+
+
+
+
+
+
+
+
+
+
+Desconectar o Google Drive?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Músicas curtidas
+
+
+
+
+Song will play next
+Adicionou à fila
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+DAC USB
+
+
+
+
+
+
+
+
+
+
+Capa animada
+Reproduzir capa animada com dados móveis
+
+
+
+
+
+
+
+
+
+
+{} reproduções
+
+
+
+
+
+
+Não foi possível abrir esse link
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Fechar
+Adicionar à playlist
+
+
+
+Temporizador de sono
+
+
+Traduzir letra
+
+
+
+
+
+
+Fade cruzado
+
+
+
+
+
+
+
+
+
+Excluir
+Nova playlist
+
+
+
+
+Curtir
+Tocar a seguir
+Adicionar à fila
+Remover da fila
+
+Remover desta playlist
+Iniciar rádio
+Compartilhar
+
+Renomear playlist
+Cancelar
+
+
+
+
+
+
+
+
+
+Chave da API
+
+Proxy
+
+
+
+
+Senha
+Música em um compartilhamento de rede
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{} músicas
+
+
+
+Depois desta música
+
+
+
+Configurações
+
+
+Equalizador
+
+
+
+
+
+
+Automix
+
+
+REPRODUÇÃO
+
+Pular silêncio
+
+
+
+
+No Wi-Fi
+
+Nos dados móveis
+Baixar apenas por Wi-Fi
+
+
+
+
+
+
+
+
+LYRICS
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+WebDAV
+SMB
+
+
+
+
+BITCHORD PARA WEAR OS
+Atualizar
+
+
+
+
+
+
+
+
+
+
+
+
+
+semana
+
+
+
+Álbum
+Single
+Entrar
+
+Equalizador
+Configurações
+
+Membro desde {}
+
+
+
+
+
+
+Ouça um pouco mais e o BitChord criará um Replay.
+
+
+
+Gêneros mais ouvidos
+
+
+Você ouve mais por volta das {}
+
+Compartilhar meu Replay
+
+
+
+
+
+
+
+
+Salvar
+
+LISTA
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lyrics
+
+
+
+
+
+Partilhar a letra
+Vídeo
+Imagem
+
+
+
+Biblioteca
+Início
+Explorar
+Rádio
+
+
+
+
+
+
+Ouvir junto
+
+Discord
+
+
+
+
+
+
+Fazendo login…
+Entrar
+Sair
+Entrar no YouTube Music
+
+
+
+
+
+
+
+
+
+
+
+
+Importar
+Entrando…
+
+
+
+
+
+
+Você
+
+Anfitrião
+
+
+
+
+
+
+Comece uma festa
+
+
+Entrar
+Servidor
+
+Pesquisar
+
+
+
+
+
+
+Voltar
+
+Tentar novamente
+
+
+
+Artista desconhecido
+
+Pausar
+Tocar
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Audio output
+Fila
+
+This phone
+
+
+
+Jogando
+
+
+
+
+Aleatório
+
+
+
+
+
+
+
+
+
+
+
+
+BANDS
+
+
+
+
+PRESET
+
+
+
+
+
+Pareando…
+
+Pareando…
+
+
+Instalado. Você pode desativar a depuração sem fio novamente.
+Procurando seu relógio no Wi-Fi…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Instalar no seu relógio
+
+Código de pareamento
+
+Instalar
+Concluído
+Nenhum relógio conectado
+
+
+
+
+
+
+
+"#

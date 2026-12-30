@@ -1,0 +1,787 @@
+/// The phrases of `phrases_en.blood`, line by line.
+namespace bitchord.phrases
+
+const VI: str = r#"
+
+
+Danh sách phát
+Album
+Nghệ sĩ
+Đã đăng ký
+
+
+
+
+
+
+
+
+
+
+
+Đã thêm {}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Addon
+
+
+Đang tải xuống
+
+
+
+
+
+
+Tải xuống
+
+
+
+
+Playing from {}
+
+
+
+ADDON
+Tắt
+Bật
+Thêm tiện ích mở rộng
+
+
+
+
+
+
+
+
+
+
+
+
+Thêm
+
+
+Tên
+Đổi tên
+Quality
+
+
+Bật
+
+
+
+
+Xóa
+
+
+
+
+
+
+
+
+
+
+Phút
+Nghệ sĩ hàng đầu
+Bài hát hàng đầu
+Album hàng đầu
+
+
+
+
+Đồng hồ
+Nghệ sĩ hàng đầu
+Bài hát hàng đầu
+
+
+Bạn đã dành
+cho âm nhạc.
+
+liên tục quay trở lại.
+Tổng cộng,
+
+Lần này,
+đã thu hút sự chú ý của bạn.
+Cùng nhau,
+Thể loại của bạn
+đã định hình gu âm nhạc của bạn.
+Nghệ sĩ hàng đầu của bạn
+Các bài hát hàng đầu còn lại
+Những album bạn đắm chìm
+Tuần này
+Tất cả thời gian
+
+Bản tóm tắt
+Replay
+đã sẵn sàng.
+
+
+Bạn đã khám phá
+Album khác nhau
+
+Thời điểm bạn nghe nhiều nhất
+
+Album hàng đầu
+Thể loại hàng đầu
+
+Cùng nhìn lại những gì bạn đã nghe.
+Năm nay bạn đã nghe nhạc trong
+
+Tức là
+âm nhạc.
+Ngày nghe nhiều nhất của bạn là
+{} phút nghe nhạc trong một ngày
+
+Bạn sôi nổi nhất vào khoảng
+Âm thanh của bạn năm nay
+Nghệ sĩ hàng đầu của bạn năm nay là…
+
+Và bài hát của năm của bạn…
+
+Năm của bạn, từng tháng một
+Năm nay bạn đã khám phá
+{} của bạn
+Số phút đã nghe
+SỐ PHÚT ĐÃ NGHE
+BÀI HÁT HÀNG ĐẦU
+NGHỆ SĨ HÀNG ĐẦU
+ALBUM HÀNG ĐẦU
+THỂ LOẠI HÀNG ĐẦU
+ĐƯỢC THỐNG KÊ TRÊN THIẾT BỊ NÀY BẰNG BITCHORD
+
+
+BitChord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Hằng ngày
+Tuần
+Tháng
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Chưa bao giờ
+
+
+
+
+Ngắt kết nối
+
+
+
+Khôi phục
+Đang khôi phục…
+
+
+
+
+
+
+
+
+
+
+
+
+Ngắt kết nối Google Drive?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Bài hát đã thích
+
+
+
+
+Song will play next
+Added to the queue
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+DAC USB
+
+
+
+
+
+
+
+
+
+
+Ảnh bìa động
+Phát ảnh bìa động qua dữ liệu di động
+
+
+
+
+
+
+
+
+
+
+{} lượt phát
+
+
+
+
+
+
+Không thể mở liên kết đó
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Đóng
+Thêm vào danh sách phát
+
+
+
+Hẹn giờ tắt
+
+
+Translate lyrics
+
+
+
+
+
+
+Chuyển bài mượt (Crossfade)
+
+
+
+
+
+
+
+
+
+Xóa
+Danh sách phát mới
+
+
+
+
+Thích
+Phát tiếp theo
+Thêm vào hàng đợi
+Xóa khỏi hàng đợi
+
+Xóa khỏi danh sách phát này
+Phát radio
+Chia sẻ
+
+Đổi tên danh sách phát
+Hủy
+
+
+
+
+
+
+
+
+
+Khóa API
+
+Proxy
+
+
+
+
+Mật khẩu
+Nhạc trên thư mục chia sẻ
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{} bài hát
+
+
+
+Sau bài hát này
+
+
+
+Cài đặt
+
+
+Bộ chỉnh âm
+
+
+
+
+
+
+Automix
+
+
+PHÁT NHẠC
+
+Bỏ qua đoạn im lặng
+
+
+
+
+Khi dùng Wi-Fi
+
+Khi dùng dữ liệu di động
+Chỉ tải xuống qua Wi-Fi
+
+
+
+
+
+
+
+
+LYRICS
+
+
+
+
+
+Connecting…
+
+
+
+
+
+
+
+
+WebDAV
+SMB
+
+
+
+
+BITCHORD CHO WEAR OS
+Cập nhật
+
+
+
+
+
+
+
+
+
+
+
+
+
+tuần
+
+
+
+Album
+Đĩa đơn
+Đăng nhập
+
+Bộ chỉnh âm
+Cài đặt
+
+Thành viên từ {}
+
+
+
+
+
+
+Hãy nghe thêm một chút và BitChord sẽ biến lịch sử nghe của bạn thành bản tóm tắt Replay.
+
+
+
+Thể loại hàng đầu
+
+
+Bạn nghe nhiều nhất vào khoảng {}
+
+Chia sẻ Replay của tôi
+
+
+
+
+
+
+
+
+Lưu
+
+DANH SÁCH
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lyrics
+
+
+
+
+
+Chia sẻ lời bài hát
+Video
+Hình ảnh
+
+
+
+Thư viện
+Trang chủ
+Khám phá
+Radio
+
+
+
+
+
+
+Nghe cùng nhau
+
+Discord
+
+
+
+
+
+
+Đang đăng nhập…
+Đăng nhập
+Đăng xuất
+Đăng nhập vào YouTube Music
+
+
+
+
+
+
+
+
+
+
+
+
+Nhập
+Đang tham gia…
+
+
+
+
+
+
+Bạn
+
+Chủ phòng
+
+
+
+
+
+
+Bắt đầu một bữa tiệc
+
+
+Join
+Máy chủ
+
+Tìm kiếm
+
+
+
+
+
+
+Quay lại
+
+Thử lại
+
+
+
+Nghệ sĩ không xác định
+
+Tạm dừng
+Phát
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Audio output
+Hàng đợi
+
+This phone
+
+
+
+Đang phát
+
+
+
+
+Trộn bài
+
+
+
+
+
+
+
+
+
+
+
+
+BANDS
+
+
+
+
+PRESET
+
+
+
+
+
+Đang ghép nối…
+
+Đang ghép nối…
+
+
+Đã cài đặt. Bạn có thể tắt lại Gỡ lỗi không dây.
+Đang tìm đồng hồ của bạn trên Wi-Fi…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Cài đặt trên đồng hồ của bạn
+
+Mã ghép nối
+
+Cài đặt
+Xong
+Chưa kết nối đồng hồ nào
+
+
+
+
+
+
+
+"#

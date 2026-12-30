@@ -1,0 +1,34 @@
+/// The app in other languages.
+namespace bitchord.app_tests
+
+test "speech: the system's language, another one, and it is kept" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-speech")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        provide { bitchord.audio.Player, bitchord.ink.Ink, Alone, Offline } {
+            let file = std.path.join(at, "kept/settings")
+            let s = bitchord.app.State.new(at, file)
+            assert s.spoken() == "en" && s.tr("Settings") == "Settings"
+            s.hears("de_AT.UTF-8")
+            assert s.spoken() == "de" && s.tr("Settings") == "Einstellungen" && s.who.tongue == "de"
+            send(mut s, .Speech { to: "he" })
+            assert s.spoken() == "he" && s.who.tongue == "iw" && s.speech_name() == "עברית"
+            // Signing out and starting again don't change it.
+            send(mut s, .SignOut)
+            assert s.who.tongue == "iw"
+            let again = bitchord.app.State.new(at, file)
+            again.hears("de")
+            send(mut again, .Open)
+            assert again.spoken() == "he"
+            send(mut again, .Speech { to: "" })
+            assert again.spoken() == "de"
+            // Every phrase fits where it goes, also the longest.
+            for t in bitchord.phrases.TONGUES {
+                send(mut again, .Speech { to: t.0.clone() })
+                send(mut again, .Show { tab: .Settings })
+                assert drawn(again, (390.0, 844.0)).rect_of(ui.key("root")) is .Some(_)
+            }
+        }
+    }
+}

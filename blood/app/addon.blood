@@ -735,8 +735,8 @@ fn addon_finds(s: State, mut v: ui.View<Msg>, width: f32) {
             let quiet = v.style(ui.Style { hover_bg: .Some(grey(s, 0.06)), pressed_bg: .Some(grey(s, 0.14)) })
             v.row("more", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center, style: quiet, pad: sides(GUTTER, 0.0) }) { mut v =>
                 v.on_click(.Addon { to: .Whole })
-                v.describe_label("Show everything the addons found")
-                words(mut v, "text", "Show all ${s.addons.rows.len()}", 15.0, MEDIUM, muted(s))
+                v.describe_label(s.tr("Show everything the addons found"))
+                words(mut v, "text", s.tr("Show all ${s.addons.rows.len()}"), 15.0, MEDIUM, muted(s))
             }
         }
         let waiting = false
@@ -744,9 +744,9 @@ fn addon_finds(s: State, mut v: ui.View<Msg>, width: f32) {
             let x = s.addons.seeks[i]
             if !x.over { waiting = true; continue }
             let name = s.addons.name_of("$OF_ADDON${x.key}:")
-            if !x.why.is_empty() { v.col("why$i", ui.Box { pad: sides(GUTTER, 6.0) }) { mut v => words(mut v, "text", "$name: ${mild(x.why)}", 14.0, REGULAR, muted(s)) } }
+            if !x.why.is_empty() { v.col("why$i", ui.Box { pad: sides(GUTTER, 6.0) }) { mut v => words(mut v, "text", s.tr("$name: ${mild(x.why)}"), 14.0, REGULAR, muted(s)) } }
         }
-        if waiting || (n == 0 && s.addon_troubles() == 0) { v.col("state", ui.Box { pad: sides(GUTTER, 6.0) }) { mut v => words(mut v, "text", if waiting { "Looking…" } else { "Nothing here" }, 14.0, REGULAR, muted(s)) } }
+        if waiting || (n == 0 && s.addon_troubles() == 0) { v.col("state", ui.Box { pad: sides(GUTTER, 6.0) }) { mut v => words(mut v, "text", s.tr(if waiting { "Looking…" } else { "Nothing here" }), 14.0, REGULAR, muted(s)) } }
     }
 }
 priv fn State.addon_troubles(s: State) -> u64 { let n: u64 = 0; for x in s.addons.seeks { if !x.why.is_empty() { n += 1 } }; n }

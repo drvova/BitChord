@@ -1111,7 +1111,7 @@ test "app: files are named after their tags, in every format" {
     provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
         let s = bitchord.app.State.new("audio/testdata", "")
         send(mut s, .Rescan)
-        assert s.shown.len() == 9
+        assert s.shown.len() == 10
         ticks(mut s, 3)
         let named: u64 = 0
         for i in s.shown {

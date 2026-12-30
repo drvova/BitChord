@@ -57,9 +57,10 @@ ADDONS
 Off
 On
 Add an addon
+Dolby Atmos mixes
 addon footer
 Point BitChord at an addon server you host or were given a link to. It is then searched beside YouTube Music, and its songs play and download from there.
-What you search goes to each that is on, and their songs come from them. When YouTube Music won't play a song, they are asked for the same recording, the first one first. Their addresses are in no backup.
+What you search goes to each that is on, and their songs come from them. When YouTube Music won't play a song, they are asked for the same recording, the first one first. Their addresses are in no backup. A Dolby Atmos mix plays folded down to stereo, without the sounds overhead.
 addon head
 On {}
 On Your Addons

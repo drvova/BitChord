@@ -43,6 +43,7 @@ pub enum Msg {
     Band { band: u64, db: f32 }
     Tone { to: Toning }
     Choir { to: Choiring }
+    Atmos
     Preset { index: u64 }
     Bypass
     Rescan
@@ -323,6 +324,8 @@ pub struct State {
     pub bands: [f32; 7] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     pub tone: Tone = Tone {}
     pub choir: Choir = Choir {}
+    /// Addons are asked for Dolby Atmos mixes.
+    pub atmos: bool = false
     pub eq_on: bool = true
     /// Songs run into each other; off, each one plays to its end.
     pub blend: bool = true
@@ -510,6 +513,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Update => if s.fresh.version.is_empty() { s.fresh.wanted = true } else if !bitchord.net.Net.open(s.fresh.page) { s.problem = .Some("No app here opens it") }
         .KeepUpdates => { s.updates = !s.updates; keep(s) }
         .Sing => { s.sing = !s.sing; close_menu(mut s); tune_choir(s) }
+        .Atmos => { s.atmos = !s.atmos; keep(s) }
         .Choir { to } => { close_menu(mut s); choir(mut s, to) }
         .Widen => { s.wide = !s.wide; shape(s); keep(s) }
         .Backup => write_backup(mut s)

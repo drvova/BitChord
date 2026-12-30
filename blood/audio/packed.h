@@ -1,4 +1,4 @@
-// A song's file that miniaudio does not read, held whole in memory: AAC or Apple Lossless in an MP4 (.m4a), and Opus or
+// A song's file that miniaudio does not read, held whole in memory: AAC or Apple Lossless in an MP4 (.m4a), or Dolby Digital in one, and Opus or
 // Vorbis in an Ogg. Files can be damaged, so every length is checked against what is there.
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API
@@ -11,6 +11,7 @@
 #undef C
 #undef R
 #include "alac.h"
+#include "dolby.h"
 
 // `time` is the song's frame, at RATE, that a packet starts with, before `start` is taken off.
 typedef struct { uint64_t at, time; uint32_t len; } Packet;
@@ -37,6 +38,7 @@ typedef struct {
     bool converts;
     uint32_t rate, channels;
     Alac *alac;
+    Dolby *dolby;
     float raw[ALAC_FRAMES * ALAC_SIDES];
     uint32_t raw_at, raw_len;  // in frames
     float pcm[OPUS_MOST * 2];
@@ -113,6 +115,7 @@ static uint64_t be64(const uint8_t *p) { return (uint64_t)be32(p) << 32 | be32(p
 
 static bool aac_open(Packed *p) {
     if (p->alac) return true;
+    if (p->dolby) { dolby_reset(p->dolby, false); return true; }
     if (p->aac) NeAACDecClose(p->aac);
     p->aac = NeAACDecOpen();
     if (!p->aac) return false;
@@ -125,7 +128,22 @@ static bool aac_open(Packed *p) {
     return NeAACDecInit2(p->aac, (uint8_t *)p->config, (unsigned long)p->config_len, &rate, &channels) >= 0;
 }
 
-// Finds the frames of the first AAC or Apple Lossless track of an MP4.
+// What a track of Dolby Digital, plain or Plus, says of itself.
+static const uint8_t *dolby_config(const uint8_t *b, size_t len, size_t *n) {
+    size_t all, in, most;
+    const uint8_t *moov = box_find(b, len, "moov", &all), *trak;
+    for (; moov && (trak = box_find(moov, all, "trak", &in)); all -= (size_t)(trak + in - moov), moov = trak + in) {
+        const uint8_t *stsd = box_path(trak, in, (const char *const[]){"mdia", "minf", "stbl", "stsd", NULL}, &most);
+        for (int plus = 0; stsd && most > 8 && plus < 2; plus++) {
+            size_t size;
+            const uint8_t *entry = box_find(stsd + 8, most - 8, plus ? "ec-3" : "ac-3", &size);
+            if (entry && size > 28) { *n = size; return entry; }
+        }
+    }
+    return NULL;
+}
+
+// Finds the frames of the first AAC, Apple Lossless or Dolby Digital track of an MP4.
 static bool mp4_song(Packed *p) {
     size_t all, in, n;
     p->config = mp4_config(p->data, p->size, &p->config_len);
@@ -133,6 +151,7 @@ static bool mp4_song(Packed *p) {
         p->alac = malloc(sizeof *p->alac);
         if (!p->alac || !alac_init(p->alac, p->config, p->config_len)) return false;
     }
+    if (!p->config && (p->config = dolby_config(p->data, p->size, &p->config_len)) && !(p->dolby = dolby_open())) return false;
     const uint8_t *moov = box_find(p->data, p->size, "moov", &all), *trak, *stbl = NULL, *b;
     if (!p->config || !moov) return false;
     for (; (trak = box_find(moov, all, "trak", &in)); all -= (size_t)(trak + in - moov), moov = trak + in) {
@@ -197,6 +216,7 @@ static void packed_free(Packed *p) {
     if (p->aac) NeAACDecClose(p->aac);
     if (p->vorbis) stb_vorbis_close(p->vorbis);
     if (p->converts) ma_data_converter_uninit(&p->convert, NULL);
+    dolby_close(p->dolby);
     free(p->alac);
     free(p->packets);
     free(p->data);
@@ -259,6 +279,12 @@ static bool packed_step(Packed *p) {
         if (p->alac) {
             uint32_t frames = alac_decode(p->alac, p->data + k.at, k.len, p->raw);
             if (!frames || !packed_shape(p, p->alac->rate, p->alac->channels)) continue;
+            p->raw_len = frames;
+            return true;
+        }
+        if (p->dolby) {
+            uint32_t rate, frames = dolby_decode(p->dolby, p->data + k.at, k.len, p->raw, &rate);
+            if (!frames || !packed_shape(p, rate, 2)) continue;
             p->raw_len = frames;
             return true;
         }

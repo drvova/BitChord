@@ -901,7 +901,7 @@ void bc_audio_facts(uint32_t *out, size_t n) {
             f[2] = d->stream ? 2 : 0;
         } else if (d->packed) {
             const Packed *p = d->packed;
-            f[0] = p->opus ? 6 : p->vorbis ? 7 : p->alac ? 5 : 4;
+            f[0] = p->opus ? 6 : p->vorbis ? 7 : p->alac ? 5 : p->dolby ? 9 : 4;
             f[1] = p->opus ? RATE : p->alac ? p->alac->rate : p->rate;
             f[2] = p->opus ? 2 : p->alac ? p->alac->channels : p->channels;
             f[3] = p->alac ? p->alac->bits : 0;

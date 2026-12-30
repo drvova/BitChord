@@ -337,7 +337,7 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         assert bitchord.audio.now().ended
 
         // The same six seconds in the other formats: a 1 kHz tone, silent for its third second.
-        for name in ["tone.m4a", "tone.opus", "tone.ogg", "lossless.m4a"] {
+        for name in ["tone.m4a", "tone.opus", "tone.ogg", "lossless.m4a", "dolby.m4a"] {
             let .Some(length) = bitchord.audio.load(false, "audio/testdata/$name", 0.0) else { assert false; return }
             assert std.f64.abs(length - 6.0) < 0.05
             bitchord.audio.Player.play(true)

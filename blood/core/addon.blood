@@ -202,14 +202,22 @@ priv fn under(root: str, path: str, query: str) -> str {
 /// The Kotlin app's names for how good a song should be.
 priv const BEST: str = "LOSSLESS"
 priv const SMALL: str = "LOW"
-priv fn wishes(a: Addon, small: bool) -> str {
+/// Small ones, where the network counts what is used, and Dolby Atmos where there is such a mix.
+@derive(Copy, Eq, Show)
+pub struct Wish { pub small: bool = false, pub atmos: bool = false }
+priv fn wishes(a: Addon, wish: Wish) -> str {
+    let small = wish.small
+    let told = false
     let out: Vec<str> = []
     for x in a.settings {
         if x.key == "quality" || x.key.is_empty() { continue }
-        // No device here plays that mix.
-        let value = if x.key == "atmos" { plain_of(x) } else { x.value.clone() }
+        // It folds down to less than the stereo there is, so only who asks for that mix gets it.
+        let value = if x.key == "atmos" && !wish.atmos { plain_of(x) } else { x.value.clone() }
+        if x.key == "atmos" { told = true }
         if !value.is_empty() { out.push("${piece(x.key)}=${piece(value)}") }
     }
+    // "auto" is that mix where there is one, and stereo elsewhere.
+    if wish.atmos && !told { out.push("atmos=auto") }
     let all = a.qualities()
     let pick = if small { SMALL } else { BEST }
     if all.len() > 0 {
@@ -227,11 +235,11 @@ priv fn plain_of(x: Setting) -> str {
     for o in x.options { for w in ["0", "false", "off", "no", "none", "never", "stereo"] { if o.value.lower() == w { return o.value.clone() } } }
     "0"
 }
-pub fn ask_search(a: Addon, query: str, small: bool) -> str { under(a.address, "/search", "${wishes(a, small)}&q=${piece(query.trim())}") }
+pub fn ask_search(a: Addon, query: str, wish: Wish) -> str { under(a.address, "/search", "${wishes(a, wish)}&q=${piece(query.trim())}") }
 /// The same for a song that is known, whose title and artist are said by themselves too.
-pub fn ask_for(a: Addon, title: str, artist: str, query: str, small: bool) -> str { under(a.address, "/search", "${wishes(a, small)}&title=${piece(title)}${if artist.is_empty() { "" } else { "&artist=${piece(artist)}" }}&q=${piece(query)}") }
+pub fn ask_for(a: Addon, title: str, artist: str, query: str, wish: Wish) -> str { under(a.address, "/search", "${wishes(a, wish)}&title=${piece(title)}${if artist.is_empty() { "" } else { "&artist=${piece(artist)}" }}&q=${piece(query)}") }
 /// Where a song is. `id` is as `Track.id` has it.
-pub fn ask_stream(a: Addon, id: str, small: bool) -> str { under(a.address, "/stream/$id", wishes(a, small)) }
+pub fn ask_stream(a: Addon, id: str, wish: Wish) -> str { under(a.address, "/stream/$id", wishes(a, wish)) }
 
 // Answers.
 
@@ -358,7 +366,7 @@ pub fn sound(body: [u8]) -> Sound {
     }
     if file.ends_with(".m3u8") || file.ends_with(".mpd") { return .No { why: "the addon sends it in pieces, which BitChord can't put together" } }
     let said_so = "${word(x, "codec")} ${word(x, "fileCodec")} ${word(x, "format")} ${word(x, "quality")} ${word(x, "audioQuality")} ${word(x, "audioMode")}".lower()
-    for w in ["atmos", "dolby", "eac3", "ec-3", "ac-4"] { if said_so.contains(w) { return .No { why: "the addon only has it in Dolby's format" } } }
+    for w in ["ac-4", "ac4", "mha1", "mhm1"] { if said_so.contains(w) { return .No { why: "the addon only has it in a surround format BitChord can't play" } } }
     let good = link(url)
     if good.is_empty() { .No { why: "the addon sends it over plain HTTP from outside your network" } } else { .Found { url: good } }
 }

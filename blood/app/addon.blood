@@ -302,13 +302,13 @@ priv fn seek_on(mut s: State, now: i64) needs { bitchord.net.Net } {
     }
     s.addons.still += 1
     if s.addons.still < SETTLED { return }
-    let small = s.sparing()
+    let wish = s.wish()
     for i in 0..s.addons.seeks.len() {
         if s.addons.seeks[i].over { continue }
         let .Some(at) = s.addons.place_of(s.addons.seeks[i].key) else { s.addons.seeks[i].over = true; continue }
         if s.addons.seeks[i].request == 0 {
             if now < s.addons.seeks[i].after || !addon_room(s) { continue }
-            s.addons.seeks[i].request = bitchord.net.Net.start(bitchord.addon.ask_search(s.addons.all[at], query, small), "", bitchord.net.addon(SEEK_MS))
+            s.addons.seeks[i].request = bitchord.net.Net.start(bitchord.addon.ask_search(s.addons.all[at], query, wish), "", bitchord.net.addon(SEEK_MS))
             continue
         }
         let body = match bitchord.net.Net.check(s.addons.seeks[i].request) { .Waiting => continue, .Failed => [], .Back { body } => body }
@@ -412,7 +412,7 @@ priv fn bring_more(mut s: State, mut b: Bring, now: i64) -> Came needs { bitchor
     if s.addons.all[at].off { return .Lost { why: "${s.addons.all[at].title()} is switched off" } }
     if b.url.is_empty() {
         for x in s.addons.links { if b.request == 0 && b.renewed == 0 && x.0 == b.far && now < x.2 { b.url = x.1.clone(); return .Coming } }
-        if b.request == 0 { b.request = bitchord.net.Net.start(bitchord.addon.ask_stream(s.addons.all[at], id, s.sparing()), "", bitchord.net.addon(15_000)); return .Coming }
+        if b.request == 0 { b.request = bitchord.net.Net.start(bitchord.addon.ask_stream(s.addons.all[at], id, s.wish()), "", bitchord.net.addon(15_000)); return .Coming }
         let body = match bitchord.net.Net.check(b.request) { .Waiting => return .Coming, .Failed => [], .Back { body } => body }
         b.request = 0
         let said = bitchord.addon.said(body)
@@ -652,8 +652,8 @@ priv fn stand_in(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, 
         if !addon_room(s) { return }
         let (key, query) = s.addons.stand.asks[0].clone()
         if s.addons.place_of(key) is .Some(at) {
-            let small = s.sparing()
-            s.addons.stand.request = bitchord.net.Net.start(bitchord.addon.ask_for(s.addons.all[at], s.addons.stand.want.title, s.addons.stand.want.artist, query, small), "", bitchord.net.addon(6000))
+            let wish = s.wish()
+            s.addons.stand.request = bitchord.net.Net.start(bitchord.addon.ask_for(s.addons.all[at], s.addons.stand.want.title, s.addons.stand.want.artist, query, wish), "", bitchord.net.addon(6000))
             return
         }
     }
@@ -699,6 +699,8 @@ fn tend_addons(mut s: State, now: i64) needs { bitchord.audio.Player, bitchord.n
     tend_addon_saves(mut s, now)
 }
 
+fn State.wish(s: State) -> bitchord.addon.Wish { bitchord.addon.Wish { small: s.sparing(), atmos: s.atmos } }
+
 // What is shown.
 
 /// Where the song in the player comes from, when that is an addon.
@@ -720,8 +722,12 @@ fn addon_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
             rule(s, mut v, i, 56.0)
         }
         line_to(s, mut v, "add", "Add an addon", .Add, "", .Addon { to: .Open { what: .Add } })
+        if s.addons.all.len() > 0 {
+            rule(s, mut v, 99, 56.0)
+            switch_row(s, mut v, "atmos", "Dolby Atmos mixes", .Speaker, s.atmos, .Atmos)
+        }
     } }
-    footer(s, mut v, "addon footer", if s.addons.all.len() == 0 { "Point BitChord at an addon server you host or were given a link to. It is then searched beside YouTube Music, and its songs play and download from there." } else { "What you search goes to each that is on, and their songs come from them. When YouTube Music won't play a song, they are asked for the same recording, the first one first. Their addresses are in no backup." })
+    footer(s, mut v, "addon footer", if s.addons.all.len() == 0 { "Point BitChord at an addon server you host or were given a link to. It is then searched beside YouTube Music, and its songs play and download from there." } else { "What you search goes to each that is on, and their songs come from them. When YouTube Music won't play a song, they are asked for the same recording, the first one first. Their addresses are in no backup. A Dolby Atmos mix plays folded down to stereo, without the sounds overhead." })
 }
 
 /// What they found, on the search page.

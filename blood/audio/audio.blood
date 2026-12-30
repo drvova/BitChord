@@ -189,9 +189,9 @@ pub fn studied() -> Option<bitchord.mix.Study> needs { Player } { if answer() is
 
 /// What a song's file is.
 @derive(Copy, Eq, Show)
-pub enum Kind { None, Flac, Wav, Mp3, Aac, Alac, Opus, Vorbis, Broadcast }
+pub enum Kind { None, Flac, Wav, Mp3, Aac, Alac, Opus, Vorbis, Broadcast, Dolby }
 pub fn Kind.name(k: Kind) -> str {
-    match k { .None => "", .Flac => "FLAC", .Wav => "WAV", .Mp3 => "MP3", .Aac => "AAC", .Alac => "Apple Lossless", .Opus => "Opus", .Vorbis => "Vorbis", .Broadcast => "AAC" }
+    match k { .None => "", .Flac => "FLAC", .Wav => "WAV", .Mp3 => "MP3", .Aac => "AAC", .Alac => "Apple Lossless", .Opus => "Opus", .Vorbis => "Vorbis", .Broadcast => "AAC", .Dolby => "Dolby Digital" }
 }
 pub fn Kind.whole(k: Kind) -> bool { k == .Flac || k == .Wav || k == .Alac }
 
@@ -201,7 +201,7 @@ pub struct Facts { pub kind: Kind = .None, pub rate: u32 = 0, pub sides: u32 = 0
 pub fn facts() -> Facts needs { Player } {
     let n = std.Vec.filled<u32>(7, 0)
     Player.facts(mut n)
-    let kind: Kind = match n[0] { 1 => .Flac, 2 => .Wav, 3 => .Mp3, 4 => .Aac, 5 => .Alac, 6 => .Opus, 7 => .Vorbis, 8 => .Broadcast, _ => .None }
+    let kind: Kind = match n[0] { 1 => .Flac, 2 => .Wav, 3 => .Mp3, 4 => .Aac, 5 => .Alac, 6 => .Opus, 7 => .Vorbis, 8 => .Broadcast, 9 => .Dolby, _ => .None }
     Facts { kind, rate: n[1], sides: n[2], bits: n[3], out_rate: n[4], out_sides: n[5], kept: n[6] }
 }
 

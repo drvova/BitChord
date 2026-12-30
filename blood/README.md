@@ -69,8 +69,11 @@ still the full one, and nothing here changes it.
   only a recording with the same title and singer whose length is known to be within two seconds takes its place. Outside
   your own network an address must be HTTPS, also where an addon sends BitChord on to. An address can hold a key: it is
   kept in a file only you can read, masked on screen, and in no backup. Not opened: streams in pieces (HLS, DASH),
-  encrypted ones, Dolby Atmos, addons that want proof from the phone's hardware, and lists of modules that run their
+  encrypted ones, AC-4, addons that want proof from the phone's hardware, and lists of modules that run their
   own code. Tried against a stand-in server, not with anyone's real addon.
+- Dolby Digital and Digital Plus in an MP4, folded down to stereo by FFmpeg's decoder. That is what a Dolby Atmos mix from an addon is;
+  a switch under Settings, Addons asks for those. The sounds overhead are not heard: only Dolby's own decoder can read them, and
+  unlike the Kotlin app this one doesn't use it on the phones that have it. The stereo mix is asked for unless you say otherwise.
 - Music on a file share of a Windows PC or a network drive, over SMB 2 or 3, next to WebDAV and in the same way:
   `smb://server/share/folder`, or `\\server\share\folder`, with a port after the server if it has its own. As a guest, or
   with a name (`DOMAIN\name` where there is a domain) and a password, which itself is never sent. With a name everything is
@@ -483,6 +486,8 @@ is stb_vorbis 1.22 (public domain or MIT), with a few lines, marked BitChord, th
 writes them (BSD 2-Clause), and those of AAC turned round from FAAD2's.
 `audio/vendor/faad`
 is FAAD2 2.11.1 without its DRM and SSR parts (GPL 2 or later). Code from FAAD2 is copyright (c) Nero AG, www.nero.com.
+`audio/vendor/ac3` is the Dolby Digital decoder of FFmpeg 6.1.1 without the rest of FFmpeg (LGPL 2.1 or later); what it needed of that is
+written anew in `around.h`.
 `audio/vendor/dst` is a decoder for packed DSD, FFmpeg's by Peter Ross, as DSD-Nexus has it (LGPL 2.1 or later).
 `audio/study.h`, `audio/hear.h` and `core/heard.blood` are Orchard's song analysis, in C and in Blood, and stay under the AGPL 3 or later.
 The apps come with [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.0 (MIT, Microsoft), for Android the Kotlin app's own cut of it, and

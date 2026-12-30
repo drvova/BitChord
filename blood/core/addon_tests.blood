@@ -31,11 +31,12 @@ test "addon: says what it is, and what isn't one is told apart" {
     let bitchord.addon.Index.Yes { name, settings, downloads } = bitchord.addon.index(std.bytes.of_str(MANIFEST)) else { assert false; return }
     assert name == "My  music" && !downloads && settings.len() == 5 && settings[0].options[1] == (bitchord.addon.Choice { value: "320", label: "320" })
     let a = bitchord.addon.Addon { address: "https://a.test/k?t=1", settings: settings.clone() }
-    assert bitchord.addon.ask_search(a, " a&b é ", false) == "https://a.test/k/search?t=1&region=D%20E&atmos=off&n=7&quality=HI_RES&q=a%26b%20%C3%A9"
+    assert bitchord.addon.ask_search(a, " a&b é ", bitchord.addon.Wish {}) == "https://a.test/k/search?t=1&region=D%20E&atmos=off&n=7&quality=HI_RES&q=a%26b%20%C3%A9"
     a.quality = "320"
-    assert bitchord.addon.ask_stream(a, bitchord.addon.piece("a/../b?"), false) == "https://a.test/k/stream/a%2F..%2Fb%3F?t=1&region=D%20E&atmos=off&n=7&quality=320"
-    assert bitchord.addon.ask_stream(a, "1", true).ends_with("quality=low")
-    assert bitchord.addon.ask_search(bitchord.addon.Addon { address: "https://a.test" }, "x", false) == "https://a.test/search?quality=LOSSLESS&q=x"
+    assert bitchord.addon.ask_stream(a, bitchord.addon.piece("a/../b?"), bitchord.addon.Wish {}) == "https://a.test/k/stream/a%2F..%2Fb%3F?t=1&region=D%20E&atmos=off&n=7&quality=320"
+    assert bitchord.addon.ask_stream(a, "1", bitchord.addon.Wish { small: true }).ends_with("quality=low")
+    assert bitchord.addon.ask_search(bitchord.addon.Addon { address: "https://a.test" }, "x", bitchord.addon.Wish {}) == "https://a.test/search?quality=LOSSLESS&q=x"
+    assert bitchord.addon.ask_search(bitchord.addon.Addon { address: "https://a.test" }, "x", bitchord.addon.Wish { atmos: true }) == "https://a.test/search?atmos=auto&quality=LOSSLESS&q=x"
     assert bitchord.addon.piece("..") == "%2E%2E" && bitchord.addon.piece(".") == "%2E"
     for (text, says) in [
         ("<html>", "did not return JSON"), ("", "did not return JSON"), ("[1]", "is a list"), ("{}", "it is empty"), ("{\"a\":1,\"b\":2}", "it holds a, b"),
@@ -61,10 +62,11 @@ test "addon: rows that can't be used are left out, and links that mustn't be ask
 test "addon: a song's place is taken only when it can be played from" {
     assert bitchord.addon.sound(std.bytes.of_str("{\"url\":\"https://x.test/1.flac?e=2\",\"format\":\"flac\",\"encrypted\":false}")) == .Found { url: "https://x.test/1.flac?e=2" }
     assert bitchord.addon.sound(std.bytes.of_str("{\"url\":\"http://192.168.1.2/1\",\"manifest\":\"none\",\"encrypted\":\"none\"}")) is .Found { .. }
+    assert bitchord.addon.sound(std.bytes.of_str("{\"url\":\"https://x.test/1\",\"codec\":\"eac3_joc\"}")) is .Found { .. }
     for (text, says) in [
         ("{\"error\":\"Not here\"}", "Not here"), ("{}", "doesn't have it"), ("{\"url\":", "can't be read"), ("{\"url\":\"https://x.test/1\",\"encrypted\":\"widevine\"}", "locked"), ("{\"url\":\"https://x.test/1\",\"encrypted\":true}", "locked"),
         ("{\"url\":\"https://x.test/1\",\"manifest\":\"dash\"}", "pieces"), ("{\"url\":\"https://x.test/1.m3u8?a\"}", "pieces"), ("{\"url\":\"https://x.test/1\",\"format\":\"hls\"}", "pieces"), ("{\"url\":\"https://x.test/1\",\"manifest\":\"none\",\"format\":\"hls\"}", "pieces"),
-        ("{\"url\":\"https://x.test/1\",\"codec\":\"eac3_joc\"}", "Dolby"), ("{\"url\":\"http://x.test/1\"}", "plain HTTP"), ("{\"url\":\"file:///etc/passwd\"}", "plain HTTP"),
+        ("{\"url\":\"https://x.test/1\",\"codec\":\"ac-4\"}", "surround"), ("{\"url\":\"http://x.test/1\"}", "plain HTTP"), ("{\"url\":\"file:///etc/passwd\"}", "plain HTTP"),
     ] {
         let bitchord.addon.Sound.No { why } = bitchord.addon.sound(std.bytes.of_str(text)) else { assert false; return }
         assert why.contains(says)

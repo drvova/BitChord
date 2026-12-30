@@ -68,6 +68,8 @@ pub enum Part {
     Undownload
     Order
     OrderOwn
+    /// Where a playlist is to come from.
+    Bring
 }
 
 pub struct Menu {

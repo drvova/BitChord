@@ -530,6 +530,7 @@ Toca una fila para ocultarla
 Ordenar
 Todas las listas y álbumes se muestran así
 En este dispositivo
+Importar una playlist
 Las canciones mantienen su tono
 Idioma
 Fondo del reproductor
@@ -547,6 +548,8 @@ Con la Mezcla automática desactivada
 Ya está en el servidor
 ¿Cuál es el tuyo?
 La dirección está bajo el código en el reloj
+Importar de Spotify
+Tus propias listas de Spotify
 Sistema
 Activarlo
 Dejarlo desactivado
@@ -749,6 +752,8 @@ A YouTube Music se le informa de sus propias canciones, en tu nombre.
 Vuelve a elegir uno conectado para desconectarlo.
 El resto se queda en este dispositivo.
 Se queda en este dispositivo.
+DISCORD
+Mostrar lo que escucho
 MÚSICA EN UN SERVIDOR
 WebDAV
 SMB
@@ -781,7 +786,6 @@ Spotify pide que inicies sesión otra vez
 Spotify no reconoce ese ID de cliente o le falta la URI de redirección
 Lista de Spotify
 No tiene canciones.
-Tus propias listas de Spotify
 Esperando la página de Spotify en el navegador
 También las privadas y Canciones que te gustan. Requiere Spotify Premium
 Elige una para traerla
@@ -945,14 +949,11 @@ Tarjeta
 Mostrar BitChord en ella
 Explorar
 Radio
-Buscar canciones de nuevo
 Todo en aleatorio
 Reproducir todo
 Importando{}
-Importar de Spotify
 Escuchar juntos
-Discord
-Mostrar lo que escucho
+Buscar canciones de nuevo
 Aún no hay canciones
 Descarga algunas o pon archivos MP3, FLAC o WAV en
 Iniciando sesión…
@@ -995,6 +996,7 @@ Unirse
 El servidor ve el nombre, las canciones y la dirección de este dispositivo. Todos en una fiesta necesitan el mismo.
 Buscar
 Canciones y artistas
+Borrar la búsqueda
 En tu biblioteca
 Ver todas las coincidencias de tu biblioteca
 En YouTube Music
@@ -1003,6 +1005,7 @@ Aún no hay mixes. Sigue escuchando y llegarán.
 Volver
 Modificar esta lista
 Más
+Reproducir
 Intentar de nuevo
 Anteriores en {}
 Más de {}
@@ -1010,7 +1013,6 @@ Cargando
 Artista desconocido
 Abrir el reproductor
 Pausar
-Reproducir
 Canción siguiente
 Llega desde tu servidor, {}%
 En directo en YouTube Music

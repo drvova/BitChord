@@ -275,6 +275,15 @@ fn play_online(mut s: State, item: bitchord.catalog.Item) needs { bitchord.audio
     s.online.queued = beside.len()
     start(mut s)
 }
+/// Plays the open page from its first song, or shuffled from any.
+fn play_page(mut s: State, shuffled: bool) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if !s.plays_whole() { return }
+    let songs: Vec<bitchord.catalog.Item> = []
+    for x in s.in_order(0) { if is_song(x) { songs.push(x.clone()) } }
+    let first = songs[if shuffled { s.seed * 7919 % songs.len() } else { 0 }].clone()
+    play_online(mut s, first)
+    if s.queue.shuffled != shuffled { s.queue.toggle_shuffle(s.seed) }
+}
 /// Makes `beside` the queue, at `item`. False, and says so, when none of it can be played.
 fn line_up(mut s: State, beside: Vec<bitchord.catalog.Item>, item: bitchord.catalog.Item) -> bool needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
     let queue: Vec<u64> = []

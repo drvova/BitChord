@@ -530,6 +530,7 @@ Zum Ausblenden antippen
 Sortieren
 Gilt für alle Playlists und Alben
 Auf diesem Gerät
+Playlist importieren
 Songs behalten ihre Tonhöhe
 Sprache
 Hintergrund des Players
@@ -547,6 +548,8 @@ Solange Automix aus ist
 Schon auf dem Server
 Welche ist deine?
 Die Adresse steht unter dem Code auf der Uhr
+Aus Spotify importieren
+Deine eigenen Spotify-Playlists
 System
 Einschalten
 Aus lassen
@@ -749,6 +752,8 @@ YouTube Music erfährt von seinen eigenen Songs, unter deinem Konto.
 Verbundenen erneut wählen, um zu trennen.
 Der Rest bleibt auf diesem Gerät.
 Bleibt auf diesem Gerät.
+DISCORD
+Zeigen, was ich höre
 MUSIK AUF EINEM SERVER
 WebDAV
 SMB
@@ -781,7 +786,6 @@ Spotify verlangt eine neue Anmeldung
 Spotify kennt diese Client-ID nicht, oder ihr fehlt die Redirect URI
 Spotify-Playlist
 Sie enthält keine Songs.
-Deine eigenen Spotify-Playlists
 Warten auf Spotifys Seite im Browser
 Auch private und Lieblingssongs. Erfordert Spotify Premium
 Wähle eine zum Übernehmen
@@ -945,14 +949,11 @@ Karte
 Mit BitChord-Logo
 Entdecken
 Radio
-Erneut nach Songs suchen
 Alles zufällig
 Alles abspielen
 Import läuft{}
-Aus Spotify importieren
 Gemeinsam hören
-Discord
-Zeigen, was ich höre
+Erneut nach Songs suchen
 Noch keine Songs
 Lade welche herunter oder lege MP3-, FLAC- oder WAV-Dateien in
 Wird angemeldet…
@@ -995,6 +996,7 @@ Beitreten
 Der Server sieht den Namen, die Songs und die Adresse dieses Geräts. Alle in einer Party brauchen denselben.
 Suchen
 Songs und Künstler
+Suche leeren
 In deiner Bibliothek
 Alle Treffer in deiner Bibliothek zeigen
 Auf YouTube Music
@@ -1003,6 +1005,7 @@ Noch keine Mixe. Hör weiter, dann kommen sie.
 Zurück
 Playlist ändern
 Mehr
+Wiedergabe
 Erneut versuchen
 Zuvor in {}
 Mehr von {}
@@ -1010,7 +1013,6 @@ Lädt
 Unbekannter Künstler
 Player öffnen
 Pause
-Wiedergabe
 Nächster Song
 Kommt von deinem Server, {} %
 Live auf YouTube Music

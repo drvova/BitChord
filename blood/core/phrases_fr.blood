@@ -530,6 +530,7 @@ Touchez une ligne pour la masquer
 Trier
 Toutes les playlists et albums s'affichent ainsi
 Sur cet appareil
+Importer une playlist
 Les titres gardent leur hauteur
 Langue
 Fond du lecteur
@@ -547,6 +548,8 @@ Quand Automix est désactivé
 Déjà sur le serveur
 Laquelle est la vôtre ?
 L'adresse est sous le code sur la montre
+Importer de Spotify
+Vos propres playlists Spotify
 Système
 L'activer
 Laisser désactivé
@@ -749,6 +752,8 @@ YouTube Music est informé de ses propres titres, en votre nom.
 Choisissez à nouveau un service connecté pour le déconnecter.
 Le reste demeure sur cet appareil.
 Cela reste sur cet appareil.
+DISCORD
+Afficher ce que j'écoute
 MUSIQUE SUR UN SERVEUR
 WebDAV
 SMB
@@ -781,7 +786,6 @@ Spotify vous demande de vous reconnecter
 Spotify ne reconnaît pas cet ID client, ou il lui manque l'URI de redirection
 Playlist Spotify
 Elle ne contient aucun titre.
-Vos propres playlists Spotify
 En attente de la page Spotify dans le navigateur
 Les privées et les Chansons aimées aussi. Nécessite Spotify Premium
 Choisissez-en une à importer
@@ -945,14 +949,11 @@ Carte
 Y afficher BitChord
 Explorer
 Radio
-Relancer la recherche
 Tout en aléatoire
 Tout lire
 Importation{}
-Importer de Spotify
 Écouter ensemble
-Discord
-Afficher ce que j'écoute
+Relancer la recherche
 Aucun titre pour l'instant
 Téléchargez-en, ou placez des fichiers MP3, FLAC ou WAV dans
 Connexion en cours…
@@ -995,6 +996,7 @@ Rejoindre
 Le serveur voit le nom, les titres et l'adresse de cet appareil. Toute la session doit utiliser le même.
 Rechercher
 Titres et artistes
+Effacer la recherche
 Dans votre bibliothèque
 Voir tous les résultats de votre bibliothèque
 Sur YouTube Music
@@ -1003,6 +1005,7 @@ Pas encore de mix. Continuez d'écouter, ils viendront.
 Retour
 Modifier cette playlist
 Plus
+Lecture
 Réessayer
 Précédents dans {}
 Plus de {}
@@ -1010,7 +1013,6 @@ Chargement
 Artiste inconnu
 Ouvrir le lecteur
 Pause
-Lecture
 Titre suivant
 Arrive de votre serveur, {} %
 En direct sur YouTube Music

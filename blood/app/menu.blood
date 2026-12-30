@@ -2,13 +2,13 @@
 namespace bitchord.app
 
 /// The room the button at the end of a row takes.
-priv const MORE: f32 = 50.0
+priv const MORE: f32 = 45.0
 
 /// The three dots at the end of a row. `right` is what the right arrow does there.
 priv fn more_button(s: State, mut v: ui.View<Msg>, name: str, right: Option<Msg>, move msg: Msg, slides: Option<(u64, Rail, u64)>) {
     v.row("more", ui.Box { w: .Hug }) { mut v =>
         if right is .Some(m) { v.on_key(.Right, ui.Mods {}, m.clone()) }
-        control(s, mut v, "dots", "More for $name", .More, 36.0, 0.65, move msg)
+        control(s, mut v, "dots", "More for $name", .More, 44.0, 0.65, move msg)
         if slides is .Some((shelf, r, at)) { swiped(s, mut v, shelf, r, at, true) }
     }
 }
@@ -74,6 +74,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Undownload => (s.page().title.clone(), s.collected_line())
                 .Order => ("Sort", "Every playlist and album is shown this way")
                 .OrderOwn => ("Sort", "On This Device")
+                .Bring => ("Import a playlist", "")
                 .Speed => ("Playback speed", "Songs keep their pitch")
                 .Speech => ("Language", "")
                 .Cloth => ("Background of the player", "")
@@ -124,6 +125,11 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
         .Undownload => return drop_rows()
         .Order => return order_rows(s, false)
         .OrderOwn => return order_rows(s, true)
+        .Bring => {
+            out.push(Choice { glyph: .Share, label: "Import from Spotify", msg: .Import { on: true } })
+            out.push(Choice { glyph: .RowPerson, label: "Your own Spotify playlists", msg: .Spot { to: .Enter } })
+            out.push(Choice { glyph: .RowQueue, label: "Import a playlist file", msg: .Files { to: .Enter } })
+        }
         .Cloth => return cloth_rows(s)
         .HomeIcon => return icon_rows(s)
         .Speech => {

@@ -530,6 +530,7 @@ Tryck på en rad för att dölja
 Sortera
 Alla spellistor och album visas så
 På den här enheten
+Importera en spellista
 Låtarna behåller tonhöjden
 Språk
 Spelarens bakgrund
@@ -547,6 +548,8 @@ Medan Automix är av
 Finns redan på servern
 Vilken är din?
 Adressen står under koden på klockan
+Importera från Spotify
+Dina egna Spotify-spellistor
 System
 Slå på
 Låt vara av
@@ -749,6 +752,8 @@ YouTube Music får veta om sina egna låtar, som du.
 Välj en ansluten igen för att koppla från.
 Resten stannar på den här enheten.
 Stannar på den här enheten.
+DISCORD
+Visa vad jag spelar
 MUSIK PÅ EN SERVER
 WebDAV
 SMB
@@ -781,7 +786,6 @@ Spotify vill att du loggar in igen
 Spotify känner inte till klient-ID:t, eller så saknar det omdirigerings-URI:n
 Spotify-spellista
 Den innehåller inga låtar.
-Dina egna Spotify-spellistor
 Väntar på Spotifys sida i webbläsaren
 Även privata och Gillade låtar. Kräver Spotify Premium
 Välj en att föra över
@@ -945,14 +949,11 @@ Kort
 Visa BitChord på det
 Utforska
 Radio
-Sök efter låtar igen
 Blanda allt
 Spela allt
 Importerar{}
-Importera från Spotify
 Lyssna tillsammans
-Discord
-Visa vad jag spelar
+Sök efter låtar igen
 Inga låtar än
 Ladda ner några eller lägg MP3-, FLAC- eller WAV-filer i
 Loggar in…
@@ -995,6 +996,7 @@ Gå med
 Servern ser namnet, låtarna och enhetens adress. Alla på en fest behöver samma server.
 Sök
 Låtar och artister
+Rensa sökningen
 I ditt bibliotek
 Visa alla träffar i ditt bibliotek
 På YouTube Music
@@ -1003,6 +1005,7 @@ Inga mixar än. Fortsätt lyssna så kommer de.
 Tillbaka
 Ändra spellistan
 Mer
+Spela
 Försök igen
 Tidigare i {}
 Mer av {}
@@ -1010,7 +1013,6 @@ Laddar
 Okänd artist
 Öppna spelaren
 Pausa
-Spela
 Nästa låt
 Kommer från din server, {} %
 Live på YouTube Music

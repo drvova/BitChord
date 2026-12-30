@@ -530,6 +530,7 @@ Stuknij wiersz, by ukryć
 Sortuj
 Tak wyświetlane są wszystkie playlisty i albumy
 Na tym urządzeniu
+Importuj playlistę
 Utwory zachowują wysokość dźwięku
 Język
 Tło odtwarzacza
@@ -547,6 +548,8 @@ Gdy Automix jest wyłączony
 Już jest na serwerze
 Który jest Twój?
 Adres jest pod kodem na zegarku
+Importuj ze Spotify
+Twoje playlisty Spotify
 System
 Włącz
 Nie włączaj
@@ -749,6 +752,8 @@ YouTube Music dowiaduje się o swoich utworach, jako Ty.
 Wybierz połączone ponownie, aby rozłączyć.
 Reszta zostaje na tym urządzeniu.
 Zostaje na tym urządzeniu.
+DISCORD
+Pokazuj, czego słucham
 MUZYKA NA SERWERZE
 WebDAV
 SMB
@@ -781,7 +786,6 @@ Spotify wymaga ponownego logowania
 Spotify nie zna tego ID klienta albo brakuje w nim Redirect URI
 Playlista Spotify
 Nie ma w niej utworów.
-Twoje playlisty Spotify
 Czekanie na stronę Spotify w przeglądarce
 Także prywatne i Polubione utwory. Wymaga Spotify Premium
 Wybierz, którą przenieść
@@ -945,14 +949,11 @@ Karta
 Pokaż na niej BitChord
 Odkrywaj
 Radio
-Szukaj utworów ponownie
 Wszystko losowo
 Odtwórz wszystko
 Importowanie{}
-Importuj ze Spotify
 Słuchajcie razem
-Discord
-Pokazuj, czego słucham
+Szukaj utworów ponownie
 Nie ma jeszcze utworów
 Pobierz jakieś albo umieść pliki MP3, FLAC lub WAV w
 Logowanie…
@@ -995,6 +996,7 @@ Dołącz
 Serwer widzi imię, utwory i adres tego urządzenia. Wszyscy na imprezie muszą mieć ten sam.
 Szukaj
 Utwory i wykonawcy
+Wyczyść wyszukiwanie
 W Twojej bibliotece
 Pokaż wszystkie trafienia w bibliotece
 W YouTube Music
@@ -1003,6 +1005,7 @@ Nie ma jeszcze miksów. Słuchaj dalej, a się pojawią.
 Wstecz
 Zmień playlistę
 Więcej
+Odtwórz
 Spróbuj ponownie
 Wcześniej w {}
 Więcej z {}
@@ -1010,7 +1013,6 @@ Wczytywanie
 Nieznany wykonawca
 Otwórz odtwarzacz
 Wstrzymaj
-Odtwórz
 Następny utwór
 Z Twojego serwera, {}%
 Na żywo w YouTube Music

@@ -530,6 +530,7 @@ Tocca una riga per nasconderla
 Ordina
 Tutte le playlist e gli album si vedono così
 Su questo dispositivo
+Importa una playlist
 I brani mantengono la tonalità
 Lingua
 Sfondo del player
@@ -547,6 +548,8 @@ Quando Automix è disattivato
 Già sul server
 Qual è il tuo?
 L'indirizzo è sotto il codice sull'orologio
+Importa da Spotify
+Le tue playlist di Spotify
 Sistema
 Attivalo
 Lascia disattivato
@@ -749,6 +752,8 @@ YouTube Music viene informato dei suoi brani, a tuo nome.
 Scegline di nuovo uno collegato per scollegarlo.
 Il resto rimane su questo dispositivo.
 Rimane su questo dispositivo.
+DISCORD
+Mostra cosa ascolto
 MUSICA SU UN SERVER
 WebDAV
 SMB
@@ -781,7 +786,6 @@ Spotify vuole che tu acceda di nuovo
 Spotify non riconosce quell'ID client, o manca l'URI di reindirizzamento
 Playlist di Spotify
 Non contiene brani.
-Le tue playlist di Spotify
 In attesa della pagina di Spotify nel browser
 Anche quelle private e i Brani che ti piacciono. Serve Spotify Premium
 Scegline una da portare qui
@@ -945,14 +949,11 @@ Scheda
 Mostra BitChord su di essa
 Esplora
 Radio
-Cerca di nuovo i brani
 Tutto in casuale
 Riproduci tutto
 Importazione{}
-Importa da Spotify
 Ascolta insieme
-Discord
-Mostra cosa ascolto
+Cerca di nuovo i brani
 Ancora nessun brano
 Scaricane alcuni o metti file MP3, FLAC o WAV in
 Accesso in corso…
@@ -995,6 +996,7 @@ Entra
 Il server vede il nome, i brani e l'indirizzo di questo dispositivo. In un party tutti devono usare lo stesso.
 Cerca
 Brani e artisti
+Cancella la ricerca
 Nella tua libreria
 Mostra tutti i risultati nella libreria
 Su YouTube Music
@@ -1003,6 +1005,7 @@ Ancora nessun mix. Continua ad ascoltare e arriveranno.
 Indietro
 Modifica questa playlist
 Altro
+Riproduci
 Riprova
 Precedenti in {}
 Altro di {}
@@ -1010,7 +1013,6 @@ Caricamento
 Artista sconosciuto
 Apri il player
 Pausa
-Riproduci
 Brano successivo
 In arrivo dal tuo server, {}%
 In diretta su YouTube Music

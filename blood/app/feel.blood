@@ -19,7 +19,7 @@ pub fn State.feel_of(s: State, msg: Msg) -> Option<Feel> {
         .Back => .Some(.Back)
         .Play { .. } => .Some(.Resume)
         .Jump { .. } => .Some(.Resume)
-        .PlayAll { .. } => .Some(.Resume)
+        .PlayAll { .. } | .PlayPage { .. } => .Some(.Resume)
         .SongRadio { .. } => .Some(.Resume)
         .Show { tab } => if tab == s.tab { .None } else { .Some(.Select) }
         .Turn { .. } => .Some(.Select)

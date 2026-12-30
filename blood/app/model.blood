@@ -24,6 +24,8 @@ pub enum Msg {
     Turn { panel: Panel }
     /// Everything on the page, from the top or mixed up.
     PlayAll { shuffled: bool }
+    /// The songs of the open page.
+    PlayPage { shuffled: bool }
     Volume { to: f32 }
     /// There are pictures still to load. The shell answers it with `State.tend`.
     Paint
@@ -587,7 +589,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             s.note = ""
         }
         .UseCookie => { let whole = s.cookie.clone(); if try_cookie(mut s, whole) { s.cookie = "" } }
-        .Import { on } => { s.import.sheet = on; if on && !s.import.busy() { s.import.note = ""; s.import.file = false } }
+        .Import { on } => { if s.menu.on { close_menu(mut s) }; s.import.sheet = on; if on && !s.import.busy() { s.import.note = ""; s.import.file = false } }
         .ImportLink { text } => { s.import.link = move text; if !s.import.busy() { s.import.note = "" } }
         .StartImport => begin_import(mut s)
         .StopImport => stop_import(mut s, "")
@@ -676,6 +678,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if s.queue.shuffled != shuffled { s.queue.toggle_shuffle(s.seed) }
             start(mut s)
         }
+        .PlayPage { shuffled } => play_page(mut s, shuffled)
         .Volume { to } => {
             if s.cast.loud is .Some(_) { s.cast.wanted = .Some(std.f32.clamp(to, 0.0, 1.0)); return wake(mut s) }
             s.volume = std.f32.clamp(to, 0.0, 1.0)

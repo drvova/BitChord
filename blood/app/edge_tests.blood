@@ -1,0 +1,85 @@
+namespace bitchord.app_tests
+
+/// Where the ink of the icon in `target` ends, from the left of the page.
+priv fn ink(scene: ui.Scene<bitchord.app.Msg>, target: ui.Id, i: bitchord.app.Icon) -> f32 {
+    let .Some(r) = scene.rect_of(target) else { return -1.0 }
+    r.x + (r.w + i.pt()) / 2.0 - i.bare()
+}
+priv fn on_edge(x: f32) -> bool { std.f32.abs(x - 374.0) < 0.6 }
+
+test "app: whatever ends a row ends on the margin" {
+    let column = ui.key("root").child("page").child("column")
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.handset = true
+    s.tab = .Library
+    for n in ["One", "Two"] { s.songs.push(bitchord.library.Song { path: "/nowhere/$n.mp3", title: n.clone(), artist: "Ann" }) }
+    s.shown = [0, 1]
+    let scene = drawn(s, (390.0, 844.0))
+    let list = column.child("list")
+    let .Some(disc) = scene.rect_of(column.child("head").child("play")) else { assert false; return }
+    assert on_edge(disc.x + disc.w)
+    assert on_edge(ink(scene, list.child("own").child("sort"), .Sort))
+    assert on_edge(ink(scene, list.index(0).child("more").child("dots"), .More)) && on_edge(ink(scene, list.index(1).child("more").child("dots"), .More))
+    assert on_edge(ink(scene, list.child("party").index(0).child("icon"), .Chevron))
+    // A finger's width each, inside the screen.
+    let .Some(dots) = scene.rect_of(list.index(0).child("more").child("dots")) else { assert false; return }
+    assert dots.w == 44.0 && dots.h == 44.0 && dots.x + dots.w <= 390.0
+
+    // An opened page, with the arrow back on the other margin.
+    let p = album("VL1", "Playlist • Bo")
+    p.handset = true
+    let scene = drawn(p, (390.0, 844.0))
+    let page = column.child("page1")
+    assert on_edge(ink(scene, column.child("head").child("more"), .More)) && on_edge(ink(scene, page.index(0).index(0).child("more").child("dots"), .More))
+    let .Some(disc) = scene.rect_of(page.child("lead").child("play")) else { assert false; return }
+    assert on_edge(disc.x + disc.w)
+    let .Some(back) = scene.rect_of(column.child("head").child("leave")) else { assert false; return }
+    assert std.f32.abs(back.x + (back.w - bitchord.app.Icon.Leave.pt()) / 2.0 + bitchord.app.Icon.Leave.bare() - 16.0) < 0.6
+}
+
+test "app: a playlist is played from its top, or shuffled" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-edge")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        let line = dir.clone()
+        provide { bitchord.audio.Player, InParty(line), Offline } { played_whole(dir) }
+    }
+}
+priv fn played_whole(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
+    assert bitchord.audio.Player.open(false) == 1
+    let s = album("VL1", "Playlist • Bo")
+    assert s.plays_whole()
+    send(mut s, .PlayPage { shuffled: false })
+    assert s.queue.order.len() == 30 && s.queue.at == 0 && !s.queue.shuffled && title(s) == "Song 0"
+    send(mut s, .PlayPage { shuffled: true })
+    assert s.queue.order.len() == 30 && s.queue.shuffled
+    send(mut s, .PlayPage { shuffled: false })
+    assert !s.queue.shuffled && title(s) == "Song 0"
+    // What there is no list of songs on has nothing to play.
+    s.online.opened[0].shelves[0].list = false
+    assert !s.plays_whole()
+    s.online.opened[0].shelves = []
+    s.online.opened[0].along = []
+    assert !s.plays_whole()
+    send(mut s, .PlayPage { shuffled: false })
+    assert title(s) == "Song 0"
+}
+
+test "app: a playlist can come from three places" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-edge")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        let line = dir.clone()
+        provide { bitchord.audio.Player, InParty(line), Offline } { brought(dir) }
+    }
+}
+priv fn brought(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
+    let s = bitchord.app.State.new(dir, "")
+    send(mut s, .Pick { part: .Bring })
+    assert s.menu.on
+    // The menu makes way for the sheet.
+    send(mut s, .Import { on: true })
+    assert !s.menu.on && s.import.sheet
+}

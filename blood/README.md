@@ -160,10 +160,10 @@ still the full one, and nothing here changes it.
 - Public Spotify playlists: paste the link, and the songs are looked up on YouTube Music. The playlist is kept on this
   device, says what wasn't found, and asks for no Spotify account.
 - Your own Spotify playlists, private ones and Liked Songs too: sign in on Spotify's page in the browser. Spotify asks two things of you: Premium,
-  and a client ID, which you make for free at developer.spotify.com. *Library, Your own Spotify playlists* leads through it. The app
+  and a client ID, which you make for free at developer.spotify.com. *Library, Import a playlist, Your own Spotify playlists* leads through it. The app
   only reads there, and nothing plays from Spotify. Its [terms for developers](https://developer.spotify.com/terms) are between you and them. It was tested with a
   stand-in for Spotify, not with an account there.
-- Playlists as files, without signing in anywhere: *Library, Import a playlist file* reads CSV, as Exportify, Soundiiz, TuneMyMusic and Google Takeout write it, M3U, XSPF, JSPF, and
+- Playlists as files, without signing in anywhere: *Library, Import a playlist, Import a playlist file* reads CSV, as Exportify, Soundiiz, TuneMyMusic and Google Takeout write it, M3U, XSPF, JSPF, and
   the XML and text files of Apple Music and iTunes. A song that is in your library, or that the file links to on YouTube, is taken as it is, and the
   rest is looked up on YouTube Music. A playlist's menu writes CSV, M3U, XSPF, JSPF and XML: a phone hands the file to an app you choose, a desktop puts it into the
   music folder. Choosing a file on a phone or in a desktop's own dialog was built and compiled, but not tried on a real phone, Mac or Windows PC.
@@ -176,7 +176,7 @@ still the full one, and nothing here changes it.
   (`backend/`), or one of your own. A song, a pause, a skip or a seek happens for everybody, or only the host decides.
   A call silences only the phone that rings. Files on your device play for you alone. A party has no repeat and no
   Automix, its queue stays with you when you leave, and closing the app leaves the party.
-- On a desktop, showing the song in Discord: a switch in the library, off at first. It goes through Discord's own app on the
+- On a desktop, showing the song in Discord: a switch in the settings, off at first. It goes through Discord's own app on the
   same computer, so there is nothing to sign in to.
 - The same on an Android phone, through the Discord app there, in builds that were given [Discord's Social SDK](#discord-on-android). It wasn't
   tried with the real SDK or the real app yet, only built and tested against stand-ins made from Discord's documentation.
@@ -437,7 +437,7 @@ Discord doesn't let anyone else pass its SDK on, so it isn't in this repository.
 DISCORD_SOCIAL_SDK=~/Downloads/discord_social_sdk android/build.sh
 ```
 
-The switch is in the library. The Discord app has to be on the phone and signed in.
+The switch is in the settings. The Discord app has to be on the phone and signed in.
 
 ### Wear OS
 

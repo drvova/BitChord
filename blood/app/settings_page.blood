@@ -2,7 +2,7 @@
 namespace bitchord.app
 
 priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
-    v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 4.0, align: .Center, pad: sides(6.0, 0.0) }) { mut v =>
+    v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 4.0, align: .Center, pad: back_pad(.None) }) { mut v =>
         control(s, mut v, "leave", "Back to the library", .Leave, 44.0, 1.0, .Show { tab: .Library })
         title(s, mut v, "Settings", width - 70.0)
     }
@@ -97,6 +97,12 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
             line_to(s, mut v, "forget", "Forget it all", .Bin, "", .Pick { part: .Forget })
         } }
         footer(s, mut v, "history footer", "${s.totals_told()}${if s.reports() { "YouTube Music is told of its own songs, as you. " } else { "" }}${if !s.history.token.is_empty() || !s.fm.session.is_empty() { "Choose a connected one again to disconnect." } else if s.reports() || s.sends_totals() { "The rest stays on this device." } else { "It stays on this device." }}")
+        if !s.handset || (s.discord.here && !s.tv) {
+            heading(s, mut v, "discord heading", "DISCORD")
+            v.col("discord", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v => switch_row(s, mut v, "on", "Show what I play", .RowDiscord, s.discord.on, .Discord) } }
+            let note = discord_note(s)
+            if !note.is_empty() { footer(s, mut v, "discord trouble", note) }
+        }
         heading(s, mut v, "server heading", "MUSIC ON A SERVER")
         v.col("server", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
             for jelly in [false, true] {
@@ -144,7 +150,7 @@ priv fn line_to(s: State, mut v: ui.View<Msg>, key: str, label: str, glyph: Icon
     let label = s.tr(label)
     let value = s.tr(value)
     let edge = v.style(ui.Style { hover_bg: .Some(grey(s, 0.06)), pressed_bg: .Some(grey(s, if s.tv { 0.26 } else { 0.14 })) })
-    v.row(key, ui.Box { h: .Fixed { pt: 52.0 }, style: edge, gap: 16.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+    v.row(key, ui.Box { h: .Fixed { pt: 52.0 }, style: edge, gap: 16.0, align: .Center, pad: ends_on(.Chevron) }) { mut v =>
         v.on_click(move msg)
         v.describe_label(s.tr("$label: $value"))
         v.row("glyph", ui.Box { w: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, glyph, 1.0) }

@@ -560,6 +560,7 @@ priv fn discord(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.ne
 
 /// Whether the library has a part by that name.
 priv fn on_page(s: bitchord.app.State, part: str) -> bool { drawn(s, (390.0, 844.0)).rect_of(ui.key("root").child("page").child("column").child("list").child(part)) is .Some(_) }
+priv fn in_settings(s: bitchord.app.State, part: str) -> bool { drawn(s, (390.0, 844.0)).rect_of(ui.key("root").child("page").child("column").child("scroll").child(part)) is .Some(_) }
 /// And the phone's part: its shell gets a line for each thing on the card.
 priv fn phone_discord(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line } {
     let s = bitchord.app.State.new(dir, std.path.join(dir, "set"))
@@ -568,18 +569,18 @@ priv fn phone_discord(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitch
     send(mut s, .Follow { item: bitchord.catalog.Item { title: "One", subtitle: "Ann • 3:00", video: "aaaaaaaaaaa" } })
     ticks(mut s, 8)
     send(mut s, .Discord)
-    send(mut s, .Show { tab: .Library })
+    send(mut s, .Show { tab: .Settings })
     let p = bitchord.app.phone_with(move s)
     // Without the SDK there is no switch, and nothing is sent.
-    assert p.discord(0, 100000) == "" && !on_page(p.state, "discord") && on_page(p.state, "own")
+    assert p.discord(0, 100000) == "" && !in_settings(p.state, "discord") && in_settings(p.state, "sound")
     let card = p.discord(1, 100000).split("\n")
-    assert on_page(p.state, "discord") && !on_page(p.state, "discord trouble")
+    assert in_settings(p.state, "discord") && !in_settings(p.state, "discord trouble")
     assert card.len() == 7 && card[0] == bitchord.presence.APP && card[1] == "One" && card[2] == "Ann" && card[4].ends_with("watch?v=aaaaaaaaaaa")
     assert p.discord(1, 100200) == "" && p.discord(2, 100300) == ""
     // One that wasn't taken is tried again later, and the page says why.
-    assert p.discord(4, 104500) == "" && on_page(p.state, "discord trouble") && p.discord(1, 119000) == ""
-    assert p.discord(1, 119600).contains("\nOne\n") && p.discord(3, 119700) == "" && on_page(p.state, "discord trouble")
-    assert p.discord(1, 135000).contains("\nOne\n") && p.discord(2, 135100) == "" && !on_page(p.state, "discord trouble")
+    assert p.discord(4, 104500) == "" && in_settings(p.state, "discord trouble") && p.discord(1, 119000) == ""
+    assert p.discord(1, 119600).contains("\nOne\n") && p.discord(3, 119700) == "" && in_settings(p.state, "discord trouble")
+    assert p.discord(1, 135000).contains("\nOne\n") && p.discord(2, 135100) == "" && !in_settings(p.state, "discord trouble")
     // A pause takes it away, once, and not sooner than Discord allows.
     send(mut p.state, .Toggle)
     assert p.discord(1, 136000) == "" && p.discord(1, 139100) == "off" && p.discord(1, 150000) == ""
@@ -590,7 +591,7 @@ priv fn phone_discord(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitch
     send(mut p.state, .Discord)
     assert p.discord(1, 165000) == "off" && p.discord(1, 170000) == ""
     // An iPhone's Discord wants the account linked. That is said, and its page only comes up for the switch.
-    assert p.discord(5, 180000) == "" && on_page(p.state, "discord trouble") && p.discord(5, 180100) == ""
+    assert p.discord(5, 180000) == "" && in_settings(p.state, "discord trouble") && p.discord(5, 180100) == ""
     send(mut p.state, .Discord)
     assert p.discord(5, 180200) == "link" && p.discord(0, 180300) == "" && p.state.discord.on
     assert p.discord(6, 181000) == "" && !p.state.discord.on && p.state.discord.trouble.contains("wasn't linked")
@@ -610,7 +611,7 @@ priv fn phone_discord(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitch
     assert !p.state.discord.on && p.state.discord.trouble.contains("any more") && noted(dir, "set") == p.state.save()
     // A television has no Discord.
     p.state.tv = true
-    assert !on_page(p.state, "discord")
+    assert !in_settings(p.state, "discord")
 }
 
 /// The part of the playing test about listening together.

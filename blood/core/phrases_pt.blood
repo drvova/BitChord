@@ -530,6 +530,7 @@ Toque numa linha para ocultá-la
 Ordenar
 Todas as playlists e álbuns aparecem assim
 Neste dispositivo
+Importar uma playlist
 As músicas mantêm o tom
 Idioma
 Fundo do player
@@ -547,6 +548,8 @@ Com o Automix desativado
 Já está no servidor
 Qual é o seu?
 O endereço está abaixo do código no relógio
+Importar do Spotify
+Suas próprias playlists do Spotify
 Sistema
 Ativar
 Deixar desativado
@@ -749,6 +752,8 @@ O YouTube Music é informado das músicas dele, em seu nome.
 Escolha um conectado de novo para desconectar.
 O resto fica neste dispositivo.
 Fica neste dispositivo.
+DISCORD
+Mostrar o que eu toco
 MÚSICA EM UM SERVIDOR
 WebDAV
 SMB
@@ -781,7 +786,6 @@ O Spotify pede que você entre de novo
 O Spotify não conhece esse ID de cliente, ou falta o URI de redirecionamento
 Playlist do Spotify
 Não há músicas nela.
-Suas próprias playlists do Spotify
 Esperando a página do Spotify no navegador
 As privadas e as curtidas também. Requer Spotify Premium
 Escolha uma para trazer
@@ -945,14 +949,11 @@ Cartão
 Mostrar BitChord nele
 Explorar
 Rádio
-Procurar músicas de novo
 Tudo no aleatório
 Tocar tudo
 Importando{}
-Importar do Spotify
 Ouvir junto
-Discord
-Mostrar o que eu toco
+Procurar músicas de novo
 Ainda não há músicas
 Baixe algumas, ou coloque arquivos MP3, FLAC ou WAV em
 Fazendo login…
@@ -995,6 +996,7 @@ Entrar
 O servidor vê o nome, as músicas e o endereço deste dispositivo. Todos numa festa precisam usar o mesmo.
 Pesquisar
 Músicas e artistas
+Limpar a pesquisa
 Na sua biblioteca
 Mostrar tudo o que há na sua biblioteca
 No YouTube Music
@@ -1003,6 +1005,7 @@ Ainda não há mixes. Continue ouvindo e eles virão.
 Voltar
 Alterar esta playlist
 Mais
+Tocar
 Tentar novamente
 Antes em {}
 Mais de {}
@@ -1010,7 +1013,6 @@ Carregando
 Artista desconhecido
 Abrir o player
 Pausar
-Tocar
 Próxima música
 Vindo do seu servidor, {}%
 Ao vivo no YouTube Music

@@ -154,6 +154,16 @@ fn State.sorts(s: State) -> bool {
     let x = p.shelves[0]
     (x.list || x.grid) && !x.paged && x.items.len() > 1 && (p.shelves.len() == 1 || p.is_album() || p.browse.starts_with("VL"))
 }
+/// Whether the open page is one list of songs, to play from its top.
+pub fn State.plays_whole(s: State) -> bool {
+    if s.online.opened.len() == 0 || s.replaying() || s.story.told() { return false }
+    let p = s.page()
+    if p.load != .Ready || p.shelves.len() == 0 || p.browse.starts_with(HISTORY) { return false }
+    let x = p.shelves[0]
+    if !x.list || x.paged || (p.shelves.len() > 1 && !p.is_album() && !p.browse.starts_with("VL")) { return false }
+    for i in x.items { if is_song(i) { return true } }
+    false
+}
 /// Whether the page has anything for the menu in its corner.
 pub fn State.has_menu(s: State) -> bool { s.editable() || s.pinnable() || s.sorts() || s.collectable() }
 /// Which item is on row `row` of a shelf.

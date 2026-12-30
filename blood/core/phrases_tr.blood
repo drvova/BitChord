@@ -530,6 +530,7 @@ Gizlemek için satıra dokunun
 Sırala
 Her liste ve albüm böyle gösterilir
 Bu Cihazda
+Çalma listesi içe aktar
 Şarkıların perdesi korunur
 Dil
 Oynatıcı arka planı
@@ -547,6 +548,8 @@ Automix kapalıyken
 Zaten sunucuda
 Sizinki hangisi?
 Adres, saatteki kodun altında
+Spotify'dan içe aktar
+Kendi Spotify listeleriniz
 Sistem
 Aç
 Kapalı kalsın
@@ -749,6 +752,8 @@ YouTube Music'e kendi şarkıları sizin adınıza bildirilir.
 Bağlantıyı kesmek için bağlı olanı yeniden seçin.
 Gerisi bu cihazda kalır.
 Bu cihazda kalır.
+DISCORD
+Çaldığımı göster
 SUNUCUDAKİ MÜZİKLER
 WebDAV
 SMB
@@ -781,7 +786,6 @@ Spotify yeniden giriş yapmanızı istiyor
 Spotify bu istemci kimliğini tanımıyor ya da yönlendirme URI'si eksik
 Spotify çalma listesi
 İçinde şarkı yok.
-Kendi Spotify listeleriniz
 Tarayıcıda Spotify sayfası bekleniyor
 Gizliler ve Beğenilen Şarkılar da. Spotify Premium gerekir
 Aktarmak için birini seçin
@@ -945,14 +949,11 @@ Kart
 Üstünde BitChord görünsün
 Keşfet
 Radyo
-Şarkıları yeniden ara
 Tümünü karışık çal
 Tümünü çal
 İçe aktarılıyor{}
-Spotify'dan içe aktar
 Birlikte dinle
-Discord
-Çaldığımı göster
+Şarkıları yeniden ara
 Henüz şarkı yok
 Birkaç tane indirin ya da MP3, FLAC veya WAV dosyalarını şuraya koyun:
 Giriş yapılıyor…
@@ -995,6 +996,7 @@ Katıl
 Sunucu adı, şarkıları ve bu cihazın adresini görür. Partideki herkes aynı sunucuyu kullanmalı.
 Ara
 Şarkılar ve sanatçılar
+Aramayı temizle
 Kitaplığınızda
 Kitaplığınızdaki tüm eşleşmeleri göster
 YouTube Music'te
@@ -1003,6 +1005,7 @@ Henüz miks yok. Dinlemeye devam edin, gelecektir.
 Geri
 Bu listeyi değiştir
 Daha fazla
+Çal
 Tekrar dene
 Daha önce: {}
 Daha fazlası: {}
@@ -1010,7 +1013,6 @@ Yükleniyor
 Bilinmeyen sanatçı
 Oynatıcıyı aç
 Duraklat
-Çal
 Sonraki şarkı
 Sunucunuzdan geliyor, %{}
 YouTube Music'te canlı

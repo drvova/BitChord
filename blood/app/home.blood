@@ -338,7 +338,7 @@ fn home_lists(s: State, mut v: ui.View<Msg>) {
     v.col("home lists", ui.Box {}) { mut v =>
         let row: u64 = 0
         for h in s.homes.all { for m in h.mixes {
-            row_to(s, mut v, row, .RowQueue, m.name, .House { to: .Mix { key: h.house.key.clone(), id: m.id.clone() } })
+            row_says(s, mut v, row, .RowQueue, m.name, if s.homes.all.len() > 1 { if h.house.jelly { "Jellyfin" } else { "Subsonic" } } else { many_songs(m.songs.len()) }, .House { to: .Mix { key: h.house.key.clone(), id: m.id.clone() } })
             row += 1
             if row < n { rule(s, mut v, row, GUTTER + 40.0) }
         } }

@@ -530,6 +530,7 @@ Tap a row to hide it
 Sort
 Every playlist and album is shown this way
 On This Device
+Import a playlist
 Songs keep their pitch
 Language
 Background of the player
@@ -547,6 +548,8 @@ While Automix is off
 Already on the server
 Which one is yours?
 The address is under the code on the watch
+Import from Spotify
+Your own Spotify playlists
 System
 Turn it on
 Leave it off
@@ -749,6 +752,8 @@ YouTube Music is told of its own songs, as you.
 Choose a connected one again to disconnect.
 The rest stays on this device.
 It stays on this device.
+DISCORD
+Show what I play
 MUSIC ON A SERVER
 WebDAV
 SMB
@@ -781,7 +786,6 @@ Spotify wants you to sign in again
 Spotify doesn't know that client ID, or it lacks the redirect URI
 Spotify playlist
 There are no songs in it.
-Your own Spotify playlists
 Waiting for Spotify's page in the browser
 Private ones and Liked Songs too. It needs Spotify Premium
 Choose one to bring it over
@@ -945,14 +949,11 @@ Card
 Show BitChord on it
 Explore
 Radio
-Look for songs again
 Shuffle everything
 Play everything
 Importing{}
-Import from Spotify
 Listen Together
-Discord
-Show what I play
+Look for songs again
 No songs yet
 Download some, or put MP3, FLAC or WAV files in
 Signing in…
@@ -995,6 +996,7 @@ Join
 The server sees the name, the songs and this device's address. Everybody in a party needs the same one.
 Search
 Songs and artists
+Clear the search
 In Your Library
 Show every match in your library
 On YouTube Music
@@ -1003,6 +1005,7 @@ No mixes yet. Keep listening and they will come.
 Back
 Change this playlist
 More
+Play
 Try again
 Earlier in {}
 More of {}
@@ -1010,7 +1013,6 @@ Loading
 Unknown artist
 Open the player
 Pause
-Play
 Next song
 Coming from your server, {}%
 Live on YouTube Music

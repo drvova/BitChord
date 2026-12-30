@@ -35,7 +35,7 @@ priv fn greeting(s: State, mut v: ui.View<Msg>, full: f32) {
                 party_field(s, mut v, "name", "Your name", s.room.name) { move text => .PartyName { text } }
                 words(mut v, "why", s.tr("Friends see this when you listen together. You can change it later."), 13.0, REGULAR, muted(s))
                 gap(mut v, "before go", 14.0)
-                pill(s, mut v, "go", if s.room.name.trim().is_empty() { "Skip" } else { "Next" }, width, .WelcomeOn)
+                if s.room.name.trim().is_empty() { pill(s, mut v, "go", "Skip", width, .WelcomeOn) } else { main_pill(s, mut v, "go", "Next", width, .WelcomeOn) }
                 return
             }
             welcome_title(s, mut v, "Connect your YouTube account")
@@ -43,7 +43,7 @@ priv fn greeting(s: State, mut v: ui.View<Msg>, full: f32) {
             gap(mut v, "before go", 14.0)
             if !s.note.is_empty() { words(mut v, "note", s.tr(s.note), 14.0, REGULAR, white(s, 1.0)) }
             let asking = s.signing == .Asking
-            pill(s, mut v, "in", if asking { "Signing in…" } else { "Sign in" }, width, if asking { .Nothing } else { .SignIn })
+            main_pill(s, mut v, "in", if asking { "Signing in…" } else { "Sign in" }, width, if asking { .Nothing } else { .SignIn })
             pill(s, mut v, "go", "Not now", width, .WelcomeOn)
         }
     }

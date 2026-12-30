@@ -11,11 +11,11 @@ pub enum Icon {
     Before, Leave, Speaker, Headphones
     Save, Saved, Radio, RadioOn, RowLiked, RowQueue, RowDisc, RowPerson, RowMic, RowOut, RowTogether, RowDiscord, Share, Add, Bin
     Star, StarFill, More, PlayNext, PlayLast, AddTo, TakeOut, Up, Down, Pencil
-    Clock, Speed, Wifi, Cell, Settings, Level, Fade, Silence, Sun, Film, Phone, Lock, Info, Torch, Sort, Pin, Dash
+    Clock, Speed, Wifi, Cell, Settings, Level, Fade, Silence, Sun, Film, Phone, Lock, Info, Torch, Sort, Pin, Dash, Find, Cross
 }
 
 /// Every icon, in the order the gallery keeps them.
-pub const ICONS: [Icon; 80] = [
+pub const ICONS: [Icon; 82] = [
     .TabHome, .TabExplore, .TabRadio, .TabLibrary, .TabSearch
     .Play, .Pause, .Back, .Next, .MiniPlay, .MiniPause, .MiniNext, .RoundPlay
     .Lyrics, .LyricsOn, .Output, .Queue, .QueueOn
@@ -24,7 +24,7 @@ pub const ICONS: [Icon; 80] = [
     .Before, .Leave, .Speaker, .Headphones
     .Save, .Saved, .Radio, .RadioOn, .RowLiked, .RowQueue, .RowDisc, .RowPerson, .RowMic, .RowOut, .RowTogether, .RowDiscord, .Share, .Add, .Bin
     .Star, .StarFill, .More, .PlayNext, .PlayLast, .AddTo, .TakeOut, .Up, .Down, .Pencil
-    .Clock, .Speed, .Wifi, .Cell, .Settings, .Level, .Fade, .Silence, .Sun, .Film, .Phone, .Lock, .Info, .Torch, .Sort, .Pin, .Dash
+    .Clock, .Speed, .Wifi, .Cell, .Settings, .Level, .Fade, .Silence, .Sun, .Film, .Phone, .Lock, .Info, .Torch, .Sort, .Pin, .Dash, .Find, .Cross
 ]
 
 /// How large an icon is drawn, in points. Each is rasterised for that size and never stretched.
@@ -40,9 +40,23 @@ pub fn Icon.pt(i: Icon) -> f32 {
         .Shuffle | .ShuffleOn | .Repeat | .RepeatOn | .RepeatOne | .Mix | .MixOn | .RowTune | .Again | .Save | .Saved | .Radio | .RadioOn | .RowLiked | .RowQueue | .RowDisc | .RowPerson | .RowMic | .Phone | .Lock | .Info | .Torch | .Sort | .Pin | .Dash | .RowOut | .RowTogether | .RowDiscord | .Share | .Add | .Bin | .Star | .StarFill | .More | .PlayNext | .PlayLast | .AddTo | .TakeOut | .Up | .Down | .Pencil | .Clock | .Speed | .Wifi | .Cell | .Settings | .Level | .Fade | .Silence | .Sun | .Film => 24.0
         .Note => 96.0
         .Check => 22.0
-        .Quiet | .Loud | .Bars | .Paused | .Chevron | .Before => 20.0
+        .Quiet | .Loud | .Bars | .Paused | .Chevron | .Before | .Find | .Cross => 20.0
         .Speaker | .Headphones => 21.0
     }
+}
+
+/// The empty part of an icon beside its ink, at the right; at the left of the one that leads back.
+pub fn Icon.bare(i: Icon) -> f32 {
+    let part: f32 = match i {
+        .More => 3.3
+        .Sort => 3.15
+        .Chevron => 7.6
+        .Leave => 6.8
+        .RowTune => 3.0
+        .Cross => 5.0
+        _ => 0.0
+    }
+    part * i.pt() / 24.0
 }
 
 priv fn solid(d: str, ink: str) -> str { "<path d=\"$d\" fill=\"$ink\"/>" }
@@ -120,7 +134,8 @@ priv const BLACK: str = "#1a1a1a"
 pub fn Icon.svg(i: Icon) -> str {
     let (view, body) = match i {
         .TabLibrary => ("0 0 512 512", solid(LIBRARY, WHITE))
-        .TabSearch => ("0 0 512 512", solid(SEARCH, WHITE))
+        .TabSearch | .Find => ("0 0 512 512", solid(SEARCH, WHITE))
+        .Cross => ("0 0 24 24", line("M6 6L18 18M18 6L6 18", "2", WHITE))
         .TabHome => ("0 0 24 24", "<path d=\"M12 4.05L19.75 11.35L19.75 19.65L14.95 19.65L14.95 15.6L9.05 15.6L9.05 19.65L4.25 19.65L4.25 11.35Z\" fill=\"$WHITE\" stroke=\"$WHITE\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>")
         .TabExplore => ("0 0 512 512", solid(EXPLORE, WHITE))
         .RowTune => ("0 0 24 24", sliders(WHITE))

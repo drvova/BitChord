@@ -530,6 +530,7 @@ Chạm vào một hàng để ẩn
 Sắp xếp
 Mọi danh sách phát và album đều hiển thị như vậy
 Trên thiết bị này
+Nhập danh sách phát
 Bài hát giữ nguyên cao độ
 Ngôn ngữ
 Nền của trình phát
@@ -547,6 +548,8 @@ Khi Automix đang tắt
 Đã có trên máy chủ
 Cái nào là của bạn?
 Địa chỉ nằm dưới mã trên đồng hồ
+Nhập từ Spotify
+Danh sách phát Spotify của chính bạn
 Hệ thống
 Bật
 Để tắt
@@ -749,6 +752,8 @@ YouTube Music được báo về các bài của chính nó, dưới tên bạn.
 Chọn lại mục đã kết nối để ngắt kết nối.
 Phần còn lại nằm trên thiết bị này.
 Dữ liệu nằm trên thiết bị này.
+DISCORD
+Hiện nhạc tôi phát
 NHẠC TRÊN MÁY CHỦ
 WebDAV
 SMB
@@ -781,7 +786,6 @@ Spotify yêu cầu bạn đăng nhập lại
 Spotify không nhận ra ID ứng dụng khách đó, hoặc nó thiếu redirect URI
 Danh sách phát Spotify
 Không có bài hát nào trong đó.
-Danh sách phát Spotify của chính bạn
 Đang chờ trang Spotify trong trình duyệt
 Cả danh sách riêng tư và Bài hát đã thích. Cần Spotify Premium
 Chọn một danh sách để chuyển sang
@@ -945,14 +949,11 @@ Thẻ
 Hiện BitChord trên đó
 Khám phá
 Radio
-Tìm lại bài hát
 Trộn tất cả
 Phát tất cả
 Đang nhập{}
-Nhập từ Spotify
 Nghe cùng nhau
-Discord
-Hiện nhạc tôi phát
+Tìm lại bài hát
 Chưa có bài hát nào
 Tải vài bài, hoặc đặt tệp MP3, FLAC hay WAV vào
 Đang đăng nhập…
@@ -995,6 +996,7 @@ Tham gia
 Máy chủ thấy tên, bài hát và địa chỉ của thiết bị này. Mọi người trong bữa tiệc cần dùng chung một máy chủ.
 Tìm kiếm
 Bài hát và nghệ sĩ
+Xóa tìm kiếm
 Trong thư viện của bạn
 Hiện mọi kết quả trong thư viện
 Trên YouTube Music
@@ -1003,6 +1005,7 @@ Chưa có tuyển tập nào. Cứ nghe tiếp rồi sẽ có.
 Quay lại
 Đổi danh sách phát này
 Thêm
+Phát
 Thử lại
 Trước đó trong {}
 Thêm từ {}
@@ -1010,7 +1013,6 @@ Thêm từ {}
 Nghệ sĩ không xác định
 Mở trình phát
 Tạm dừng
-Phát
 Bài tiếp theo
 Đang lấy từ máy chủ của bạn, {}%
 Trực tiếp trên YouTube Music

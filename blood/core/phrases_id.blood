@@ -530,6 +530,7 @@ Ketuk baris untuk menyembunyikannya
 Urutkan
 Semua playlist dan album ditampilkan begini
 Di Perangkat Ini
+Impor playlist
 Nada lagu tetap
 Bahasa
 Latar pemutar
@@ -547,6 +548,8 @@ Saat Automix nonaktif
 Sudah ada di server
 Yang mana milik Anda?
 Alamatnya ada di bawah kode pada jam tangan
+Impor dari Spotify
+Playlist Spotify Anda sendiri
 Sistem
 Aktifkan
 Biarkan nonaktif
@@ -749,6 +752,8 @@ YouTube Music diberi tahu tentang lagu miliknya, sebagai Anda.
 Pilih lagi yang sudah terhubung untuk memutuskannya.
 Sisanya tetap di perangkat ini.
 Tetap di perangkat ini.
+DISCORD
+Tampilkan yang saya putar
 MUSIK DI SERVER
 WebDAV
 SMB
@@ -781,7 +786,6 @@ Spotify meminta Anda masuk lagi
 Spotify tidak mengenal ID klien itu, atau URI pengalihannya belum ada
 Playlist Spotify
 Tidak ada lagu di dalamnya.
-Playlist Spotify Anda sendiri
 Menunggu halaman Spotify di browser
 Termasuk yang pribadi dan Lagu yang disukai. Perlu Spotify Premium
 Pilih satu untuk dibawa
@@ -945,14 +949,11 @@ Kartu
 Tampilkan BitChord di sana
 Jelajahi
 Radio
-Cari lagu lagi
 Acak semuanya
 Putar semuanya
 Mengimpor{}
-Impor dari Spotify
 Dengar bersama
-Discord
-Tampilkan yang saya putar
+Cari lagu lagi
 Belum ada lagu
 Unduh beberapa, atau taruh file MP3, FLAC, atau WAV di
 Sedang masuk…
@@ -995,6 +996,7 @@ Ikut
 Server melihat nama, lagu, dan alamat perangkat ini. Semua orang di pesta harus memakai server yang sama.
 Cari
 Lagu dan artis
+Hapus pencarian
 Di Perpustakaan Anda
 Tampilkan semua hasil di perpustakaan Anda
 Di YouTube Music
@@ -1003,6 +1005,7 @@ Belum ada mix. Terus dengarkan, nanti akan muncul.
 Kembali
 Ubah playlist ini
 Lainnya
+Putar
 Coba lagi
 Sebelumnya di {}
 Lainnya dari {}
@@ -1010,7 +1013,6 @@ Memuat
 Artis tidak dikenal
 Buka pemutar
 Jeda
-Putar
 Lagu berikutnya
 Berasal dari server Anda, {}%
 Siaran langsung di YouTube Music

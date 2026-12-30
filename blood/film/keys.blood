@@ -285,7 +285,11 @@ priv fn at_ns(s: f32) -> u64 { (s * 1000.0).to_u64() * 1000000 }
 priv fn music() -> audio.Buffer {
     let score = audio.Score.new(audio.Groove.straight(120.0), audio.Key.d_minor(), bloodshot.ms(LONG_MS))
     let kit = audio.Rack.braun_kit().tight(0.8)
-    // One key and nothing else, then a beat to walk to, then all of it.
+    // The red key starts the music: a few notes after it, then a beat to walk to, then all of it.
+    score.boom(audio.BoomSpec { at_ns: at_ns(0.5), midi: 38.0, vel: 0.62, decay_ms: 620.0, punch: 0.5, grit: 0.1, room: 0.3 })
+    score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 1u32, 1u32, "....1..5..3.5...", "....6..4..4.5...", 4)
+    score.boom(audio.BoomSpec { at_ns: at_ns(END_S), midi: 38.0, vel: 0.8, decay_ms: 1300.0, punch: 0.4, grit: 0.1, room: 0.5 })
+    score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 6u32, 6u32, "1..5..3.........", "7..5..5.........", 4)
     score.drums(kit, .Kick, 2u32, 2u32, "x...x...x...x...", "7...7...7...7...")
     score.drums(kit, .Kick, 3u32, 5u32, "x...x...x...x...", "9...8...9...8...")
     score.pluck(audio.Rack.glass_fm_pluck().warm(0.7), 2u32, 2u32, "1...5...3...5...", "5...4...5...4...", 4)
@@ -327,7 +331,7 @@ priv fn build(sound: bool) -> Result<bloodshot.Scene<Wall>, bloodshot.Error> nee
             clips.push(bloodshot.AudioClip.single("target/keys.wav"))
         }
         .Ok(bloodshot.Scene<Wall> {
-            title: "Keys", duration_ns: bloodshot.ms(LONG_MS), rig: wall, geometry: move g, tl: seq.compile_timeline()?, audio: clips
+            title: "Keys", duration_ns: bloodshot.ms(LONG_MS), rig: wall, geometry: move g, auto_glide: true, tl: seq.compile_timeline()?, audio: clips
             spec: bloodshot.CanvasSpec { fps: bloodshot.Fps(FPS), ..bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(1080u32), bloodshot.EvenPx(1920u32)) }
             cuts: [at_ns(PHONE_S), at_ns(5.5), at_ns(7.0), at_ns(8.5), at_ns(END_S)]
         })

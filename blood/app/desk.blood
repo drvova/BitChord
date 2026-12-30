@@ -243,12 +243,12 @@ priv fn dock_line(s: State, mut v: ui.View<Msg>, width: f32) {
     let through = std.f32.clamp(if s.now.live { 1.0 } else if s.now.duration > 0.0 { (s.now.position / s.now.duration).to_f32() } else { 0.0 }, 0.0, 1.0)
     let clock: f32 = 48.0
     v.row("line", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: GAUGE }, align: .Center }) { mut v =>
-        v.row("at", ui.Box { w: .Fixed { pt: clock } }) { mut v => words(mut v, "text", bitchord.library.clock(s.now.position), 12.0, MEDIUM, muted(s)) }
+        v.row("at", ui.Box { w: .Fixed { pt: clock } }) { mut v => words(mut v, "text", s.time_at(), 12.0, MEDIUM, muted(s)) }
         v.stack("seek", ui.Box { w: .Fixed { pt: width - 2.0 * clock }, h: .Fixed { pt: GAUGE } }) { mut v =>
-            gauge(s, mut v, width - 2.0 * clock, std.f32.clamp(through + s.desk.needle.at, 0.0, 1.0))
+            gauge(s, mut v, width - 2.0 * clock, GAUGE, std.f32.clamp(through + s.desk.needle.at, 0.0, 1.0))
             grip(s, mut v, "Position", through, true, true, .Seek { to: through }) { to => .Seek { to } }
         }
-        v.row("left", ui.Box { w: .Fixed { pt: clock }, justify: .End }) { mut v => words(mut v, "text", if s.now.live { s.tr("Live") } else { bitchord.library.clock(s.now.duration) }, 12.0, MEDIUM, muted(s)) }
+        v.row("left", ui.Box { w: .Fixed { pt: clock }, justify: .End }) { mut v => words(mut v, "text", if s.now.live { s.tr("Live") } else { s.time_whole() }, 12.0, MEDIUM, muted(s)) }
     }
 }
 
@@ -341,23 +341,25 @@ priv fn play_face(s: State, mut v: ui.View<Msg>, key: str, pressed: f32) {
 
 priv const GAUGE: f32 = 32.0
 /// Where the song is, as on the scale of a tuner: a dark window with marks, lit as far as the needle.
-priv fn gauge(s: State, mut v: ui.View<Msg>, width: f32, at: f32) {
-    v.stack("window", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: GAUGE }, style: v.style(ui.Style { radius: 9.0, border: .None, border_w: 0.0, ..well(s) }) }) { mut v =>
-        v.canvas_static("marks", ui.Size { w: width, h: GAUGE }) { mut c =>
+priv fn gauge(s: State, mut v: ui.View<Msg>, width: f32, high: f32, at: f32) {
+    v.stack("window", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: high }, style: v.style(ui.Style { radius: 9.0 * high / GAUGE, border: .None, border_w: 0.0, ..well(s) }) }) { mut v =>
+        v.canvas_static("marks", ui.Size { w: width, h: high }) { mut c =>
             let edge: f32 = 12.0
             let n = ((width - 2.0 * edge) / 7.0).to_u64()
             let each = (width - 2.0 * edge) / n.to_f32()
             let x = edge + (width - 2.0 * edge) * at
             for i in 0..n + 1 {
                 let to = edge + each * i.to_f32()
-                let half: f32 = if i % 10 == 0 { 7.0 } else if i % 5 == 0 { 5.0 } else { 3.0 }
-                c.line(ui.canvas.Pt.new(to, GAUGE / 2.0 - half), ui.canvas.Pt.new(to, GAUGE / 2.0 + half), ui.canvas.StrokeStyle { width: 1.75, ink: white(s, if to <= x { 0.9 } else { 0.22 }), caps: ui.CAP_ROUND })
+                let half: f32 = (if i % 10 == 0 { 7.0 } else if i % 5 == 0 { 5.0 } else { 3.0 }) * high / GAUGE
+                c.line(ui.canvas.Pt.new(to, high / 2.0 - half), ui.canvas.Pt.new(to, high / 2.0 + half), ui.canvas.StrokeStyle { width: 1.75, ink: white(s, if to <= x { 0.9 } else { 0.22 }), caps: ui.CAP_ROUND })
             }
         }
-        sunk(s, mut v, width, GAUGE)
+        sunk(s, mut v, width, high)
         let x = 12.0 + (width - 24.0) * at
-        if !s.gallery.metal.glow.is_none() { v.col("lit", ui.Box { pad: ui.Insets { left: x - 12.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v => v.image_styled("glow", ui.Size { w: 24.0, h: GAUGE }, s.gallery.metal.glow, v.style(ui.Style { opacity: if s.bright() { 0.6 } else { 0.85 } })) } }
-        v.canvas_static("needle", ui.Size { w: width, h: GAUGE }) { mut c => c.line(ui.canvas.Pt.new(x, 6.5), ui.canvas.Pt.new(x, GAUGE - 5.0), ui.canvas.StrokeStyle { width: 2.5, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0), caps: ui.CAP_ROUND }) }
-        if !s.gallery.metal.glass.is_none() { v.image_styled("glass", ui.Size { w: width, h: GAUGE }, s.gallery.metal.glass, v.style(ui.Style { radius: 9.0 })) }
+        // Nothing is lit before there is a song to be anywhere in.
+        let lit = s.now.live || s.now.duration > 0.0
+        if lit && !s.gallery.metal.glow.is_none() { v.col("lit", ui.Box { pad: ui.Insets { left: x - 12.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v => v.image_styled("glow", ui.Size { w: 24.0, h: high }, s.gallery.metal.glow, v.style(ui.Style { opacity: if s.bright() { 0.6 } else { 0.85 } })) } }
+        if lit { v.canvas_static("needle", ui.Size { w: width, h: high }) { mut c => c.line(ui.canvas.Pt.new(x, 6.5), ui.canvas.Pt.new(x, high - 5.0), ui.canvas.StrokeStyle { width: 2.5, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0), caps: ui.CAP_ROUND }) } }
+        if !s.gallery.metal.glass.is_none() { v.image_styled("glass", ui.Size { w: width, h: high }, s.gallery.metal.glass, v.style(ui.Style { radius: 9.0 * high / GAUGE })) }
     }
 }

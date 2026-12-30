@@ -294,7 +294,7 @@ priv fn foreword(s: State, mut v: ui.View<Msg>, p: Page, width: f32, height: f32
 priv fn beside_side(height: f32) -> f32 { std.f32.min(220.0, height * 0.42) }
 priv fn told(s: State, mut v: ui.View<Msg>, p: Page, room: f32) {
     v.col("said", ui.Box { gap: 4.0 }) { mut v =>
-        v.col("title", ui.Box {}) { mut v => words(mut v, "text", p.title, 28.0, BOLD, white(s, 1.0)); v.describe_heading() }
+        v.col("title", ui.Box {}) { mut v => words(mut v, "text", if p.browse == "$LOCAL$LIKED" { s.tr(p.title) } else { p.title }, 28.0, BOLD, white(s, 1.0)); v.describe_heading() }
         if !p.line.is_empty() { one_line(mut v, "line", p.line, 15.0, REGULAR, white(s, 0.72), room) }
     }
 }

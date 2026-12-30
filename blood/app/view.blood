@@ -84,21 +84,22 @@ priv fn words(mut v: ui.View<Msg>, key: str, text: str, size: f32, face: u8, col
     v.text(key, text, style)
 }
 
-/// `text` in the middle, on as few lines of `room` as it needs, about as long as each other. Not every system
-/// puts the lines of one text in the middle, so each is a text of its own.
-priv fn centred(mut v: ui.View<Msg>, text: str, size: f32, color: ui.Color, room: f32) {
-    let font = ui.Font.sized(size, REGULAR)
+/// `text` on as few lines of `room` as it needs, about as long as each other: no word is left alone on the last.
+priv fn evened(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> Vec<str> {
     let lines = lines_of(mut v, text, font, room)
-    if lines.len() > 1 {
-        let n = lines.len()
-        let wide = v.measure_text(text, font) / n.to_f32()
-        loop {
-            wide += 8.0
-            if wide >= room { break () }
-            let even = lines_of(mut v, text, font, wide)
-            if even.len() == n { lines = even; break () }
-        }
+    if lines.len() < 2 { return lines }
+    let n = lines.len()
+    let wide = v.measure_text(text, font) / n.to_f32()
+    loop {
+        wide += 8.0
+        if wide >= room { return lines }
+        let even = lines_of(mut v, text, font, wide)
+        if even.len() == n { return even }
     }
+}
+/// The same in the middle. Not every system puts the lines of one text there, so each is a text of its own.
+priv fn centred(mut v: ui.View<Msg>, text: str, size: f32, color: ui.Color, room: f32) {
+    let lines = evened(mut v, text, ui.Font.sized(size, REGULAR), room)
     v.col("line", ui.Box { gap: 2.0, align: .Center }) { mut v =>
         v.describe_label(text)
         for i in 0..lines.len() { v.row_ix(i, ui.Box { w: .Hug }) { mut v => words(mut v, "text", lines[i], size, REGULAR, color) } }
@@ -354,7 +355,11 @@ priv fn cookie_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
         let box = v.style(s.arriving(ui.Style { bg: .Some(raised(s)), radius: 24.0 }))
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
             card_head(s, mut v, "Sign in to YouTube Music", "Cancel", width - 40.0, .Unsign)
-            for i in 0..STEPS.len { v.col_ix(i, ui.Box {}) { mut v => words(mut v, "text", s.tr("${i + 1}. ${STEPS[i]}"), 15.0, REGULAR, white(s, 0.85)) } }
+            for i in 0..STEPS.len { v.col_ix(i, ui.Box {}) { mut v =>
+                let lines = evened(mut v, s.tr("${i + 1}. ${STEPS[i]}"), ui.Font.sized(15.0, REGULAR), width - 40.0)
+                v.describe_label(s.tr("${i + 1}. ${STEPS[i]}"))
+                for at in 0..lines.len() { v.row_ix(at, ui.Box {}) { mut v => words(mut v, "text", lines[at], 15.0, REGULAR, white(s, 0.85)) } }
+            } }
             let field = v.style(ui.Style { pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.cookie.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)), ..well(s) })
             v.field("cookie", s.tr("Paste the Cookie header here"), s.cookie, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .Cookie { text } }
             words(mut v, "care", s.tr(if s.note.is_empty() { "It signs in to your Google account, so give it to nobody. BitChord keeps it on this computer and sends it only to YouTube." } else { s.note }), 13.0, REGULAR, muted(s))
@@ -1410,7 +1415,7 @@ priv fn slider(s: State, mut v: ui.View<Msg>, key: str, label: str, value: f32, 
     let at = std.f32.clamp(value, 0.0, 1.0)
     v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height } }) { mut v =>
         grip(s, mut v, label, at, true, true, send(at), send)
-        groove(s, mut v, width, height, at, false)
+        groove(s, mut v, width, height, at)
         slid_cap(s, mut v, width, height, at)
     }
 }

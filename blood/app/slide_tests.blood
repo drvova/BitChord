@@ -185,3 +185,12 @@ test "app: what is in a menu begins where its name does" {
         assert row.w > 0.0 && std.f32.abs(row.x - r.x) < 0.5
     }
 }
+
+test "app: a song that isn't there yet has no times" {
+    let s = sliding_phone().state
+    s.now.duration = 0.0
+    assert s.time_at() == "--:--" && s.time_whole() == "--:--"
+    s.now.duration = 187.0
+    s.now.position = 61.0
+    assert s.time_at() == "1:01" && s.time_whole() == "3:07"
+}

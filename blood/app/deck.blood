@@ -1,5 +1,5 @@
 /// The player: black or paper white, the cover standing free on it, and what a machine has: grooves
-/// with beads, and blocks of keys that sink in. What the player stands on otherwise, `dress.blood`, has the same controls.
+/// with caps, and blocks of keys that sink in. What the player stands on otherwise, `dress.blood`, has the same controls.
 namespace bitchord.app
 
 fn State.plain(s: State) -> bool { s.cloth() == .Plain }
@@ -9,9 +9,11 @@ priv const NEEDLE: [u8; 3] = [235, 34, 48]
 
 /// How high the place is that a finger gets to hold a line by.
 priv const DIAL: f32 = 44.0
+/// How high the window of the scale in it is.
+priv const SCALE: f32 = 36.0
 priv const GROOVE: f32 = 13.0
 priv const LOUD: f32 = 44.0
-priv const CLOCKS: f32 = 12.0
+priv const CLOCKS: f32 = 16.0
 priv const KEYS: f32 = 84.0
 /// The row of small keys, and what is said under it.
 priv const SMALL: f32 = 48.0
@@ -22,8 +24,8 @@ priv const ACTIONS: f32 = 70.0
 priv fn capsule(mut c: ui.canvas.Ctx, from: f32, to: f32, y: f32, width: f32, ink: ui.Color) { c.line(ui.canvas.Pt.new(from, y), ui.canvas.Pt.new(to, y), ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND }) }
 /// Small words: stronger over a cover's colours, which can be about as light as they are.
 priv fn small_ink(s: State) -> ui.Color { white(s, if s.plain() { 0.6 } else { 0.86 }) }
-/// A groove with a red bead in it, where a song is, or the place for a cap, how loud it is; and a line as far as that.
-priv fn groove(s: State, mut v: ui.View<Msg>, width: f32, high: f32, at: f32, hot: bool) {
+/// A groove for a cap to go along, and a line as far as that.
+priv fn groove(s: State, mut v: ui.View<Msg>, width: f32, high: f32, at: f32) {
     v.canvas_static("groove", ui.Size { w: width, h: high }) { mut c =>
         let y = high / 2.0
         let half = GROOVE / 2.0
@@ -33,24 +35,25 @@ priv fn groove(s: State, mut v: ui.View<Msg>, width: f32, high: f32, at: f32, ho
         capsule(mut c, half, width - half, y + 0.0, GROOVE, if day { ui.Color.srgb(206, 206, 212, 1.0) } else if s.plain() { ui.Color.srgb(12, 12, 13, 1.0) } else { ui.Color.srgb(0, 0, 0, 0.5) })
         c.line(ui.canvas.Pt.new(half, y + 0.75), ui.canvas.Pt.new(width - half, y + 0.75), ui.canvas.StrokeStyle { width: GROOVE - 1.5, ink: if day { ui.Color.srgb(228, 228, 232, 1.0) } else if s.plain() { ui.Color.srgb(27, 27, 29, 1.0) } else { ui.Color.srgb(0, 0, 0, 0.12) }, caps: ui.CAP_ROUND })
         let x = half + (width - GROOVE) * at
-        if x - half > 8.0 { c.line(ui.canvas.Pt.new(half, y), ui.canvas.Pt.new(x - 9.0, y), ui.canvas.StrokeStyle { width: 3.0, ink: white(s, if hot { 0.92 } else { 0.6 }), caps: ui.CAP_ROUND }) }
-        if !hot { return }
-        let red = s.plain()
-        capsule(mut c, x, x + 0.05, y + 0.0, GROOVE - 1.0, if red { ui.Color.srgb(176, 16, 28, 1.0) } else if day { ui.Color.srgb(58, 58, 62, 1.0) } else { ui.Color.srgb(150, 150, 154, 1.0) })
-        capsule(mut c, x, x + 0.05, y - 0.75, GROOVE - 3.0, if red { ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0) } else if day { ui.Color.srgb(84, 84, 88, 1.0) } else { ui.Color.srgb(226, 226, 230, 1.0) })
+        if x - half > 8.0 { c.line(ui.canvas.Pt.new(half, y), ui.canvas.Pt.new(x - 9.0, y), ui.canvas.StrokeStyle { width: 3.0, ink: white(s, 0.6), caps: ui.CAP_ROUND }) }
     }
 }
+
+/// The two times of a song, as far as they are known.
+priv const UNTIMED: str = "--:--"
+fn State.time_at(s: State) -> str { if s.now.duration <= 0.0 && !s.now.live { UNTIMED.clone() } else { bitchord.library.clock(s.now.position) } }
+fn State.time_whole(s: State) -> str { if s.now.duration <= 0.0 { UNTIMED.clone() } else { bitchord.library.clock(s.now.duration) } }
 
 /// Where the song is, and a hold on it.
 priv fn dial(s: State, mut v: ui.View<Msg>, width: f32) {
     let through = std.f32.clamp(if s.now.live { 1.0 } else if s.now.duration > 0.0 { (s.now.position / s.now.duration).to_f32() } else { 0.0 }, 0.0, 1.0)
     v.stack("seek", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: DIAL } }) { mut v =>
+        v.col("scale", ui.Box { h: .Fixed { pt: DIAL }, justify: .Center }) { mut v => gauge(s, mut v, width, SCALE, std.f32.clamp(through + s.desk.needle.at, 0.0, 1.0)) }
         grip(s, mut v, "Position", through, true, true, .Seek { to: through }) { to => .Seek { to } }
-        groove(s, mut v, width, DIAL, through, true)
     }
-    let at = bitchord.library.clock(s.now.position)
-    let left = if s.has(.WholeLength) { bitchord.library.clock(s.now.duration) } else { "-${bitchord.library.clock(s.now.duration - s.now.position)}" }
-    v.row("clocks", ui.Box { h: .Fixed { pt: CLOCKS }, justify: .SpaceBetween, align: .Center }) { mut v =>
+    let at = s.time_at()
+    let left = if s.has(.WholeLength) || s.now.duration <= 0.0 { s.time_whole() } else { "-${bitchord.library.clock(s.now.duration - s.now.position)}" }
+    v.row("clocks", ui.Box { h: .Fixed { pt: CLOCKS }, justify: .SpaceBetween, align: .End }) { mut v =>
         words(mut v, "at", at, 12.0, MEDIUM, small_ink(s))
         words(mut v, "left", if s.now.live { s.tr("Live") } else { left }, 12.0, MEDIUM, small_ink(s))
     }

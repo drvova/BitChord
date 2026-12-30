@@ -790,7 +790,8 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
             bitchord.audio.Player.seek(to.to_f64() * s.now.duration)
             s.next = .None
             s.now = bitchord.audio.now()
-            if s.desk() && s.lively() && std.f32.abs(shown - to) > 0.01 { s.desk.needle.start(shown - to, true, bitchord.net.Line.now()) }
+            // A finger that drags has the needle under it; where it taps, the needle goes there.
+            if s.lively() && std.f32.abs(shown - to) > (if s.desk() { 0.01 } else { 0.08 }) { s.desk.needle.start(shown - to, true, bitchord.net.Line.now()) }
         }
         .Shuffle => { s.queue.toggle_shuffle(s.seed); forget_next(mut s) }
         .Repeat => { s.queue.cycle_repeat(); forget_next(mut s) }

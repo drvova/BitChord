@@ -12,35 +12,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { name: BitChord-windows-x64, run-id: 52815867765, github-token: "${{ github.token }}", path: app }
-      - shell: pwsh
-        env: { BITCHORD_RELAY: "http://127.0.0.1:9" }
+      - shell: cmd
+        working-directory: app/BitChord
         run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
-          Add-Type 'using System; using System.Runtime.InteropServices; public class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e); public static void Twice(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(300); for (int i = 0; i < 2; i++) { mouse_event(2,0,0,0,IntPtr.Zero); mouse_event(4,0,0,0,IntPtr.Zero); System.Threading.Thread.Sleep(90); } } }'
-          New-Item -ItemType Directory -Force seen | Out-Null
-          $log = "$env:LOCALAPPDATA\BitChord\log.txt"
-          function Shot($n) { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save("$PWD\seen\$n.png") }
-          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-          $src = "$PWD\app\BitChord"; $dir = "C:\Try\BitChord"; New-Item -ItemType Directory C:\Try | Out-Null; Copy-Item -Recurse $src $dir
-          function Click($name, $folder, $item, $marked) {
-            if (Test-Path $log) { Remove-Item $log }
-            Get-ChildItem -Recurse -File $dir | ForEach-Object { if ($marked) { Set-Content -Path $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://example.com/" } else { Unblock-File $_.FullName } }
-            explorer.exe $folder; Start-Sleep 4
-            $root = [System.Windows.Automation.AutomationElement]::RootElement
-            $c = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)), (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $item)))
-            $e = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
-            if (!$e) { "${name}: no $item to click"; Shot "$name-none"; return }
-            $r = $e.Current.BoundingRectangle; [M]::Twice([int]($r.X + 30), [int]($r.Y + $r.Height / 2))
-            foreach ($t in 3, 10) { Start-Sleep $(if ($t -eq 3) { 3 } else { 7 }); Shot "$name-$t"; $p = Get-Process bitchord -ErrorAction SilentlyContinue; "${name} after $t s: $(if ($p) { "runs, '$($p.MainWindowTitle)', started by $((Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)").ParentProcessId)" } else { 'not there' })" }
-            if (Test-Path $log) { Get-Content $log } else { "no log" }
-            Get-Process bitchord -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1
-            (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }
-          }
-          Click "clean" $dir "bitchord" $false
-          Click "marked" $dir "bitchord" $true
-          $s = (New-Object -ComObject WScript.Shell).CreateShortcut("C:\Try\Short.lnk"); $s.TargetPath = "$dir\bitchord.exe"; $s.WorkingDirectory = $dir; $s.Save()
-          Click "shortcut" "C:\Try" "Short" $false
-          exit 0
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: seen, path: seen }
+          start "" /b cmd /c "ping -n 7 127.0.0.1 >nul & explorer %CD%\bitchord.exe"
+          powershell -NoProfile -Command "Get-Process bitchord -ErrorAction SilentlyContinue | Stop-Process; Write-Host 'DOUBLE-CLICK BITCHORD NOW - watching for 20 seconds'; $t = Get-Date; $o = & { $seen = @{}; foreach ($i in 1..100) { Get-Process bitchord* -ErrorAction SilentlyContinue | Where-Object { -not $seen[$_.Id] } | ForEach-Object { $null = $_.Handle; $seen[$_.Id] = $_; 'started: ' + $_.Path }; Start-Sleep -Milliseconds 200 }; if ($seen.Count -eq 0) { 'never started' }; $seen.Values | ForEach-Object { $_.Refresh(); if ($_.HasExited) { 'closed after ' + [int]($_.ExitTime - $_.StartTime).TotalSeconds + ' s, code ' + $_.ExitCode } else { 'still open, window ' + $_.MainWindowTitle } }; Get-ChildItem ($env:LOCALAPPDATA + '\BitChord') -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + ' ' + [int]((Get-Date) - $_.LastWriteTime).TotalSeconds + ' s ago' }; foreach ($l in 'Application','System','Microsoft-Windows-Windows Defender/Operational','Microsoft-Windows-CodeIntegrity/Operational','Microsoft-Windows-AppLocker/EXE and DLL') { Get-WinEvent -FilterHashtable @{ LogName = $l; StartTime = $t } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'bitchord' } | Select-Object -First 2 | ForEach-Object { $l + ' ' + $_.Id + ' ' + $_.Message } }; Get-ChildItem ($HOME + '\Downloads') -Recurse -Filter 'bitchord*.exe' -ErrorAction SilentlyContinue | ForEach-Object { 'copy ' + $_.Length + ' ' + $_.FullName } } | Out-String; $o; Set-Clipboard $o"
+          powershell -NoProfile -Command "Get-Process bitchord -ErrorAction SilentlyContinue | Stop-Process; Write-Host 'DOUBLE-CLICK BITCHORD NOW - watching for 20 seconds'; $t = Get-Date; $o = & { $seen = @{}; foreach ($i in 1..100) { Get-Process bitchord* -ErrorAction SilentlyContinue | Where-Object { -not $seen[$_.Id] } | ForEach-Object { $null = $_.Handle; $seen[$_.Id] = $_; 'started: ' + $_.Path }; Start-Sleep -Milliseconds 200 }; if ($seen.Count -eq 0) { 'never started' }; $seen.Values | ForEach-Object { $_.Refresh(); if ($_.HasExited) { 'closed after ' + [int]($_.ExitTime - $_.StartTime).TotalSeconds + ' s, code ' + $_.ExitCode } else { 'still open, window ' + $_.MainWindowTitle } }; Get-ChildItem ($env:LOCALAPPDATA + '\BitChord') -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + ' ' + [int]((Get-Date) - $_.LastWriteTime).TotalSeconds + ' s ago' }; foreach ($l in 'Application','System','Microsoft-Windows-Windows Defender/Operational','Microsoft-Windows-CodeIntegrity/Operational','Microsoft-Windows-AppLocker/EXE and DLL') { Get-WinEvent -FilterHashtable @{ LogName = $l; StartTime = $t } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'bitchord' } | Select-Object -First 2 | ForEach-Object { $l + ' ' + $_.Id + ' ' + $_.Message } }; Get-ChildItem ($HOME + '\Downloads') -Recurse -Filter 'bitchord*.exe' -ErrorAction SilentlyContinue | ForEach-Object { 'copy ' + $_.Length + ' ' + $_.FullName } } | Out-String; $o; Set-Clipboard $o"

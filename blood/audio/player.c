@@ -22,7 +22,7 @@ typedef int bc_audio_in_player_m;
 #include <stdlib.h>
 #include <string.h>
 
-enum { RATE = 48000, CHUNK = 256, SLOTS = 10, CURVE = 65 };
+enum { RATE = 48000, CHUNK = 256, SLOTS = 10, FITS = 10, CURVE = 65 };
 
 #include "stream.h"
 #include "live.h"
@@ -66,7 +66,9 @@ static struct {
         Side out, in;
     } mix;
     Stretch stretch[2];  // one for each deck
-    Biquad eq[SLOTS];
+    // The equalizer's, and after them those that correct the headphones.
+    Biquad eq[SLOTS + FITS];
+    float fit;
     float preamp, reduction, volume, heard;
     float side[2], sided[2];     // the balance: each side should be so loud, and is
     float level[2], leveled[2];  // how loud each deck should be, and is
@@ -296,7 +298,7 @@ static void paced(float *out, uint32_t n) {
 }
 
 static void equalise(float *out, uint32_t n) {
-    for (int s = 0; s < SLOTS; s++) {
+    for (int s = 0; s < SLOTS + FITS; s++) {
         Biquad *q = &g.eq[s];
         if (q->b0 == 1 && q->b1 == 0 && q->b2 == 0 && q->a1 == 0 && q->a2 == 0) {
             // Flat: only keep its history, so bringing the band back in does not click.
@@ -318,7 +320,7 @@ static void equalise(float *out, uint32_t n) {
     // `bitchord.eq.PeakLimiter`, which has the tests: instant attack, 100 ms release.
     const float ceiling = 0.985f, release = 1.0f - expf(-1.0f / (0.1f * RATE));
     for (uint32_t i = 0; i < n; i++) {
-        float l = out[i * 2] * g.preamp, r = out[i * 2 + 1] * g.preamp;
+        float l = out[i * 2] * g.preamp * g.fit, r = out[i * 2 + 1] * g.preamp * g.fit;
         float peak = fmaxf(fabsf(l), fabsf(r)), wanted = peak > ceiling ? ceiling / peak : 1.0f;
         g.reduction = wanted < g.reduction ? wanted : g.reduction + (wanted - g.reduction) * release;
         // The volume glides, over some 10 ms, so that moving it does not crackle.
@@ -380,7 +382,8 @@ int32_t bc_audio_open(bool with_device) {
         g.preamp = g.reduction = g.volume = g.heard = g.side[0] = g.side[1] = g.sided[0] = g.sided[1] = 1;
         g.stretch[0].rate = g.stretch[1].rate = pace.rate = g.speed = 1;
         g.level[0] = g.level[1] = g.leveled[0] = g.leveled[1] = 1;
-        for (int i = 0; i < SLOTS; i++) g.eq[i].b0 = 1;
+        for (int i = 0; i < SLOTS + FITS; i++) g.eq[i].b0 = 1;
+        g.fit = 1;
     }
     if (g.has_device) return 0;
     if (!with_device) return 1;
@@ -813,17 +816,20 @@ void bc_audio_seek(double at) {
 }
 
 // Five coefficients for each slot, and the make-up gain.
-bool bc_audio_eq(const float *c, size_t n, float preamp) {
-    if (!g.ready || n != SLOTS * 5) return false;
+static bool set_filters(int from, int count, const float *c, size_t n, float *gain, float to) {
+    if (!g.ready || n != (size_t)count * 5) return false;
     ma_mutex_lock(&g.lock);
-    for (int i = 0; i < SLOTS; i++, c += 5) {
+    for (int i = from; i < from + count; i++, c += 5) {
         Biquad *q = &g.eq[i];
         q->b0 = c[0]; q->b1 = c[1]; q->b2 = c[2]; q->a1 = c[3]; q->a2 = c[4];
     }
-    g.preamp = preamp;
+    *gain = to;
     ma_mutex_unlock(&g.lock);
     return true;
 }
+bool bc_audio_eq(const float *c, size_t n, float preamp) { return set_filters(0, SLOTS, c, n, &g.preamp, preamp); }
+// The same for the headphones.
+bool bc_audio_fit(const float *c, size_t n, float preamp) { return set_filters(SLOTS, FITS, c, n, &g.fit, preamp); }
 
 // How loud everything is, from 0 to 1.
 void bc_audio_volume(float gain) {

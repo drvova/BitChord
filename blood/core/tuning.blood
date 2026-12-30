@@ -1,0 +1,110 @@
+/// Corrections for headphones from AutoEq, https://github.com/jaakkopasanen/AutoEq (MIT): a list of models that somebody has
+/// measured, and for each up to ten filters that bring it to a neutral sound.
+namespace bitchord.tuning
+
+priv const HOME: str = "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results"
+/// The list that has each model once, by its best measurement.
+pub fn index() -> str { "$HOME/README.md" }
+
+pub const MOST: u64 = 10
+
+@derive(Eq, Show)
+pub struct Model {
+    pub name: str
+    /// Where its files are, as in an address: "oratory1990/over-ear/Sennheiser%20HD%20600".
+    pub path: str
+}
+/// Who measured it.
+pub fn Model.by(m: Model) -> str { plain(m.path.split("/")[0]) }
+
+@derive(Copy, Eq, Show)
+pub struct Filter { pub kind: bitchord.eq.FilterKind, pub hz: f32, pub gain_db: f32, pub q: f32 }
+@derive(Eq, Show)
+pub struct Tuning { pub preamp_db: f32 = 0.0, pub filters: Vec<Filter> = [] }
+
+/// Its lines are "- [Name](./path)".
+pub fn read_index(text: str) -> Vec<Model> {
+    let out: Vec<Model> = []
+    for line in text.split("\n") {
+        if !line.starts_with("- [") { continue }
+        let at = line.find("](./") ?? 0
+        let end = line.rfind(")") ?? 0
+        if at == 0 || end <= at + 4 { continue }
+        let path = line[at + 4..end].clone()
+        if !good_path(path) { continue }
+        out.push(Model { name: tidy(line[3..at]), path })
+    }
+    out
+}
+/// One name ends in a space that takes no room.
+priv fn tidy(name: str) -> str { let all = name.replace("\u{200b}", ""); all.trim().clone() }
+/// It stays below the results, whatever the list says.
+pub fn good_path(path: str) -> bool {
+    if path.is_empty() || path.starts_with("/") || path.contains("..") || path.lower().contains("%2e") { return false }
+    for c in path.chars() { if c <= ' ' || c > '~' || c == '?' || c == '#' || c == '\\' || c == '"' { return false } }
+    true
+}
+pub fn file(path: str) -> str { let parts = path.split("/"); "$HOME/$path/${parts[parts.len() - 1]}%20ParametricEQ.txt" }
+
+/// The models that have every word of `query`, those that begin with it first, and shorter names before longer ones.
+pub fn find(all: Vec<Model>, query: str, most: u64) -> Vec<u64> {
+    let wanted = query.lower().trim().clone()
+    let hits: Vec<(u64, u64)> = []
+    if wanted.is_empty() { return [] }
+    for i in 0..all.len() {
+        let name = all[i].name.lower()
+        let there = true
+        for w in wanted.split(" ") { if !name.contains(w) { there = false } }
+        if there { hits.push((i, name.len() + if name.starts_with(wanted) { 0 } else { 1000 })) }
+    }
+    hits.sort_by { a, b => a.1.cmp(b.1) }
+    let out: Vec<u64> = []
+    for h in hits { if out.len() < most { out.push(h.0) } }
+    out
+}
+
+/// "Preamp: -6.3 dB", and then "Filter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70" for each. None when it is something else.
+pub fn read(text: str) -> Option<Tuning> {
+    let out = Tuning {}
+    let begun = false
+    for line in text.split("\n") {
+        let w = line.trim().split(" ")
+        if w[0] == "Preamp:" && w.len() >= 2 {
+            let .Some(db) = number(w[1], -40.0, 20.0) else { return .None }
+            out.preamp_db = db
+            begun = true
+        }
+        if w[0] != "Filter" || w.len() < 12 || w[2] != "ON" { continue }
+        let kind: bitchord.eq.FilterKind = match w[3] { "PK" => .Bell, "LSC" => .LowShelf, "HSC" => .HighShelf, _ => return .None }
+        let .Some(hz) = number(w[5], 10.0, 22000.0) else { return .None }
+        let .Some(gain_db) = number(w[8], -40.0, 40.0) else { return .None }
+        let .Some(q) = number(w[11], 0.05, 40.0) else { return .None }
+        if out.filters.len() == MOST { return .None }
+        out.filters.push(Filter { kind, hz, gain_db, q })
+    }
+    if begun && out.filters.len() > 0 { .Some(out) } else { .None }
+}
+priv fn number(text: str, least: f64, most: f64) -> Option<f32> {
+    let x = std.num.parse_f64(text) ?? 1000000.0
+    if x >= least && x <= most { .Some(x.to_f32()) } else { .None }
+}
+
+/// What it does at `hz`, in decibels, without the preamp.
+pub fn Tuning.gain_at(t: Tuning, hz: f32) -> f32 {
+    let sum: f32 = 0.0
+    for f in t.filters { sum += bitchord.eq.section_gain_db(bitchord.eq.FilterSlot { kind: f.kind, hz: f.hz }, f.gain_db, f.q, hz) }
+    sum
+}
+/// As the filters that run, always as many: five numbers each, and flat ones to fill up.
+pub fn Tuning.coefficients(t: Tuning, rate: f64) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for i in 0..MOST {
+        if i >= t.filters.len() { for x in [1.0f32, 0.0, 0.0, 0.0, 0.0] { out.push(x) }; continue }
+        let f = t.filters[i]
+        for c in bitchord.eq.biquad(bitchord.eq.FilterSlot { kind: f.kind, hz: f.hz }, f.gain_db, f.q, rate) { out.push(c) }
+    }
+    out
+}
+
+/// "%20" and the like as what they stand for.
+priv fn plain(text: str) -> str { let out = ""; std.enc.push_percent_decode_lossy(mut out, text); out }

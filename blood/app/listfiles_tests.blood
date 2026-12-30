@@ -1,0 +1,63 @@
+namespace bitchord.app_tests
+
+test "app: a playlist comes in from a file, and goes out as one" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-listfile")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        let music = std.path.join(at, "music")
+        std.sys.Fs.make_dir_all(std.path.join(music, "Playlists"))?
+        std.sys.Fs.write(std.path.join(music, "Ann - One.wav"), silence(5))?
+        std.sys.Fs.write(std.path.join(music, "notes.txt"), std.bytes.of_str("x"))?
+        // A song of the library by its name alone, one that is linked to, one with nothing but its number, and one that isn't found.
+        std.sys.Fs.write(std.path.join(music, "Playlists/My mix.m3u8"), std.bytes.of_str("#EXTM3U\n#EXTINF:5,Ann - One\nD:\\Old computer\\Ann - One.wav\n#EXTINF:5,Bo - Two\nhttps://youtu.be/bbbbbbbbbbb\nhttps://youtu.be/aaaaaaaaaaa\n#EXTINF:5,Cy - Three\nC:\\Cy - Three.mp3\n"))?
+        std.sys.Fs.write(std.path.join(music, "empty.csv"), std.bytes.of_str("a,b\n"))?
+        provide { bitchord.audio.Player, InParty(at.clone()), Linked(at.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(music.clone(), std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            send(mut s, .Files { to: .Enter })
+            assert s.sheet() == ["=Choose a file", "In the music folder=empty", "In the music folder=My mix"]
+            // There is no dialog here.
+            send(mut s, .Files { to: .Choose })
+            ticks(mut s, 2)
+            assert s.toast.contains("music folder") && s.menu.on
+            send(mut s, .Files { to: .Near { at: 0 } })
+            assert s.toast == "There are no songs in that file" && !s.import.busy()
+            send(mut s, .Files { to: .Enter })
+            send(mut s, .Files { to: .Near { at: 1 } })
+            assert s.import.sheet && s.import.busy() && !s.menu.on
+            let _ = drawn(s, (390.0, 844.0))
+            ticks(mut s, 40)
+            assert !s.import.busy() && s.import.note == "Imported 3 of 4 songs into My mix" && s.lists.len() == 1
+            let _ = drawn(s, (390.0, 844.0))
+            let one = s.lists[0].clone()
+            assert one.missing == ["Three by Cy"] && one.items[0].browse == "file:Ann - One.wav" && one.items[1].video == "bbbbbbbbbbb" && one.items[2].title == "Linked"
+
+            // Out again. A desktop puts it beside the music, and never over another.
+            send(mut s, .Import { on: false })
+            send(mut s, .OpenList { at: 0 })
+            for _ in 0..2 { send(mut s, .Files { to: .Give { kind: .Csv } }) }
+            assert there(std.path.join(music, "My mix.csv")) && there(std.path.join(music, "My mix 2.csv"))
+            let text = read_text(music, "My mix.csv")
+            assert text.contains("\"Two\",\"Bo\",\"\",\"https://music.youtube.com/watch?v=bbbbbbbbbbb\"") && text.contains("Ann - One.wav\"")
+            // A phone gives it to another app.
+            s.handset = true
+            send(mut s, .Files { to: .Give { kind: .Xspf } })
+            assert noted(at, "handed") == std.path.join(at, "kept/shared/My mix.xspf") && there(noted(at, "handed"))
+
+            // Opened from outside, what was written comes back whole and asks nobody anything. A second one of that name stays beside the first.
+            std.sys.Fs.write(std.path.join(at, "My mix.xspf"), std.sys.Fs.read(noted(at, "handed"))?)?
+            // `InParty.fresh` always says the same.
+            std.sys.Fs.write(std.path.join(at, "kept/playlists/own-first.json"), std.bytes.of_str(read_text(at, "kept/playlists/own-d1.json").replace("own-d1", "own-first")))?
+            send(mut s, .Arrive { text: std.path.join(at, "My mix.xspf") })
+            send(mut s, .Tick)
+            assert !s.import.busy() && s.import.note == "Imported 3 of 3 songs into My mix" && s.lists.len() == 2 && s.lists[0].key != s.lists[1].key
+            // The way in for Spotify is as it was.
+            send(mut s, .Import { on: true })
+            assert !s.import.file && s.import.note.is_empty()
+            send(mut s, .Arrive { text: std.path.join(at, "gone.csv") })
+            assert s.toast == "Can't read that file"
+        }
+    }
+}

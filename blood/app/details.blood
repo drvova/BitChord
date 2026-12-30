@@ -83,6 +83,7 @@ priv fn changed_by(s: State) -> str {
     if s.straight() { return "" }
     if s.sing { "Karaoke" }
     else if s.eq_on && !s.flat() { "Equalizer" }
+    else if s.tuned.on { "Tune for my headphones" }
     else if s.wide { "Spatial sound" }
     else if s.level && (if s.song() is .Some(i) { s.gain_of(i) != 1.0 } else { false }) { "Same loudness for all songs" }
     else if s.speed != 1.0 { "Playback speed" }
@@ -109,6 +110,7 @@ fn sound_rows(s: State) -> Vec<Choice> {
     } else {
         out.push(fact(.RowTune, "Inside the app", if f.rate == 48000 || f.rate == 0 { "48 kHz · 32-bit float" } else { "${rate_name(f.rate.to_u64())} → 48 kHz · 32-bit float" }))
         out.push(fact(.RowTune, "Equalizer", s.tr(if s.eq_on && !s.flat() { "On" } else { "Off" })))
+        if s.tuned.on { out.push(fact(.Headphones, "Tuned for", s.tuned.name.clone())) }
         if s.song() is .Some(i) { if s.level && s.gain_of(i) != 1.0 {
             let db = std.f64.round(20.0 * std.f64.log10(s.gain_of(i).to_f64()) * 10.0).to_i64()
             let far = if db < 0 { 0 - db } else { db }

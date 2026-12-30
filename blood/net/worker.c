@@ -434,7 +434,12 @@ extern bool bitchord_open_url(const char *url);
 extern bool bitchord_sign_in(void);
 // Puts a file into the photos, or asks who is to get it.
 extern bool bitchord_hand(const char *path, bool keep);
+// Shows the system's files, and brings the chosen one like one that another app opens with this one.
+extern bool bitchord_choose(void);
+// A phone doesn't ask on the request's thread: choose.c.
+int64_t bc_net_chosen(uint8_t *out, size_t cap) { (void)out; (void)cap; return 0; }
 #else
+static bool bitchord_choose(void) { return false; }
 // A desktop has no web page to show: the cookie is pasted there.
 static bool bitchord_sign_in(void) { return false; }
 #endif
@@ -516,4 +521,5 @@ bool bc_net_hand(const uint8_t *path, size_t len, bool keep) {
     return ok;
 }
 bool bc_net_sign_in(void) { return bitchord_sign_in(); }
+bool bc_net_choose(void) { return bitchord_choose(); }
 #endif

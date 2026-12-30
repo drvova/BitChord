@@ -129,6 +129,9 @@ still the full one, and nothing here changes it.
   [All your devices together](#all-your-devices-together).
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
 - An equalizer: a pad to pull the sound warmer or brighter, or seven sliders with BitChord's presets; and the balance between left and right.
+- Sound tuned for your headphones: *Settings, Equalizer, Tune for my headphones* looks a model up in
+  [AutoEq](https://github.com/jaakkopasanen/AutoEq)'s list of several thousand, and puts the correction measured for it under your own equalizer. The list and
+  the ten filters of your model come from GitHub, once; after that it needs no network. AutoEq's results are MIT, copyright (c) 2018-2022 Jaakko Pasanen.
 - Home the way you want it: the button beside its title hides rows and moves them up. A row that is new comes behind yours. Playlists, here or
   on YouTube Music, can be pinned to the top of the library, and playlists, albums and the songs on this device sorted by title, or turned
   round; this device's also by when they came. The first time, the app asks what to call you and offers to sign in, and both can be skipped.
@@ -149,6 +152,10 @@ still the full one, and nothing here changes it.
   and a client ID, which you make for free at developer.spotify.com. *Library, Your own Spotify playlists* leads through it. The app
   only reads there, and nothing plays from Spotify. Its [terms for developers](https://developer.spotify.com/terms) are between you and them. It was tested with a
   stand-in for Spotify, not with an account there.
+- Playlists as files, without signing in anywhere: *Library, Import a playlist file* reads CSV, as Exportify, Soundiiz, TuneMyMusic and Google Takeout write it, M3U, XSPF, JSPF, and
+  the XML and text files of Apple Music and iTunes. A song that is in your library, or that the file links to on YouTube, is taken as it is, and the
+  rest is looked up on YouTube Music. A playlist's menu writes CSV, M3U, XSPF, JSPF and XML: a phone hands the file to an app you choose, a desktop puts it into the
+  music folder. Choosing a file on a phone or in a desktop's own dialog was built and compiled, but not tried on a real phone, Mac or Windows PC.
 - Links from other apps. A YouTube Music link opens its song, album, artist, playlist or search here, a song from a file manager
   plays, and an invitation fills in the party's code and waits for you to press *Join*. On Android, use *Share* or *Open with*. A tap on a web link
   also comes here once you allow it, under *Open by default* in Android's settings for the app: only a site's owner can do that for you. On an iPhone it is

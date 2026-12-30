@@ -11,7 +11,7 @@ priv const ARRIVAL_TRIES: u64 = 4
 pub fn opens(word: str) -> Option<str> needs { std.sys.Fs } {
     if word.contains("://") { return .Some(word.clone()) }
     let path = try { std.sys.Fs.resolve(word)? } catch { std.sys.IoError { .. } => return .None }
-    if bitchord.library.song(path) is .Some(_) { .Some(path) } else { .None }
+    if bitchord.library.song(path) is .Some(_) || is_listfile(path) { .Some(path) } else { .None }
 }
 
 /// Does what a link asks for. False when there is nothing in it for this app.
@@ -37,7 +37,7 @@ fn welcome(mut s: State, text: str) -> bool needs { bitchord.audio.Player, bitch
             s.room.server = server
             s.room.note = ""
         }
-        .File { path } => open_file(mut s, path)
+        .File { path } => if is_listfile(path) { clear_view(mut s); bring_file(mut s, path) } else { open_file(mut s, path) }
         .Spotify { said } => back_from_spotify(mut s, said)
         .Nothing => return false
     }

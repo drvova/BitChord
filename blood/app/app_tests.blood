@@ -875,7 +875,8 @@ test "app: a remote reaches everything, moves a band only while holding it, and 
         press(mut p, mut scene, .Enter)
         assert !p.state.eq_on
         press(mut p, mut scene, .Enter)
-        // Past the choice of how to set it.
+        // Past the headphones and the choice of how to set it.
+        press(mut p, mut scene, .Down)
         press(mut p, mut scene, .Down)
         press(mut p, mut scene, .Down)
         let on_band = scene.focused()

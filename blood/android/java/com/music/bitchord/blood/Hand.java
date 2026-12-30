@@ -36,7 +36,8 @@ public final class Hand extends ContentProvider {
         }
     }
 
-    static String kind(String name) { return name.endsWith(".mp4") ? "video/mp4" : name.endsWith(".png") ? "image/png" : "application/octet-stream"; }
+    static String kind(String name) { return name.endsWith(".mp4") ? "video/mp4" : name.endsWith(".png") ? "image/png" : name.endsWith(".csv") ? "text/csv" : name.endsWith(".m3u8") ? "audio/x-mpegurl" : name.endsWith(".xspf") ? "application/xspf+xml"
+                : name.endsWith(".jspf") ? "application/json" : name.endsWith(".xml") ? "text/xml" : "application/octet-stream"; }
 
     /** Before Android 10 this needs the permission for everything there is, which the app doesn't ask for. */
     private static boolean keep(Context c, File file) throws IOException {

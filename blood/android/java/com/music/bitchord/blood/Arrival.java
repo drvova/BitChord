@@ -38,6 +38,11 @@ final class Arrival {
         }
     }
 
+    /** What the listener chose in the system's files. */
+    static void chosen(Context c, Uri at) {
+        if (ContentResolver.SCHEME_CONTENT.equals(at.getScheme()) && !Hand.NAME.equals(at.getAuthority())) fetch(c.getApplicationContext(), at, c.getContentResolver().getType(at));
+    }
+
     private static void open(String text) {
         turn++;
         Wrist.hear("open\t" + text.replaceAll("\\s+", " "));
@@ -97,6 +102,11 @@ final class Arrival {
             case "audio/wav": case "audio/x-wav": return ".wav";
             case "audio/webm": return ".webm";
             case "audio/x-dsf": case "audio/dsf": case "audio/dsd": return ".dsf";
+            case "text/csv": case "text/comma-separated-values": case "text/tab-separated-values": return ".csv";
+            case "audio/mpegurl": case "audio/x-mpegurl": case "application/x-mpegurl": case "application/vnd.apple.mpegurl": return ".m3u";
+            case "application/xspf+xml": return ".xspf";
+            case "application/json": case "application/jspf+json": return ".json";
+            case "text/xml": case "application/xml": return ".xml";
             case "audio/x-dff": case "audio/dff": return ".dff";
             default: return ".mp3";
         }

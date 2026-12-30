@@ -213,9 +213,11 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
             playlists(s, mut v)
             row_to(s, mut v, s.lists.len() + 1, .Add, "New playlist", .MenuPart { part: .Name { fresh: true } })
             rule(s, mut v, s.lists.len() + 1, GUTTER + 40.0)
-            row_to(s, mut v, s.lists.len(), .Add, if s.import.busy() { "Importing${progress(s.import)}" } else { "Import from Spotify" }, .Import { on: true })
+            row_to(s, mut v, s.lists.len(), .Add, if s.import.busy() && !s.import.file { "Importing${progress(s.import)}" } else { "Import from Spotify" }, .Import { on: true })
             rule(s, mut v, s.lists.len() + 2, GUTTER + 40.0)
             row_to(s, mut v, s.lists.len() + 3, .Add, "Your own Spotify playlists", .Spot { to: .Enter })
+            rule(s, mut v, s.lists.len() + 3, GUTTER + 40.0)
+            row_to(s, mut v, s.lists.len() + 4, .Add, "Import a playlist file", .Files { to: .Enter })
         }
         gap(mut v, "after lists", 14.0)
         kept_lists(s, mut v)
@@ -321,7 +323,7 @@ priv fn import_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
         let box = v.style(ui.Style { bg: .Some(raised(s)), radius: 24.0 })
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
             v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
-                v.row("title", ui.Box {}) { mut v => words(mut v, "text", s.tr("Import from Spotify"), 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
+                v.row("title", ui.Box {}) { mut v => words(mut v, "text", s.tr(if s.import.file { "Import a playlist file" } else { "Import from Spotify" }), 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
                 pill(s, mut v, "close", if s.import.busy() { "Hide" } else { "Close" }, 84.0, .Import { on: false })
             }
             if s.import.busy() {
@@ -332,6 +334,9 @@ priv fn import_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                 v.row("bar", ui.Box { h: .Fixed { pt: 6.0 }, style: track }) { mut v => v.rect("part", ui.Box { w: .Fixed { pt: (width - 40.0) * part }, h: .Fixed { pt: 6.0 }, style: ink }) }
                 words(mut v, "far", s.tr(if s.import.phase == .Matching { "Finding ${s.import.done} of ${s.import.tracks.len()} songs on YouTube Music" } else { "Reading the songs" }), 13.0, REGULAR, muted(s))
                 pill(s, mut v, "stop", "Stop", width - 40.0, .StopImport)
+            } else if s.import.file {
+                words(mut v, "care", s.tr(s.import.note), 15.0, REGULAR, white(s, 1.0))
+                pill(s, mut v, "go", "Import another file", width - 40.0, .Files { to: .Enter })
             } else {
                 let field = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.import.link.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
                 v.field("link", s.tr("Paste a playlist's link here"), s.import.link, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .ImportLink { text } }
@@ -1327,6 +1332,7 @@ priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
                 switch_row(s, mut v, "on", "Equalizer", .RowTune, s.eq_on, .Bypass)
             }
         }
+        tuned_part(s, mut v, card)
         let strength: f32 = if s.eq_on { 1.0 } else { 0.38 }
         tone_ways(s, mut v, inner)
         if s.tone.pad { tone_pad(s, mut v, inner, ui.Style { opacity: strength, ..card }) } else { by_hand(s, mut v, inner, ui.Style { opacity: strength, ..card }) }
@@ -1412,7 +1418,7 @@ priv fn switch_line(s: State, mut v: ui.View<Msg>, key: str, label: str, glyph: 
         v.on_click(move msg)
         v.describe_label(label)
         v.describe_switch(on)
-        icon(s, mut v, glyph, 1.0)
+        v.row("glyph", ui.Box { w: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, glyph, 1.0) }
         v.row("label", ui.Box {}) { mut v => words(mut v, "text", label, 16.0, REGULAR, white(s, 1.0)) }
         let track = v.style(ui.Style { corners: .Capsule, bg: .Some(if on { ui.Color.srgb(48, 209, 88, 1.0) } else { muted(s).with_alpha(0.36) }), pad: ui.Insets.all(2.0) })
         v.row("track", ui.Box { w: .Fixed { pt: 51.0 }, h: .Fixed { pt: 31.0 }, justify: if on { .End } else { .Start }, style: track }) { mut v =>

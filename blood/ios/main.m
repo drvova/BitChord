@@ -1,5 +1,6 @@
 #import "BloodViewController.h"
 #include "system.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // The player may go without the clock: system.m says when.
 @interface AppViewController : BloodViewController
@@ -66,6 +67,26 @@ bool bitchord_hand(const char *path, bool keep) {
     sheet.popoverPresentationController.sourceView = over.view;
     sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(over.view.bounds), CGRectGetMaxY(over.view.bounds) - 80, 1, 1);
     dispatch_async(dispatch_get_main_queue(), ^{ [over presentViewController:sheet animated:YES completion:nil]; });
+    return true;
+}
+
+// Shows the Files app's own page, and takes what is chosen there like a file that was opened with the app.
+@interface BitChordChooser : NSObject <UIDocumentPickerDelegate>
+@end
+@implementation BitChordChooser
+- (void)documentPicker:(UIDocumentPickerViewController *)page didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    (void)page;
+    if (urls.firstObject) bitchord_arrive(urls.firstObject);
+}
+@end
+bool bitchord_choose(void) {
+    static BitChordChooser *chooser;
+    if (!chooser) chooser = [BitChordChooser new];
+    UIViewController *over = ((AppDelegate *)UIApplication.sharedApplication.delegate).window.rootViewController;
+    if (!over || over.presentedViewController) return false;
+    UIDocumentPickerViewController *page = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypeText, UTTypeXML, UTTypeJSON, UTTypePlaylist, UTTypeData ]];
+    page.delegate = chooser;
+    dispatch_async(dispatch_get_main_queue(), ^{ [over presentViewController:page animated:YES completion:nil]; });
     return true;
 }
 

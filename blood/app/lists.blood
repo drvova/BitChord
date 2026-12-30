@@ -25,6 +25,9 @@ pub struct Import {
     pub name: str = ""
     pub done: u64 = 0
     pub tracks: Vec<bitchord.spotify.Track> = []
+    /// It comes from a file, `listfiles.blood`, and is kept under this key.
+    file: bool = false
+    key: str = ""
     id: str = ""
     priv token: str = ""
     request: u32 = 0
@@ -111,7 +114,7 @@ fn begin_import(mut s: State) {
 fn stop_import(mut s: State, why: str) {
     if s.import.request != 0 { s.online.dropped.push(s.import.request) }
     for j in s.import.jobs { if j.request != 0 { s.online.dropped.push(j.request) } }
-    s.import = Import { sheet: s.import.sheet, link: s.import.link.clone(), note: why.clone() }
+    s.import = Import { sheet: s.import.sheet, link: s.import.link.clone(), note: why.clone(), file: s.import.file }
 }
 
 /// Goes on with the import that is under way.
@@ -163,12 +166,18 @@ fn tend_import(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
 priv fn match_tracks(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     let n = s.import.tracks.len()
     while s.import.found.len() < n { s.import.found.push(bitchord.catalog.Item {}) }
-    while s.import.jobs.len() < JOBS && s.import.next < n { s.import.jobs.push(Job { at: s.import.next }); s.import.next += 1 }
+    while s.import.jobs.len() < JOBS && s.import.next < n {
+        // A file may say already which song it is.
+        let known = s.import.found[s.import.next].clone()
+        if is_song(known) && !known.title.is_empty() { s.import.done += 1 } else { s.import.jobs.push(Job { at: s.import.next }) }
+        s.import.next += 1
+    }
     let left: Vec<Job> = []
     for i in 0..s.import.jobs.len() {
         let j = s.import.jobs[i]
         if j.request == 0 {
-            let (url, body) = bitchord.catalog.search(bitchord.spotify.query(s.import.tracks[j.at]), "")
+            let video = s.import.found[j.at].video.clone()
+            let (url, body) = if video.is_empty() { bitchord.catalog.search(bitchord.spotify.query(s.import.tracks[j.at]), "") } else { bitchord.catalog.radio(video, bitchord.account.Session {}) }
             j.request = bitchord.net.Net.start(url, body, "")
             left.push(j)
             continue
@@ -183,6 +192,12 @@ priv fn match_tracks(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
             }
             .Back { body } => {
                 s.import.silent = 0
+                // Only its number was known.
+                if !s.import.found[j.at].video.is_empty() {
+                    for x in bitchord.catalog.queue(body) { if x.video == s.import.found[j.at].video && !x.title.is_empty() { s.import.found[j.at] = x.clone(); break } }
+                    s.import.done += 1
+                    continue
+                }
                 let all: Vec<bitchord.catalog.Item> = []
                 if bitchord.catalog.read(body) is .Some(shelves) { for x in shelves { all.append_cloned(x.items) } }
                 // Now and then YouTube Music finds nothing, and does a moment later.
@@ -195,10 +210,12 @@ priv fn match_tracks(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     s.import.jobs = left
     if s.import.silent >= SILENT || (s.import.done == n && s.import.silent == n) { stop_import(mut s, "Can't reach YouTube Music. Try again later."); return }
     if s.import.done < n { return }
-    let one = List { name: s.import.name.clone(), key: "spotify-${s.import.id}" }
+    let one = List { name: s.import.name.clone(), key: if s.import.key.is_empty() { "spotify-${s.import.id}" } else { s.import.key.clone() } }
     for i in 0..n {
         let t = s.import.tracks[i]
-        if s.import.found[i].video.is_empty() { one.missing.push(if t.artist.is_empty() { t.title.clone() } else { "${t.title} by ${t.artist}" }) } else { one.items.push(s.import.found[i].clone()) }
+        let x = s.import.found[i]
+        if t.title.is_empty() && x.title.is_empty() { one.missing.push(bitchord.catalog.link(x.video)); continue }
+        if !is_song(x) { one.missing.push(if t.artist.is_empty() { t.title.clone() } else { "${t.title} by ${t.artist}" }) } else { one.items.push(s.import.found[i].clone()) }
     }
     let (key, name, found) = (one.key.clone(), one.name.clone(), one.items.len())
     // Imported again, it takes the place of the first.

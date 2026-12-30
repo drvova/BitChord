@@ -48,6 +48,7 @@ pub extern service Player {
     fn play(on: bool) = "bc_audio_play"
     fn seek(at: f64) = "bc_audio_seek"
     fn eq(coefficients: [f32], preamp: f32) -> bool = "bc_audio_eq"
+    fn fit(coefficients: [f32], preamp: f32) -> bool = "bc_audio_fit"
     fn volume(gain: f32) = "bc_audio_volume"
     /// How loud the left side and the right one are, beside that.
     fn balance(left: f32, right: f32) = "bc_audio_balance"
@@ -163,6 +164,9 @@ pub fn apply(curve: bitchord.eq.Curve) needs { Player } {
     }
     let _ = Player.eq(all, std.f64.pow(10.0, curve.preamp_db.to_f64() / 20.0).to_f32())
 }
+
+/// Corrects the headphones as `t` says, after the equalizer.
+pub fn tune(t: bitchord.tuning.Tuning) needs { Player } { let _ = Player.fit(t.coefficients(RATE), std.f64.pow(10.0, t.preamp_db.to_f64() / 20.0).to_f32()) }
 
 /// Arms the handover `plan` describes: every lane of its style, the place and the tempo the next song
 /// comes in at, and the echo. `beat` is the next song's own, in seconds, or 0.

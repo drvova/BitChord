@@ -1,0 +1,65 @@
+namespace bitchord.listfile_tests
+
+priv fn got(kind: bitchord.listfile.Kind, text: str) -> bitchord.listfile.Found { bitchord.listfile.read(kind, std.bytes.of_str(text)) }
+/// Every song as "title/artist/album/video/path".
+priv fn said(f: bitchord.listfile.Found) -> Vec<str> { let out: Vec<str> = []; for e in f.entries { out.push("${e.title}/${e.artist}/${e.album}/${e.video}/${e.path}") }; out }
+
+test "listfile: what is written is read back the same, in each kind" {
+    let all = [
+        bitchord.listfile.Entry { title: "A \"b\", <c> & d", artist: "Ann, Bo", album: "Säil; on", video: "abcdefghijk" }
+        bitchord.listfile.Entry { title: "Ω — it's", artist: "Cy" }
+        bitchord.listfile.Entry { title: "Own", artist: "Dee", path: "/music/Dee #1 100% - Own.flac" }
+    ]
+    for k in bitchord.listfile.KINDS {
+        let text = bitchord.listfile.write(k, "My <mix> & \"more\"", all.to_vec())
+        let back = got(k, text)
+        assert back.name == if k == .Csv { "" } else { "My <mix> & \"more\"" }
+        assert back.entries.len() == 3
+        for i in 0..3u64 {
+            let (a, b) = (all[i].clone(), back.entries[i].clone())
+            // M3U has no place for the album.
+            if k == .M3u { a.album = "" }
+            // Semicolons part the names of artists only.
+            assert a == b
+        }
+        assert bitchord.listfile.kind("x/Mix${k.ending()}") == .Some(k)
+    }
+}
+
+test "listfile: CSV as Exportify, TuneMyMusic, Google and Apple Music write it" {
+    let a = got(.Csv, "\u{FEFF}\"Track URI\",\"Track Name\",\"Album Name\",\"Artist Name(s)\"\r\n\"spotify:track:1\",\"One, two\",\"Al\nbum\",\"Ann;Bo\"\r\n\"spotify:track:2\",\"Say \"\"hi\"\"\",,Cy")
+    assert said(a) == ["One, two/Ann, Bo/Al bum//", "Say \"hi\"/Cy///"]
+    let b = got(.Csv, "Track name;Artist name;Album;Playlist name;Type;ISRC\nOne;Ann;X;Best of;Playlist;US1\n;Ann;Y;;Album;\n")
+    assert b.name == "Best of" && said(b) == ["One/Ann/X//"]
+    assert said(got(.Csv, "Video ID,Playlist Video Creation Timestamp\nabcdefghijk,2024-01-01\nshort,2024\n")) == ["///abcdefghijk/"]
+    // UTF-16 with tabs, from "Export Playlist" there.
+    let wide: Vec<u8> = [0xFF, 0xFE]
+    for b in std.bytes.of_str("Name\tArtist\rOne \"x\"\tAnn\r") { wide.push(b); wide.push(0) }
+    assert said(bitchord.listfile.read(.Csv, wide)) == ["One \"x\"/Ann///"]
+    assert got(.Csv, "just,words\nin,here").entries.len() == 0 && got(.Csv, "").entries.len() == 0
+}
+
+test "listfile: M3U with and without a line about each song" {
+    let a = got(.M3u, "#EXTM3U\r\n#PLAYLIST: Road \r\n#EXTINF:123 tvg-id=\"a,b\",Ann - One - live\r\n../Ann/One.mp3\r\n#EXTVLCOPT:x\r\nCy - Two.flac\r\n#EXTINF:5,Three\r\nhttps://music.youtube.com/watch?v=abcdefghijk&list=x\r\nhttps://radio.test/stream\r\n")
+    assert a.name == "Road" && said(a) == ["One - live/Ann///../Ann/One.mp3", "Two/Cy///Cy - Two.flac", "Three///abcdefghijk/"]
+    // Latin-1, as old players write it.
+    let old = bitchord.listfile.read(.M3u, [0x23, 0x45, 0x58, 0x54, 0x49, 0x4E, 0x46, 0x3A, 0x31, 0x2C, 0xC9, 0x0A, 0x61, 0x2E, 0x6D, 0x70, 0x33])
+    assert said(old) == ["É////a.mp3"]
+}
+
+test "listfile: XSPF, JSPF and Apple Music's XML" {
+    let a = got(.Xspf, "<?xml version=\"1.0\"?><playlist version=\"1\" xmlns=\"http://xspf.org/ns/0/\"><title>T</title><creator>me</creator><trackList><track><location>file:///m/a%20b.mp3</location><creator>Ann</creator><title><![CDATA[A & B]]></title></track><track><title>x</title></track></trackList></playlist>")
+    assert a.name == "T"
+    assert said(a) == ["A & B/Ann////m/a b.mp3", "x////"]
+    let b = got(.Jspf, "{\"playlist\":{\"title\":\"J\",\"track\":[{\"title\":\"One\",\"creator\":\"Ann\",\"location\":[\"https://youtu.be/abcdefghijk\"]},{\"title\":\"Two\",\"location\":\"spotify:track:1\"},{}]}}")
+    assert b.name == "J"
+    assert said(b) == ["One/Ann//abcdefghijk/", "Two////"]
+    let songs = "<key>Tracks</key><dict><key>7</key><dict><key>Track ID</key><integer>7</integer><key>Name</key><string>One &amp; all</string><key>Artist</key><string>Ann</string></dict><key>9</key><dict><key>Track ID</key><integer>9</integer><key>Name</key><string>Two</string><key>Location</key><string>file:///m/Two.m4a</string></dict></dict>"
+    let list = "<dict><key>Name</key><string>Mine</string><key>Playlist Items</key><array><dict><key>Track ID</key><integer>9</integer></dict><dict><key>Track ID</key><integer>7</integer></dict></array></dict>"
+    let c = got(.Xml, "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>$songs<key>Playlists</key><array>$list</array></dict></plist>")
+    assert c.name == "Mine" && said(c) == ["Two/////m/Two.m4a", "One & all/Ann///"]
+    let d = got(.Xml, "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>$songs<key>Playlists</key><array>$list$list</array></dict></plist>")
+    assert d.name == "" && d.entries.len() == 2 && d.entries[0].title == "One & all"
+    for k in bitchord.listfile.KINDS { assert got(k, "<html>404</html>").entries.len() == 0 && got(k, "{]").entries.len() == 0 }
+    assert bitchord.listfile.kind("song.mp3") == .None && bitchord.listfile.stem("C:\\a.b\\My mix.v2.csv") == "My mix.v2"
+}

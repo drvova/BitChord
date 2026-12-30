@@ -346,6 +346,14 @@ uint8_t *bitchord_asset(const char *name, size_t *len) {
     return out;
 }
 bool bitchord_sign_in(void) { return with_java(login, ""); }
+// MainActivity.choose()
+static bool choose(JNIEnv *env, const char *text) {
+    (void)text;
+    jclass here = (*env)->GetObjectClass(env, activity);
+    jmethodID way = here ? (*env)->GetMethodID(env, here, "choose", "()Z") : NULL;
+    return way && (*env)->CallBooleanMethod(env, activity, way) && !(*env)->ExceptionCheck(env);
+}
+bool bitchord_choose(void) { return with_java(choose, ""); }
 void bitchord_bars(bool light) { with_java(bars, light ? "1" : "0"); }
 
 #include "chromecast.h"

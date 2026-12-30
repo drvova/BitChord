@@ -121,6 +121,23 @@ public final class MainActivity extends NativeActivity {
     /** Keeps a picture or a film among the photos, or lets the listener choose who gets it. Called from bridge.c. */
     boolean hand(String path, boolean keep) { return Hand.give(this, path, keep); }
 
+    /** Shows the system's files, and takes the chosen one like one that another app opens with this one. Called from bridge.c. */
+    @SuppressWarnings("deprecation") // What replaced it belongs to a library.
+    boolean choose() {
+        try {
+            // Any kind: most apps don't know what a playlist is, and call it plain bytes.
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), CHOSEN);
+            return true;
+        } catch (RuntimeException e) { // A television often has no app for files.
+            return false;
+        }
+    }
+    private static final int CHOSEN = 7;
+    @Override protected void onActivityResult(int which, int how, Intent what) {
+        super.onActivityResult(which, how, what);
+        if (which == CHOSEN && how == RESULT_OK && what != null && what.getData() != null) Arrival.chosen(this, what.getData());
+    }
+
     /** Called from bridge.c. */
     void buzz(int how) { Buzz.play(this, how); }
 

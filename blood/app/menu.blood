@@ -86,6 +86,8 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Addon { what } => addon_head(s, what)
                 .Pc { what } => pc_head(s, what)
                 .Spot { what } => spot_head(s, what)
+                .Tune { .. } => tune_head(s)
+                .Files { what } => files_head(s, what)
                 .Clash => ("Already on the server", "${s.up.name}")
                 .WhichWatch => ("Which one is yours?", "The address is under the code on the watch")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
@@ -105,6 +107,8 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
         .Name { .. } | .Token | .LastFm | .Proxy | .Server | .Share | .WatchCode => ()
         .Pc { what } => return pc_menu(s, what)
         .Spot { what } => return spot_menu(s, what)
+        .Tune { .. } => return tune_menu(s)
+        .Files { what } => return files_menu(s, what)
         .Clash => return clash_rows(s)
         .Drive { what } => return drive_rows(s, what)
         .Addon { what } => return addon_menu(s, what)
@@ -153,6 +157,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
             if s.sorts() { out.push(Choice { glyph: .Sort, label: "Sort", detail: order_name(s.shelving.by, false), msg: .Pick { part: .Order } }) }
             keep_choices(s, mut out)
             upload_choices(s, mut out, .None)
+            file_choices(s, mut out)
             if !s.editable() { return out }
             out.push(Choice { glyph: .Pencil, label: "Rename", msg: .MenuPart { part: .Name { fresh: false } } })
             out.push(Choice { glyph: .Bin, label: "Delete", msg: .MenuPart { part: .Sure } })
@@ -274,6 +279,7 @@ priv fn form_of(s: State) -> Option<Form> {
         .Addon { what } => addon_form(s, what)
         .Pc { what } => pc_form(s, what)
         .Spot { what } => spot_form(s, what)
+        .Tune { what } => tune_form(what)
         .WatchCode => .Some(install_form(s))
         _ => .None
     }

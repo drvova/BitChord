@@ -39,6 +39,8 @@ pub enum Part {
     /// The backups in Google Drive.
     Drive { what: DrivePage }
     Spot { what: SpotPage }
+    Tune { what: TunePage }
+    Files { what: FilePage }
     Addon { what: AddonPage }
     /// The code of a watch that is to get the app, and which watch that is.
     WatchCode

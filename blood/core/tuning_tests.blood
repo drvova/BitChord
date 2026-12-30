@@ -1,0 +1,28 @@
+namespace bitchord.core_tests
+
+priv const HD600: str = "Preamp: -6.3 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70\nFilter 2: ON PK Fc 125 Hz Gain -2.7 dB Q 0.55\nFilter 3: ON PK Fc 8445 Hz Gain 3.3 dB Q 1.61\nFilter 4: ON PK Fc 522 Hz Gain 0.7 dB Q 1.02\nFilter 5: ON PK Fc 1298 Hz Gain -1.2 dB Q 2.14\nFilter 6: ON HSC Fc 10000 Hz Gain -3.1 dB Q 0.70\nFilter 7: ON PK Fc 3158 Hz Gain -1.8 dB Q 3.67\nFilter 8: ON PK Fc 2166 Hz Gain 0.9 dB Q 3.32\nFilter 9: ON PK Fc 6639 Hz Gain 2.2 dB Q 5.82\nFilter 10: ON PK Fc 5433 Hz Gain -1.2 dB Q 5.70\n"
+
+test "tuning: a headphone's filters do what AutoEq says they do" {
+    let .Some(t) = bitchord.tuning.read(HD600) else { assert false; return }
+    assert t.filters.len() == 10 && t.preamp_db == -6.3 && t.filters[0].kind == .LowShelf && t.filters[5].kind == .HighShelf
+    // The column parametric_eq of its own table. Up high a digital filter bends a little, which theirs has and this sum hasn't.
+    for x in [(20.0f32, 6.29f32, 0.06f32), (100.25, 1.02, 0.06), (998.46, -0.40, 0.06), (3166.72, -1.56, 0.1), (7989.08, 2.67, 0.35)] { assert std.f32.abs(t.gain_at(x.0) - x.1) < x.2 }
+    // And as they run, at the lowest and the highest there is: all the gains come to what the shelves leave there.
+    let c = t.coefficients(48000.0)
+    assert c.len() == 50
+    let low = 1.0f64
+    for i in 0..10u64 { low *= ((c[i * 5] + c[i * 5 + 1] + c[i * 5 + 2]) / (1.0 + c[i * 5 + 3] + c[i * 5 + 4])).to_f64() }
+    assert std.f64.abs(20.0 * std.f64.log10(low) - 6.5) < 0.05
+    assert bitchord.tuning.Tuning {}.coefficients(48000.0)[5] == 1.0
+}
+
+test "tuning: what isn't one is turned away" {
+    for bad in ["", "404: Not Found", "Preamp: x dB\nFilter 1: ON PK Fc 100 Hz Gain 1 dB Q 1", "Preamp: -1 dB\nFilter 1: ON PK Fc 0 Hz Gain 1 dB Q 1", "Preamp: -1 dB\nFilter 1: ON PK Fc 100 Hz Gain 1 dB Q 0", "Preamp: -1 dB\nFilter 1: ON PK Fc 100 Hz Gain nan dB Q 1", "Preamp: -1 dB\nFilter 1: ON XX Fc 100 Hz Gain 1 dB Q 1", "$HD600$HD600"] { assert bitchord.tuning.read(bad) == .None }
+}
+
+test "tuning: headphones are found by their name" {
+    let all = bitchord.tuning.read_index("# Recommended\n- [Sony WH-1000XM4](./Rtings/HMS%20II.3%20over-ear/Sony%20WH-1000XM4)\n- [Apple AirPods Pro 2 (ANC On)](./crinacle/in-ear/Apple%20AirPods%20Pro%202%20(ANC%20On))\n- [Apple AirPods](./Ted's%20Squig%20Hoard/earbud/Apple%20AirPods)\n- [Bad](./../../x)\n- [Worse](./a/%2E%2e/b)\n- [Not] one\n- [Q\u{200b}](./a/b/Q)\n")
+    assert all.len() == 4 && all[1].name == "Apple AirPods Pro 2 (ANC On)" && all[3].name == "Q" && all[2].by() == "Ted's Squig Hoard"
+    assert bitchord.tuning.find(all, "airpods", 9) == [2, 1] && bitchord.tuning.find(all, "pro  AIRPODS", 9) == [1] && bitchord.tuning.find(all, " ", 9).len() == 0 && bitchord.tuning.find(all, "a", 1).len() == 1
+    assert bitchord.tuning.file(all[0].path) == "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/Rtings/HMS%20II.3%20over-ear/Sony%20WH-1000XM4/Sony%20WH-1000XM4%20ParametricEQ.txt"
+}

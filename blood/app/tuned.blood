@@ -1,0 +1,138 @@
+/// The sound corrected for one's headphones, by what AutoEq knows of them: `core/tuning.blood`. It works beside the
+/// equalizer, which stays for taste, and also while that is off.
+namespace bitchord.app
+
+struct Tuned {
+    // Kept in the file "headphones": 0 or 1, the name, who measured them, and the filters as they came.
+    on: bool = false
+    name: str = ""
+    by: str = ""
+    text: str = ""
+    does: bitchord.tuning.Tuning = bitchord.tuning.Tuning {}
+
+    /// The list of models, for as long as the app is open.
+    all: Vec<bitchord.tuning.Model> = []
+    /// What was looked for, and what there is of it. `asked` waits for the list.
+    query: str = ""
+    asked: bool = false
+    found: Vec<u64> = []
+    /// Which of the list is being fetched, and the question: for the list, or for that one.
+    pick: Option<u64> = .None
+    request: u32 = 0
+    trouble: str = ""
+}
+@derive(Copy, Eq, Show)
+pub enum TunePage { Look, Found }
+@derive(Copy, Eq, Show)
+pub enum TuneAct { Open, Find, Take { at: u64 }, Flip, Drop }
+priv const MOST_FOUND: u64 = 60
+
+fn Tuned.busy(t: Tuned) -> bool { t.request != 0 || t.asked || t.pick is .Some(_) }
+/// What is done to the sound now.
+fn Tuned.now(t: Tuned) -> bitchord.tuning.Tuning { if t.on { t.does.clone() } else { bitchord.tuning.Tuning {} } }
+
+fn read_tuned(mut s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let x = read(beside(s, "headphones")).split("\n")
+    if x.len() < 4 { return }
+    let text = std.text.join(x[3..x.len()].to_vec(), "\n")
+    let .Some(does) = bitchord.tuning.read(text) else { return }
+    s.tuned = Tuned { on: x[0] == "1", name: x[1].clone(), by: x[2].clone(), text, does }
+}
+priv fn keep_tuned(mut s: State) needs { std.sys.Fs } {
+    let t = s.tuned
+    if t.name.is_empty() { remove(beside(s, "headphones")); return }
+    if !write_private(beside(s, "headphones"), "${bit(t.on)}\n${t.name}\n${t.by}\n${t.text}") { s.say("Can't write down the headphones") }
+}
+
+fn tune_act(mut s: State, to: TuneAct) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    match to {
+        .Open => { s.menu = Menu { on: true, part: .Tune { what: .Look } }; s.menu.text = s.tuned.query.clone() }
+        .Find => {
+            let query = s.menu.field(0).trim().clone()
+            if query.is_empty() { return }
+            s.tuned.query = query
+            s.tuned.found = []
+            s.tuned.trouble = ""
+            s.tuned.asked = true
+            s.menu = Menu { on: true, part: .Tune { what: .Found } }
+        }
+        .Take { at } => if at < s.tuned.all.len() {
+            if s.tuned.request != 0 { s.online.dropped.push(s.tuned.request); s.tuned.request = 0 }
+            s.tuned.trouble = ""
+            s.tuned.pick = .Some(at)
+        }
+        .Flip => if !s.tuned.name.is_empty() { s.tuned.on = !s.tuned.on; keep_tuned(mut s); equalise(s) }
+        .Drop => { s.tuned.on = false; s.tuned.name = ""; s.tuned.does = bitchord.tuning.Tuning {}; keep_tuned(mut s); equalise(s); close_menu(mut s) }
+    }
+}
+
+fn tend_tuned(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if !s.tuned.busy() { return }
+    let list = s.tuned.pick is .None
+    if list && s.tuned.all.len() > 0 { find_tuned(mut s); return }
+    if s.tuned.request == 0 {
+        let url = if s.tuned.pick is .Some(at) { bitchord.tuning.file(s.tuned.all[at].path) } else { bitchord.tuning.index() }
+        s.tuned.request = bitchord.net.Net.start(url, "", "")
+        return
+    }
+    let text: str = match bitchord.net.Net.check(s.tuned.request) { .Waiting => return, .Failed => "", .Back { body } => std.text.from_utf8_slice(body) ?? "" }
+    s.tuned.request = 0
+    if list {
+        s.tuned.all = bitchord.tuning.read_index(text)
+        if s.tuned.all.len() > 0 { find_tuned(mut s) } else { s.tuned.asked = false; s.tuned.trouble = "Can't reach AutoEq's list" }
+        return
+    }
+    let at = s.tuned.pick ?? 0
+    s.tuned.pick = .None
+    let .Some(does) = bitchord.tuning.read(text) else { s.tuned.trouble = "Can't fetch these headphones"; return }
+    s.tuned.on = true
+    s.tuned.name = s.tuned.all[at].name.clone()
+    s.tuned.by = s.tuned.all[at].by()
+    s.tuned.text = text
+    s.tuned.does = does
+    keep_tuned(mut s)
+    equalise(s)
+    // Whatever else was opened meanwhile stays.
+    if s.menu.on && s.menu.part == (.Tune { what: .Found }) { close_menu(mut s) }
+    s.say("Tuned for ${s.tuned.name}")
+}
+priv fn find_tuned(mut s: State) { s.tuned.found = bitchord.tuning.find(s.tuned.all, s.tuned.query, MOST_FOUND); s.tuned.asked = false }
+
+// What is seen of it.
+
+fn tune_head(s: State) -> (str, str) {
+    let t = s.tuned
+    ("Your headphones", if t.asked { "Looking at AutoEq's list…" } else if t.pick is .Some(_) { "Fetching their correction…" } else if !t.trouble.is_empty() { t.trouble.clone() } else if t.found.len() == 0 { "Nothing by that name. Try fewer words" } else if t.found.len() == MOST_FOUND { "The first $MOST_FOUND. More words find fewer" } else { "Choose yours" })
+}
+fn tune_menu(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    for at in s.tuned.found {
+        let one = s.tuned.all[at]
+        out.push(Choice { glyph: if one.name == s.tuned.name && one.by() == s.tuned.by { .Check } else { .Headphones }, label: one.name.clone(), plain: true, detail: "Measured by ${one.by()}", msg: .Tune { to: .Take { at } } })
+    }
+    out.push(Choice { glyph: .TabSearch, label: "Look for others", msg: .Tune { to: .Open } })
+    out
+}
+fn tune_form(what: TunePage) -> Option<Form> {
+    if what != .Look { return .None }
+    .Some(Form { title: "Your headphones", how: "Type the maker and the model, or a part of it. The corrections come from AutoEq, a free project that covers some 6,000 headphones and earbuds, over GitHub.", hints: ["Like HD 600 or AirPods Pro"], go: "Look for them", msg: .Tune { to: .Find } })
+}
+
+/// On the equalizer's page, over the rest of it.
+priv fn tuned_part(s: State, mut v: ui.View<Msg>, card: ui.Style) {
+    let t = s.tuned
+    heading(s, mut v, "tuned heading", "HEADPHONES")
+    v.col("tuned", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+        if !t.name.is_empty() {
+            switch_row(s, mut v, "on", "Tune for my headphones", .Headphones, t.on, .Tune { to: .Flip })
+            rule(s, mut v, 0, 56.0)
+        }
+        line_to(s, mut v, "which", if t.name.is_empty() { "Choose your headphones" } else { t.name.clone() }, if t.name.is_empty() { .Headphones } else { .Pencil }, "", .Tune { to: .Open })
+        if !t.name.is_empty() {
+            rule(s, mut v, 1, 56.0)
+            line_to(s, mut v, "forget", "Forget them", .Bin, "", .Tune { to: .Drop })
+        }
+    } }
+    footer(s, mut v, "tuned footer", if t.name.is_empty() { "Evens out what your headphones do to the sound. It works with the equalizer on or off." } else { "Measured by ${t.by}, corrected by AutoEq. It is a little quieter, to make room. Turn it off for speakers and other headphones: the app doesn't know which are in." })
+}

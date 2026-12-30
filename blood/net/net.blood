@@ -19,6 +19,7 @@ pub extern service Worker {
     fn tongue(mut out: [u8]) -> u64 = "bc_net_tongue"
     /// Shows Google's sign-in page, where there is a way to. False where there is not.
     fn sign_in() -> bool = "bc_net_sign_in"
+    fn choose() -> bool = "bc_net_choose"
 }
 
 /// The language that the system is set to, like "de-AT" or "zh_TW.UTF-8", or "".
@@ -31,6 +32,8 @@ pub fn tongue() -> str needs { Worker } {
 /// For the threads.
 extern service Way {
     fn way(mut out: [u8]) -> u64 = "bc_net_way"
+    /// `choose.c`: the path of the file that the listener chose.
+    fn chosen(mut out: [u8]) -> i64 = "bc_net_chosen"
     /// How much of the file that is sent has gone.
     fn sent(bytes: u64) = "bc_net_sent"
 }
@@ -53,6 +56,9 @@ pub service Net {
     /// Hands a picture or a film that is ready to the system: into the photos when `keep`, or else for the listener to choose
     /// who gets it. False where that can't be done.
     fn hand(_path: str, _keep: bool) -> bool { false }
+    /// Lets the listener choose a file on a phone. It comes like one that another app opens with this one. False where that can't be done.
+    /// A desktop is asked with `start` and `CHOOSE`, which brings the path, or "-".
+    fn choose() -> bool { false }
     /// Shows Google's sign-in page. What comes of it is left in a file, "sign-in" beside the settings.
     /// False where there is no way to show one.
     fn sign_in() -> bool;
@@ -71,9 +77,12 @@ pub layer Threads: Net needs { Worker } {
     }
     fn open(url: str) -> bool { Worker.open(std.bytes.of_str(url)) }
     fn sign_in() -> bool { Worker.sign_in() }
+    fn choose() -> bool { Worker.choose() }
     fn hand(path: str, keep: bool) -> bool { Worker.hand(std.bytes.of_str(path), keep) }
 }
 
+/// Who asks when a desktop is to let the listener choose a file.
+pub const CHOOSE: str = "Choose\n"
 priv const AGENT: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 
 /// Trusts the certificates in one file, for iOS, which has none to read: `ios/main.m` names it.
@@ -113,6 +122,7 @@ pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
             for i in 0..back.len() { out[i] = back[i] }
             return back.len().to_i64()
         }
+        if asking == CHOOSE { return provide { Way } { Way.chosen(mut out) } }
         if asking == PORCH {
             let back = wait_on_porch(address)
             if back.len() == 0 || back.len() > out.len { return 0 }

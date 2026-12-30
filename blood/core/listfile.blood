@@ -1,0 +1,348 @@
+/// Playlists as files, the way other players and the moving services write them: CSV (Exportify, Soundiiz, TuneMyMusic,
+/// Google Takeout and the text that Apple Music exports), M3U, XSPF, JSPF, and XML, Apple Music's own too.
+namespace bitchord.listfile
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Csv, M3u, Xspf, Jspf, Xml }
+/// The order they are offered in.
+pub const KINDS: [Kind; 5] = [.Csv, .M3u, .Xspf, .Jspf, .Xml]
+
+@derive(Eq, Show)
+pub struct Entry {
+    pub title: str = ""
+    pub artist: str = ""
+    pub album: str = ""
+    /// Its number on YouTube, where the file links there.
+    pub video: str = ""
+    /// Where it lies, for a file of one's own, as it is written there.
+    pub path: str = ""
+}
+@derive(Eq, Show)
+pub struct Found { pub name: str = "", pub entries: Vec<Entry> = [] }
+
+pub fn Kind.name(k: Kind) -> str { match k { .Csv => "CSV", .M3u => "M3U", .Xspf => "XSPF", .Jspf => "JSPF", .Xml => "XML" } }
+pub fn Kind.ending(k: Kind) -> str { match k { .Csv => ".csv", .M3u => ".m3u8", .Xspf => ".xspf", .Jspf => ".jspf", .Xml => ".xml" } }
+
+/// By the end of a file's name. None when it is no playlist.
+pub fn kind(path: str) -> Option<Kind> {
+    let low = path.lower()
+    for x in [(".csv", Kind.Csv), (".tsv", Kind.Csv), (".txt", Kind.Csv), (".m3u", Kind.M3u), (".m3u8", Kind.M3u), (".xspf", Kind.Xspf), (".jspf", Kind.Jspf), (".json", Kind.Jspf), (".xml", Kind.Xml)] { if low.ends_with(x.0) { return .Some(x.1) } }
+    .None
+}
+/// A file's name without its folder and its ending.
+pub fn stem(path: str) -> str {
+    let from: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '/' || path.byte(i) == '\\' { from = i + 1 } }
+    let name = path[from..path.len()].clone()
+    let dot = name.rfind(".") ?? name.len()
+    if dot == 0 { name } else { name[0..dot].clone() }
+}
+
+/// Some programs write UTF-16, and old ones Latin-1.
+pub fn text(bytes: [u8]) -> str {
+    let n = bytes.len
+    if n >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF)) {
+        let high = if bytes[0] == 0xFF { 1 } else { 0 }
+        let units: Vec<u16> = []
+        for i in 1..n / 2 { units.push(bytes[i * 2 + high].to_u16() * 256 + bytes[i * 2 + 1 - high].to_u16()) }
+        return std.utf16.utf16_to_utf8_lossy(units)
+    }
+    let from = if n >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF { 3 } else { 0 }
+    let plain = try { std.text.from_utf8_slice(bytes[from..n])?.clone() } catch { std.Malformed { .. } => "" }
+    if !plain.is_empty() || n == from { return plain }
+    let units: Vec<u16> = []
+    for b in bytes { units.push(b.to_u16()) }
+    std.utf16.utf16_to_utf8_lossy(units)
+}
+
+pub fn read(kind: Kind, bytes: [u8]) -> Found {
+    let all = text(bytes)
+    let out = match kind { .Csv => csv(all), .M3u => m3u(all), .Xspf | .Xml => marked(all), .Jspf => jspf(all) }
+    out.name = tidy(out.name)
+    out
+}
+
+priv fn tidy(s: str) -> str { std.text.join(s.replace("\u{00A0}", " ").replace("\r", " ").replace("\n", " ").replace("\t", " ").trim().split(" "), " ") }
+/// The song that a link leads to, or else the file.
+priv fn placed(mut e: Entry, at: str) {
+    match bitchord.links.read(at) {
+        .Song { video } => e.video = video
+        .File { path } => e.path = path
+        _ => if !at.is_empty() && !at.contains("://") && !at.starts_with("spotify:") { e.path = at.clone() }
+    }
+}
+/// Notes it down, when it says enough to find it by.
+priv fn add(mut out: Found, move e: Entry) {
+    e.title = tidy(e.title)
+    // Exportify has semicolons between the names.
+    e.artist = tidy(e.artist.replace(";", ", "))
+    e.album = tidy(e.album)
+    if e.title.is_empty() && !e.path.is_empty() {
+        if bitchord.library.song(e.path) is .Some(x) { e.title = x.title.clone(); if e.artist.is_empty() { e.artist = x.artist.clone() }; if e.video.is_empty() { e.video = x.from.clone() } }
+    }
+    if !e.title.is_empty() || !e.video.is_empty() { out.entries.push(e) }
+}
+
+// CSV.
+
+priv const TITLES: [str; 7] = ["track name", "title", "song", "song name", "track", "track title", "name"]
+priv const ARTISTS: [str; 7] = ["artist name(s)", "artist name", "artist names", "artist", "artists", "creator", "song artist"]
+priv const ALBUMS: [str; 3] = ["album", "album name", "album title"]
+priv const VIDEOS: [str; 3] = ["video id", "videoid", "youtube id"]
+priv const PLACES: [str; 4] = ["url", "link", "youtube url", "location"]
+priv const LISTS: [str; 3] = ["playlist name", "playlist", "playlist title"]
+
+/// The rows and their fields. What is in quotes may have separators, line ends and doubled quotes.
+priv fn table(all: str) -> Vec<Vec<str>> {
+    let head = all[0..all.find("\n") ?? all.len()].clone()
+    let (tabs, semis, commas) = (head.split("\t").len(), head.split(";").len(), head.split(",").len())
+    let between: u8 = if tabs > 1 && tabs >= commas { '\t' } else if semis > commas { ';' } else { ',' }
+    let rows: Vec<Vec<str>> = []
+    let row: Vec<str> = []
+    let field: Vec<u8> = []
+    let quoted = false
+    let i: u64 = 0
+    while i < all.len() {
+        let c = all.byte(i)
+        i += 1
+        if quoted {
+            if c != '"' { field.push(c) } else if i < all.len() && all.byte(i) == '"' { field.push(c); i += 1 } else { quoted = false }
+            continue
+        }
+        if c == '"' && field.len() == 0 && between != '\t' { quoted = true; continue }
+        if c != between && c != '\n' && c != '\r' { field.push(c); continue }
+        row.push((std.text.from_utf8_slice(field) ?? "").clone())
+        field = []
+        if c == between { continue }
+        if row.len() > 1 || !row[0].is_empty() { rows.push(row) }
+        row = []
+    }
+    row.push((std.text.from_utf8_slice(field) ?? "").clone())
+    if row.len() > 1 || !row[0].is_empty() { rows.push(row) }
+    rows
+}
+priv fn column(head: Vec<str>, names: [str]) -> u64 {
+    for n in names { for i in 0..head.len() { if tidy(head[i].lower().replace("_", " ")) == n { return i } } }
+    head.len()
+}
+priv fn at(row: Vec<str>, i: u64) -> str { if i < row.len() { row[i].clone() } else { "" } }
+priv fn csv(all: str) -> Found {
+    let out = Found {}
+    let rows = table(all)
+    if rows.len() < 2 { return out }
+    let head = rows[0].clone()
+    let (title, artist, album, video, place, list) = (column(head, TITLES), column(head, ARTISTS), column(head, ALBUMS), column(head, VIDEOS), column(head, PLACES), column(head, LISTS))
+    let kinds = column(head, ["type"])
+    if title == head.len() && video == head.len() && place == head.len() { return out }
+    let one_name = true
+    for i in 1..rows.len() {
+        // TuneMyMusic has albums and artists that are liked in the same file.
+        let what = at(rows[i], kinds).lower()
+        if what == "album" || what == "artist" { continue }
+        let e = Entry { title: at(rows[i], title), artist: at(rows[i], artist), album: at(rows[i], album) }
+        placed(mut e, at(rows[i], place).trim())
+        if !at(rows[i], video).is_empty() { placed(mut e, "https://youtu.be/${at(rows[i], video).trim()}") }
+        let name = at(rows[i], list)
+        if out.name.is_empty() { out.name = name.clone() }
+        if name != out.name { one_name = false }
+        add(mut out, e)
+    }
+    if !one_name { out.name = "" }
+    out
+}
+
+// M3U.
+
+priv fn m3u(all: str) -> Found {
+    let out = Found {}
+    let next = Entry {}
+    for raw in all.replace("\r", "\n").split("\n") {
+        let line = raw.trim()
+        if line.is_empty() { continue }
+        if line.starts_with("#PLAYLIST:") { out.name = line[10..line.len()].clone(); continue }
+        if line.starts_with("#EXTALB:") { next.album = line[8..line.len()].clone(); continue }
+        if line.starts_with("#EXTART:") { next.artist = line[8..line.len()].clone(); continue }
+        if line.starts_with("#EXTINF:") {
+            // What follows the length can have commas in quotes.
+            let i: u64 = 8
+            let inside = false
+            while i < line.len() && (inside || line.byte(i) != ',') { if line.byte(i) == '"' { inside = !inside }; i += 1 }
+            // One that nobody says the place of is still a song.
+            if !next.title.is_empty() { add(mut out, next); next = Entry {} }
+            if i >= line.len() { continue }
+            let said = line[i + 1..line.len()].trim().clone()
+            let cut = said.find(" - ") ?? said.len()
+            if cut < said.len() { next.artist = said[0..cut].clone(); next.title = said[cut + 3..said.len()].clone() } else { next.title = said }
+            continue
+        }
+        if line.starts_with("#") { continue }
+        placed(mut next, line)
+        add(mut out, next)
+        next = Entry {}
+    }
+    if !next.title.is_empty() { add(mut out, next) }
+    out
+}
+
+// JSPF.
+
+priv fn field(n: std.json.DocNode, name: str) -> str {
+    let .Some(x) = n.get(name) else { return "" }
+    if x.is_array() { let it = x.elems(); return if it.next(x) is .Some(first) { first.as_str() ?? "" } else { "" } }
+    x.as_str() ?? ""
+}
+priv fn jspf(all: str) -> Found {
+    let out = Found {}
+    let doc = try { std.json.Doc.parse_bytes(std.bytes.of_str(all))? } catch { std.json.Bad { .. } => return out }
+    let .Some(list) = doc.root().get("playlist") else { return out }
+    out.name = field(list, "title")
+    let .Some(tracks) = list.get("track") else { return out }
+    let it = tracks.elems()
+    while it.next(tracks) is .Some(x) {
+        let e = Entry { title: field(x, "title"), artist: field(x, "creator"), album: field(x, "album") }
+        placed(mut e, field(x, "location"))
+        add(mut out, e)
+    }
+    out
+}
+
+// XSPF and other XML.
+
+priv fn marked(all: str) -> Found {
+    if all.contains("<plist") { return plist(all) }
+    let out = Found {}
+    let e = Entry {}
+    let inside = false
+    let into = ""
+    let said = ""
+    let scan = xml.Scanner.new()
+    scan.push(std.bytes.of_str(all))
+    scan.finish()
+    loop {
+        let step = try { scan.next()? } catch { _ => break }
+        let xml.Step.Token { token: t } = step else { break }
+        let buf = scan.buffer()
+        let name = (std.text.from_utf8_slice(t.local(buf)) ?? "").lower()
+        match t.kind {
+            .StartTag => {
+                if name == "track" || name == "song" || name == "item" { inside = true; e = Entry {} }
+                into = name
+                said = ""
+            }
+            .Text => said = "$said${xml.decode(t.content(buf))}"
+            .Cdata => said = "$said${std.text.from_utf8_slice(t.content(buf)) ?? ""}"
+            .EndTag => {
+                if name == "track" || name == "song" || name == "item" { if inside { add(mut out, e.clone()) }; inside = false }
+                // Names around names have nothing of their own to say.
+                if name != into { continue }
+                into = ""
+                let text = said.trim().clone()
+                if !inside { if (name == "title" || name == "name") && out.name.is_empty() && out.entries.len() == 0 { out.name = text }; continue }
+                match name {
+                    "title" | "name" => if e.title.is_empty() { e.title = text }
+                    "artist" | "creator" | "performer" => if e.artist.is_empty() { e.artist = text }
+                    "album" => e.album = text
+                    "location" | "url" | "link" => if e.video.is_empty() { placed(mut e, text) }
+                    _ => ()
+                }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+/// Apple Music writes its songs first, each under a number, and then the numbers that a playlist has.
+priv fn plist(all: str) -> Found {
+    let songs: Vec<(str, Entry)> = []
+    let lists: u64 = 0
+    let order: Vec<str> = []
+    let name = ""
+    let after = false
+    let key = ""
+    let into = ""
+    let said = ""
+    let scan = xml.Scanner.new()
+    scan.push(std.bytes.of_str(all))
+    scan.finish()
+    loop {
+        let step = try { scan.next()? } catch { _ => break }
+        let xml.Step.Token { token: t } = step else { break }
+        let buf = scan.buffer()
+        let tag = (std.text.from_utf8_slice(t.local(buf)) ?? "").clone()
+        match t.kind {
+            .StartTag => { into = tag; said = "" }
+            .Text => said = "$said${xml.decode(t.content(buf))}"
+            .Cdata => said = "$said${std.text.from_utf8_slice(t.content(buf)) ?? ""}"
+            .EndTag => {
+                if tag != into { continue }
+                into = ""
+                if tag == "key" { key = said.clone(); if key == "Playlists" { after = true }; continue }
+                if after {
+                    if key == "Name" { lists += 1; name = said.clone() }
+                    if key == "Track ID" { order.push(said.clone()) }
+                    continue
+                }
+                if key == "Track ID" { songs.push((said.clone(), Entry {})); continue }
+                let n = songs.len()
+                if n == 0 { continue }
+                match key {
+                    "Name" => songs[n - 1].1.title = said.clone()
+                    "Artist" => songs[n - 1].1.artist = said.clone()
+                    "Album" => songs[n - 1].1.album = said.clone()
+                    "Location" => { let e = songs[n - 1].1.clone(); placed(mut e, said); songs[n - 1].1 = e }
+                    _ => ()
+                }
+            }
+            _ => ()
+        }
+    }
+    let out = Found {}
+    // A whole library has many lists. Then it is the songs that count.
+    if lists != 1 || order.len() == 0 { for x in songs { add(mut out, x.1.clone()) }; return out }
+    out.name = name
+    let where: std.Map<str, u64> = std.Map.new()
+    for i in 0..songs.len() { where.insert(songs[i].0.clone(), i) }
+    for id in order { let i = where.get(id) ?? songs.len(); if i < songs.len() { add(mut out, songs[i].1.clone()) } }
+    out
+}
+
+// Writing them.
+
+priv fn place(e: Entry) -> str { if !e.video.is_empty() { bitchord.catalog.link(e.video) } else { e.path.clone() } }
+priv fn safe(s: str) -> str { let out = std.bytes.Bytes.new(); xml.escape_text(mut out, tidy(s)); (std.text.from_utf8_slice(out.view_of()) ?? "").clone() }
+priv fn cell(s: str) -> str { "\"${tidy(s).replace("\"", "\"\"")}\"" }
+priv fn json(s: str) -> str { std.json.encode<str>(tidy(s)) }
+/// As an address, which XSPF wants for a file too.
+priv fn address(e: Entry) -> str { if e.video.is_empty() && !e.path.is_empty() { "file://${if e.path.starts_with("/") { "" } else { "/" }}${std.text.join(split_all(e.path), "/")}" } else { place(e) } }
+priv fn split_all(path: str) -> Vec<str> { let out: Vec<str> = []; for p in path.replace("\\", "/").split("/") { out.push(if p.len() == 2 && p.byte(1) == ':' { p.clone() } else { bitchord.lrclib.escaped(p) }) }; out }
+
+pub fn write(kind: Kind, name: str, entries: Vec<Entry>) -> str {
+    let out = ""
+    match kind {
+        .Csv => {
+            out.push("Track Name,Artist Name(s),Album,URL\r\n")
+            for e in entries { out.push("${cell(e.title)},${cell(e.artist)},${cell(e.album)},${cell(place(e))}\r\n") }
+        }
+        .M3u => {
+            out.push("#EXTM3U\n#PLAYLIST:${tidy(name)}\n")
+            for e in entries { out.push("#EXTINF:-1,${if e.artist.is_empty() { "" } else { "${tidy(e.artist)} - " }}${tidy(e.title)}\n${place(e)}\n") }
+        }
+        .Xspf => {
+            out.push("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<playlist version=\"1\" xmlns=\"http://xspf.org/ns/0/\">\n  <title>${safe(name)}</title>\n  <trackList>\n")
+            for e in entries { out.push("    <track>\n      <location>${safe(address(e))}</location>\n      <title>${safe(e.title)}</title>\n      <creator>${safe(e.artist)}</creator>\n${if e.album.is_empty() { "" } else { "      <album>${safe(e.album)}</album>\n" }}    </track>\n") }
+            out.push("  </trackList>\n</playlist>\n")
+        }
+        .Jspf => {
+            out.push("{\"playlist\":{\"title\":${json(name)},\"track\":[")
+            for i in 0..entries.len() { let e = entries[i]; out.push("${if i > 0 { "," } else { "" }}\n{\"location\":[${json(address(e))}],\"title\":${json(e.title)},\"creator\":${json(e.artist)}${if e.album.is_empty() { "" } else { ",\"album\":${json(e.album)}" }}}") }
+            out.push("\n]}}\n")
+        }
+        .Xml => {
+            out.push("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<playlist>\n  <name>${safe(name)}</name>\n  <tracks>\n")
+            for e in entries { out.push("    <track>\n      <title>${safe(e.title)}</title>\n      <artist>${safe(e.artist)}</artist>\n      <album>${safe(e.album)}</album>\n      <url>${safe(place(e))}</url>\n    </track>\n") }
+            out.push("  </tracks>\n</playlist>\n")
+        }
+    }
+    out
+}

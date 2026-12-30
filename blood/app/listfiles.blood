@@ -1,0 +1,177 @@
+/// Playlists that come and go as files: `core/listfile.blood` has the formats. What a file links to on YouTube, or names in
+/// one's own library, is taken as it is, and the rest is looked up on YouTube Music like a playlist from Spotify.
+namespace bitchord.app
+
+struct Files {
+    /// The question to a desktop which file it is to be.
+    request: u32 = 0
+    /// Playlists that lie in the music folder, for where nothing lets one choose.
+    near: Vec<str> = []
+}
+@derive(Copy, Eq, Show)
+pub enum FilePage { Bring, Give }
+@derive(Copy, Eq, Show)
+pub enum FileAct { Enter, Choose, Near { at: u64 }, Offer, Give { kind: bitchord.listfile.Kind } }
+priv const MOST_NEAR: u64 = 40
+/// A playlist is never larger.
+priv const MOST_FILE: u64 = 20_000_000
+
+fn Files.busy(f: Files) -> bool { f.request != 0 }
+
+fn file_act(mut s: State, to: FileAct) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    match to {
+        .Enter => {
+            if s.import.busy() { s.import.sheet = true; return }
+            s.files.near = []
+            near_files(mut s, s.music_dir.clone())
+            near_files(mut s, std.path.join(s.music_dir, "Playlists"))
+            s.menu = Menu { on: true, part: .Files { what: .Bring } }
+        }
+        .Choose => {
+            if s.files.request != 0 { return }
+            if !s.handset { s.files.request = bitchord.net.Net.start("https://bitchord/choose", "", bitchord.net.CHOOSE); return }
+            // A phone brings it like a file that another app opens with this one.
+            if bitchord.net.Net.choose() { close_menu(mut s) } else { no_chooser(mut s) }
+        }
+        .Near { at } => if at < s.files.near.len() { let path = s.files.near[at].clone(); close_menu(mut s); bring_file(mut s, path) }
+        .Offer => s.menu = Menu { on: true, part: .Files { what: .Give } }
+        .Give { kind } => { close_menu(mut s); give_file(mut s, kind) }
+    }
+}
+priv fn no_chooser(mut s: State) { s.say("Put the file into the music folder, and it shows up here") }
+
+priv fn near_files(mut s: State, dir: str) needs { std.sys.Fs } {
+    for e in try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] } {
+        // JSON and plain text are too often something else to be offered.
+        let low = e.name.lower()
+        if low.starts_with(".") || low.ends_with(".json") || low.ends_with(".txt") || s.files.near.len() >= MOST_NEAR { continue }
+        if bitchord.listfile.kind(low) is .Some(_) { s.files.near.push(std.path.join(dir, e.name)) }
+    }
+    s.files.near.sort_by_key(|x| bitchord.listfile.stem(x).lower())
+}
+
+fn tend_files(mut s: State) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    if s.files.request == 0 { return }
+    match bitchord.net.Net.check(s.files.request) {
+        .Waiting => ()
+        .Failed => { s.files.request = 0; no_chooser(mut s) }
+        .Back { body } => {
+            s.files.request = 0
+            let path = (std.text.from_utf8_slice(body) ?? "").trim().clone()
+            // "-" when the listener thought better of it.
+            if path.len() < 2 { return }
+            if s.menu.on && s.menu.part == (.Files { what: .Bring }) { close_menu(mut s) }
+            bring_file(mut s, path)
+        }
+    }
+}
+
+fn is_listfile(path: str) -> bool { bitchord.listfile.kind(path) is .Some(_) }
+
+/// Reads one, and starts to look for its songs.
+fn bring_file(mut s: State, path: str) needs { bitchord.net.Line, std.sys.Fs } {
+    if s.import.busy() { s.say("An import is under way already"); return }
+    let .Some(kind) = bitchord.listfile.kind(path) else { s.say("BitChord can't read that kind of file"); return }
+    let size = try { std.sys.Fs.stat(path)?.len } catch { std.sys.IoError { .. } => MOST_FILE + 1 }
+    let bytes: Vec<u8> = if size > MOST_FILE { [] } else { try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => [] } }
+    if bytes.len() == 0 { s.say("Can't read that file"); return }
+    let found = bitchord.listfile.read(kind, bytes)
+    if found.entries.len() == 0 { s.say("There are no songs in that file"); return }
+    let next = Import { sheet: true, file: true, phase: .Matching, name: if found.name.is_empty() { bitchord.listfile.stem(path) } else { found.name.clone() }, key: "own-${bitchord.net.Line.fresh()}" }
+    let own = own_files(s)
+    for e in found.entries {
+        if next.tracks.len() >= MOST_TRACKS { next.note = "These are the first $MOST_TRACKS of ${found.entries.len()} songs"; break }
+        let item = bitchord.catalog.Item {}
+        if !e.path.is_empty() { let i = own.get(last_part(e.path)) ?? s.songs.len(); if i < s.songs.len() { item = row_of(s, i) } }
+        // Its title may still have to be asked for.
+        if !is_song(item) && !e.video.is_empty() { item = bitchord.catalog.Item { title: e.title.clone(), subtitle: e.artist.clone(), video: e.video.clone(), art: "https://i.ytimg.com/vi/${e.video}/hqdefault.jpg" } }
+        next.tracks.push(bitchord.spotify.Track { title: e.title.clone(), artist: e.artist.clone() })
+        next.found.push(item)
+    }
+    s.import = next
+}
+/// The files in the library, by their names: the folder they lay in may have been on another device.
+priv fn own_files(s: State) -> std.Map<str, u64> {
+    let out: std.Map<str, u64> = std.Map.new()
+    for i in 0..s.songs.len() { if s.songs[i].file() { out.insert(last_part(s.songs[i].path), i) } }
+    out
+}
+priv fn last_part(path: str) -> str { let from: u64 = 0; for i in 0..path.len() { if path.byte(i) == '/' || path.byte(i) == '\\' { from = i + 1 } }; path[from..path.len()].lower() }
+
+/// Writes the open page to a file: for another app on a phone, and into the music folder elsewhere.
+priv fn give_file(mut s: State, kind: bitchord.listfile.Kind) needs { bitchord.net.Net, std.sys.Fs } {
+    let entries: Vec<bitchord.listfile.Entry> = []
+    let far: u64 = 0
+    if s.page().shelves.len() == 0 { return }
+    for x in s.page().shelves[0].items {
+        if !is_song(x) { continue }
+        let e = bitchord.listfile.Entry { title: x.title.clone(), artist: bitchord.catalog.artist(x), video: x.video.clone() }
+        if s.file_of(x) is .Some(i) { e.album = s.songs[i].album.clone(); if s.songs[i].file() { e.path = s.songs[i].path.clone() } else { far += 1 } }
+        entries.push(e)
+    }
+    if entries.len() == 0 { s.say("There are no songs in it"); return }
+    let title = s.page().title.clone()
+    let text = bitchord.listfile.write(kind, title, entries)
+    let name = file_name(title)
+    if s.handset && !s.tv {
+        // Only what lies in there can be given away: Hand.java.
+        let dir = beside(s, "shared")
+        let to = std.path.join(dir, "$name${kind.ending()}")
+        let there = try { std.sys.Fs.make_dir_all(dir)?; std.sys.Fs.write_atomic(to, std.bytes.of_str(text))?; true } catch { std.sys.IoError { .. } => false }
+        if there && bitchord.net.Net.hand(to, false) { return }
+    }
+    let to = std.path.join(s.music_dir, "$name${kind.ending()}")
+    // Never over one that is there.
+    let n: u64 = 2
+    while n < 1000 && (try { std.sys.Fs.exists(to)? } catch { std.sys.IoError { .. } => false }) { to = std.path.join(s.music_dir, "$name $n${kind.ending()}"); n += 1 }
+    let there = try { std.sys.Fs.make_dir_all(s.music_dir)?; std.sys.Fs.write_atomic(to, std.bytes.of_str(text))?; true } catch { std.sys.IoError { .. } => false }
+    s.say(if there { "Saved in the music folder as ${bitchord.listfile.stem(to)}${kind.ending()}" } else { "Can't write to the music folder" })
+}
+/// What every system takes as a file's name.
+priv fn file_name(title: str) -> str {
+    let bytes: Vec<u8> = []
+    let n: u64 = 0
+    // By bytes, and never through the middle of a letter: a name has 255 of them at most.
+    for i in 0..title.len() {
+        let b = title.byte(i)
+        if n >= 120 && (b < 128 || b >= 192) { break }
+        n += 1
+        if b < 32 || b == '/' || b == '\\' || b == ':' || b == '*' || b == '?' || b == '"' || b == '<' || b == '>' || b == '|' { bytes.push(' ') } else { bytes.push(b) }
+    }
+    let out = std.text.from_utf8_lossy(bytes)
+    let tidy = std.text.join(out.trim().split(" "), " ")
+    while tidy.starts_with(".") { tidy = tidy[1..tidy.len()].trim().clone() }
+    while tidy.ends_with(".") { tidy = tidy[0..tidy.len() - 1].trim().clone() }
+    if tidy.is_empty() { "Playlist" } else { tidy }
+}
+
+// What is seen of it.
+
+fn files_head(s: State, what: FilePage) -> (str, str) {
+    match what {
+        .Bring => ("Import a playlist file", if s.files.request != 0 { "Waiting for you to choose a file" } else { "CSV, M3U, XSPF, JSPF or XML" })
+        .Give => ("Export as a file", "Links to YouTube Music come along")
+    }
+}
+fn files_menu(s: State, what: FilePage) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    match what {
+        .Bring => {
+            if !s.tv { out.push(Choice { glyph: .RowOut, label: "Choose a file", msg: .Files { to: .Choose } }) }
+            for i in 0..s.files.near.len() { out.push(Choice { glyph: .RowQueue, label: bitchord.listfile.stem(s.files.near[i]), plain: true, detail: "In the music folder", msg: .Files { to: .Near { at: i } } }) }
+        }
+        .Give => for k in bitchord.listfile.KINDS { out.push(Choice { glyph: .Share, label: k.name(), plain: true, detail: kind_line(k), msg: .Files { to: .Give { kind: k } } }) }
+    }
+    out
+}
+priv fn kind_line(k: bitchord.listfile.Kind) -> str {
+    match k { .Csv => "For spreadsheets, and for services that move playlists", .M3u => "For most players", .Xspf => "For VLC and other open players", .Jspf => "For ListenBrainz", .Xml => "For anything else" }
+}
+/// In the menu of an open playlist or album.
+fn file_choices(s: State, mut out: Vec<Choice>) {
+    if s.online.opened.len() == 0 || s.page().load != .Ready || s.page().shelves.len() == 0 { return }
+    let p = s.page()
+    if !(p.is_album() || p.browse.starts_with("VL") || s.local() is .Some(_)) { return }
+    let more = p.growing()
+    for x in p.shelves[0].items { if is_song(x) { out.push(Choice { glyph: .Share, label: "Export as a file", detail: if more { "Once the rest of its songs has come" } else { "CSV, M3U, XSPF, JSPF or XML" }, msg: if more { .Nothing } else { .Files { to: .Offer } } }); return } }
+}

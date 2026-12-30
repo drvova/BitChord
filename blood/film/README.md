@@ -13,11 +13,13 @@ Copy `keys.blood` to `src/examples/flagship/` in a checkout of Bloodshot, and th
 
 Bloodshot has [Open Image Denoise](https://www.openimagedenoise.org) on a Mac only. `oidn.patch` (`git apply` it before the
 build) gives it to the CPU renderer on Linux as well, for when `BLOODSHOT_OIDN_LIB` names `libOpenImageDenoise.so.2`; the
-one in the Python package `pyoidn` will do. Then `render.sh` makes every frame, and goes on where it stopped:
+one in the Python package `pyoidn` will do. Then `render.sh` makes the frames, and goes on where it stopped. They count
+at 120 a second; it makes every other one, for 60 fps, which is the most TikTok takes. A 1 at its end makes them all:
 
     KEYS_SONG= ./target/keys --audio-out keys.wav
     KEYS_WAV=$PWD/keys.wav BLOODSHOT_OIDN_LIB=… ./render.sh BLOODSHOT FRAMES
-    ffmpeg -framerate 30 -i FRAMES/f%d.png -i keys.wav -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" \
+    mkdir OUT; for f in $(seq 0 2 3577); do ln -s "$PWD/FRAMES/f$f.png" OUT/$((f / 2)).png; done
+    ffmpeg -framerate 60 -i OUT/%d.png -i keys.wav -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" \
         -c:v libx264 -preset slow -crf 13 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a aac -b:a 320k \
         -movflags +faststart keys.mp4
 

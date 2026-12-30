@@ -282,7 +282,7 @@ priv fn camera(t: f32) -> bloodshot.Camera3D {
 /// What is on a surface: the wear and the grain of a key, a hand's marks on glass, the grain of paint, and stone.
 @derive(Copy)
 priv struct Worn { key_rough: bloodshot.Map3D, key_normal: bloodshot.Map3D, glass: bloodshot.Map3D, screen: bloodshot.Map3D, grain: bloodshot.Map3D, stone: bloodshot.Map3D, stone_normal: bloodshot.Map3D, stone_rough: bloodshot.Map3D }
-priv fn moulded(w: Wall, m: bloodshot.Material3D) -> bloodshot.Material3D { bloodshot.Material3D { roughness: m.roughness * 2.0, roughness_map: w.worn.key_rough, normal_map: w.worn.key_normal, normal_strength: 0.22, specular_aa: 1.0, ..m.clone() } }
+priv fn moulded(w: Wall, m: bloodshot.Material3D) -> bloodshot.Material3D { bloodshot.Material3D { roughness: m.roughness * 1.7, roughness_map: w.worn.key_rough, normal_map: w.worn.key_normal, normal_strength: 0.35, specular_aa: 1.0, ..m.clone() } }
 
 /// A number of its own, from 0 to 1, for the `n`th thing and its `k`th property.
 priv fn own(n: f32, k: f32) -> f32 { let v = std.f32.sin(n * 12.9898 + k * 78.233) * 437.58547; v - std.f32.floor(v) }
@@ -473,13 +473,19 @@ priv fn say(w: Wall, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.
     })
 }
 
+/// How long the shutter is open at `t`: never into what comes after a cut.
+priv const JUMPS: [f32; 8] = [PHONE_S, 5.5, 6.5, WHOLE_S, 9.5, 11.0, 12.5, END_S]
+priv fn open_for(t: f32, over: f32) -> f32 {
+    for cut in JUMPS { if t < cut && t + over >= cut { return std.f32.max(cut - t - 0.0005, 0.0) } }
+    over
+}
 priv fn shaken(t: f32) -> bloodshot.Camera3D { let c = camera(t); let k = knock(t); bloodshot.Camera3D { eye: c.eye.add(k), target: c.target.add(k.mul(0.4)), ..c } }
 
 impl bloodshot.Painter for Wall {
     fn draw(w: Wall, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
         v.stack("film", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
             let t = bloodshot.secs(sample.t_ns) / PACE
-            let over = stage.shutter_s / PACE
+            let over = open_for(t, stage.shutter_s / PACE)
             let phone = t >= PHONE_S && t < END_S
             stage.scene3d.begin_shutter(shaken(t), shaken(t + over), bloodshot.Trace3D {
                 spp: 24u32, bounces: if phone && t < WHOLE_S { 7u32 } else { 4u32 }, sample_key: .Some(7u64), // It would soften the words on the phone, so only as long as that shows its back.
@@ -489,8 +495,8 @@ impl bloodshot.Painter for Wall {
             lights(w, mut stage.scene3d, t)
             if phone {
                 put_phone(w, mut stage.scene3d, t, over)
-                stage.scene3d.instance(w.card, bloodshot.Transform3D { x: p3(9.0, 0.0, 0.0), y: p3(0.0, 9.0, 0.0), origin: p3(0.6, 0.4, 0.0 - 1.5) }, bloodshot.Material3D {
-                    albedo: p3(0.30, 0.30, 0.31), albedo_map: w.worn.stone, roughness: 1.0, roughness_map: w.worn.stone_rough, normal_map: w.worn.stone_normal, normal_strength: 1.5, uv_scale: 1.4, specular_aa: 1.0
+                stage.scene3d.instance(w.card, bloodshot.Transform3D { x: p3(9.0, 0.0, 0.0), y: p3(0.0, 9.0, 0.0), origin: p3(0.6, 0.4, 0.0 - 2.1) }, bloodshot.Material3D {
+                    albedo: p3(0.085, 0.095, 0.115), albedo_map: w.worn.stone, roughness: 1.0, roughness_map: w.worn.stone_rough, normal_map: w.worn.stone_normal, normal_strength: 1.5, uv_scale: 1.4, specular_aa: 1.0
                 })
                 dust(w, mut stage.scene3d, t, over, t < WHOLE_S)
             } else { put_wall(w, mut stage.scene3d, t, over) }

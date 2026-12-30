@@ -265,7 +265,7 @@ test "app: a list on a computer has columns with heads that sort, and a right cl
             clicks(mut p, mut scene, dir, heads.child("Title"))
             assert p.state.shelving.own == .TitleBack
             // The heads stand over what they name.
-            let row = at(["page", "column", "list"]).index(p.state.shown[0]).child("text")
+            let row = at(["page", "column", "list"]).child("lane").index(p.state.shown[0]).index(p.state.shown[0]).child("text")
             assert std.f32.abs(rect(scene, row.child("artist cell")).x - rect(scene, heads.child("Artist")).x) < 0.6
             let one = bitchord.catalog.Item { title: "Mix", browse: "VLPLx" }
             send(mut p.state, .RowMenu { item: one.clone(), shelf: 0, at: 0 })
@@ -296,7 +296,7 @@ test "app: a computer's library has its playlists as tiles, with the songs in si
             let list = at(["page", "column", "list"])
             let tiles = rect(scene, list.child("kept"))
             assert tiles.h > 60.0 && tiles.h < 240.0 && tiles.x == 232.0 && tiles.w == 1208.0
-            assert rect(scene, list.index(p.state.shown[4])).y < 804.0
+            assert rect(scene, list.child("lane").index(p.state.shown[4]).index(p.state.shown[4])).y < 804.0
             let line = list.child("kept").child("line").index(0)
             // They fill the page from margin to margin.
             assert std.f32.abs(rect(scene, line.index(2000)).x - 248.0) < 0.6

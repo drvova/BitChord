@@ -120,3 +120,24 @@ test "app: in a window what plays a list stands beside its cover, under its name
     assert std.f32.abs(keys.x - name.x) < 0.5 && keys.x > cover.x + cover.w && keys.y > name.y + name.h
     assert keys.y + keys.h <= cover.y + cover.h + 0.5 && scene.rect_of(front.child("lead")) is .None
 }
+
+test "app: in a window a row is a plate inside the margins, and its words stay where they were" {
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.tab = .Library
+    for n in ["One", "Two"] { s.songs.push(bitchord.library.Song { path: "/nowhere/$n.mp3", title: n.clone(), artist: "Ann" }) }
+    s.shown = [0, 1]
+    s.desk.on = true
+    s.desk.across = 1100.0
+    let scene = drawn(s, (1100.0, 800.0))
+    assert s.desk()
+    let list = ui.key("root").child("page").child("column").child("list")
+    let lane = list.child("lane").index(1)
+    let row = lane.index(1)
+    let .Some(whole) = scene.rect_of(lane) else { assert false; return }
+    let .Some(plate) = scene.rect_of(row) else { assert false; return }
+    let .Some(cover) = scene.rect_of(row.child("art")) else { assert false; return }
+    let .Some(dots) = scene.rect_of(row.child("more").child("dots")) else { assert false; return }
+    assert std.f32.abs(plate.x - whole.x - 8.0) < 0.1 && std.f32.abs(whole.x + whole.w - plate.x - plate.w - 8.0) < 0.1
+    assert std.f32.abs(cover.x - whole.x - 16.0) < 0.1 && dots.w == 32.0
+    assert std.f32.abs(ink(scene, row.child("more").child("dots"), .More) - (whole.x + whole.w - 16.0)) < 0.6
+}

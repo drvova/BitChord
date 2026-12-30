@@ -28,14 +28,16 @@ priv fn is_clock(x: str) -> bool {
 
 priv fn cell_of(wide: f32) -> ui.Box { ui.Box { w: .Fixed { pt: wide } } }
 /// The words of a row of `room` points, side by side.
-priv fn cells(s: State, mut v: ui.View<Msg>, title: str, artist: str, album: str, long: str, room: f32) {
+priv fn cells(s: State, mut v: ui.View<Msg>, title: str, artist: str, album: str, long: str, room: f32, on: bool) {
+    // What plays stands on a lighter plate, where the grey of the others is too faint.
+    let quiet = if on { white(s, 0.72) } else { muted(s) }
     let wide = room - if long.is_empty() { 0.0 } else { LASTS }
     v.row("title cell", cell_of(wide * TITLE_PART)) { mut v => one_line(mut v, "title", title, 14.0, MEDIUM, white(s, 1.0), wide * TITLE_PART - 16.0) }
     // Without an album the artist has its room.
     let by = if album.is_empty() { 1.0 - TITLE_PART } else { ARTIST_PART }
-    v.row("artist cell", cell_of(wide * by)) { mut v => one_line(mut v, "artist", artist, 14.0, REGULAR, muted(s), wide * by - 16.0) }
-    if !album.is_empty() { v.row("album cell", cell_of(wide * (1.0 - TITLE_PART - ARTIST_PART))) { mut v => one_line(mut v, "album", album, 14.0, REGULAR, muted(s), wide * (1.0 - TITLE_PART - ARTIST_PART) - 16.0) } }
-    if !long.is_empty() { v.row("long cell", ui.Box { w: .Fixed { pt: LASTS }, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 12.0, bottom: 0.0, specified: true } }) { mut v => words(mut v, "long", long, 13.0, REGULAR, muted(s)) } }
+    v.row("artist cell", cell_of(wide * by)) { mut v => one_line(mut v, "artist", artist, 14.0, REGULAR, quiet, wide * by - 16.0) }
+    if !album.is_empty() { v.row("album cell", cell_of(wide * (1.0 - TITLE_PART - ARTIST_PART))) { mut v => one_line(mut v, "album", album, 14.0, REGULAR, quiet, wide * (1.0 - TITLE_PART - ARTIST_PART) - 16.0) } }
+    if !long.is_empty() { v.row("long cell", ui.Box { w: .Fixed { pt: LASTS }, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 12.0, bottom: 0.0, specified: true } }) { mut v => words(mut v, "long", long, 13.0, REGULAR, quiet) } }
 }
 
 /// The heads over this device's songs. Pressed once more, the title's goes the other way.

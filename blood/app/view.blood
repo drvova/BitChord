@@ -304,7 +304,8 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
             }
         }
         if s.in_columns(width) && s.shown.len() > 1 { column_heads(s, mut v, width) }
-        for i in s.shown { song_row(s, mut v, i, s.song() == .Some(i), i != s.shown[s.shown.len() - 1], width) }
+        let n = s.shown.len()
+        for at in 0..n { song_row(s, mut v, s.shown[at], s.song() == .Some(s.shown[at]), what_below(at + 1 < n, at + 1 < n && s.song() == .Some(s.shown[std.num.min(at + 1, n - 1)])), width) }
         gap(mut v, "end", clearance(s))
     }
 }
@@ -527,7 +528,7 @@ priv fn search(s: State, mut v: ui.View<Msg>, width: f32) {
         if s.shown.len() > 0 {
             section(s, mut v, "own", "In Your Library")
             let n = if s.all_matches { s.shown.len() } else { std.num.min(s.shown.len(), 5) }
-            for at in 0..n { song_row(s, mut v, s.shown[at], s.song() == .Some(s.shown[at]), at + 1 < n, width) }
+            for at in 0..n { song_row(s, mut v, s.shown[at], s.song() == .Some(s.shown[at]), what_below(at + 1 < n, at + 1 < n && s.song() == .Some(s.shown[std.num.min(at + 1, n - 1)])), width) }
             if n < s.shown.len() {
                 let quiet = v.style(ui.Style { hover_bg: .Some(grey(s, 0.06)), pressed_bg: .Some(grey(s, 0.14)) })
                 v.row("more", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center, style: quiet, pad: sides(GUTTER, 0.0) }) { mut v =>
@@ -670,7 +671,7 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
                 let to = if n <= LONG { n } else { std.num.min(from + LONG, n) }
                 let each = s.row_high() + s.gallery.hairline()
                 if from > 0 { gap(mut v, "above", from.to_f32() * each) }
-                for at in from..to { let x = s.item_at(i, at); online_row(s, mut v, i, x, shelf.items[x], at + 1 < n, width, (.None, .None), .None) }
+                for at in from..to { let x = s.item_at(i, at); online_row(s, mut v, i, x, shelf.items[x], what_below(at + 1 < n, at + 1 < n && s.sounds(shelf.items[s.item_at(i, std.num.min(at + 1, n - 1))])), width, (.None, .None), .None) }
                 if to < n { gap(mut v, "below", (n - to).to_f32() * each) }
             } else if shelf.grid {
                 if headed && !shelf.title.is_empty() { section(s, mut v, "head", shelf.title) }
@@ -711,7 +712,7 @@ priv fn columns(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.S
         v.col_ix(c, ui.Box { w: .Fixed { pt: r.item } }) { mut v =>
             let to = std.num.min((c + 1) * TRACKS, n)
             for at in c * TRACKS..to {
-                online_row(s, mut v, i, at, shelf.items[at], at + 1 < to, r.item, turning(i, shelf, c * TRACKS, TRACKS, at, false), .Some(r))
+                online_row(s, mut v, i, at, shelf.items[at], what_below(at + 1 < to, at + 1 < to && s.sounds(shelf.items[std.num.min(at + 1, n - 1)])), r.item, turning(i, shelf, c * TRACKS, TRACKS, at, false), .Some(r))
             }
         }
     }
@@ -746,12 +747,21 @@ priv fn shelf_heading(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.cat
         }
         // A remote goes along the entries themselves: `turning`.
         if s.desk() && longer {
-            // Only for who has no wheel that goes sideways, so they keep quiet. A finger pushes the row itself.
-            v.row("acts", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
-                control(s, mut v, "before", "Earlier in ${shelf.title}", .Before, 34.0, if along > 0 { 0.6 } else { 0.16 }, .Along { shelf: i, rail: r, to: if along > step { along - step } else { 0 } })
-                control(s, mut v, "after", "More of ${shelf.title}", .Chevron, 34.0, if more { 0.6 } else { 0.16 }, .Along { shelf: i, rail: r, to: if more { along + step } else { along } })
+            // Only for who has no wheel that goes sideways. A finger pushes the row itself.
+            block(s, mut v, "acts", 2.0 * 36.0, 34.0) { mut v, whole =>
+                let k = Key { w: whole / 2.0, h: 34.0, outer: 11.0 }
+                step_key(s, mut v, "before", "Earlier in ${shelf.title}", .Before, along > 0, Key { place: -1.0, ..k }, .Along { shelf: i, rail: r, to: if along > step { along - step } else { 0 } })
+                step_key(s, mut v, "after", "More of ${shelf.title}", .Chevron, more, Key { place: 1.0, ..k }, .Along { shelf: i, rail: r, to: if more { along + step } else { along } })
             }
         }
+    }
+}
+
+/// A key that moves a shelf one step, with a faint sign where there is no step left.
+priv fn step_key(s: State, mut v: ui.View<Msg>, name: str, label: str, i: Icon, more: bool, k: Key, move msg: Msg) {
+    let f = face_of(s, k)
+    block_key(s, mut v, name, label, k, move msg) { mut v =>
+        v.row("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, i, if more { 0.86 } else { 0.22 }) }
     }
 }
 
@@ -785,14 +795,28 @@ priv fn card(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item
     }
 }
 
-priv fn online_row(s: State, mut v: ui.View<Msg>, shelf: u64, at: u64, item: bitchord.catalog.Item, divided: bool, width: f32, turn: (Option<Msg>, Option<Msg>), slides: Option<Rail>) {
+/// Whether it is what plays.
+fn State.sounds(s: State, item: bitchord.catalog.Item) -> bool { if s.song() is .Some(i) { s.file_of(item) == .Some(i) || (!item.video.is_empty() && number(s.songs[i]) == item.video) } else { false } }
+
+/// What is under a row: nothing, a line, or in a window only its room, where the plate of what plays begins.
+@derive(Copy)
+priv enum Below { Nothing, Line, Room }
+priv fn what_below(more: bool, lit: bool) -> Below { if !more { .Nothing } else if lit { .Room } else { .Line } }
+priv fn parting(s: State, mut v: ui.View<Msg>, key: u64, from: f32, below: Below, on: bool) {
+    match below {
+        .Nothing => ()
+        .Room => if s.desk() { gap(mut v, "room$key", s.gallery.hairline()) } else { rule(s, mut v, key, from) }
+        .Line => if on && s.desk() { gap(mut v, "room$key", s.gallery.hairline()) } else { rule(s, mut v, key, from) }
+    }
+}
+
+priv fn online_row(s: State, mut v: ui.View<Msg>, shelf: u64, at: u64, item: bitchord.catalog.Item, below: Below, width: f32, turn: (Option<Msg>, Option<Msg>), slides: Option<Rail>) {
     let song = is_song(item)
     let own = s.file_of(item)
     let bare = bare(s, item)
     let pictured = !item.art.is_empty() || own is .Some(_) || bare
-    let on = if s.song() is .Some(i) { own == .Some(i) || (!item.video.is_empty() && number(s.songs[i]) == item.video) } else { false }
-    let style = v.style(ui.Style { bg: if on { .Some(laid(s, 0.14)) } else { .None }, hover_bg: .Some(laid(s, if on { 0.14 } else { 0.06 })), pressed_bg: if s.sweeping() { .None } else { .Some(laid(s, if s.tv { 0.26 } else { 0.14 })) }, pad: if song { ends_with(.More, 44.0, 4.0) } else { sides(GUTTER, 4.0) } })
-    v.row_ix(at, ui.Box { h: .Fixed { pt: s.row_high() }, gap: 14.0, align: .Center, style }) { mut v =>
+    let on = s.sounds(item)
+    banded(s, mut v, at, on, song) { mut v =>
         // Past the button at the end, to the right.
         turns(mut v, if song { (turn.0.clone(), .None) } else { turn.clone() })
         v.on_click(.Follow { item: item.clone() })
@@ -800,15 +824,15 @@ priv fn online_row(s: State, mut v: ui.View<Msg>, shelf: u64, at: u64, item: bit
         v.describe_label("${item.title}, ${item.subtitle}")
         if pictured { art(s, mut v, if own is .Some(i) { s.thumb(i) } else if bare { s.blank(item.title) } else { s.online.picture(item.art) }, s.row_art(), 8.0) }
         let room = width - 2.0 * GUTTER - if pictured { if s.desk() { s.row_art() + 14.0 } else { 66.0 } } else { 0.0 } - if on || s.in_columns(width) { 34.0 } else { 0.0 } - if song { MORE } else { 0.0 }
-        if song && s.in_columns(width) { let (artist, album, long) = parted(item.subtitle); v.row("text", ui.Box { align: .Center }) { mut v => cells(s, mut v, item.title, artist, album, long, room) } } else { v.col("text", ui.Box { gap: 2.0 }) { mut v =>
+        if song && s.in_columns(width) { let (artist, album, long) = parted(item.subtitle); v.row("text", ui.Box { align: .Center }) { mut v => cells(s, mut v, item.title, artist, album, long, room, on) } } else { v.col("text", ui.Box { gap: 2.0 }) { mut v =>
             one_line(mut v, "title", item.title, 16.0, MEDIUM, white(s, 1.0), room)
-            one_line(mut v, "artist", item.subtitle, 14.0, REGULAR, muted(s), room)
+            one_line(mut v, "artist", item.subtitle, 14.0, REGULAR, if on { white(s, 0.72) } else { muted(s) }, room)
         } }
         if on { icon(s, mut v, if s.now.playing { .Bars } else { .Paused }, 1.0) } else if s.in_columns(width) { v.spacer("quiet", .Fixed { pt: 20.0 }, .Fixed { pt: 20.0 }) }
         if song { more_button(s, mut v, item.title, turn.1.clone(), .RowMenu { item: item.clone(), shelf, at }, if slides is .Some(r) { .Some((shelf, r, at)) } else { .None }) }
     }
     if slides is .Some(r) { swiped(s, mut v, shelf, r, at, false) }
-    if divided { rule(s, mut v, at, if pictured { s.row_rule() } else { GUTTER }) }
+    parting(s, mut v, at, if pictured { s.row_rule() } else { GUTTER }, below, on)
 }
 
 /// A grey bar where words will be.
@@ -895,30 +919,49 @@ priv fn mood_ink(tone: u32, lighter: f32, darker: f32) -> ui.Color {
 
 priv fn rows(s: State, mut v: ui.View<Msg>, width: f32) {
     v.scroll("list", ui.Box { h: .Fill }) { mut v =>
-        for i in s.shown { song_row(s, mut v, i, s.song() == .Some(i), i != s.shown[s.shown.len() - 1], width) }
+        let n = s.shown.len()
+        for at in 0..n { song_row(s, mut v, s.shown[at], s.song() == .Some(s.shown[at]), what_below(at + 1 < n, at + 1 < n && s.song() == .Some(s.shown[std.num.min(at + 1, n - 1)])), width) }
         gap(mut v, "end", clearance(s))
     }
 }
 
+/// The row of one entry of a list, lit while it is what plays. On a phone the light goes from edge to edge.
+/// In a window it is a plate with round corners, as in the column on the left, with every word where it would be without.
+priv fn banded(s: State, mut v: ui.View<Msg>, at: u64, on: bool, song: bool, body: |mut ui.View<Msg>| -> ()) {
+    let lane = if s.desk() { LANE } else { 0.0 }
+    let ends = if song { ends_with(.More, s.dots(), 4.0) } else { sides(GUTTER, 4.0) }
+    let style = v.style(ui.Style {
+        radius: if s.desk() { 10.0 } else { 0.0 }
+        bg: if on { .Some(laid(s, 0.14)) } else { .None }
+        hover_bg: .Some(laid(s, if on { 0.14 } else { 0.06 }))
+        pressed_bg: if s.sweeping() { .None } else { .Some(laid(s, if s.tv { 0.26 } else { 0.14 })) }
+        pad: ui.Insets { left: ends.left - lane, right: std.num.max(ends.right - lane, 0.0), ..ends }
+    })
+    if !s.desk() { v.row_ix(at, ui.Box { h: .Fixed { pt: s.row_high() }, gap: 14.0, align: .Center, style }) { mut v => body(mut v) }; return }
+    v.row_at("lane", at, ui.Box { h: .Fixed { pt: s.row_high() }, align: .Center, pad: sides(lane, 0.0) }) { mut v =>
+        v.row_ix(at, ui.Box { h: .Fixed { pt: s.row_high() - 2.0 }, gap: 14.0, align: .Center, style }) { mut v => body(mut v) }
+    }
+}
+priv const LANE: f32 = 8.0
+
 /// `SongRowContent`.
-priv fn song_row(s: State, mut v: ui.View<Msg>, song: u64, on: bool, divided: bool, width: f32) {
-    let style = v.style(ui.Style { bg: if on { .Some(laid(s, 0.14)) } else { .None }, hover_bg: .Some(laid(s, if on { 0.14 } else { 0.06 })), pressed_bg: .Some(laid(s, if s.tv { 0.26 } else { 0.14 })), pad: ends_with(.More, 44.0, 4.0) })
+priv fn song_row(s: State, mut v: ui.View<Msg>, song: u64, on: bool, below: Below, width: f32) {
     let name = s.songs[song].title
     let artist = s.songs[song].artist
-    v.row_ix(song, ui.Box { h: .Fixed { pt: s.row_high() }, gap: 14.0, align: .Center, style }) { mut v =>
+    banded(s, mut v, song, on, true) { mut v =>
         v.on_click(.Play { song })
         v.on_right_click(.Menu { song, from: .Library })
         v.describe_label("$name, $artist")
         art(s, mut v, s.thumb(song), s.row_art(), 8.0)
         let room = width - 2.0 * GUTTER - 14.0 - s.row_art() - MORE - if on || s.in_columns(width) { 34.0 } else { 0.0 }
-        if s.in_columns(width) { v.row("text", ui.Box { align: .Center }) { mut v => cells(s, mut v, name, if artist.is_empty() { s.tr("Unknown artist") } else { artist }, s.songs[song].album, "", room) } } else { v.col("text", ui.Box { gap: 2.0 }) { mut v =>
+        if s.in_columns(width) { v.row("text", ui.Box { align: .Center }) { mut v => cells(s, mut v, name, if artist.is_empty() { s.tr("Unknown artist") } else { artist }, s.songs[song].album, "", room, on) } } else { v.col("text", ui.Box { gap: 2.0 }) { mut v =>
             one_line(mut v, "title", name, 16.0, MEDIUM, white(s, 1.0), room)
-            one_line(mut v, "artist", s.tr(if artist.is_empty() { "Unknown artist" } else { artist }), 14.0, REGULAR, muted(s), room)
+            one_line(mut v, "artist", s.tr(if artist.is_empty() { "Unknown artist" } else { artist }), 14.0, REGULAR, if on { white(s, 0.72) } else { muted(s) }, room)
         } }
         if on { icon(s, mut v, if s.now.playing { .Bars } else { .Paused }, 1.0) } else if s.in_columns(width) { v.spacer("quiet", .Fixed { pt: 20.0 }, .Fixed { pt: 20.0 }) }
         more_button(s, mut v, name, .None, .Menu { song, from: .Library }, .None)
     }
-    if divided { rule(s, mut v, song, s.row_rule()) }
+    parting(s, mut v, song, s.row_rule(), below, on)
 }
 
 /// A line half a point high, or one pixel where that is more, starting `from` the left.
@@ -1307,7 +1350,7 @@ priv fn queue(s: State, mut v: ui.View<Msg>, width: f32) {
         words(mut v, "text", s.tr("Continue Playing"), 20.0, SEMIBOLD, white(s, 1.0))
         if s.now.armed && !s.mix.is_empty() { v.row("mix", ui.Box { justify: .End }) { mut v => words(mut v, "how", s.tr("Automix: ${s.mix}"), 14.0, REGULAR, white(s, 0.84)) } }
     }
-    v.scroll("queue", ui.Box { w: .Fixed { pt: width + overhang(.More, 44.0) }, h: .Fill }) { mut v =>
+    v.scroll("queue", ui.Box { w: .Fixed { pt: width + overhang(.More, s.dots()) }, h: .Fill }) { mut v =>
         let from = s.queue.at + 1
         if from >= s.queue.order.len() { words(mut v, "none", s.tr("Nothing after this song"), 14.0, REGULAR, white(s, 0.84)) }
         // The end of a very long queue can wait.

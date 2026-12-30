@@ -1,6 +1,6 @@
 # Keys, a film
 
-22 seconds, 9:16, 107 BPM: the keys of the player as real things, then the app itself. It is made with
+30 seconds, 9:16, 80.5 BPM: the keys of the player as real things, then the app itself. It is made with
 [Bloodshot](https://github.com/anomalyco/bloodshot), which has its own version of Blood, so it isn't part of this workspace.
 
 Copy `keys.blood` to `src/examples/flagship/` in a checkout of Bloodshot, and there:
@@ -46,6 +46,6 @@ isn't in this repository, because part of it comes from pictures that are free t
 
 ## The song
 
-The cuts fall on the beats of "3 Strikes" by Terror Jr (107 BPM), which isn't in here either. With `KEYS_SONG=1` the film has
+The cuts fall on the beats of "3 Strikes" by Terror Jr (80.5 BPM), which isn't in here either. With `KEYS_SONG=1` the film has
 only the sounds of its keys and cuts, to put the song over; without it, it has a score of its own.
-The phone comes in 4.5 seconds in, on a downbeat after a beat of silence: that is where the song's drop goes.
+The phone comes in 5.96 seconds in, on a downbeat after a beat of silence: that is where the song's drop goes.

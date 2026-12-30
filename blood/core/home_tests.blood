@@ -25,12 +25,12 @@ priv fn no(code: str) -> Vec<u8> { std.bytes.of_str("{\"subsonic-response\":{\"s
 test "home: what an OpenSubsonic server says" {
     let body = say("\"searchResult3\":{\"song\":[{\"id\":\"s1\",\"isDir\":false,\"title\":\"polar\\texpedition\",\"album\":\"Live\",\"artist\":\"The New Deal\",\"coverArt\":\"mf-1\",\"suffix\":\"flac\"},{\"id\":7,\"title\":\"Two\",\"suffix\":\"wma\"},{\"id\":\"v\",\"title\":\"Film\",\"isVideo\":true}]}")
     let (all, n) = bitchord.home.tracks(false, body)
-    assert n == 3 && all.len() == 1 && all[0] == (bitchord.home.Track { id: "s1", title: "polar\texpedition", artist: "The New Deal", album: "Live", art: "mf-1", ending: "flac" })
+    assert n == 3 && all.len() == 2 && all[1].made && all[1].ending == "mp3" && !all[0].made && all[0] == (bitchord.home.Track { id: "s1", title: "polar\texpedition", artist: "The New Deal", album: "Live", art: "mf-1", ending: "flac" })
     // One alone may come without its brackets, and a number without its quotes.
     let (one, _) = bitchord.home.tracks(false, say("\"playlist\":{\"id\":1,\"entry\":{\"id\":7,\"title\":\"Two\",\"suffix\":\"mp3\"}}"))
     assert one.len() == 1 && one[0].id == "7"
     assert bitchord.home.albums(say("\"albumList2\":{\"album\":[{\"id\":\"a1\"},{\"id\":\"a2\"}]}")) == ["a1", "a2"]
-    let mixes = bitchord.home.mixes(false, say("\"playlists\":{\"playlist\":[{\"id\":\"p1\",\"name\":\"Rain\",\"songCount\":2}]}"))
+    let mixes = bitchord.home.mixes(false, "ann", say("\"playlists\":{\"playlist\":[{\"id\":\"p1\",\"name\":\"Rain\",\"songCount\":2}]}"))
     assert mixes.len() == 1 && mixes[0].id == "p1" && mixes[0].name == "Rain"
     let words = "\"lyricsList\":{\"structuredLyrics\":[{\"synced\":false,\"line\":[{\"value\":\"x\"}]},{\"synced\":true,\"offset\":-100,\"line\":[{\"start\":0,\"value\":\"It's\"},{\"start\":62001,\"value\":\"Grating\"}]}]}"
     assert bitchord.home.lyrics(false, say(words)) == "[00:00.100]It's\n[01:02.101]Grating\n"
@@ -39,14 +39,67 @@ test "home: what an OpenSubsonic server says" {
     // What was there is found again.
     mixes[0].songs = ["s1", "s1"]
     let (songs, lists) = bitchord.home.read_all(bitchord.home.save_all(all, mixes))
-    assert songs.len() == 1 && songs[0].title == "polar expedition" && songs[0].ending == "flac" && lists == mixes
+    assert songs.len() == 2 && songs[1] == all[1] && songs[0].title == "polar expedition" && songs[0].ending == "flac" && lists == mixes
 }
 
 test "home: what Jellyfin says" {
     let body = std.bytes.of_str("{\"Items\":[{\"Name\":\"One\",\"Id\":\"i1\",\"Type\":\"Audio\",\"Container\":\"mov,mp4,m4a,3gp\",\"Artists\":[\"Ann\",\"Bo\"],\"Album\":\"A\",\"AlbumId\":\"al\",\"AlbumPrimaryImageTag\":\"t\",\"ImageTags\":{}},{\"Name\":\"Two\",\"Id\":\"i2\",\"Type\":\"Audio\",\"AlbumArtist\":\"Cy\",\"ImageTags\":{\"Primary\":\"x\"}},{\"Name\":\"Film\",\"Id\":\"i3\",\"Type\":\"Movie\"}],\"TotalRecordCount\":3}")
     let (all, n) = bitchord.home.tracks(true, body)
     assert n == 3 && all.len() == 2 && all[0].artist == "Ann, Bo" && all[0].art == "al" && all[0].ending == "m4a" && all[1].artist == "Cy" && all[1].art == "i2" && all[1].ending == ""
-    assert bitchord.home.mixes(true, std.bytes.of_str("{\"Items\":[{\"Name\":\"Rain\",\"Id\":\"p1\"}]}")).len() == 1
+    assert bitchord.home.mixes(true, "ann", std.bytes.of_str("{\"Items\":[{\"Name\":\"Rain\",\"Id\":\"p1\"}]}")).len() == 1
     assert bitchord.home.lyrics(true, std.bytes.of_str("{\"Metadata\":{},\"Lyrics\":[{\"Text\":\"Hello\",\"Start\":15000000},{\"Text\":\"no time\"}]}")) == "[00:01.500]Hello\n"
     assert bitchord.home.trouble(true, 401, "", []) == bitchord.home.WRONG && bitchord.home.trouble(true, 200, "", body) == ""
+}
+
+test "home: what is told, and kept until then" {
+    let h = bitchord.home.House { key: "k", address: "https://m.test", user: "ann", token: "t", salt: "s" }
+    let j = bitchord.home.House { jelly: true, key: "j", address: "https://j.test", user: "Ann", token: "t", salt: "u1" }
+    // "x" can't be played here, and is there all the same.
+    let there = bitchord.home.rows(false, say("\"playlist\":{\"entry\":[{\"id\":\"a\"},{\"id\":\"x\",\"isVideo\":true},{\"id\":\"a\"},{\"id\":\"b\"}]}"))
+    assert there.len() == 4 && there[1].song == "x"
+    let slots = bitchord.home.rows(true, std.bytes.of_str("{\"Items\":[{\"Id\":\"a\",\"PlaylistItemId\":\"1\"},{\"Id\":\"b\",\"PlaylistItemId\":\"2\"}]}"))
+    let all: Vec<(bitchord.home.Change, str, str)> = [
+        (.Star { song: "a", on: true }, "star.view|&id=a", "POST /UserFavoriteItems/a?userId=u1 ")
+        (.Star { song: "a", on: false }, "unstar.view|&id=a", "DELETE /UserFavoriteItems/a?userId=u1 ")
+        (.Played { song: "a", at: 1767182400123 }, "scrobble.view|&id=a&time=1767182400123&submission=true", "POST /UserPlayedItems/a?userId=u1&datePlayed=2025-12-31T12%3A00%3A00Z ")
+        (.New { mix: "new-1", name: "R & B", songs: ["a", "b"] }, "createPlaylist.view|&name=R%20%26%20B&songId=a&songId=b", "POST /Playlists {\"Name\":\"R & B\",\"Ids\":[\"a\",\"b\"],\"UserId\":\"u1\",\"MediaType\":\"Audio\",\"IsPublic\":false}")
+        (.Name { mix: "p", name: "N" }, "updatePlaylist.view|&playlistId=p&name=N", "POST /Playlists/p {\"Name\":\"N\"}")
+        (.Gone { mix: "p" }, "deletePlaylist.view|&id=p", "DELETE /Items/p ")
+        (.Add { mix: "p", song: "b" }, "updatePlaylist.view|&playlistId=p&songIdToAdd=b", "POST /Playlists/p/Items?ids=b&userId=u1 ")
+        (.Pass { mix: "p", song: "b", nth: 0, by: "a", by_nth: 0 }, "createPlaylist.view|&playlistId=p&songId=b&songId=a&songId=x&songId=a", "POST /Playlists/p/Items/2/Move/0 ")
+    ]
+    let owed: Vec<bitchord.home.Owed> = []
+    for (what, sub, jelly) in all {
+        let .Some(a) = h.tell(what, there) else { assert false; return }
+        let x = sub.split("|")
+        assert a.url.starts_with("https://m.test/rest/${x[0]}?u=ann&") && a.url.ends_with("&f=json${x[1]}") && a.method == "GET"
+        let .Some(b) = j.tell(what, slots) else { assert false; return }
+        assert "${b.method} ${b.url.replace("https://j.test", "")} ${b.body}" == jelly
+        owed.push(bitchord.home.Owed { key: "k", what: what.clone() })
+    }
+    // The second of two that are the same, where it is by now.
+    let .Some(second) = h.tell(.Out { mix: "p", song: "a", nth: 1 }, there) else { assert false; return }
+    assert second.url.ends_with("&songIndexToRemove=2") && h.tell(.Out { mix: "p", song: "a", nth: 2 }, there) is .None && j.tell(.Pass { mix: "p", song: "gone", nth: 0, by: "a", by_nth: 0 }, slots) is .None
+    let .Some(down) = h.tell(.Pass { mix: "p", song: "a", nth: 0, by: "a", by_nth: 1 }, there) else { assert false; return }
+    assert down.url.ends_with("&songId=x&songId=a&songId=a&songId=b")
+    // A long one goes as a form.
+    let many: Vec<bitchord.home.Row> = []
+    for i in 0..600 { many.push(bitchord.home.Row { song: "song$i", slot: "" }) }
+    let .Some(long) = h.tell(.Pass { mix: "p", song: "song1", nth: 0, by: "song0", by_nth: 0 }, many) else { assert false; return }
+    assert long.method == "POST" && long.url == "https://m.test/rest/createPlaylist.view" && long.body.starts_with("u=ann&") && long.body.contains("&playlistId=p&songId=song1&songId=song0&songId=song2")
+    owed.push(bitchord.home.Owed { key: "j", what: .Out { mix: "p", song: "a", nth: 1 } })
+    assert bitchord.home.read_owed(bitchord.home.save_owed(owed)) == owed && bitchord.home.read_owed("\nk\tstar\nk\twhat\tx\n").len() == 0
+    assert owed[3].what.renumbered("new-1", "p9").mix() == "p9" && owed[4].what.renumbered("new-1", "p9").mix() == "p"
+    // How it went.
+    assert bitchord.home.made(false, say("\"playlist\":{\"id\":\"p9\"}")) == "p9" && bitchord.home.made(true, std.bytes.of_str("{\"Id\":\"q\"}")) == "q" && bitchord.home.made(false, say("\"a\":1")) == ""
+    assert bitchord.home.told(true, 204, "", []) == "" && bitchord.home.told(true, 403, "", []) == bitchord.home.REFUSED && bitchord.home.told(true, 401, "", []) == bitchord.home.WRONG && bitchord.home.told(true, 502, "", []) == bitchord.home.SILENT
+    assert bitchord.home.told(false, 200, "", say("\"a\":1")) == "" && bitchord.home.told(false, 200, "", no("50")) == bitchord.home.REFUSED && bitchord.home.told(false, 200, "", no("70")) == bitchord.home.MISSING && bitchord.home.told(false, 200, "", no("0")) == bitchord.home.UNABLE
+    // Whose a playlist is.
+    let mixes = bitchord.home.mixes(false, "Ann", say("\"playlists\":{\"playlist\":[{\"id\":\"1\",\"name\":\"a\",\"owner\":\"ann\"},{\"id\":\"2\",\"name\":\"b\",\"owner\":\"bo\"},{\"id\":\"3\",\"name\":\"c\",\"readonly\":true},{\"id\":\"4\",\"name\":\"d\"}]}"))
+    assert !mixes[0].fixed && mixes[1].fixed && mixes[2].fixed && !mixes[3].fixed
+    assert bitchord.home.read_all(bitchord.home.save_all([], mixes)).1 == mixes
+    // What is liked there.
+    let (stars, _) = bitchord.home.tracks(false, say("\"searchResult3\":{\"song\":[{\"id\":\"1\",\"title\":\"a\",\"starred\":\"2024-01-01T00:00:00Z\"},{\"id\":\"2\",\"title\":\"b\"}]}"))
+    let (hearts, _) = bitchord.home.tracks(true, std.bytes.of_str("{\"Items\":[{\"Id\":\"1\",\"Type\":\"Audio\",\"Name\":\"a\",\"UserData\":{\"IsFavorite\":true}},{\"Id\":\"2\",\"Type\":\"Audio\",\"Name\":\"b\",\"UserData\":{\"IsFavorite\":false}}]}"))
+    assert stars[0].liked && !stars[1].liked && hearts[0].liked && !hearts[1].liked && bitchord.home.read_all(bitchord.home.save_all(stars, [])).0 == stars
 }

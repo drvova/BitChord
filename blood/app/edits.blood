@@ -78,6 +78,8 @@ pub struct Menu {
     /// The name being typed, or the first field of a form, and those after it.
     pub text: str = ""
     pub more: Vec<str> = []
+    /// A password in it can be read.
+    pub shown: bool = false
 }
 pub fn Menu.field(m: Menu, at: u64) -> str { if at == 0 { m.text.clone() } else if at <= m.more.len() { m.more[at - 1].clone() } else { "" } }
 
@@ -210,6 +212,7 @@ fn like(mut s: State, song: u64) needs { std.sys.Fs } {
     for x in s.lists[at].items { if !same_song(x, row) { left.push(x.clone()) } }
     s.lists[at].items = left
     if on { like_kept(mut s, song) }
+    heart_there(mut s, song, on)
     if keep_list(mut s, LIKED) { s.say(if on { "Added to Liked Songs" } else { "Removed from Liked Songs" }) }
     sort_lists(mut s)
 }
@@ -366,7 +369,7 @@ fn keep_list(mut s: State, key: str) -> bool needs { std.sys.Fs } {
 }
 
 /// Whether the open page is a playlist that can be changed, here or on the account.
-pub fn State.editable(s: State) -> bool { s.online.opened.len() > 0 && (s.local() is .Some(_) || (s.page().own && s.who.on())) }
+pub fn State.editable(s: State) -> bool { s.online.opened.len() > 0 && (s.local() is .Some(_) || s.own_mix() is .Some(_) || (s.page().own && s.who.on())) }
 
 /// Puts the menu's song into a playlist kept here.
 fn add_here(mut s: State, at: u64) needs { std.sys.Fs } {
@@ -435,6 +438,7 @@ fn rename_list(mut s: State) needs { std.sys.Fs } {
         sort_lists(mut s)
         return
     }
+    if s.own_mix() is .Some((at, i)) { rename_mix(mut s, at, i, name); return }
     let browse = s.page().browse.clone()
     let top = s.online.opened.len() - 1
     s.online.opened[top].title = name.clone()
@@ -449,6 +453,7 @@ fn delete_list(mut s: State) needs { std.sys.Fs } {
     let browse = s.page().browse.clone()
     repin(mut s, browse, "")
     if s.local() is .Some(_) { remove_list(mut s); return }
+    if s.own_mix() is .Some((at, i)) { delete_mix(mut s, at, i); return }
     s.edits.waiting.push(Edit { ask: bitchord.edits.delete(browse, s.who), done: "Deleted ${s.page().title}", undo: .Gone { browse } })
 }
 
@@ -459,11 +464,13 @@ fn take_out(mut s: State) needs { std.sys.Fs } {
     close_menu(mut s)
     if s.local() is .Some(i) {
         if at >= s.lists[i].items.len() { return }
+        if s.lists[i].key == LIKED { if s.file_of(s.lists[i].items[at]) is .Some(song) { heart_there(mut s, song, false) } }
         s.lists[i].items = without(s.lists[i].items, at)
         let key = s.lists[i].key.clone()
         let _ = keep_list(mut s, key)
         return
     }
+    if s.own_mix() is .Some((of, i)) { take_out_mix(mut s, of, i, shelf, at); return }
     let row = s.page().shelves[shelf].items[at].clone()
     let browse = s.page().browse.clone()
     if row.slot.is_empty() { return }
@@ -502,6 +509,7 @@ fn shift(mut s: State, up: bool) needs { std.sys.Fs } {
         let _ = keep_list(mut s, key)
         return
     }
+    if s.own_mix() is .Some((of, i)) { if shift_mix(mut s, of, i, shelf, at, to) { s.menu.from = .Page { shelf, at: to } }; return }
     let all = s.page().shelves[shelf].items.clone()
     if all[at].slot.is_empty() || all[to].slot.is_empty() { return }
     let before = if up { all[to].slot.clone() } else if at + 2 < all.len() { all[at + 2].slot.clone() } else { "" }

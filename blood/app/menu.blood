@@ -64,7 +64,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
             let (title, under) = match s.menu.part {
                 .Lists => ("Add to playlist", if s.menu.song is .Some(i) { s.songs[i].title.clone() } else { "" })
-                .Sure => ("Delete ${s.page().title}?", if s.local() is .Some(_) { "It is only on this device." } else { "It goes from YouTube Music too, everywhere." })
+                .Sure => ("Delete ${s.page().title}?", if s.local() is .Some(_) { "It is only on this device." } else if s.own_mix() is .Some(_) { "It goes from the server too, everywhere." } else { "It goes from YouTube Music too, everywhere." })
                 .Sleep => ("Sleep timer", s.sleep_line())
                 .Sound => ("What you hear", "From the file to the output")
                 .Sources => ("Lyrics sources", "Asked from the top until one has the song")
@@ -169,6 +169,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                 if s.lists[i].key == LIKED { continue }
                 out.push(Choice { glyph: .RowQueue, label: s.lists[i].name.clone(), plain: true, detail: "On this device", msg: .AddHere { at: i } })
             }
+            mix_choices(s, song, mut out)
             // A file of one's own can't go to YouTube.
             if number(s.songs[song]).is_empty() || !s.who.on() { return out }
             let mine = s.mine()
@@ -259,7 +260,9 @@ priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
             let field = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
             v.field("text", s.tr("Name"), s.menu.text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .MenuName { text } }
             if !fresh { pill(s, mut v, "go", "Rename", width - 40.0, .RenameList); return }
-            pill(s, mut v, "go", if s.who.on() { "Keep on this device" } else { "Create" }, width - 40.0, .MakeList { online: false })
+            let places = mix_places(s)
+            pill(s, mut v, "go", if s.who.on() || places.len() > 0 { "Keep on this device" } else { "Create" }, width - 40.0, .MakeList { online: false })
+            for p in places { pill(s, mut v, p.0, p.1, width - 40.0, .House { to: .Make { key: p.0.clone() } }) }
             // A file of one's own can't go there.
             let mine = if s.menu.song is .Some(i) { number(s.songs[i]).is_empty() } else { false }
             if s.who.on() && !mine { pill(s, mut v, "there", "Create on YouTube Music", width - 40.0, .MakeList { online: true }) }
@@ -268,14 +271,14 @@ priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
 }
 
 /// What is asked for in fields, before something is connected.
-priv struct Form { title: str, how: str, hints: Vec<str>, go: str, msg: Msg, news: str = "", code: str = "", close: str = "Cancel" }
+priv struct Form { title: str, how: str, hints: Vec<str>, go: str, msg: Msg, news: str = "", code: str = "", close: str = "Cancel", secret: Option<u64> = .None }
 priv fn form_of(s: State) -> Option<Form> {
     match s.menu.part {
-        .Token => .Some(Form { title: "ListenBrainz", how: "Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.", hints: ["User token"], go: "Connect", msg: .Brainz { on: true } })
-        .LastFm => .Some(Form { title: "Last.fm", how: "Last.fm wants a key for every app. Make one for free at last.fm/api/account/create, and then say yes in the browser. Songs you play go to your public list there.", hints: ["API key", "Shared secret"], go: "Connect", msg: .JoinFm { libre: false } })
+        .Token => .Some(Form { title: "ListenBrainz", how: "Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.", hints: ["User token"], go: "Connect", msg: .Brainz { on: true }, secret: .Some(0) })
+        .LastFm => .Some(Form { title: "Last.fm", how: "Last.fm wants a key for every app. Make one for free at last.fm/api/account/create, and then say yes in the browser. Songs you play go to your public list there.", hints: ["API key", "Shared secret"], go: "Connect", msg: .JoinFm { libre: false }, secret: .Some(1) })
         .Proxy => .Some(Form { title: "Proxy", how: "Everything the app asks for goes through it, and nothing around it. An address like socks5://name:password@host:1080, or http://host:8080. Empty for none.", hints: ["Address"], go: "Use it", msg: .UseProxy })
-        .Server => .Some(Form { title: "Music on a server", how: "A folder on a server that speaks WebDAV, as Nextcloud and most network drives do. Its songs join your library, and each comes here before it plays. Without https only for a server at home.", hints: ["https://server/folder", "Name", "Password"], go: "Connect", msg: .JoinServer })
-        .Share => .Some(Form { title: "Music on a file share", how: "A shared folder of a Windows PC or a network drive at home. Its songs join your library, and each comes here before it plays. Leave the name empty to come as a guest.", hints: ["smb://server/share/folder", "Name", "Password"], go: "Connect", msg: .JoinServer })
+        .Server => .Some(Form { title: "Music on a server", how: "A folder on a server that speaks WebDAV, as Nextcloud and most network drives do. Its songs join your library, and each comes here before it plays. Without https only for a server at home.", hints: ["https://server/folder", "Name", "Password"], go: "Connect", msg: .JoinServer, secret: .Some(2) })
+        .Share => .Some(Form { title: "Music on a file share", how: "A shared folder of a Windows PC or a network drive at home. Its songs join your library, and each comes here before it plays. Leave the name empty to come as a guest.", hints: ["smb://server/share/folder", "Name", "Password"], go: "Connect", msg: .JoinServer, secret: .Some(2) })
         .Drive { what } => drive_form(s, what)
         .Addon { what } => addon_form(s, what)
         .House { jelly } => home_form(s, jelly)
@@ -303,6 +306,7 @@ priv fn form_sheet(s: State, mut v: ui.View<Msg>, full: f32, form: Form) {
             if !form.code.is_empty() { v.row("code", ui.Box { h: .Fixed { pt: 60.0 }, align: .Center, justify: .Center }) { mut v => words(mut v, "text", form.code, 36.0, SEMIBOLD, white(s, 1.0)) } }
             for i in 0..form.hints.len() {
                 let text = s.menu.field(i)
+                if form.secret == .Some(i) { secret_field(s, mut v, i, form.hints[i], text, width - 40.0); continue }
                 let look = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
                 let spec = ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: look }
                 match i {

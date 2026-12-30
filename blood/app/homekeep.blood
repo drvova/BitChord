@@ -1,0 +1,346 @@
+/// What goes back to a music server of one's own: changes to its playlists, likes, and plays. A change shows at once and is sent after; what can't be
+/// sent waits in a file until the server is back. `core/homekeep.blood` says how to put it.
+namespace bitchord.app
+
+struct Homing {
+    /// Kept in the file "server-owed", the oldest first, and told one after another.
+    owed: Vec<bitchord.home.Owed> = []
+    request: u32 = 0
+    /// What the playlist has now, for a change that needs to know.
+    rows: Option<Vec<bitchord.home.Row>> = .None
+    /// Not again before this, by `Line.now`, and how long to wait after the next failure.
+    after: i64 = 0
+    pause: i64 = 0
+    /// A playlist was changed while they were being looked through, so what was read is old already.
+    touched: bool = false
+    /// The server has to be looked through again: something there isn't as it was thought to be.
+    again: bool = false
+    /// The song that was called the playing one, and the request.
+    hailed: str = ""
+    hail: u32 = 0
+}
+priv const TELL_MS: u64 = 30_000
+priv const TELL_AGAIN: i64 = 60_000
+/// Nobody is offline for that many songs. The oldest plays go first.
+priv const MOST_OWED: u64 = 5000
+
+fn Homing.busy(h: Homing) -> bool { h.request != 0 || h.hail != 0 || h.again || (h.owed.len() > 0 && h.pause == 0) }
+
+fn read_owing(mut s: State) needs { std.sys.Fs } {
+    s.homing = Homing {}
+    if s.settings.is_empty() || s.homes.all.len() == 0 { return }
+    s.homing.owed = bitchord.home.read_owed(read(beside(s, "server-owed")))
+}
+priv fn keep_owing(s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    if s.homing.owed.len() == 0 { remove(beside(s, "server-owed")) } else { let _ = write_private(beside(s, "server-owed"), bitchord.home.save_owed(s.homing.owed)) }
+}
+/// Writes down what the server has, as it is here now.
+fn keep_home(s: State, at: u64) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let h = s.homes.all[at]
+    let _ = write_private("${home_file(s, h.house.jelly)}-songs", bitchord.home.save_all(h.songs, h.mixes))
+}
+priv fn owe(mut s: State, key: str, move what: bitchord.home.Change) needs { std.sys.Fs } {
+    // The first one may be on its way.
+    if s.homing.owed.len() >= MOST_OWED {
+        for i in 1..s.homing.owed.len() { if s.homing.owed[i].what is .Played { .. } { drop_owed(mut s, i); break } }
+    }
+    s.homing.owed.push(bitchord.home.Owed { key: key.clone(), what })
+    // Whoever does something by hand may as well find out whether the server is back.
+    s.homing.after = 0
+    keep_owing(s)
+}
+priv fn drop_owed(mut s: State, at: u64) {
+    let left: Vec<bitchord.home.Owed> = []
+    for i in 0..s.homing.owed.len() { if i != at { left.push(s.homing.owed[i].clone()) } }
+    s.homing.owed = left
+}
+/// Nothing more is told to a server that is taken out.
+fn forget_owing(mut s: State, key: str) needs { std.sys.Fs } {
+    for r in [s.homing.request, s.homing.hail] { if r != 0 { s.online.dropped.push(r) } }
+    s.homing.request = 0
+    s.homing.hail = 0
+    s.homing.rows = .None
+    let left: Vec<bitchord.home.Owed> = []
+    for o in s.homing.owed { if o.key != key { left.push(o.clone()) } }
+    s.homing.owed = left
+    keep_owing(s)
+}
+/// Whether a change to a server's playlists is waiting, that it could be told now.
+fn Homing.changes(h: Homing, key: str) -> bool { for o in h.owed { if o.key == key && !o.what.mix().is_empty() { return true } }; false }
+
+fn tend_homing(mut s: State, now: i64) needs { bitchord.net.Net, std.sys.Fs } {
+    if s.homes.all.len() == 0 { return }
+    hail(mut s)
+    if s.homing.owed.len() == 0 {
+        if s.homing.again && s.homes.errands.len() == 0 { s.homing.again = false; look_home(mut s) }
+        return
+    }
+    let o = s.homing.owed[0].clone()
+    let .Some(at) = s.homes.of(o.key) else { told_home(mut s); return }
+    let h = s.homes.all[at].house.clone()
+    let reading = o.what.needs_rows() && s.homing.rows is .None
+    if s.homing.request == 0 {
+        if now < s.homing.after { return }
+        // The playlist was never made there.
+        if o.what.mix().starts_with(bitchord.home.FRESH) && !(o.what is .New { .. }) { told_home(mut s); return }
+        if reading {
+            let ask = h.mix(o.what.mix())
+            s.homing.request = bitchord.net.Net.start(ask.url, "", bitchord.net.addon_tell("GET", TELL_MS, h.header()))
+            return
+        }
+        let .Some(ask) = h.tell(o.what, if s.homing.rows is .Some(x) { x.clone() } else { [] }) else { s.homing.again = true; told_home(mut s); return }
+        s.homing.request = bitchord.net.Net.start(ask.url, ask.body, bitchord.net.addon_tell(ask.method, TELL_MS, h.header()))
+        return
+    }
+    let body = match bitchord.net.Net.check(s.homing.request) { .Waiting => return, .Failed => [], .Back { body } => body }
+    s.homing.request = 0
+    let said = bitchord.addon.said(body)
+    let rest = body.view_of()[said.from..body.len()]
+    let why = bitchord.home.told(h.jelly, said.status, said.why, rest)
+    if why == bitchord.home.SILENT || why == bitchord.home.WRONG {
+        // Once is enough to say it, and a play is nobody's worry.
+        if s.homing.pause == 0 && !(o.what is .Played { .. }) { s.say("The server doesn't answer. It is told when it is back") }
+        s.homing.rows = .None
+        s.homing.pause = std.num.min(std.num.max(s.homing.pause * 2, TELL_AGAIN), 60 * TELL_AGAIN)
+        s.homing.after = now + s.homing.pause
+        return
+    }
+    s.homing.pause = 0
+    if !why.is_empty() {
+        if !(o.what is .Played { .. }) { s.say(why); s.homing.again = true }
+        told_home(mut s)
+        return
+    }
+    if reading { s.homing.rows = .Some(bitchord.home.rows(h.jelly, rest)); return }
+    told_home(mut s)
+    if o.what is .New { mix, .. } {
+        let to = bitchord.home.made(h.jelly, rest)
+        // Without its number nothing more can be said about it, so it is looked for.
+        if to.is_empty() { s.homing.again = true } else { renumber(mut s, at, mix, to) }
+    }
+}
+/// The first one is done with.
+priv fn told_home(mut s: State) needs { std.sys.Fs } {
+    s.homing.rows = .None
+    drop_owed(mut s, 0)
+    keep_owing(s)
+}
+priv fn renumber(mut s: State, at: u64, from: str, to: str) needs { std.sys.Fs } {
+    let key = s.homes.all[at].house.key.clone()
+    for i in 0..s.homes.all[at].mixes.len() { if s.homes.all[at].mixes[i].id == from { s.homes.all[at].mixes[i].id = to.clone() } }
+    for i in 0..s.homing.owed.len() { if s.homing.owed[i].key == key { s.homing.owed[i].what = s.homing.owed[i].what.renumbered(from, to) } }
+    for p in mut s.online.opened { if p.browse == "$HOME_LIST$key:$from" { p.browse = "$HOME_LIST$key:$to" } }
+    keep_home(s, at)
+    keep_owing(s)
+}
+
+// Playlists.
+
+/// The open page as a playlist from there: the server's place, and its own.
+priv fn State.mix_open(s: State) -> Option<(u64, u64)> {
+    if s.online.opened.len() == 0 || !s.page().browse.starts_with(HOME_LIST) { return .None }
+    let rest = s.page().browse[HOME_LIST.len()..s.page().browse.len()].clone()
+    let cut = rest.find(":") ?? return .None
+    let .Some(at) = s.homes.of(rest[0..cut].clone()) else { return .None }
+    let id = rest[cut + 1..rest.len()].clone()
+    for i in 0..s.homes.all[at].mixes.len() { if s.homes.all[at].mixes[i].id == id { return .Some((at, i)) } }
+    .None
+}
+/// The same when it is one that can be changed.
+fn State.own_mix(s: State) -> Option<(u64, u64)> { if s.mix_open() is .Some((at, i)) { if !s.homes.all[at].mixes[i].fixed { return .Some((at, i)) } }; .None }
+
+fn mix_page(s: State, at: u64, i: u64) -> Page {
+    let h = s.homes.all[at]
+    let one = List { name: h.mixes[i].name.clone(), key: "mix" }
+    for x in h.mixes[i].songs { if s.home_place(h.house.far(x)) is .Some(song) { one.items.push(row_of(s, song)) } }
+    let page = page_of(one)
+    page.browse = "$HOME_LIST${h.house.key}:${h.mixes[i].id}"
+    page
+}
+/// Writes the change down, and shows the playlist as it is now where it is open.
+priv fn changed_mix(mut s: State, at: u64, i: u64) needs { std.sys.Fs } {
+    s.homing.touched = true
+    keep_home(s, at)
+    let now = mix_page(s, at, i)
+    for p in mut s.online.opened { if p.browse == now.browse { p.title = now.title.clone(); p.shelves = now.shelves.clone(); p.along = now.along.clone() } }
+}
+/// The song's number there that a row of a page names, "" for none from that server.
+priv fn State.number_there(s: State, item: bitchord.catalog.Item, key: str) -> str {
+    let .Some(song) = s.file_of(item) else { return "" }
+    let (of, id) = bitchord.home.parts(s.songs[song].far)
+    if of == key { id } else { "" }
+}
+/// The song on a row of the open page, and how many like it are over it.
+priv fn State.row_there(s: State, shelf: u64, row: u64, key: str) -> (str, u64) {
+    let all = s.page().shelves[shelf].items
+    let id = s.number_there(all[row], key)
+    let n: u64 = 0
+    for i in 0..row { if same_song(all[i], all[row]) { n += 1 } }
+    (id, n)
+}
+/// Where that one is in the playlist, which may name songs that aren't here.
+priv fn nth_in(songs: Vec<str>, id: str, nth: u64) -> Option<u64> {
+    let n: u64 = 0
+    for i in 0..songs.len() { if songs[i] == id { if n == nth { return .Some(i) }; n += 1 } }
+    .None
+}
+
+fn rename_mix(mut s: State, at: u64, i: u64, name: str) needs { std.sys.Fs } {
+    let (key, id) = (s.homes.all[at].house.key.clone(), s.homes.all[at].mixes[i].id.clone())
+    s.homes.all[at].mixes[i].name = name.clone()
+    changed_mix(mut s, at, i)
+    owe(mut s, key, .Name { mix: id, name: name.clone() })
+}
+fn delete_mix(mut s: State, at: u64, i: u64) needs { std.sys.Fs } {
+    let (key, id) = (s.homes.all[at].house.key.clone(), s.homes.all[at].mixes[i].id.clone())
+    let left: Vec<bitchord.home.Mix> = []
+    for k in 0..s.homes.all[at].mixes.len() { if k != i { left.push(s.homes.all[at].mixes[k].clone()) } }
+    s.homes.all[at].mixes = left
+    s.homing.touched = true
+    keep_home(s, at)
+    s.online.back()
+    owe(mut s, key, .Gone { mix: id })
+}
+fn take_out_mix(mut s: State, at: u64, i: u64, shelf: u64, row: u64) needs { std.sys.Fs } {
+    let (key, id) = (s.homes.all[at].house.key.clone(), s.homes.all[at].mixes[i].id.clone())
+    let (song, nth) = s.row_there(shelf, row, key)
+    let .Some(gone) = nth_in(s.homes.all[at].mixes[i].songs, song, nth) else { return }
+    let left: Vec<str> = []
+    for k in 0..s.homes.all[at].mixes[i].songs.len() { if k != gone { left.push(s.homes.all[at].mixes[i].songs[k].clone()) } }
+    s.homes.all[at].mixes[i].songs = left
+    changed_mix(mut s, at, i)
+    owe(mut s, key, .Out { mix: id, song, nth })
+}
+/// True when it went.
+fn shift_mix(mut s: State, at: u64, i: u64, shelf: u64, row: u64, to: u64) -> bool needs { std.sys.Fs } {
+    let (key, id) = (s.homes.all[at].house.key.clone(), s.homes.all[at].mixes[i].id.clone())
+    let (song, nth) = s.row_there(shelf, row, key)
+    let (by, by_nth) = s.row_there(shelf, to, key)
+    let .Some(from) = nth_in(s.homes.all[at].mixes[i].songs, song, nth) else { return false }
+    let .Some(over) = nth_in(s.homes.all[at].mixes[i].songs, by, by_nth) else { return false }
+    s.homes.all[at].mixes[i].songs = bitchord.home.passed(s.homes.all[at].mixes[i].songs, from, over)
+    changed_mix(mut s, at, i)
+    owe(mut s, key, .Pass { mix: id, song, nth, by, by_nth })
+    true
+}
+/// Puts the menu's song into one of the server's playlists.
+fn add_to_mix(mut s: State, key: str, id: str) needs { std.sys.Fs } {
+    let .Some(song) = s.menu.song else { return }
+    let (of, number) = bitchord.home.parts(s.songs[song].far)
+    let .Some(at) = s.homes.of(key) else { return }
+    close_menu(mut s)
+    if of != key { return }
+    for i in 0..s.homes.all[at].mixes.len() {
+        if s.homes.all[at].mixes[i].id != id { continue }
+        let name = s.homes.all[at].mixes[i].name.clone()
+        if s.homes.all[at].mixes[i].songs.contains(number) { s.say("Already in $name"); return }
+        s.homes.all[at].mixes[i].songs.push(number.clone())
+        changed_mix(mut s, at, i)
+        s.say("Added to $name")
+        owe(mut s, key, .Add { mix: id.clone(), song: number })
+        return
+    }
+}
+/// Makes one there with the name typed, and with the menu's song when that is from there.
+fn make_mix(mut s: State, key: str, fresh: str) needs { std.sys.Fs } {
+    let name = s.menu.text.trim().clone()
+    let .Some(at) = s.homes.of(key) else { return }
+    if name.is_empty() { return }
+    let songs: Vec<str> = []
+    if s.menu.song is .Some(i) { let (of, id) = bitchord.home.parts(s.songs[i].far); if of == key { songs.push(id) } }
+    let id = "${bitchord.home.FRESH}$fresh"
+    while true { let taken = false; for m in s.homes.all[at].mixes { if m.id == id { taken = true } }; if !taken { break }; id.push("0") }
+    close_menu(mut s)
+    s.homes.all[at].mixes.push(bitchord.home.Mix { id: id.clone(), name: name.clone(), songs: songs.clone() })
+    s.homing.touched = true
+    keep_home(s, at)
+    s.say(if songs.len() > 0 { "Added to $name" } else { "Made $name" })
+    owe(mut s, key, .New { mix: id, name, songs })
+}
+/// The server's playlists in the menu that adds a song to one: only a song from there can go in.
+fn mix_choices(s: State, song: u64, mut out: Vec<Choice>) {
+    let (key, _) = bitchord.home.parts(s.songs[song].far)
+    let .Some(at) = s.homes.of(key) else { return }
+    for m in s.homes.all[at].mixes { if !m.fixed { out.push(Choice { glyph: .RowQueue, label: m.name.clone(), plain: true, detail: home_name(s.homes.all[at].house.jelly), msg: .House { to: .AddTo { key: key.clone(), id: m.id.clone() } } }) } }
+}
+/// The servers a new playlist can be made on, and what the button for it says.
+fn mix_places(s: State) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let of = if s.menu.song is .Some(i) { bitchord.home.parts(s.songs[i].far).0 } else { "" }
+    for h in s.homes.all { if s.menu.song is .None || of == h.house.key { out.push((h.house.key.clone(), if h.house.jelly { "Create on Jellyfin" } else { "Create on Subsonic" })) } }
+    out
+}
+
+// Likes.
+
+priv fn State.track_there(s: State, far: str) -> Option<(u64, u64)> {
+    let (key, id) = bitchord.home.parts(far)
+    let .Some(at) = s.homes.of(key) else { return .None }
+    for i in 0..s.homes.all[at].songs.len() { if s.homes.all[at].songs[i].id == id { return .Some((at, i)) } }
+    .None
+}
+/// The server is told that one of its songs is liked, or isn't any more.
+fn heart_there(mut s: State, song: u64, on: bool) needs { std.sys.Fs } {
+    let .Some((at, i)) = s.track_there(s.songs[song].far) else { return }
+    s.homes.all[at].songs[i].liked = on
+    let (key, id) = bitchord.home.parts(s.songs[song].far)
+    // Only the last word counts, but the first may be on its way.
+    for k in 1..s.homing.owed.len() { if s.homing.owed[k].what is .Star { song: of, .. } { if of == id && s.homing.owed[k].key == key { drop_owed(mut s, k); break } } }
+    keep_home(s, at)
+    owe(mut s, key, .Star { song: id, on })
+}
+/// Brings the likes there and here together, after the server was looked through. `before` is what was known to be liked there.
+fn meet_hearts(mut s: State, at: u64, before: std.Map<str, bool>) needs { std.sys.Fs } {
+    let key = s.homes.all[at].house.key.clone()
+    let here: std.Map<str, bool> = std.Map.new()
+    for l in s.lists { if l.key == LIKED { for x in l.items { let id = s.number_there(x, key); if !id.is_empty() { here.insert(id, true) } } } }
+    let untold: std.Map<str, bool> = std.Map.new()
+    for o in s.homing.owed { if o.what is .Star { song, .. } { if o.key == key { untold.insert(song.clone(), true) } } }
+    let more: Vec<bitchord.catalog.Item> = []
+    let gone: std.Map<str, bool> = std.Map.new()
+    let tell: Vec<str> = []
+    for i in 0..s.homes.all[at].songs.len() {
+        let id = s.homes.all[at].songs[i].id.clone()
+        let (there, kept) = (s.homes.all[at].songs[i].liked, here.get(id) ?? false)
+        if there == kept { continue }
+        // What was done here since counts for more.
+        if untold.get(id) ?? false { s.homes.all[at].songs[i].liked = kept; continue }
+        if there { if s.home_place(s.homes.all[at].house.far(id)) is .Some(song) { more.push(row_of(s, song)) } }
+        else if before.get(id) ?? false { gone.insert(id, true) }
+        // Liked before the server was told of such things.
+        else { s.homes.all[at].songs[i].liked = true; tell.push(id) }
+    }
+    for id in tell { s.homing.owed.push(bitchord.home.Owed { key: key.clone(), what: .Star { song: id.clone(), on: true } }) }
+    if tell.len() > 0 { keep_owing(s); keep_home(s, at) }
+    if more.len() == 0 && gone.len() == 0 { return }
+    let k: u64 = 0
+    while k < s.lists.len() && s.lists[k].key != LIKED { k += 1 }
+    if k == s.lists.len() { s.lists.push(List { name: "Liked Songs", key: LIKED.clone() }) }
+    let left: Vec<bitchord.catalog.Item> = []
+    for x in s.lists[k].items { let id = s.number_there(x, key); if id.is_empty() || !(gone.get(id) ?? false) { left.push(x.clone()) } }
+    for x in more { left.push(x.clone()) }
+    s.lists[k].items = left
+    let _ = keep_list(mut s, LIKED)
+    sort_lists(mut s)
+}
+
+// Plays.
+
+/// A play counts, by the app's own rule, and the server the song is from hears of it.
+fn count_there(mut s: State, song: u64, began: i64) needs { std.sys.Fs } {
+    let (key, id) = bitchord.home.parts(s.songs[song].far)
+    if s.homes.of(key) is .Some(_) { let after = s.homing.after; owe(mut s, key, .Played { song: id, at: began }); s.homing.after = after }
+}
+/// Says which song has begun, once and without waiting for it.
+priv fn hail(mut s: State) needs { bitchord.net.Net } {
+    if s.homing.hail != 0 { if !(bitchord.net.Net.check(s.homing.hail) is .Waiting) { s.homing.hail = 0 }; return }
+    let .Some(song) = s.song() else { s.homing.hailed = ""; return }
+    if s.songs[song].far == s.homing.hailed || !s.keeps || !s.now.playing || s.loading { return }
+    s.homing.hailed = s.songs[song].far.clone()
+    let (key, id) = bitchord.home.parts(s.songs[song].far)
+    let .Some(at) = s.homes.of(key) else { return }
+    let h = s.homes.all[at].house
+    if h.playing(id) is .Some(ask) { s.homing.hail = bitchord.net.Net.start(ask.url, "", bitchord.net.addon_tell("GET", TELL_MS, h.header())) }
+}

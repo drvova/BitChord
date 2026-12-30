@@ -45,6 +45,9 @@ pub enum HomeAct {
     Leave { jelly: bool }
     /// Opens a playlist from there.
     Mix { key: str, id: str }
+    /// Puts the menu's song into one, or makes a new one with the name typed.
+    AddTo { key: str, id: str }
+    Make { key: str }
     /// Downloads a song, calls that off, or removes the file.
     Save { song: u64 }
 }
@@ -59,9 +62,9 @@ priv const HOME_LIST: str = "home-list:"
 
 fn Homes.busy(h: Homes) -> bool { h.knocking is .Some(_) || h.errands.len() > 0 || h.to_save.len() > 0 || h.asking != 0 }
 fn Homes.on(h: Homes, jelly: bool) -> Option<u64> { for i in 0..h.all.len() { if h.all[i].house.jelly == jelly { return .Some(i) } }; .None }
-priv fn Homes.of(h: Homes, key: str) -> Option<u64> { for i in 0..h.all.len() { if h.all[i].house.key == key { return .Some(i) } }; .None }
-priv fn home_file(s: State, jelly: bool) -> str { beside(s, if jelly { "jellyfin" } else { "subsonic" }) }
-priv fn home_name(jelly: bool) -> str { if jelly { "Jellyfin" } else { "Subsonic" } }
+fn Homes.of(h: Homes, key: str) -> Option<u64> { for i in 0..h.all.len() { if h.all[i].house.key == key { return .Some(i) } }; .None }
+fn home_file(s: State, jelly: bool) -> str { beside(s, if jelly { "jellyfin" } else { "subsonic" }) }
+fn home_name(jelly: bool) -> str { if jelly { "Jellyfin" } else { "Subsonic" } }
 
 pub fn State.home_line(s: State, jelly: bool) -> str {
     let .Some(i) = s.homes.on(jelly) else { return "Off" }
@@ -137,6 +140,8 @@ fn home_act(mut s: State, move to: HomeAct) needs { bitchord.audio.Player, bitch
         }
         .Leave { jelly } => { leave_home(mut s, jelly); s.say("Its songs are out of the library") }
         .Mix { key, id } => open_mix(mut s, key, id)
+        .AddTo { key, id } => add_to_mix(mut s, key, id)
+        .Make { key } => { let fresh = bitchord.net.Line.fresh(); make_mix(mut s, key, fresh) }
         .Save { song } => if song < s.songs.len() { close_menu(mut s); save_home_song(mut s, song) }
     }
 }
@@ -154,6 +159,7 @@ priv fn leave_home(mut s: State, jelly: bool) needs { bitchord.audio.Player, std
     }
     if s.homes.asking != 0 { s.online.dropped.push(s.homes.asking); s.homes.asking = 0 }
     s.homes.to_save = []
+    forget_owing(mut s, key)
     if bitchord.home.of_home(s.server.url) { stop_bringing(mut s) }
     let left: Vec<Homestead> = []
     for h in s.homes.all { if h.house.key != key { left.push(h.clone()) } }
@@ -220,8 +226,21 @@ priv fn run_errand(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     let e = s.homes.errands[0].clone()
     let .Some(at) = s.homes.of(e.key()) else { next_errand(mut s); return }
     let h = s.homes.all[at].house.clone()
-    if e is .Done { .. } { looked_home(mut s, at); next_errand(mut s); return }
+    if e is .Done { .. } {
+        if s.homing.touched { s.homing.touched = false; s.homes.mixes = []; s.homes.errands[0] = .Mixes { key: h.key.clone() }; return }
+        looked_home(mut s, at)
+        next_errand(mut s)
+        return
+    }
+    // Playlists are read once the server knows what was changed here, or it would be undone.
+    if s.homes.request == 0 && e is .Mixes { .. } && s.homing.changes(h.key) {
+        if s.homing.pause == 0 { return }
+        s.homes.mixes = s.homes.all[at].mixes.clone()
+        s.homes.errands[0] = .Done { key: h.key.clone() }
+        return
+    }
     if s.homes.request == 0 {
+        if e is .Mixes { .. } { s.homing.touched = false }
         let ask = match e {
             .Songs { from, .. } => h.songs(from)
             .Albums { from, .. } => h.albums(from)
@@ -243,7 +262,8 @@ priv fn run_errand(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
         if s.homes.tries < HOME_TRIES && why == bitchord.home.SILENT { return }
         s.homes.tries = 0
         // Without its songs what was there stays; without one album or playlist the rest is still worth having.
-        if e is .Mixes { .. } { s.homes.mixes = []; s.homes.errands[0] = .Done { key: h.key.clone() }; return }
+        if e is .Mixes { .. } { s.homes.mixes = s.homes.all[at].mixes.clone(); s.homes.errands[0] = .Done { key: h.key.clone() }; return }
+        if e is .Mix { at: n, .. } { for m in s.homes.all[at].mixes { if m.id == s.homes.mixes[n].id { s.homes.mixes[n].songs = m.songs.clone() } } }
         if e is .Album { .. } || e is .Mix { .. } { next_errand(mut s); return }
         let left: Vec<Asking> = []
         for x in s.homes.errands { if x.key() != h.key { left.push(x.clone()) } }
@@ -271,11 +291,16 @@ priv fn run_errand(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
         }
         .Album { .. } => for t in bitchord.home.tracks(false, rest).0 { s.homes.songs.push(t.clone()) }
         .Mixes { .. } => {
-            s.homes.mixes = bitchord.home.mixes(h.jelly, rest)
+            s.homes.mixes = bitchord.home.mixes(h.jelly, h.user, rest)
             for i in 0..s.homes.mixes.len() { more.push(.Mix { key: h.key.clone(), at: i }) }
             more.push(.Done { key: h.key.clone() })
         }
-        .Mix { at: n, .. } => for t in bitchord.home.tracks(h.jelly, rest).0 { s.homes.mixes[n].songs.push(t.id.clone()) }
+        .Mix { at: n, .. } => {
+            let (found, all) = bitchord.home.tracks(h.jelly, rest)
+            for t in found { s.homes.mixes[n].songs.push(t.id.clone()) }
+            // One of films isn't for here. One with nothing in it can still get songs.
+            if all > 0 && found.len() == 0 { s.homes.mixes[n].id = "" }
+        }
         .Done { .. } => ()
     }
     next_errand(mut s)
@@ -284,16 +309,17 @@ priv fn run_errand(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
 }
 priv fn next_errand(mut s: State) { s.homes.errands = s.homes.errands.slice(1, s.homes.errands.len()).clone() }
 priv fn looked_home(mut s: State, at: u64) needs { std.sys.Fs } {
+    let before: std.Map<str, bool> = std.Map.new()
+    for t in s.homes.all[at].songs { if t.liked { before.insert(t.id.clone(), true) } }
     s.homes.all[at].songs = std.mem.replace(mut s.homes.songs, [])
-    // Those of films and with nothing in them aren't for here.
     s.homes.all[at].mixes = []
-    for m in std.mem.replace(mut s.homes.mixes, []) { if m.songs.len() > 0 { s.homes.all[at].mixes.push(m.clone()) } }
-    let h = s.homes.all[at]
-    let _ = write_private("${home_file(s, h.house.jelly)}-songs", bitchord.home.save_all(h.songs, h.mixes))
-    let n = h.songs.len()
+    for m in std.mem.replace(mut s.homes.mixes, []) { if !m.id.is_empty() { s.homes.all[at].mixes.push(m.clone()) } }
+    keep_home(s, at)
+    let n = s.homes.all[at].songs.len()
     // Those that are gone stay until the library is read again: the queue holds places in the list.
     add_homes(mut s)
     place_homes(mut s)
+    meet_hearts(mut s, at, before)
     filter(mut s)
     s.say("Found ${if n == 1 { "1 song" } else { "$n songs" }} on the server")
 }
@@ -302,15 +328,7 @@ priv fn looked_home(mut s: State, at: u64) needs { std.sys.Fs } {
 
 priv fn open_mix(mut s: State, key: str, id: str) {
     let .Some(at) = s.homes.of(key) else { return }
-    for m in s.homes.all[at].mixes {
-        if m.id != id { continue }
-        let one = List { name: m.name.clone(), key: id.clone() }
-        for x in m.songs { if s.home_place(s.homes.all[at].house.far(x)) is .Some(i) { one.items.push(row_of(s, i)) } }
-        let page = page_of(one)
-        page.browse = "$HOME_LIST$key:$id"
-        s.online.opened.push(page)
-        return
-    }
+    for i in 0..s.homes.all[at].mixes.len() { if s.homes.all[at].mixes[i].id == id { s.online.opened.push(mix_page(s, at, i)); return } }
 }
 fn home_lists(s: State, mut v: ui.View<Msg>) {
     let n: u64 = 0
@@ -336,16 +354,21 @@ fn bring_home(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     let (key, id) = bitchord.home.parts(far)
     let .Some(place) = s.homes.of(key) else { s.homes.why = "its server isn't connected any more"; s.server.lost = far; stop_bringing(mut s); return }
     let h = s.homes.all[place].house
+    let made = false
+    for t in s.homes.all[place].songs { if t.id == id { made = t.made; break } }
     let at = s.server.bytes.len()
     let to = if s.server.size == 0 { at + FAR_PART } else { std.num.min(at + FAR_PART, s.server.size) }
-    if s.server.fetching == 0 { s.server.fetching = bitchord.net.Net.start(h.sound(id), "", bitchord.net.addon_as("part", 60_000, "$at-${to - 1}", h.header())); return }
+    if s.server.fetching == 0 { s.server.fetching = bitchord.net.Net.start(if made { h.converted(id) } else { h.sound(id) }, "", bitchord.net.addon_as("part", if made { 180_000 } else { 60_000 }, "$at-${to - 1}", h.header())); return }
     let body = match bitchord.net.Net.check(s.server.fetching) { .Waiting => return, .Failed => [], .Back { body } => body }
     s.server.fetching = 0
     let said = bitchord.addon.said(body)
     let part = body.view_of()[said.from..body.len()]
     // Subsonic says that something is wrong as if nothing were.
     let talks = at == 0 && part.len() > 0 && (part[0] == '{' || part[0] == '<')
-    let good = (said.status == 200 || said.status == 206) && !talks && (part.len() > 0 || at > 0)
+    // It ended right where the last part did.
+    let over = said.status == 416 && at > 0 && s.server.size == 0
+    let good = over || ((said.status == 200 || said.status == 206) && !talks && (part.len() > 0 || at > 0))
+    if good && made && at == 0 && !bitchord.home.mp3(part) { s.homes.why = "the server doesn't turn it into something the app can play"; s.server.lost = far; stop_bringing(mut s); return }
     if !good {
         s.server.failed += 1
         let shut = said.status == 401 || said.status == 403 || said.status == 404 || talks
@@ -357,7 +380,7 @@ fn bring_home(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
     }
     s.server.failed = 0
     if said.whole > 0 { s.server.size = said.whole }
-    if s.server.size > MOST_KEPT { s.homes.why = "it is too large"; s.server.lost = far; stop_bringing(mut s); return }
+    if std.num.max(s.server.size, at + part.len()) > MOST_KEPT { s.homes.why = "it is too large"; s.server.lost = far; stop_bringing(mut s); return }
     s.server.bytes.append_cloned(part.to_vec())
     // One that doesn't say how much there is has said it all with less than it was asked for.
     if s.server.bytes.len() < s.server.size || (s.server.size == 0 && part.len() == to - at) { return }
@@ -502,5 +525,5 @@ priv fn saved_home(mut s: State) { s.homes.to_save = s.homes.to_save.slice(1, s.
 fn home_form(s: State, jelly: bool) -> Option<Form> {
     let go = if s.homes.knocking is .Some(_) { "Connecting…" } else { "Connect" }
     let how = if jelly { "Its songs and playlists join your library, and each song comes here before it plays. Your password goes to the server once, and isn't kept. Without https only for a server at home." } else { "For Navidrome, Gonic, Airsonic, Ampache and others that speak Subsonic. Its songs and playlists join your library, and each song comes here before it plays. If it gave you an API key, leave the name empty. Without https only for a server at home." }
-    .Some(Form { title: home_name(jelly), how, hints: [if jelly { "http://192.168.1.10:8096" } else { "http://192.168.1.10:4533" }, "Name", "Password"], go, msg: .House { to: .Join { jelly } }, news: s.homes.news.clone() })
+    .Some(Form { title: home_name(jelly), how, hints: [if jelly { "http://192.168.1.10:8096" } else { "http://192.168.1.10:4533" }, "Name", "Password"], go, msg: .House { to: .Join { jelly } }, news: s.homes.news.clone(), secret: .Some(2) })
 }

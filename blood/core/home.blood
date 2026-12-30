@@ -16,10 +16,19 @@ pub struct House {
     pub salt: str = ""
 }
 @derive(Eq, Show)
-pub struct Track { pub id: str = "", pub title: str = "", pub artist: str = "", pub album: str = "", pub art: str = "", pub ending: str = "" }
+pub struct Track {
+    pub id: str = "", pub title: str = "", pub artist: str = "", pub album: str = "", pub art: str = "", pub ending: str = ""
+    /// The app can't play it as it is, so the server makes an MP3 of it.
+    pub made: bool = false
+    pub liked: bool = false
+}
 /// A playlist there: the numbers of its songs.
 @derive(Eq, Show)
-pub struct Mix { pub id: str = "", pub name: str = "", pub songs: Vec<str> = [] }
+pub struct Mix {
+    pub id: str = "", pub name: str = "", pub songs: Vec<str> = []
+    /// It is somebody else's, or keeps itself up.
+    pub fixed: bool = false
+}
 
 /// Songs asked for at a time.
 pub const PAGE: u64 = 500
@@ -62,14 +71,14 @@ pub fn house(jelly: bool, address: str, user: str, password: str, fresh: str) ->
 
 /// A question: its address, and what is posted.
 @derive(Eq, Show)
-pub struct Ask { pub url: str, pub body: str = "" }
+pub struct Ask { pub url: str, pub body: str = "", pub method: str = "GET" }
 
 /// The header that says who asks, for Jellyfin; Subsonic has it in the address. Nothing else of Jellyfin's ways to say it works from version 12 on.
 pub fn House.header(h: House) -> str {
     if !h.jelly { return "" }
     "MediaBrowser Client=\"BitChord\", Device=\"BitChord\", DeviceId=\"${h.key}\", Version=\"1\"${if h.token.is_empty() { "" } else { ", Token=\"${h.token}\"" }}"
 }
-priv fn House.sub(h: House, what: str, more: str) -> str {
+fn House.sub(h: House, what: str, more: str) -> str {
     let who = if h.salt.is_empty() { "apiKey=${encoded(h.token)}" } else { "u=${encoded(h.user)}&t=${h.token}&s=${h.salt}" }
     "${h.address}/rest/$what.view?$who&v=1.13.0&c=BitChord&f=json$more"
 }
@@ -110,7 +119,7 @@ pub fn trouble(jelly: bool, status: u64, why: str, body: [u8]) -> str {
 // The songs and playlists.
 
 pub fn House.songs(h: House, from: u64) -> Ask {
-    if h.jelly { return Ask { url: "${h.address}/Items?userId=${h.salt}&recursive=true&includeItemTypes=Audio&sortBy=SortName&startIndex=$from&limit=$PAGE&enableUserData=false&enableImageTypes=Primary&imageTypeLimit=1" } }
+    if h.jelly { return Ask { url: "${h.address}/Items?userId=${h.salt}&recursive=true&includeItemTypes=Audio&sortBy=SortName&startIndex=$from&limit=$PAGE&enableUserData=true&enableImageTypes=Primary&imageTypeLimit=1" } }
     Ask { url: h.sub("search3", "&query=&artistCount=0&albumCount=0&songCount=$PAGE&songOffset=$from") }
 }
 /// The old Subsonic gives nothing for an empty search, but does go through its albums.
@@ -124,6 +133,10 @@ pub fn House.mix(h: House, id: str) -> Ask {
 }
 /// The file as it is there, and the picture `art` stands for.
 pub fn House.sound(h: House, id: str) -> str { if h.jelly { "${h.address}/Audio/${encoded(id)}/stream?static=true" } else { h.sub("download", "&id=${encoded(id)}") } }
+/// The same as an MP3, for what the app can't play. How good that is the server's to say.
+pub fn House.converted(h: House, id: str) -> str { if h.jelly { "${h.address}/Audio/${encoded(id)}/stream.mp3?audioCodec=mp3&audioBitRate=320000&deviceId=${h.key}" } else { h.sub("stream", "&id=${encoded(id)}&format=mp3") } }
+/// Whether that is what came. One that can't convert sends the file as it is.
+pub fn mp3(part: [u8]) -> bool { part.len() > 2 && ((part[0] == 'I' && part[1] == 'D' && part[2] == '3') || (part[0] == 0xff && part[1] & 0xe0 == 0xe0)) }
 pub fn House.picture(h: House, art: str) -> str { if h.jelly { "${h.address}/Items/${encoded(art)}/Images/Primary?maxWidth=600&maxHeight=600&quality=90" } else { h.sub("getCoverArt", "&id=${encoded(art)}&size=600") } }
 pub fn House.words(h: House, id: str) -> str { if h.jelly { "${h.address}/Audio/${encoded(id)}/Lyrics" } else { h.sub("getLyricsBySongId", "&id=${encoded(id)}") } }
 
@@ -142,7 +155,7 @@ pub fn tracks(jelly: bool, body: [u8]) -> (Vec<Track>, u64) {
             let art = ""
             if x.get("ImageTags") is .Some(tags) { if !word(tags, "Primary").is_empty() { art = word(x, "Id") } }
             if art.is_empty() && !word(x, "AlbumPrimaryImageTag").is_empty() { art = word(x, "AlbumId") }
-            keep(mut out, Track { id: word(x, "Id"), title: word(x, "Name"), artist, album: word(x, "Album"), art, ending: format(word(x, "Container")) })
+            keep(mut out, Track { id: word(x, "Id"), title: word(x, "Name"), artist, album: word(x, "Album"), art, ending: format(word(x, "Container")), liked: if x.get("UserData") is .Some(mine) { word(mine, "IsFavorite") == "true" } else { false } })
         } } }
         return (out, n)
     }
@@ -155,16 +168,17 @@ pub fn tracks(jelly: bool, body: [u8]) -> (Vec<Track>, u64) {
             if word(x, "isDir") == "true" || word(x, "isVideo") == "true" { continue }
             let artist = word(x, "displayArtist")
             if artist.is_empty() { artist = word(x, "artist") }
-            keep(mut out, Track { id: word(x, "id"), title: word(x, "title"), artist, album: word(x, "album"), art: word(x, "coverArt"), ending: format(word(x, "suffix")) })
+            keep(mut out, Track { id: word(x, "id"), title: word(x, "title"), artist, album: word(x, "album"), art: word(x, "coverArt"), ending: format(word(x, "suffix")), liked: !word(x, "starred").is_empty() })
         } }
     }
     (out, n)
 }
-/// Takes a song that can be played here.
+/// Takes a song. What can't be played here comes as something that can.
 priv fn keep(mut out: Vec<Track>, t: Track) {
     if t.id.is_empty() || t.id.len() > 500 || t.title.is_empty() { return }
-    if !t.ending.is_empty() && bitchord.library.song("x.${t.ending}") is .None { return }
-    out.push(t.clone())
+    let one = t.clone()
+    if !one.ending.is_empty() && bitchord.library.song("x.${one.ending}") is .None { one.ending = "mp3"; one.made = true }
+    out.push(one)
 }
 /// Jellyfin names everything a kind of file may be called, as in "mov,mp4,m4a".
 priv fn format(s: str) -> str {
@@ -181,13 +195,13 @@ pub fn albums(body: [u8]) -> Vec<str> {
     if doc.root().get("subsonic-response") is .Some(r) { if r.get("albumList2") is .Some(b) { if b.get("album") is .Some(all) { for i in 0..many(all) { if one_of(all, i) is .Some(x) { let id = word(x, "id"); if !id.is_empty() { out.push(id) } } } } } }
     out
 }
-pub fn mixes(jelly: bool, body: [u8]) -> Vec<Mix> {
+pub fn mixes(jelly: bool, user: str, body: [u8]) -> Vec<Mix> {
     let out: Vec<Mix> = []
     let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return out }
     let (id, name) = if jelly { ("Id", "Name") } else { ("id", "name") }
     let box = if jelly { doc.root() } else { (doc.root().get("subsonic-response") ?? return out).get("playlists") ?? return out }
     let .Some(all) = box.get(if jelly { "Items" } else { "playlist" }) else { return out }
-    for i in 0..many(all) { if one_of(all, i) is .Some(x) { let m = Mix { id: word(x, id), name: word(x, name) }; if !m.id.is_empty() && !m.name.is_empty() { out.push(m) } } }
+    for i in 0..many(all) { if one_of(all, i) is .Some(x) { let m = Mix { id: word(x, id), name: word(x, name), fixed: word(x, "readonly") == "true" || (!user.is_empty() && !word(x, "owner").is_empty() && word(x, "owner").lower() != user.lower()) }; if !m.id.is_empty() && !m.name.is_empty() { out.push(m) } } }
     out
 }
 /// Lyrics with times, as the text of an LRC file, or "".
@@ -231,8 +245,8 @@ pub fn read(text: str) -> Option<House> {
 /// What there was, a line for each song, and for each playlist one with its name and then one for each of its songs.
 pub fn save_all(songs: Vec<Track>, mixes: Vec<Mix>) -> str {
     let out = ""
-    for t in songs { out.push("s\t${one_line(t.id)}\t${one_line(t.title)}\t${one_line(t.artist)}\t${one_line(t.album)}\t${one_line(t.art)}\t${t.ending}\n") }
-    for m in mixes { out.push("p\t${one_line(m.id)}\t${one_line(m.name)}\n"); for x in m.songs { out.push("i\t${one_line(x)}\n") } }
+    for t in songs { out.push("s\t${one_line(t.id)}\t${one_line(t.title)}\t${one_line(t.artist)}\t${one_line(t.album)}\t${one_line(t.art)}\t${t.ending}\t${if t.made { "m" } else { "" }}${if t.liked { "l" } else { "" }}\n") }
+    for m in mixes { out.push("p\t${one_line(m.id)}\t${one_line(m.name)}${if m.fixed { "\tf" } else { "" }}\n"); for x in m.songs { out.push("i\t${one_line(x)}\n") } }
     out
 }
 pub fn read_all(text: str) -> (Vec<Track>, Vec<Mix>) {
@@ -240,8 +254,8 @@ pub fn read_all(text: str) -> (Vec<Track>, Vec<Mix>) {
     let lists: Vec<Mix> = []
     for l in text.lines() {
         let x = l.split("\t")
-        if x[0] == "s" && x.len() == 7 { songs.push(Track { id: x[1].clone(), title: x[2].clone(), artist: x[3].clone(), album: x[4].clone(), art: x[5].clone(), ending: x[6].clone() }) }
-        else if x[0] == "p" && x.len() == 3 { lists.push(Mix { id: x[1].clone(), name: x[2].clone() }) }
+        if x[0] == "s" && (x.len() == 7 || x.len() == 8) { songs.push(Track { id: x[1].clone(), title: x[2].clone(), artist: x[3].clone(), album: x[4].clone(), art: x[5].clone(), ending: x[6].clone(), made: x.len() == 8 && x[7].contains("m"), liked: x.len() == 8 && x[7].contains("l") }) }
+        else if x[0] == "p" && (x.len() == 3 || x.len() == 4) { lists.push(Mix { id: x[1].clone(), name: x[2].clone(), fixed: x.len() == 4 }) }
         else if x[0] == "i" && x.len() == 2 && lists.len() > 0 { lists[lists.len() - 1].songs.push(x[1].clone()) }
     }
     (songs, lists)
@@ -254,7 +268,7 @@ priv fn one_line(s: str) -> str { s.replace("\t", " ").replace("\n", " ").replac
 priv fn many(all: std.json.DocNode) -> u64 { if all.is_array() { all.len() } else if all.is_object() { 1 } else { 0 } }
 priv fn one_of(all: std.json.DocNode, i: u64) -> Option<std.json.DocNode> from { all } { if all.is_array() { all.at(i) } else { .Some(all) } }
 /// Text, a number or a yes under a name, as text.
-priv fn word(x: std.json.DocNode, name: str) -> str {
+fn word(x: std.json.DocNode, name: str) -> str {
     let .Some(y) = x.get(name) else { return "" }
     if y.as_str() is .Some(s) { return s.trim().clone() }
     if y.as_bool() is .Some(b) { return if b { "true" } else { "false" } }

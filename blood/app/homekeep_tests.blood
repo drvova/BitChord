@@ -1,0 +1,200 @@
+namespace bitchord.app_tests
+
+priv fn there_song(id: str, stars: str) -> str { "{\"id\":\"$id\",\"title\":\"Song $id\",\"artist\":\"Ann\",\"suffix\":\"${if id == "s4" { "wma" } else { "wav" }}\"${if stars.contains(id) { ",\"starred\":\"2024\"" } else { "" }}}" }
+/// A Subsonic server that remembers: the playlists' songs in the note "pl-ID", what is liked in "stars", and everything it was told in "told".
+/// "gone" makes it silent, and "no" has it refuse.
+layer Keeping(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, _body: str, who: str) -> u32 {
+        let n = (std.num.parse_u64(noted(at, "count")) ?? 0) + 1
+        note(at, "count", "$n")
+        if !noted(at, "gone").is_empty() || !url.starts_with("http://10.0.0.7") { return 888888 }
+        let from = url.find("/rest/") ?? 0
+        let call = url[from + 6..url.find(".view") ?? 0].clone()
+        let rest = url[(url.find("&f=json") ?? 0) + 7..url.len()].clone()
+        let looks: Vec<str> = ["ping", "search3", "getPlaylists", "getPlaylist", "download", "stream", "getLyricsBySongId"]
+        let ask = !looks.contains(call)
+        if ask { note(at, "told", "${noted(at, "told")}$call$rest\n") }
+        let stars = noted(at, "stars")
+        let text = match call {
+            "search3" => "\"searchResult3\":{\"song\":[${there_song("s1", stars)},${there_song("s2", stars)},${there_song("s3", stars)},${there_song("s4", stars)}]}"
+            "getPlaylists" => "\"playlists\":{\"playlist\":[${noted(at, "lists")}]}"
+            "getPlaylist" => {
+                let all: Vec<str> = []
+                for id in noted(at, "pl-${rest.replace("&id=", "")}").split(",") { if id == "film" { all.push("{\"id\":\"film\",\"title\":\"f\",\"isVideo\":true}") } else if !id.is_empty() { all.push(there_song(id, stars)) } }
+                "\"playlist\":{\"entry\":[${std.text.join(all, ",")}]}"
+            }
+            "createPlaylist" => "\"playlist\":{\"id\":\"p9\"}"
+            _ => "\"x\":1"
+        }
+        let whole = if ask && !noted(at, "no").is_empty() { "{\"subsonic-response\":{\"status\":\"failed\",\"error\":{\"code\":50}}}" } else { "{\"subsonic-response\":{\"status\":\"ok\",$text}}" }
+        // A file, or what was made of one.
+        if call == "stream" { whole = if noted(at, "raw").is_empty() { "ID3 and so on" } else { "0&2u" } }
+        note(at, "reply$n", "${bitchord.addon.say(bitchord.addon.Said { status: 200 })}$whole")
+        if call == "download" { return 999999 }
+        n.to_u32()
+    }
+    fn check(id: u32) -> bitchord.net.Reply { if id == 888888 { .Failed } else if id == 999999 { .Back { body: std.bytes.of_str(bitchord.addon.say(bitchord.addon.Said { status: 404 })) } } else { .Back { body: std.bytes.of_str(noted(at, "reply$id")) } } }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+priv fn place_named(s: bitchord.app.State, title: str) -> u64 { for i in 0..s.songs.len() { if s.songs[i].title == title { return i } }; 9999 }
+priv fn rows_of(s: bitchord.app.State) -> str { let all: Vec<str> = []; if s.page().shelves.len() > 0 { for x in s.page().shelves[0].items { all.push(x.title.replace("Song ", "")) } }; std.text.join(all, ",") }
+
+test "app: changes to a server's playlists, likes and plays get there" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-homekeep")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        let music = std.path.join(at, "music")
+        std.sys.Fs.make_dir_all(music)?
+        note(at, "lists", "{\"id\":\"p1\",\"name\":\"Mine\",\"owner\":\"ann\"},{\"id\":\"p2\",\"name\":\"Theirs\",\"owner\":\"bo\"},{\"id\":\"p3\",\"name\":\"Films\"},{\"id\":\"p4\",\"name\":\"Bare\"}")
+        note(at, "pl-p1", "s1,film,s2,s1,s3")
+        note(at, "pl-p2", "s1")
+        note(at, "pl-p3", "film")
+        note(at, "stars", "s2")
+        provide { bitchord.audio.Player, InParty(at.clone()), Keeping(at.clone()) } {
+            let s = bitchord.app.State.new(music.clone(), std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            knock_at(mut s, false, "10.0.0.7:4533", "ann", "pw")
+            let key = s.homes.all[0].house.key.clone()
+            assert s.songs.len() == 4 && s.homes.all[0].mixes.len() == 3
+            // What was liked there is liked here.
+            assert s.liked(place_named(s, "Song s2")) && !s.liked(place_named(s, "Song s1"))
+
+            // Somebody else's can only be looked at.
+            send(mut s, .House { to: .Mix { key: key.clone(), id: "p2" } })
+            assert !s.editable()
+            send(mut s, .Back)
+            send(mut s, .House { to: .Mix { key: key.clone(), id: "p1" } })
+            assert s.editable() && rows_of(s) == "s1,s2,s1,s3"
+
+            // The second s1 goes; the server has a film before it that isn't on show.
+            send(mut s, .Menu { song: place_named(s, "Song s1"), from: .Page { shelf: 0, at: 2 } })
+            assert s.sheet().any(|x| x.contains("Remove from this playlist"))
+            send(mut s, .TakeOut)
+            assert rows_of(s) == "s1,s2,s3"
+            ticks(mut s, 6)
+            assert noted(at, "told").contains("updatePlaylist&playlistId=p1&songIndexToRemove=3\n")
+            note(at, "pl-p1", "s1,film,s2,s3")
+            // One goes up, over the one that is seen over it.
+            send(mut s, .Menu { song: place_named(s, "Song s2"), from: .Page { shelf: 0, at: 1 } })
+            send(mut s, .Shift { up: true })
+            assert rows_of(s) == "s2,s1,s3"
+            ticks(mut s, 6)
+            assert noted(at, "told").contains("createPlaylist&playlistId=p1&songId=s2&songId=s1&songId=film&songId=s3\n")
+            note(at, "pl-p1", "s2,s1,film,s3")
+            send(mut s, .CloseMenu)
+            send(mut s, .ListMenu)
+            send(mut s, .MenuName { text: "Ours" })
+            send(mut s, .RenameList)
+            ticks(mut s, 4)
+            assert s.page().title == "Ours" && noted(at, "told").contains("updatePlaylist&playlistId=p1&name=Ours\n")
+            send(mut s, .Back)
+
+            // Without the server a new one is made all the same, gets a song, and waits; also when the app is closed meanwhile.
+            note(at, "told", "")
+            note(at, "gone", "yes")
+            let four = place_named(s, "Song s4")
+            send(mut s, .Menu { song: four, from: .Library })
+            send(mut s, .MenuPart { part: .Lists })
+            assert s.sheet().any(|x| x == "Subsonic=Ours") && !s.sheet().any(|x| x.contains("Theirs"))
+            send(mut s, .MenuPart { part: .Name { fresh: true } })
+            send(mut s, .MenuName { text: "New one" })
+            let _ = drawn(s, (390.0, 844.0))
+            send(mut s, .House { to: .Make { key: key.clone() } })
+            let fresh = s.homes.all[0].mixes[3].id.clone()
+            send(mut s, .Menu { song: place_named(s, "Song s3"), from: .Library })
+            send(mut s, .House { to: .AddTo { key: key.clone(), id: fresh.clone() } })
+            assert fresh.starts_with("new-") && s.toast == "Added to New one"
+            send(mut s, .Like { song: place_named(s, "Song s2") })
+            send(mut s, .Like { song: place_named(s, "Song s1") })
+            ticks(mut s, 6)
+            assert noted(at, "told").is_empty() && s.homing.owed.len() == 4 && !s.homing.busy()
+            let again = bitchord.app.State.new(music.clone(), std.path.join(at, "kept/settings"))
+            send(mut again, .Open)
+            assert again.homing.owed == s.homing.owed && again.homes.all[0].mixes == s.homes.all[0].mixes
+            note(at, "gone", "")
+            // Looked through first, it still knows what was done here.
+            note(at, "lists", "{\"id\":\"p1\",\"name\":\"Ours\",\"owner\":\"ann\"},{\"id\":\"p9\",\"name\":\"New one\",\"owner\":\"ann\"}")
+            note(at, "pl-p9", "s4,s3")
+            send(mut again, .LookThere)
+            ticks(mut again, 40)
+            assert noted(at, "told") == "createPlaylist&name=New%20one&songId=s4\nupdatePlaylist&playlistId=p9&songIdToAdd=s3\nunstar&id=s2\nstar&id=s1\n"
+            assert again.homing.owed.len() == 0 && read_text(at, "kept/server-owed") == "" && again.homes.all[0].mixes.len() == 2 && again.homes.all[0].mixes[1].id == "p9" && again.homes.all[0].mixes[1].songs == ["s4", "s3"]
+            // The server still says s2 as it was asked before; what was done here stays.
+            note(at, "stars", "s1 s3")
+            send(mut again, .LookThere)
+            ticks(mut again, 40)
+            assert !again.liked(place_named(again, "Song s2")) && again.liked(place_named(again, "Song s1")) && again.liked(place_named(again, "Song s3"))
+            // Taken back there, it is taken back here.
+            note(at, "stars", "s1")
+            send(mut again, .LookThere)
+            ticks(mut again, 40)
+            assert again.liked(place_named(again, "Song s1")) && !again.liked(place_named(again, "Song s3"))
+
+            // What it doesn't allow is said, and the playlist is looked for again.
+            note(at, "no", "yes")
+            send(mut again, .House { to: .Mix { key: key.clone(), id: "p9" } })
+            send(mut again, .DeleteList)
+            assert again.homes.all[0].mixes.len() == 1 && again.online.opened.len() == 0
+            ticks(mut again, 3)
+            assert again.toast == bitchord.home.REFUSED
+            ticks(mut again, 40)
+            assert again.homes.all[0].mixes.len() == 2
+            note(at, "no", "")
+
+            // What the app can't play comes as an MP3, and a server that doesn't make one says so.
+            let odd = place_named(again, "Song s4")
+            assert again.songs[odd].path.ends_with(".mp3")
+            note(at, "raw", "yes")
+            send(mut again, .Play { song: odd })
+            ticks(mut again, 8)
+            assert (again.problem ?? "").contains("doesn't turn it into")
+
+            // Taken out, it is told nothing more.
+            note(at, "gone", "yes")
+            send(mut again, .Like { song: place_named(again, "Song s3") })
+            assert again.homing.owed.len() == 1
+            send(mut again, .House { to: .Leave { jelly: false } })
+            assert again.homing.owed.len() == 0 && read_text(at, "kept/server-owed") == ""
+        }
+    }
+}
+
+test "app: a play of a server's song is told with its time" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-homeplay")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        std.sys.Fs.make_dir_all(std.path.join(at, "music"))?
+        provide { bitchord.audio.Player, InParty(at.clone()), Keeping(at.clone()) } {
+            let s = bitchord.app.State.new(std.path.join(at, "music"), std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            knock_at(mut s, false, "10.0.0.7:4533", "ann", "pw")
+            note(at, "told", "")
+            s.queue.replace([0], 0, 1)
+            s.loading = false
+            s.now = bitchord.audio.Now { playing: true, duration: 100.0, position: 1.0 }
+            bitchord.app.tend_homing(mut s, 0)
+            bitchord.app.tend_history(mut s, 0, 1700000000)
+            for k in 1..30 { let i = k.to_i64(); s.now.position = i.to_f64() * 2.0; bitchord.app.tend_history(mut s, i * 2000, 1700000000 + i * 2); bitchord.app.tend_homing(mut s, i * 2000) }
+            assert noted(at, "told") == "scrobble&id=s1&submission=false\nscrobble&id=s1&time=1700000000000&submission=true\n"
+            // Not when nothing is to be remembered.
+            note(at, "told", "")
+            s.keeps = false
+            s.queue.replace([1], 0, 1)
+            for k in 30..90 { let i = k.to_i64(); s.now.position = (i - 30).to_f64() * 2.0; bitchord.app.tend_history(mut s, i * 2000, 1700000000 + i * 2); bitchord.app.tend_homing(mut s, i * 2000) }
+            assert noted(at, "told") == ""
+        }
+    }
+}
+
+test "app: a password is dots until one asks" {
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.menu = bitchord.app.Menu { on: true, part: .House { jelly: true }, text: "a", more: ["ann", "sesame"] }
+    let _ = drawn(s, (390.0, 844.0))
+    for part in [bitchord.app.Part.Server, .Share, .Token, .LastFm] { s.menu.part = part; let _ = drawn(s, (390.0, 844.0)) }
+    assert !s.menu.shown
+    s.menu.shown = true
+    let _ = drawn(s, (390.0, 844.0))
+}

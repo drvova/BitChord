@@ -480,7 +480,7 @@ priv fn drive_rows(s: State, what: DrivePage) -> Vec<Choice> {
 }
 priv fn drive_form(s: State, what: DrivePage) -> Option<Form> {
     match what {
-        .Keys => .Some(Form { title: "Google Drive", how: "The ID and secret of the client of the type \"TVs and Limited Input devices\". They stay on this device, in a file of their own. The name is what your other devices see.", hints: ["Client ID", "Client secret", "A name for this device"], go: "Go on", msg: .Drive { to: .Join } })
+        .Keys => .Some(Form { title: "Google Drive", how: "The ID and secret of the client of the type \"TVs and Limited Input devices\". They stay on this device, in a file of their own. The name is what your other devices see.", hints: ["Client ID", "Client secret", "A name for this device"], secret: .Some(1), go: "Go on", msg: .Drive { to: .Join } })
         .Code => if s.drive.code is .Some(c) { .Some(Form { title: "Type this at Google", how: "Open ${c.page.replace("https://", "")} here or on another device, type the code below and say yes. This goes on by itself then.", hints: ["Code"], go: "Open the page", msg: .Drive { to: .Door } }) } else { .None }
         _ => .None
     }

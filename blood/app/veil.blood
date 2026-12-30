@@ -1,0 +1,30 @@
+/// The field for a password: a dot for each letter, until one asks to see it.
+namespace bitchord.app
+
+/// Where that is, for the keyboard of a phone.
+pub fn secret_id(at: u64) -> ui.Id { ui.key("root").child("name").child("card").index(at).child("secret").child("text") }
+priv fn secret_field(s: State, mut v: ui.View<Msg>, i: u64, hint: str, text: str, width: f32) {
+    let veiled = !s.menu.shown && !text.is_empty()
+    // With letters that are all as wide as each other the dots tell nothing but how many there are, and the caret stands between them.
+    let font = ui.Font.sized(15.0, if veiled { ui.FACE_MONO } else { REGULAR })
+    let button: f32 = 84.0
+    let wide = width - button - 8.0
+    v.row_ix(i, ui.Box { h: .Fixed { pt: 44.0 }, gap: 8.0, align: .Center }) { mut v =>
+        v.stack("secret", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 44.0 } }) { mut v =>
+            let look = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font, color: .Some(if text.is_empty() { muted(s) } else if veiled { ui.Color.clear() } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
+            v.field("text", s.tr(hint), text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: look }) { move text => if i == 0 { .MenuName { text } } else { .MenuMore { at: i, text } } }
+            if veiled {
+                let cell = v.measure_text("0000000000", font) / 10.0
+                let letters: u64 = 0
+                for _ in text.chars() { letters += 1 }
+                v.canvas_static("dots", ui.Size { w: wide, h: 44.0 }) { mut c =>
+                    if cell > 1.0 {
+                        // One that is too long for the field moves along in it, and then there are dots from end to end.
+                        for k in 0..std.num.min(letters, ((wide - 24.0) / cell).to_u64()) { blob(mut c, 12.0 + cell * (k.to_f32() + 0.5), 22.0, 6.0, white(s, 1.0)) }
+                    }
+                }
+            }
+        }
+        pill(s, mut v, "see", if s.menu.shown { "Hide" } else { "Show" }, button, .Unveil)
+    }
+}

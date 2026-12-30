@@ -1,0 +1,214 @@
+/// What is told to a music server of one's own: its playlists as they were changed here, what is liked, and what was played. Written after
+/// opensubsonic.netlify.app and api.jellyfin.org.
+namespace bitchord.home
+
+/// Something to tell it. A playlist made here has a number of its own, `FRESH` and more, until the server has given it one.
+@derive(Eq, Show)
+pub enum Change {
+    Star { song: str, on: bool }
+    /// `at` is when it began, in milliseconds since 1970.
+    Played { song: str, at: i64 }
+    New { mix: str, name: str, songs: Vec<str> }
+    Name { mix: str, name: str }
+    Gone { mix: str }
+    Add { mix: str, song: str }
+    /// The `nth` one of a song that is in there more than once, from 0.
+    Out { mix: str, song: str, nth: u64 }
+    /// A song goes to the other side of its neighbour, `by`.
+    Pass { mix: str, song: str, nth: u64, by: str, by_nth: u64 }
+}
+/// For which of the servers, by its key.
+@derive(Eq, Show)
+pub struct Owed { pub key: str, pub what: Change }
+pub const FRESH: str = "new-"
+
+pub fn Change.mix(c: Change) -> str {
+    match c { .Star { .. } | .Played { .. } => "", .New { mix, .. } | .Name { mix, .. } | .Gone { mix } | .Add { mix, .. } | .Out { mix, .. } | .Pass { mix, .. } => mix.clone() }
+}
+/// The same for a playlist that has another number now.
+pub fn Change.renumbered(c: Change, from: str, to: str) -> Change {
+    if c.mix() != from { return c.clone() }
+    match c {
+        .Star { .. } | .Played { .. } => c.clone()
+        .New { name, songs, .. } => .New { mix: to.clone(), name: name.clone(), songs: songs.clone() }
+        .Name { name, .. } => .Name { mix: to.clone(), name: name.clone() }
+        .Gone { .. } => .Gone { mix: to.clone() }
+        .Add { song, .. } => .Add { mix: to.clone(), song: song.clone() }
+        .Out { song, nth, .. } => .Out { mix: to.clone(), song: song.clone(), nth }
+        .Pass { song, nth, by, by_nth, .. } => .Pass { mix: to.clone(), song: song.clone(), nth, by: by.clone(), by_nth }
+    }
+}
+/// Whether the playlist has to be read first. The app leaves out what it can't play, and somebody else may have changed the list meanwhile, so a place
+/// in it is only known from there.
+pub fn Change.needs_rows(c: Change) -> bool { c is .Out { .. } || c is .Pass { .. } }
+
+/// One place in a playlist: the song, and what Jellyfin calls the place.
+@derive(Eq, Show)
+pub struct Row { pub song: str, pub slot: str }
+/// All there is in the playlist an answer to `mix` has, whether it can be played here or not.
+pub fn rows(jelly: bool, body: [u8]) -> Vec<Row> {
+    let out: Vec<Row> = []
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return out }
+    let box = if jelly { doc.root() } else { (doc.root().get("subsonic-response") ?? return out).get("playlist") ?? return out }
+    let .Some(all) = box.get(if jelly { "Items" } else { "entry" }) else { return out }
+    for i in 0..many(all) { if one_of(all, i) is .Some(x) {
+        let song = word(x, if jelly { "Id" } else { "id" })
+        let slot = word(x, "PlaylistItemId")
+        out.push(Row { song: song.clone(), slot: if slot.is_empty() { song } else { slot } })
+    } }
+    out
+}
+priv fn place_of(all: Vec<Row>, song: str, nth: u64) -> Option<u64> {
+    let n: u64 = 0
+    for i in 0..all.len() { if all[i].song == song { if n == nth { return .Some(i) }; n += 1 } }
+    .None
+}
+/// A list with one of its rows on the other side of another one.
+pub fn passed<T: Clone>(all: Vec<T>, from: u64, by: u64) -> Vec<T> {
+    let out: Vec<T> = []
+    for i in 0..all.len() {
+        if i == from { continue }
+        if i == by && by < from { out.push(all[from].clone()) }
+        out.push(all[i].clone())
+        if i == by && by > from { out.push(all[from].clone()) }
+    }
+    out
+}
+
+@derive(std.Json)
+priv struct NewMix { Name: str, Ids: Vec<str>, UserId: str, MediaType: str, IsPublic: bool }
+@derive(std.Json)
+priv struct MixName { Name: str }
+/// An address longer than this goes as a form: many servers turn a long one away.
+priv const LONG_ASK: u64 = 3000
+
+/// How to say it. `now` is what is in the playlist, for those that need it. None when there is nothing left to say.
+pub fn House.tell(h: House, what: Change, now: Vec<Row>) -> Option<Ask> {
+    if h.jelly { return h.tell_jelly(what, now) }
+    let (call, more) = match what {
+        .Star { song, on } => (if on { "star" } else { "unstar" }, "&id=${encoded(song)}")
+        .Played { song, at } => ("scrobble", "&id=${encoded(song)}&time=$at&submission=true")
+        .New { name, songs, .. } => { let x = "&name=${encoded(name)}"; for id in songs { x.push("&songId=${encoded(id)}") }; ("createPlaylist", x) }
+        .Name { mix, name } => ("updatePlaylist", "&playlistId=${encoded(mix)}&name=${encoded(name)}")
+        .Gone { mix } => ("deletePlaylist", "&id=${encoded(mix)}")
+        .Add { mix, song } => ("updatePlaylist", "&playlistId=${encoded(mix)}&songIdToAdd=${encoded(song)}")
+        .Out { mix, song, nth } => { let .Some(at) = place_of(now, song, nth) else { return .None }; ("updatePlaylist", "&playlistId=${encoded(mix)}&songIndexToRemove=$at") }
+        .Pass { mix, song, nth, by, by_nth } => {
+            // There is no call to move one, so the list is written anew.
+            let .Some(from) = place_of(now, song, nth) else { return .None }
+            let .Some(to) = place_of(now, by, by_nth) else { return .None }
+            let x = "&playlistId=${encoded(mix)}"
+            for r in passed(now, from, to) { x.push("&songId=${encoded(r.song)}") }
+            ("createPlaylist", x)
+        }
+    }
+    let url = h.sub(call, more)
+    let mark = url.find("?") ?? url.len()
+    .Some(if url.len() < LONG_ASK || mark == url.len() { Ask { url } } else { Ask { url: url[0..mark].clone(), body: url[mark + 1..url.len()].clone(), method: "POST" } })
+}
+priv fn House.tell_jelly(h: House, what: Change, now: Vec<Row>) -> Option<Ask> {
+    let me = "userId=${h.salt}"
+    let (method, path, body): (str, str, str) = match what {
+        .Star { song, on } => (if on { "POST" } else { "DELETE" }, "/UserFavoriteItems/${encoded(song)}?$me", "")
+        // With a date it counts one more, on every version, and without the other calls about playing it isn't counted twice.
+        .Played { song, at } => ("POST", "/UserPlayedItems/${encoded(song)}?$me&datePlayed=${encoded(moment(at))}", "")
+        .New { name, songs, .. } => ("POST", "/Playlists", std.json.encode<NewMix>(NewMix { Name: name.clone(), Ids: songs.clone(), UserId: h.salt.clone(), MediaType: "Audio", IsPublic: false }))
+        .Name { mix, name } => ("POST", "/Playlists/${encoded(mix)}", std.json.encode<MixName>(MixName { Name: name.clone() }))
+        .Gone { mix } => ("DELETE", "/Items/${encoded(mix)}", "")
+        .Add { mix, song } => ("POST", "/Playlists/${encoded(mix)}/Items?ids=${encoded(song)}&$me", "")
+        .Out { mix, song, nth } => { let .Some(at) = place_of(now, song, nth) else { return .None }; ("DELETE", "/Playlists/${encoded(mix)}/Items?entryIds=${encoded(now[at].slot)}", "") }
+        .Pass { mix, song, nth, by, by_nth } => {
+            let .Some(from) = place_of(now, song, nth) else { return .None }
+            let .Some(to) = place_of(now, by, by_nth) else { return .None }
+            ("POST", "/Playlists/${encoded(mix)}/Items/${encoded(now[from].slot)}/Move/$to", "")
+        }
+    }
+    .Some(Ask { url: "${h.address}$path", body, method })
+}
+/// That a song has begun, for the ones who look at the server. Jellyfin wants to hear of it all the way through, or shows it for too long, and isn't told.
+pub fn House.playing(h: House, song: str) -> Option<Ask> { if h.jelly { .None } else { .Some(Ask { url: h.sub("scrobble", "&id=${encoded(song)}&submission=false") }) } }
+/// "2026-01-31T12:00:00Z".
+pub fn moment(ms: i64) -> str {
+    let s = std.num.max(ms, 0).to_u64() / 1000
+    // Days since the first of March of the year 0, in years that end with February.
+    let z = s / 86400 + 719468
+    let era = z / 146097
+    let doe = z % 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let month = if mp < 10 { mp + 3 } else { mp - 9 }
+    let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 }
+    "$year-${two(month)}-${two(doy - (153 * mp + 2) / 5 + 1)}T${two(s / 3600 % 24)}:${two(s / 60 % 60)}:${two(s % 60)}Z"
+}
+
+pub const REFUSED: str = "The server doesn't allow that"
+pub const MISSING: str = "It isn't on the server any more"
+pub const UNABLE: str = "The server couldn't do that"
+/// What is wrong with an answer to `tell`, and "" when nothing is. After `SILENT` and `WRONG` it is worth saying again later.
+pub fn told(jelly: bool, status: u64, why: str, body: [u8]) -> str {
+    if status == 0 || status >= 500 || status == 429 { return if why.contains("certificate") { trouble(jelly, 0, why, body) } else { SILENT.clone() } }
+    if status == 401 { return WRONG.clone() }
+    if status == 403 { return REFUSED.clone() }
+    if status == 404 { return MISSING.clone() }
+    if status < 200 || status > 299 { return UNABLE.clone() }
+    if jelly { return "" }
+    let said = trouble(false, 200, why, body)
+    if said.is_empty() { return said }
+    match fault(body) { "50" => REFUSED.clone(), "70" => MISSING.clone(), "40" | "41" | "42" | "44" => WRONG.clone(), _ => UNABLE.clone() }
+}
+priv fn fault(body: [u8]) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "" }
+    let .Some(r) = doc.root().get("subsonic-response") else { return "" }
+    if r.get("error") is .Some(e) { word(e, "code") } else { "" }
+}
+/// The number of the playlist that was made, or "" when the server doesn't say.
+pub fn made(jelly: bool, body: [u8]) -> str {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return "" }
+    if jelly { return word(doc.root(), "Id") }
+    let .Some(r) = doc.root().get("subsonic-response") else { return "" }
+    if r.get("playlist") is .Some(p) { word(p, "id") } else { "" }
+}
+
+// What is still to be told, a line for each.
+
+pub fn save_owed(all: Vec<Owed>) -> str {
+    let out = ""
+    for o in all {
+        let x: Vec<str> = match o.what {
+            .Star { song, on } => ["star", song.clone(), if on { "1" } else { "0" }]
+            .Played { song, at } => ["played", song.clone(), "$at"]
+            .New { mix, name, songs } => { let v: Vec<str> = ["new", mix.clone(), name.clone()]; for id in songs { v.push(id.clone()) }; v }
+            .Name { mix, name } => ["name", mix.clone(), name.clone()]
+            .Gone { mix } => ["gone", mix.clone()]
+            .Add { mix, song } => ["add", mix.clone(), song.clone()]
+            .Out { mix, song, nth } => ["out", mix.clone(), song.clone(), "$nth"]
+            .Pass { mix, song, nth, by, by_nth } => ["pass", mix.clone(), song.clone(), "$nth", by.clone(), "$by_nth"]
+        }
+        out.push(o.key)
+        for y in x { out.push("\t${one_line(y)}") }
+        out.push("\n")
+    }
+    out
+}
+pub fn read_owed(text: str) -> Vec<Owed> {
+    let out: Vec<Owed> = []
+    for l in text.lines() {
+        let x = l.split("\t")
+        if x.len() < 3 { continue }
+        let n = x.len()
+        let what: Change = match x[1] {
+            "star" => if n == 4 { .Star { song: x[2].clone(), on: x[3] == "1" } } else { continue }
+            "played" => if n == 4 { .Played { song: x[2].clone(), at: std.num.parse_i64(x[3]) ?? 0 } } else { continue }
+            "new" => if n >= 4 { .New { mix: x[2].clone(), name: x[3].clone(), songs: x[4..n].to_vec() } } else { continue }
+            "name" => if n == 4 { .Name { mix: x[2].clone(), name: x[3].clone() } } else { continue }
+            "gone" => .Gone { mix: x[2].clone() }
+            "add" => if n == 4 { .Add { mix: x[2].clone(), song: x[3].clone() } } else { continue }
+            "out" => if n == 5 { .Out { mix: x[2].clone(), song: x[3].clone(), nth: std.num.parse_u64(x[4]) ?? 0 } } else { continue }
+            "pass" => if n == 7 { .Pass { mix: x[2].clone(), song: x[3].clone(), nth: std.num.parse_u64(x[4]) ?? 0, by: x[5].clone(), by_nth: std.num.parse_u64(x[6]) ?? 0 } } else { continue }
+            _ => continue
+        }
+        out.push(Owed { key: x[0].clone(), what })
+    }
+    out
+}

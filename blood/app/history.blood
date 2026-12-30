@@ -79,6 +79,7 @@ fn tend_history(mut s: State, now: i64, wall: i64) needs { bitchord.net.Net, std
             if !s.history.token.is_empty() { s.history.owing += 1 }
             if !s.fm.session.is_empty() { s.fm.owing += 1; keep_fm(s) }
             owe_totals(mut s)
+            count_there(mut s, i, s.history.began * 1000)
             keep_history(s)
             keep_token(s)
         }

@@ -110,10 +110,10 @@ test "app: songs and playlists of a Subsonic and a Jellyfin server" {
             ticks(mut s, 12)
             assert !s.loading && !s.now.playing && (s.problem ?? "") == "Snow: the server doesn't send it"
 
-            // Its playlist holds what there is of it, and is not one to change here.
+            // Its playlist holds what there is of it.
             assert s.homes.all[0].mixes.len() == 2
             send(mut s, .House { to: .Mix { key: s.homes.all[0].house.key.clone(), id: "p1" } })
-            assert s.page().title == "Rainy" && s.page().shelves[0].items.len() == 1 && s.page().shelves[0].items[0].title == "Snow" && !s.editable()
+            assert s.page().title == "Rainy" && s.page().shelves[0].items.len() == 1 && s.page().shelves[0].items[0].title == "Snow" && s.editable()
             let _ = drawn(s, (390.0, 844.0))
             send(mut s, .Back)
 

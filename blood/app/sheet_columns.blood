@@ -1,0 +1,81 @@
+/// Lists on a computer: a song on one line with what is known of it in columns, and heads over them that sort.
+namespace bitchord.app
+
+/// How wide a list has to be for them.
+priv const COLUMNS_FROM: f32 = 680.0
+/// How much of the room after the cover the title has, and the artist; the album has the rest.
+priv const TITLE_PART: f32 = 0.46
+priv const ARTIST_PART: f32 = 0.26
+priv const LASTS: f32 = 64.0
+
+fn State.in_columns(s: State, width: f32) -> bool { s.desk() && width >= COLUMNS_FROM }
+
+/// What an online song's second line says, taken apart: who it is by, what it is from, and how long it is.
+pub fn parted(line: str) -> (str, str, str) {
+    let parts = line.split(" • ")
+    let long = ""
+    if parts.len() > 1 && is_clock(parts[parts.len() - 1]) { long = parts[parts.len() - 1].clone() }
+    let n = parts.len() - if long.is_empty() { 0 } else { 1 }
+    let rest: Vec<str> = []
+    for i in 1..n { rest.push(parts[i].clone()) }
+    (if n > 0 { parts[0].clone() } else { "" }, std.text.join(rest, " • "), long)
+}
+priv fn is_clock(x: str) -> bool {
+    if !x.contains(":") { return false }
+    for i in 0..x.len() { if x.byte(i) != ':' && (x.byte(i) < '0' || x.byte(i) > '9') { return false } }
+    true
+}
+
+priv fn cell_of(wide: f32) -> ui.Box { ui.Box { w: .Fixed { pt: wide } } }
+/// The words of a row of `room` points, side by side.
+priv fn cells(s: State, mut v: ui.View<Msg>, title: str, artist: str, album: str, long: str, room: f32) {
+    let wide = room - if long.is_empty() { 0.0 } else { LASTS }
+    v.row("title cell", cell_of(wide * TITLE_PART)) { mut v => one_line(mut v, "title", title, 14.0, MEDIUM, white(s, 1.0), wide * TITLE_PART - 16.0) }
+    // Without an album the artist has its room.
+    let by = if album.is_empty() { 1.0 - TITLE_PART } else { ARTIST_PART }
+    v.row("artist cell", cell_of(wide * by)) { mut v => one_line(mut v, "artist", artist, 14.0, REGULAR, muted(s), wide * by - 16.0) }
+    if !album.is_empty() { v.row("album cell", cell_of(wide * (1.0 - TITLE_PART - ARTIST_PART))) { mut v => one_line(mut v, "album", album, 14.0, REGULAR, muted(s), wide * (1.0 - TITLE_PART - ARTIST_PART) - 16.0) } }
+    if !long.is_empty() { v.row("long cell", ui.Box { w: .Fixed { pt: LASTS }, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 12.0, bottom: 0.0, specified: true } }) { mut v => words(mut v, "long", long, 13.0, REGULAR, muted(s)) } }
+}
+
+/// The heads over this device's songs. Pressed once more, the title's goes the other way.
+priv fn column_heads(s: State, mut v: ui.View<Msg>, width: f32) {
+    let own = s.shelving.own
+    let wide = width - 2.0 * GUTTER - 14.0 - s.row_art() - MORE - 34.0
+    let albums = s.shown.any(|i| !s.songs[i].album.is_empty())
+    v.row("columns", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, pad: ui.Insets { left: GUTTER + s.row_art() + 14.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        column_head(s, mut v, "Title", wide * TITLE_PART, own == .Title || own == .TitleBack, own == .TitleBack, if own == .Title { .TitleBack } else { .Title })
+        column_head(s, mut v, "Artist", wide * ARTIST_PART, own == .Usual, false, .Usual)
+        if albums { column_head(s, mut v, "Album", wide * (1.0 - TITLE_PART - ARTIST_PART), own == .Album, false, .Album) }
+    }
+    rule(s, mut v, std.u64.MAX - 1, GUTTER)
+}
+priv fn column_head(s: State, mut v: ui.View<Msg>, name: str, width: f32, on: bool, back: bool, to: bitchord.order.By) {
+    // Its words stand over the column's, and what lights up reaches a little further.
+    let look = v.style(ui.Style { radius: 7.0, hover_bg: .Some(laid(s, 0.08)), pressed_bg: .Some(laid(s, 0.16)) })
+    v.row(name, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 28.0 }, gap: 2.0, align: .Center, style: look }) { mut v =>
+        v.on_click(.Arrange { to: .By { to, own: true } })
+        v.describe_label(s.tr(match to { .Usual => "By artist", .Album => "By album", .TitleBack => "Title, Z to A", _ => "Title, A to Z" }))
+        words(mut v, "text", s.tr(name), 12.0, if on { SEMIBOLD } else { MEDIUM }, if on { white(s, 1.0) } else { muted(s) })
+        if on { v.image_styled("way", ui.Size { w: 14.0, h: 14.0 }, s.gallery.icon(if back { .Up } else { .Down }), v.style(ui.Style { opacity: seen_as(s, 0.8) })) }
+    }
+}
+
+/// What can be done with an album, a playlist or an artist without going there.
+fn open_thing(mut s: State, item: bitchord.catalog.Item) {
+    if item.browse.is_empty() { return }
+    s.sheet = false
+    s.choir.sheet = false
+    s.menu = Menu { on: true, part: .Thing, thing: item.clone() }
+}
+fn thing_rows(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    let t = s.menu.thing
+    if !t.browse.starts_with(ARTIST) { out.push(Choice { glyph: .Play, label: "Play", msg: .Start { item: t.clone() } }) }
+    if t.browse.starts_with("VL") || t.browse.starts_with(LOCAL) {
+        let on = s.pinned(t.browse)
+        out.push(Choice { glyph: if on { .TakeOut } else { .Pin }, label: if on { "Take the pin out" } else { "Pin to the library" }, msg: .Arrange { to: .PinThis { item: t.clone() } } })
+    }
+    if !bitchord.catalog.page_link(t.browse).is_empty() { out.push(Choice { glyph: .Share, label: if s.handset { "Share" } else { "Copy link" }, msg: .ThingLink { browse: t.browse.clone() } }) }
+    out
+}

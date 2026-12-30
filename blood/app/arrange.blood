@@ -20,7 +20,7 @@ pub struct Shelving {
     stale: bool = false
     priv home_done: u64 = 0
 }
-@derive(Copy, Eq, Show)
+@derive(Eq, Show)
 pub enum Arranging {
     /// A row of Home by its place in the menu: shown or not, and one up.
     Show { at: u64 }
@@ -30,6 +30,7 @@ pub enum Arranging {
     By { to: bitchord.order.By, own: bool }
     /// The open playlist goes to the top of the library, or back.
     Pin
+    PinThis { item: bitchord.catalog.Item }
 }
 
 fn arrange(mut s: State, move to: Arranging) needs { std.sys.Fs } {
@@ -60,6 +61,12 @@ fn arrange(mut s: State, move to: Arranging) needs { std.sys.Fs } {
             let browse = s.page().browse.clone()
             let on = !s.pinned(browse)
             if on { s.shelving.kept.pins.push(bitchord.catalog.Item { title: s.page().title.clone(), browse }) } else { unpin(mut s, browse) }
+            close_menu(mut s)
+            s.say(if on { "Pinned to the top of the library" } else { "Not pinned any more" })
+        }
+        .PinThis { item } => {
+            let on = !s.pinned(item.browse)
+            if on { s.shelving.kept.pins.push(bitchord.catalog.Item { title: item.title, subtitle: item.subtitle, art: item.art, browse: item.browse }) } else { unpin(mut s, item.browse) }
             close_menu(mut s)
             s.say(if on { "Pinned to the top of the library" } else { "Not pinned any more" })
         }
@@ -215,6 +222,14 @@ fn order_own(s: State, mut shown: Vec<u64>) {
         .Usual => ()
         // One that has no date came just now.
         .Back => shown.sort_by_key(|i| if songs[i].added == 0 { std.i64.MIN } else { 0 - songs[i].added })
+        // Those of none behind the others, and within one as they came.
+        .Album => {
+            let keys: Vec<(str, u64)> = []
+            for i in shown { keys.push((if songs[i].album.is_empty() { "1" } else { "0${songs[i].album.lower()}" }, i)) }
+            for at in 0..keys.len() { keys[at].0 = "${keys[at].0}\u{1}${1000000 + at}" }
+            keys.sort_by_key(|k| k.0.clone())
+            for at in 0..keys.len() { shown[at] = keys[at].1 }
+        }
         _ => {
             let titles: Vec<str> = []
             for i in shown { titles.push(songs[i].title.clone()) }
@@ -230,13 +245,14 @@ fn order_name(by: bitchord.order.By, own: bool) -> str {
         .Usual => if own { "By artist" } else { "As it comes" }
         .Title => "Title, A to Z"
         .TitleBack => "Title, Z to A"
+        .Album => "By album"
         .Back => if own { "Newest first" } else { "The other way round" }
     }
 }
 fn order_rows(s: State, own: bool) -> Vec<Choice> {
     let out: Vec<Choice> = []
     let now = if own { s.shelving.own } else { s.shelving.by }
-    for by in bitchord.order.ALL { out.push(Choice { glyph: if by == now { .Check } else { .Sort }, label: order_name(by, own), msg: .Arrange { to: .By { to: by, own } } }) }
+    for by in bitchord.order.ALL { if own || by != .Album { out.push(Choice { glyph: if by == now { .Check } else { .Sort }, label: order_name(by, own), msg: .Arrange { to: .By { to: by, own } } }) } }
     out
 }
 fn home_choices(s: State) -> Vec<Choice> {

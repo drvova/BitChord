@@ -3,8 +3,8 @@
 namespace bitchord.order
 
 @derive(Copy, Eq, Show)
-pub enum By { Usual, Title, TitleBack, Back }
-pub const ALL: [By; 4] = [.Usual, .Title, .TitleBack, .Back]
+pub enum By { Usual, Title, TitleBack, Back, Album }
+pub const ALL: [By; 5] = [.Usual, .Title, .TitleBack, .Back, .Album]
 
 /// Which of `titles` comes where: the places of those in `first`, in that order, and then of the others.
 pub fn places(titles: [str], by: By, first: [u64]) -> Vec<u64> {

@@ -198,7 +198,8 @@ commit `18f11629`.
 - Android TV, with the same APK and a remote: the arrows go to the nearest control, OK presses it, and Back leads to the
   tabs, to Home and out. The arrow keys do the same on a desktop, where `BITCHORD_TV=1` shows the television's layout.
 - On a desktop, the pages, the search and your playlists on the left, the player along the foot of the window, and the queue or the lyrics on the right.
-  A right click opens a menu at the pointer. Space plays and pauses; with Ctrl, or Command on a Mac: left and right for the song before and after, up and down
+  Songs stand in columns, and a click on Title, Artist or Album sorts your own by it. A right click on a song, an album or a playlist opens a menu at the
+  pointer. Space plays and pauses; with Ctrl, or Command on a Mac: left and right for the song before and after, up and down
   for the volume, F for the search, 1 to 4 for the pages and a comma for the settings. A window narrower than 900 points is laid out as a phone is.
 - Wear OS, with the Kotlin app's own watch app: the song, its cover and colours, play, skip, seek, like, shuffle, repeat, the
   queue with its covers, and the phone's volume on the crown. The app has to be open on the phone.

@@ -68,6 +68,10 @@ priv fn sought(query: str, tongue: str, of: str) -> (str, str) {
 }
 /// The song's own page, for a browser or the YouTube Music app.
 pub fn link(video: str) -> str { "$ORIGIN/watch?v=$video" }
+/// The same for a page: a playlist, an album or an artist. Empty for any other.
+pub fn page_link(browse: str) -> str {
+    if browse.starts_with("VL") { "$ORIGIN/playlist?list=${browse[2..browse.len()]}" } else if browse.starts_with("MPRE") { "$ORIGIN/browse/$browse" } else if browse.starts_with("UC") { "$ORIGIN/channel/$browse" } else { "" }
+}
 
 /// The client that is asked for the sound, and how it names itself.
 pub const PLAYER: str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"

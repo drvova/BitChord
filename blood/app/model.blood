@@ -176,6 +176,8 @@ pub enum Msg {
     /// Opens the menu of a song, of a row on an online page, or of the open playlist.
     Menu { song: u64, from: From }
     RowMenu { item: bitchord.catalog.Item, shelf: u64, at: u64 }
+    /// The address of a page, to pass on.
+    ThingLink { browse: str }
     ListMenu
     /// Shows another part of it, or puts it away.
     MenuPart { part: Part }
@@ -636,7 +638,8 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
         .HostOnly => if s.room.on() { bitchord.net.Line.say(bitchord.party.only_host(!s.room.party.host_only)) }
         .OpenList { at } => open_list(mut s, at)
         .Menu { song, from } => open_menu(mut s, .Some(song), from)
-        .RowMenu { item, shelf, at } => if song_of(mut s, item) is .Some(song) { open_menu(mut s, .Some(song), .Page { shelf, at }) }
+        .RowMenu { item, shelf, at } => if song_of(mut s, item) is .Some(song) { open_menu(mut s, .Some(song), .Page { shelf, at }) } else if !is_song(item) { open_thing(mut s, item) }
+        .ThingLink { browse } => { close_menu(mut s); let link = bitchord.catalog.page_link(browse); if !link.is_empty() { pass_on(mut s, link) } }
         .ListMenu => if s.has_menu() { open_menu(mut s, .None, .Library) }
         .MenuPart { part } => {
             s.menu.on = true
@@ -738,7 +741,7 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
         .SleepOff => { close_menu(mut s); set_sleep(mut s, .Off); s.say("Sleep timer is off") }
         .Pick { part } => { if part == .Home { ask_for_home(mut s) }; if part == .Sound { look_at_sound(mut s) }; let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from, text: if part == .Proxy { s.proxy.clone() } else { "" } }; fill_shape(mut s) }
         .Paint => { s.painting = false; tend_glide(mut s, bitchord.net.Line.now()); pass_story(mut s, bitchord.net.Line.now()); pass_verse(mut s, bitchord.net.Line.now()) }
-        .Start { item } => { if !is_song(item) { s.desk.starts = item.browse.clone() }; return update(mut s, .Follow { item }) }
+        .Start { item } => { if s.menu.part == .Thing { close_menu(mut s) }; if !is_song(item) { s.desk.starts = item.browse.clone() }; return update(mut s, .Follow { item }) }
         .Twist { start, by } => { if start { s.desk.held = s.loudness() }; return update(mut s, .Volume { to: std.f32.clamp(s.desk.held + by, 0.0, 1.0) }) }
         .Find => { s.open = false; s.sheet = false; if s.desk() { s.steer.want = side_search_id() } else { show(mut s, .Search) } }
         .Search { text } => {

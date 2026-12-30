@@ -103,7 +103,7 @@ priv fn place_with(s: State, mut v: ui.View<Msg>, key: str, label: str, under: s
         sign(mut v)
         v.col("words", ui.Box { gap: 1.0 }) { mut v =>
             one_line(mut v, "text", label, 14.0, if on { SEMIBOLD } else { MEDIUM }, white(s, if on { 1.0 } else { 0.78 }), SIDE - 24.0 - 20.0 - 36.0 - 12.0)
-            if !under.is_empty() { one_line(mut v, "under", under, 12.0, REGULAR, muted(s), SIDE - 24.0 - 20.0 - 36.0 - 12.0) }
+            if !under.is_empty() { one_line(mut v, "under", under, 12.0, REGULAR, if on { white(s, 0.72) } else { muted(s) }, SIDE - 24.0 - 20.0 - 36.0 - 12.0) }
         }
     }
 }

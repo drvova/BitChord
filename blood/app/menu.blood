@@ -31,7 +31,7 @@ priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
     v.stack("menu", ui.Box { h: .Fill, style: shade }) { mut v =>
         v.key(.Escape, ui.Mods {}, if s.menu.part == .Lists || s.menu.part == .Sure || ((s.menu.part == .Sleep || s.menu.part == .Tongue || s.menu.part == .Speed || s.menu.part == .Details || s.menu.part == .Sound || s.menu.part == .Words || s.menu.part == .Shift) && s.menu.song is .Some(_)) { .MenuPart { part: if s.menu.song is .Some(_) { .Song } else { .List } } } else { .Away { on: .Drawer } })
         arrows(mut v)
-        let each = menu_line(s)
+        let each = menu_line(s, rows.any(|c| !c.detail.is_empty()))
         // As much of it as fits, and the rest scrolls.
         let tall = std.num.min(rows.len().to_f32() * each, std.f32.floor((height - s.above - s.under - 130.0) / each) * each)
         let fits = tall >= rows.len().to_f32() * each
@@ -39,13 +39,13 @@ priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
             menu_head(s, mut v, width - 40.0)
             if rows.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: each }, align: .Center }) { mut v => words(mut v, "text", s.tr("Nothing here"), 16.0, REGULAR, muted(s)) } }
             v.scroll("rows", ui.Box { h: .Fixed { pt: tall } }) { mut v =>
-                for i in 0..rows.len() { menu_row(s, mut v, i, rows[i], width - 40.0) }
+                for i in 0..rows.len() { menu_row(s, mut v, i, rows[i], width - 40.0, each) }
             }
         }
     }
 }
 priv const ROW: f32 = 50.0
-priv fn menu_line(s: State) -> f32 { if s.desk() { 38.0 } else { ROW } }
+priv fn menu_line(s: State, two: bool) -> f32 { if !s.desk() { ROW } else if two { 46.0 } else { 38.0 } }
 
 /// The song, or the playlist, that the menu is about.
 priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
@@ -54,11 +54,14 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
         grabbed(s, mut v, .Drawer, high)
         let pictured = (s.menu.part == .Song || s.menu.part == .Details) && s.menu.song is .Some(_)
         if pictured { if s.menu.song is .Some(i) { art(s, mut v, if s.song() == .Some(i) { s.gallery.stage.thumb } else { s.thumb(i) }, 48.0, 8.0) } }
-        let room = width - if pictured { 62.0 } else { 0.0 }
+        let shown = s.menu.part == .Thing && !s.menu.thing.art.is_empty()
+        if shown { art(s, mut v, s.online.picture(s.menu.thing.art), 48.0, 8.0) }
+        let room = width - if pictured || shown { 62.0 } else { 0.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
             let (title, under) = match s.menu.part {
                 .Lists => ("Add to playlist", if s.menu.song is .Some(i) { s.songs[i].title.clone() } else { "" })
                 .Sure => ("Delete ${s.page().title}?", if s.local() is .Some(_) { "It is only on this device." } else if s.own_mix() is .Some(_) { "It goes from the server too, everywhere." } else { "It goes from YouTube Music too, everywhere." })
+                .Thing => (s.menu.thing.title.clone(), s.menu.thing.subtitle.clone())
                 .Sleep => ("Sleep timer", s.sleep_line())
                 .Sound => ("What you hear", "From the file to the output")
                 .Sources => ("Lyrics sources", "Asked from the top until one has the song")
@@ -88,7 +91,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .WhichWatch => ("Which one is yours?", "The address is under the code on the watch")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
             }
-            let named = s.menu.part == .Song || s.menu.part == .Details || s.menu.part == .List || s.menu.part == .Undownload
+            let named = s.menu.part == .Song || s.menu.part == .Details || s.menu.part == .List || s.menu.part == .Thing || s.menu.part == .Undownload
             one_line(mut v, "title", if named { title } else { s.tr(title) }, 17.0, SEMIBOLD, white(s, 1.0), room)
             if !under.is_empty() { one_line(mut v, "under", if named && s.menu.part != .Undownload || s.menu.part == .Lists { under } else { s.tr(under) }, 14.0, REGULAR, muted(s), room) }
         }
@@ -111,6 +114,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
         .Addon { what } => return addon_menu(s, what)
         .WhichWatch => return which_watch(s)
         .Details => return detail_rows(s)
+        .Thing => return thing_rows(s)
         .Sound => return sound_rows(s)
         .Sources => return source_rows(s)
         .Words => return wording_rows(s)
@@ -229,16 +233,16 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
     out
 }
 
-priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32) {
+priv fn menu_row(s: State, mut v: ui.View<Msg>, i: u64, c: Choice, width: f32, high: f32) {
     // What somebody else has written isn't one of ours to translate.
     let label = if c.plain { c.label.clone() } else { s.tr(c.label) }
     let detail = s.tr(c.detail)
     let style = v.style(edged(s, ui.Style { radius: 12.0, hover_bg: .Some(white(s, 0.06)), pressed_bg: .Some(white(s, if s.tv { 0.16 } else { 0.10 })) }))
-    v.row_ix(i, ui.Box { h: .Fixed { pt: menu_line(s) }, gap: 16.0, align: .Center, style, pad: sides(6.0, 0.0) }) { mut v =>
+    v.row_ix(i, ui.Box { h: .Fixed { pt: high }, gap: 16.0, align: .Center, style, pad: sides(6.0, 0.0) }) { mut v =>
         v.on_click(c.msg.clone())
         v.describe_label("$label $detail")
-        v.row("glyph", ui.Box { w: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, c.glyph, 0.92) }
-        let room = width - if c.raise is .Some(_) { 100.0 } else { 56.0 }
+        v.row("glyph", ui.Box { w: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v => if c.glyph == .Play { v.image_styled("icon", ui.Size { w: 28.0, h: 28.0 }, s.gallery.icon(.Play), v.style(ui.Style { opacity: seen_as(s, 0.92) })) } else { icon(s, mut v, c.glyph, 0.92) } }
+        let room = width - if c.raise is .Some(_) { 128.0 } else { 60.0 }
         v.col("text", ui.Box { gap: 1.0 }) { mut v =>
             one_line(mut v, "label", label, if s.desk() { 14.0 } else { 16.0 }, REGULAR, white(s, 1.0), room)
             if !detail.is_empty() { one_line(mut v, "detail", detail, 12.0, REGULAR, muted(s), room) }

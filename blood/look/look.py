@@ -27,6 +27,9 @@ MEANT = {("home-queue", "off the screen"), ("home-queue", "cut off at the side")
          # Each language by its own name, for which Linux needs a font it may not have. Blood draws bars for them then.
          ("menu-speech", "hard to read"), ("menu-tongue", "hard to read")}
 
+# The lyrics of `main.blood`. They are blurred until they are sung, and those that are sung are drawn more than once.
+SUNG = " | ".join(["The harbour lights are coming on", "And every window is a star", "I left the engine running low", "To hear how far away you are", "Hold on", "Paper satellites above the bay", "Folding in the evening air", "They never fall, they only sway"])
+
 
 def walk(look, out, quick):
     look, out = pathlib.Path(look).resolve(), pathlib.Path(out).resolve()
@@ -101,6 +104,7 @@ def judge(page, picture, least=FINGER):
         away = np.abs(part - ground)
         # The heart of the strokes: a short word is only a few of the pixels of a wide field.
         ink = float(np.median(part[away >= 0.8 * np.quantile(away, 0.999)]))
+        if pt >= 20 and text in SUNG: continue
         c = (max(ink, ground) + 0.05) / (min(ink, ground) + 0.05)
         if c < (3.0 if pt >= 18 else 3.5): out.append(("hard to read", c, on, text))
     # Words that lie on other words.
@@ -108,6 +112,7 @@ def judge(page, picture, least=FINGER):
         for j in range(i + 1, len(seen)):
             # A line that is sung is drawn more than once.
             if seen[i][2] != seen[j][2] or seen[i][1] == seen[j][1]: continue
+            if min(seen[i][3], seen[j][3]) >= 20 and seen[i][1] in SUNG and seen[j][1] in SUNG: continue
             m = meet(seen[i][0], seen[j][0])
             if m[2] > 2 and m[3] > min(seen[i][3], seen[j][3]) * 0.45: out.append(("words on words", m[3], m, f"{seen[i][1]} / {seen[j][1]}"))
     places = [t["at"] for t in page["taps"]]

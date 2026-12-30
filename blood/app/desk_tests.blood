@@ -236,3 +236,43 @@ test "app: the knob turns as far as the pointer goes, never by a click, and the 
         }
     }
 }
+
+test "app: a list on a computer has columns with heads that sort, and a right click on a playlist pins it" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-desk")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        note(dir, "ms", "1000")
+        provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
+            assert bitchord.app.parted("Kite Season • Overpass • 3:21") == ("Kite Season", "Overpass", "3:21")
+            assert bitchord.app.parted("Kite Season") == ("Kite Season", "", "") && bitchord.app.parted("A • B: C") == ("A", "B: C", "")
+            let p = seated(1440.0)
+            p.state.songs[3].album = "zebra"
+            p.state.songs[5].album = "Apple"
+            p.state.shown = []
+            for i in 0..30u64 { p.state.shown.push(i) }
+            let scene = ui.Scene.open<bitchord.app.Msg>(1024, 1440.0, 900.0)
+            scene.prefer(.Instant)
+            shows(mut p, mut scene)
+            let heads = at(["page", "column", "list", "columns"])
+            clicks(mut p, mut scene, dir, heads.child("Album"))
+            assert p.state.shown[0] == 5 && p.state.shown[1] == 3 && p.state.shown.len() == 30
+            clicks(mut p, mut scene, dir, heads.child("Title"))
+            assert p.state.shelving.own == .Title
+            clicks(mut p, mut scene, dir, heads.child("Title"))
+            assert p.state.shelving.own == .TitleBack
+            // The heads stand over what they name.
+            let row = at(["page", "column", "list"]).index(p.state.shown[0]).child("text")
+            assert std.f32.abs(rect(scene, row.child("artist cell")).x - rect(scene, heads.child("Artist")).x) < 0.6
+            let one = bitchord.catalog.Item { title: "Mix", browse: "VLPLx" }
+            send(mut p.state, .RowMenu { item: one.clone(), shelf: 0, at: 0 })
+            assert p.state.menu.on && p.state.menu.part == .Thing
+            shows(mut p, mut scene)
+            send(mut p.state, .Arrange { to: .PinThis { item: one.clone() } })
+            assert p.state.pinned("VLPLx") && !p.state.menu.on
+            send(mut p.state, .Arrange { to: .PinThis { item: one } })
+            assert !p.state.pinned("VLPLx")
+            assert bitchord.catalog.page_link("VLPLx") == "https://music.youtube.com/playlist?list=PLx" && bitchord.catalog.page_link("FEmusic").is_empty()
+        }
+    }
+}

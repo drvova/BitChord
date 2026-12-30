@@ -19,6 +19,10 @@ a = knob[..., 3]
 knob = np.stack([np.where(a > 0, knob[..., :3].mean(2), 0), a], 2)
 glass = got("glass", 256, 32)[..., :3].mean(2)
 glass = np.clip(glass / max(glass.max(), 1e-3) * 0.34, 0, 1)
+# The light is out before the round corners, brightest a third of the way along.
+along = np.linspace(0, 1, 256)
+ease = lambda k: (lambda k: k * k * (3 - 2 * k))(np.clip(k, 0, 1))
+glass *= ease((along - 0.05) / 0.3) * ease((0.95 - along) / 0.6)
 glass[glass < 0.012] = 0
 
 (app / "metal_art.blood").write_text("/// Written by `look/metal/metal.sh`: do not edit.\nnamespace bitchord.app\n" + "".join(f'priv const METAL_{n}: str = "{hexed(x)}"\n' for n, x in (("DISH", dish), ("KNOB", knob), ("GLASS", glass))))

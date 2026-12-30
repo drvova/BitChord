@@ -896,9 +896,15 @@ Kaldır
 Dinledikleriniz bu cihazda kalır
 Hâlâ kullanılıyorsa geri gelir
 Kulaklık kaydedilemiyor
+Eğrin artık hedefi izliyor
 AutoEq listesine ulaşılamıyor
 Bu kulaklık alınamıyor
 {} için ayarlı
+Kulaklığınızı seçin
+Hedef
+Eşitle
+Kesikli çizgi kulaklığının ihtiyacı olan şeydir. Bu zaten eklendi, yani kendi eğrin yalnızca zevk meselesi.
+Kesikli çizgi kulaklığının ihtiyacı olan şeydir. Eğrini ona elle ya da “Eşitle” ile yaklaştır.
 Kulaklığınız
 AutoEq listesine bakılıyor…
 Düzeltmesi alınıyor…
@@ -911,7 +917,6 @@ Markayı ve modeli ya da bir kısmını yazın. Düzeltmeler, yaklaşık 6.000 k
 HD 600 ya da AirPods Pro gibi
 Ara
 KULAKLIK
-Kulaklığınızı seçin
 Bunu unut
 Kulaklığınızın sese yaptığını dengeler. Ekolayzır açıkken de kapalıyken de çalışır.
 Ölçüm: {}, düzeltme: AutoEq. Yer açmak için ses biraz daha kısıktır. Hoparlör ve başka kulaklıklar için kapatın: uygulama hangisinin takılı olduğunu bilmez.

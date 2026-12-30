@@ -896,9 +896,15 @@ Remover
 Sua escuta fica neste dispositivo
 Se ainda estiver em uso, ele volta
 Não foi possível gravar os fones
+Sua curva agora segue o alvo
 Sem acesso à lista do AutoEq
 Não foi possível obter esses fones
 Ajustado para {}
+Escolha seus fones
+Alvo
+Igualar
+A linha tracejada é o que seus fones precisam. Isso já está aplicado, então sua curva é só questão de gosto.
+A linha tracejada é o que seus fones precisam. Leve sua curva até ela à mão ou com “Igualar”.
 Seus fones
 Consultando a lista do AutoEq…
 Obtendo a correção deles…
@@ -911,7 +917,6 @@ Digite a marca e o modelo, ou parte deles. As correções vêm do AutoEq, um pro
 Como HD 600 ou AirPods Pro
 Procurar
 FONES DE OUVIDO
-Escolha seus fones
 Esquecer
 Compensa o que seus fones fazem com o som. Funciona com o equalizador ligado ou desligado.
 Medido por {}, corrigido pelo AutoEq. O som fica um pouco mais baixo, para abrir espaço. Desligue para alto-falantes e outros fones: o app não sabe quais estão conectados.

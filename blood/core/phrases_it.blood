@@ -896,9 +896,15 @@ Rimuovilo
 I tuoi ascolti restano su questo dispositivo
 Se è ancora in uso, ricompare
 Impossibile salvare le cuffie
+La tua curva ora segue l’obiettivo
 L'elenco di AutoEq non è raggiungibile
 Impossibile scaricare i dati di queste cuffie
 Regolato per {}
+Scegli le tue cuffie
+Obiettivo
+Allinea
+La linea tratteggiata è ciò che serve alle tue cuffie. È già aggiunto, quindi la tua curva è solo questione di gusto.
+La linea tratteggiata è ciò che serve alle tue cuffie. Portaci la curva a mano o con «Allinea».
 Le tue cuffie
 Controllo dell'elenco di AutoEq…
 Recupero della correzione…
@@ -911,7 +917,6 @@ Scrivi la marca e il modello, o una parte. Le correzioni vengono da AutoEq, un p
 Come HD 600 o AirPods Pro
 Cercale
 CUFFIE
-Scegli le tue cuffie
 Dimenticale
 Compensa l'effetto delle tue cuffie sul suono. Funziona con l'equalizzatore attivo o spento.
 Misurate da {}, corrette da AutoEq. Il volume è un po' più basso, per lasciare margine. Disattivalo con altoparlanti e altre cuffie: l'app non sa quali sono collegate.

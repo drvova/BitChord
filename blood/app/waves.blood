@@ -1,0 +1,71 @@
+/// What is heard now, by pitch, behind the curve of the equalizer: one sees what a filter takes hold of.
+namespace bitchord.app
+
+priv const WAVES: u64 = 48
+priv const WAVES_MS: i64 = 40
+/// From nothing to seen up to the top, in decibels.
+priv const FAINT: f32 = -62.0
+priv const LOUDEST: f32 = -8.0
+/// How far one falls until the next look. They rise at once.
+priv const FALLS: f32 = 0.05
+
+struct Waves {
+    on: bool = false
+    /// Each from 0 to 1, or none of them.
+    pub bars: Vec<f32> = []
+}
+
+/// How high a band stands.
+fn wave_high(db: f32) -> f32 { std.f32.clamp((db - FAINT) / (LOUDEST - FAINT), 0.0, 1.0) }
+fn Waves.hear(mut w: Waves, now: Vec<f32>) {
+    let next: Vec<f32> = []
+    for i in 0..WAVES {
+        let had = if i < w.bars.len() { w.bars[i] } else { 0.0 }
+        let new = if i < now.len() { wave_high(now[i]) } else { 0.0 }
+        next.push(std.f32.max(new, std.f32.max(had - FALLS, 0.0)))
+    }
+    w.bars = next
+}
+
+/// In how many milliseconds to look again, 0 for not at all. Who wants nothing to move doesn't get them.
+fn tend_waves(mut s: State) -> i64 needs { bitchord.audio.Player } {
+    let now: Vec<f32> = Vec.filled(WAVES, -200.0f32)
+    if s.tab != .Equalizer || s.open || s.sway.calm {
+        if s.waves.on { s.waves = Waves {}; let _ = bitchord.audio.Player.bands(false, mut now) }
+        return 0
+    }
+    let some = bitchord.audio.Player.bands(true, mut now)
+    // The first time it only begins to listen. While nothing comes the ticks of the player look often enough.
+    let first = !s.waves.on
+    s.waves.on = true
+    s.waves.hear(if some { now } else { [] })
+    if some || first || s.waves.bars.any(|x| x > 0.0) { WAVES_MS } else { 0 }
+}
+
+/// They stand on the lower edge of the graph.
+priv fn waves(s: State, mut v: ui.View<Msg>, width: f32) {
+    let n = s.waves.bars.len()
+    if n == 0 { return }
+    let each = (width - 2.0 * EDGE) / n.to_f32()
+    let floor = OVER + tall_of(s)
+    let ink = dim_ink(if s.eq_on { 0.09 } else { 0.06 })
+    v.canvas_static("waves", ui.Size { w: width, h: glass_of(s) }) { mut c =>
+        for i in 0..n {
+            let high = s.waves.bars[i] * tall_of(s) * 0.92
+            if high < 1.0 { continue }
+            let x = EDGE + each * (i.to_f32() + 0.5)
+            c.line(ui.canvas.Pt.new(x, floor), ui.canvas.Pt.new(x, floor - high), ui.canvas.StrokeStyle { width: each * 0.62, ink })
+        }
+    }
+}
+
+test "app: what is heard rises at once and falls slowly" {
+    let w = Waves {}
+    let loud: Vec<f32> = Vec.filled(WAVES, -8.0f32)
+    w.hear(loud)
+    assert w.bars.len() == WAVES && w.bars[0] == 1.0
+    w.hear([])
+    assert w.bars[5] > 0.9 && w.bars[5] < 1.0
+    for _ in 0..30 { w.hear([]) }
+    assert !w.bars.any(|x| x > 0.0) && wave_high(-90.0) == 0.0
+}

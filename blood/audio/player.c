@@ -202,6 +202,8 @@ static void hand_over(void) {
     sing_choose();
 }
 
+#include "bands.h"
+
 static void render_chunk(float *out, uint32_t n) {
     uint64_t from = g.deck[g.live].at;
     uint32_t got = deck_read(g.live, out, n);
@@ -324,6 +326,7 @@ static void equalise(float *out, uint32_t n) {
         float l = out[i * 2] * g.preamp * g.fit, r = out[i * 2 + 1] * g.preamp * g.fit;
         float peak = fmaxf(fabsf(l), fabsf(r)), wanted = peak > ceiling ? ceiling / peak : 1.0f;
         g.reduction = wanted < g.reduction ? wanted : g.reduction + (wanted - g.reduction) * release;
+        if (pitches.on) pitches_put((l + r) * 0.5f * g.reduction);
         // The volume glides, over some 10 ms, so that moving it does not crackle.
         g.heard += (g.volume - g.heard) * 0.002f;
         for (int c = 0; c < 2; c++) g.sided[c] += (g.side[c] - g.sided[c]) * 0.002f;

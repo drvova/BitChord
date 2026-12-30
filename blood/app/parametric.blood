@@ -16,8 +16,9 @@ struct Shaper {
     /// Where the point that a finger holds was when it took it, across and up. None when it holds none.
     held: Option<(f32, f32)> = .None
     turned: f32 = 0.0
-    /// What there was before it was all started over, to have it back.
-    before: Option<bitchord.parametric.Shape> = .None
+    /// What there was before all of it was put aside at once, to have it back: that, what took its place, and whether the
+    /// headphones were tuned beside it.
+    before: Option<(bitchord.parametric.Shape, bitchord.parametric.Shape, bool)> = .None
     /// One's own curves, by name.
     saved: Vec<(str, bitchord.parametric.Shape)> = []
     /// Files with filters in the music folder.
@@ -63,8 +64,14 @@ priv const MOST_SAVED: u64 = 50
 
 fn Shaper.band(x: Shaper) -> Option<bitchord.parametric.Band> { if x.at < x.now.bands.len() { .Some(x.now.bands[x.at]) } else { .None } }
 
-/// Whether starting over is what was just done.
-fn Shaper.undoes(x: Shaper) -> bool { x.before is .Some(_) && x.now == Shaper {}.now }
+/// Whether it is still as it was when all of it was put aside.
+fn Shaper.undoes(x: Shaper) -> bool { if x.before is .Some(b) { x.now == b.1 } else { false } }
+fn Shaper.swap(mut x: Shaper, made: bitchord.parametric.Shape, tuned: bool) {
+    let was = x.now.clone()
+    x.before = .Some((was, made.clone(), tuned))
+    x.now = made.clone()
+    x.at = 0
+}
 
 /// The curve in use, and then each kept one after a line with its name.
 fn Shaper.text(x: Shaper) -> str {
@@ -189,9 +196,15 @@ fn shape_act(mut s: State, to: ShapeAct) needs { bitchord.audio.Player, bitchord
             s.shaper.at = if at > 0 { at - 1 } else { 0 }
         }
         .Again => {
-            let was = s.shaper.now.clone()
-            if s.shaper.undoes() { let back = s.shaper.before.clone(); s.shaper.now = back ?? was; s.shaper.before = .None } else { s.shaper.before = .Some(was); s.shaper.now = Shaper {}.now }
-            s.shaper.at = 0
+            if s.shaper.undoes() {
+                let had = s.shaper.before.clone()
+                if had is .Some(b) {
+                    s.shaper.now = b.0.clone()
+                    if b.2 && !s.tuned.on && !s.tuned.name.is_empty() { s.tuned.on = true; keep_tuned(mut s) }
+                }
+                s.shaper.before = .None
+                s.shaper.at = 0
+            } else { let on = s.tuned.on; s.shaper.swap(Shaper {}.now, on) }
         }
         .Auto { on } => { let now = s.shaper.now.preamp(RATE_SHAPED); s.shaper.now.preamp_db = if on { .None } else { .Some(std.f32.round(now * 10.0) / 10.0) } }
         .Preamp { to } => s.shaper.now.preamp_db = .Some(std.f32.clamp(std.f32.round(to * 10.0) / 10.0, -PRE_DB, 0.0))
@@ -305,6 +318,7 @@ priv fn shape_part(s: State, mut v: ui.View<Msg>, inner: f32, card: ui.Style) {
     let inset = sides(GUTTER, 0.0)
     if x.now.bands.len() == 0 { footer(s, mut v, "graph footer", "There is no filter yet. Add one with the plus.") }
     else if !s.tv { footer(s, mut v, "graph footer", "Drag a point: sideways for the frequency, up or down for the gain. The grips beside it make it wider or narrower.") }
+    if s.tuned.target && !s.tuned.name.is_empty() { footer(s, mut v, "target footer", target_said(s)) }
     presets_part(s, mut v, inner)
     if x.band() is .Some(b) { shape_band(s, mut v, inner, card, b) }
 
@@ -515,6 +529,7 @@ priv fn shape_graph(s: State, mut v: ui.View<Msg>, width: f32) {
         let each: Vec<(bool, Vec<f32>)> = []
         for i in 0..n { let b = x.now.bands[i]; if b.heard() { each.push((i == x.at, bitchord.parametric.Shape { bands: [b] }.response(places(), RATE_SHAPED))) } }
         drawn_curve(s, mut v, width, x.now.response(places(), RATE_SHAPED), SHAPE_DB, marks, each)
+        target_line(mut v, ui.Size { w: width, h: glass_of(s) }, s.tuned.wants(), SHAPE_DB)
         if !s.tv { if x.band() is .Some(b) {
             let (px, py) = where_is(b, wide, tall)
             let q = std.f32.clamp(q_place(b.q), 0.0, 1.0)

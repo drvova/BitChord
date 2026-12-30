@@ -452,6 +452,17 @@ test "player: plays, seeks, equalises, crossfades and ends" {
         let _ = heard(1000.0, 0.1)
         assert std.f64.abs(heard(1000.0, 0.5) - loud) < 0.03
 
+        // A tone of 1000 Hz is in the band that has it, the 14th of 24, whatever the volume, and hardly anywhere else.
+        let bands: Vec<f32> = Vec.filled(24, -200.0f32)
+        assert !bitchord.audio.Player.bands(true, mut bands)
+        bitchord.audio.Player.volume(0.2)
+        let _ = heard(1000.0, 0.3)
+        assert bitchord.audio.Player.bands(true, mut bands)
+        for i in 0..24u64 { if i != 13 { assert bands[i] < bands[13] - 20.0 } }
+        assert bands[13] > -20.0 && bands[13] < 0.5
+        bitchord.audio.Player.volume(1.0)
+        assert !bitchord.audio.Player.bands(false, mut bands)
+
         // Anything else is turned down.
         let junk = bitchord.audio.Player.stream(5000)
         assert bitchord.audio.Player.fill(junk, 0, std.Vec.filled<u8>(5000, 7))

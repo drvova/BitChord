@@ -896,9 +896,15 @@ Remove it
 Your listening stays on this device
 If it is still in use, it comes back
 Can't write down the headphones
+Your curve now follows the target
 Can't reach AutoEq's list
 Can't fetch these headphones
 Tuned for {}
+Choose your headphones
+Target
+Match it
+The dashed line is what your headphones need. That is added already, so your own curve is only for taste.
+The dashed line is what your headphones need. Bring your curve to it by hand, or with Match it.
 Your headphones
 Looking at AutoEq's list…
 Fetching their correction…
@@ -911,7 +917,6 @@ Type the maker and the model, or a part of it. The corrections come from AutoEq,
 Like HD 600 or AirPods Pro
 Look for them
 HEADPHONES
-Choose your headphones
 Forget them
 Evens out what your headphones do to the sound. It works with the equalizer on or off.
 Measured by {}, corrected by AutoEq. It is a little quieter, to make room. Turn it off for speakers and other headphones: the app doesn't know which are in.

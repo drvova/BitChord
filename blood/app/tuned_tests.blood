@@ -56,6 +56,24 @@ test "app: the sound is tuned for headphones that are looked for by name" {
             let t = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
             send(mut t, .Open)
             assert t.tuned.on && t.tuned.name == "Sennheiser HD 600" && t.tuned.now().preamp_db == -6.0
+            // What they need is in the graph, and the filters can be brought to it: then they do it alone. One tap takes that back.
+            assert t.tuned.wants().len() > 0
+            let mine = t.shaper.now.clone()
+            send(mut t, .Tune { to: .Match })
+            assert !t.tuned.on && t.shaper.now.bands.len() == 1 && t.shaper.now.bands[0].gain_db == 6.0 && t.shaper.undoes()
+            let most: f32 = 0.0
+            let does = t.shaper.now.response(bitchord.app.places(), 48000.0)
+            let wants = t.tuned.wants()
+            for i in 0..wants.len() { most = std.f32.max(most, std.f32.abs(does[i] - wants[i])) }
+            assert most < 0.5
+            send(mut t, .Shape { to: .Again })
+            assert t.tuned.on && t.shaper.now == mine && !t.shaper.undoes()
+            send(mut t, .Tune { to: .Target })
+            assert t.tuned.wants().len() == 0 && read_text(at, "kept/headphones").starts_with("1-\n")
+            let u = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut u, .Open)
+            assert u.tuned.on && !u.tuned.target
+            send(mut t, .Tune { to: .Target })
             send(mut t, .Tune { to: .Flip })
             assert !t.tuned.on && t.tuned.now().filters.len() == 0 && read_text(at, "kept/headphones").starts_with("0\nSennheiser HD 600\noratory1990\nPreamp")
             send(mut t, .Tune { to: .Drop })

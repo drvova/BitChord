@@ -896,9 +896,15 @@ Le retirer
 Votre écoute reste sur cet appareil
 S'il sert encore, il réapparaît
 Impossible d'enregistrer le casque
+Ta courbe suit maintenant la cible
 La liste d'AutoEq est injoignable
 Impossible de récupérer ce casque
 Ajusté pour {}
+Choisissez votre casque
+Cible
+Aligner
+La ligne en pointillés est ce qu’il faut à ton casque. C’est déjà ajouté, ta courbe n’est donc qu’une affaire de goût.
+La ligne en pointillés est ce qu’il faut à ton casque. Amènes-y ta courbe à la main ou avec « Aligner ».
 Votre casque
 Consultation de la liste d'AutoEq…
 Récupération de sa correction…
@@ -911,7 +917,6 @@ Saisissez la marque et le modèle, ou une partie. Les corrections viennent d'Aut
 Par exemple HD 600 ou AirPods Pro
 Les chercher
 CASQUES
-Choisissez votre casque
 Oublier ce casque
 Compense l'effet de votre casque sur le son. Fonctionne avec ou sans l'égaliseur.
 Mesuré par {}, corrigé par AutoEq. Le son est un peu moins fort, pour garder de la marge. Désactivez-le pour des enceintes ou un autre casque : l'app ne sait pas ce qui est branché.

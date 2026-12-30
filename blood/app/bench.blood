@@ -22,7 +22,7 @@ priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
         let look = ui.Style { opacity: if s.eq_on { 1.0 } else { 0.45 }, ..card }
         v.col("device", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(ui.Style { radius: 22.0, ..look }), pad: sides(RIM, RIM) }) { mut v =>
             let wide = inner - 2.0 * RIM
-            if s.tone.own { shape_graph(s, mut v, wide); shape_set(s, mut v, wide) } else {
+            if s.tone.own { shape_graph(s, mut v, wide); target_keys(s, mut v, wide); shape_set(s, mut v, wide) } else {
                 glass(s, mut v, wide) { mut v => curve(s, mut v, wide) }
                 tone_pad(s, mut v, wide)
             }
@@ -90,7 +90,7 @@ priv fn curve(s: State, mut v: ui.View<Msg>, width: f32) {
         })
     }
 }
-priv fn places() -> Vec<f32> { let at: Vec<f32> = []; for i in 0..SPANS + 1 { at.push(bitchord.parametric.hertz(i.to_f32() / SPANS.to_f32())) }; at }
+fn places() -> Vec<f32> { let at: Vec<f32> = []; for i in 0..SPANS + 1 { at.push(bitchord.parametric.hertz(i.to_f32() / SPANS.to_f32())) }; at }
 
 /// A point of the curve, with more room round it for a finger than is seen. The page still scrolls beside it.
 priv fn point(s: State, mut v: ui.View<Msg>, i: u64, label: str, number: str, x: f32, y: f32, wide: f32, chosen: bool, on: bool, move tap: Msg, drag: |ui.DragEvent| -> Option<Msg>) {
@@ -150,6 +150,7 @@ priv fn drawn_curve(s: State, mut v: ui.View<Msg>, width: f32, does: Vec<f32>, m
         } }
         for m in marks { let x = EDGE + wide * m.0; c.line(ui.canvas.Pt.new(x, OVER), ui.canvas.Pt.new(x, OVER + tall), ui.canvas.StrokeStyle { width: 1.0, ink: dim_ink(0.07) }) }
     }
+    waves(s, mut v, width)
     let on = s.eq_on
     let (full, soft, faint) = if on { (glow_ink(1.0), glow_ink(0.08), glow_ink(if each.len() > 0 { 0.2 } else { 0.34 })) } else { (dim_ink(0.5), dim_ink(0.03), dim_ink(0.10)) }
     for k in 0..each.len() { one_curve(mut v, k, size, each[k].1, most, each[k].0, on) }

@@ -896,9 +896,15 @@ Ta bort den
 Ditt lyssnande stannar på enheten
 Om den fortfarande används kommer den tillbaka
 Kan inte spara hörlurarna
+Din kurva följer nu målet
 Når inte AutoEqs lista
 Kan inte hämta de här hörlurarna
 Anpassat för {}
+Välj dina hörlurar
+Mål
+Matcha
+Den streckade linjen är vad dina hörlurar behöver. Det är redan tillagt, så din egen kurva är bara en smaksak.
+Den streckade linjen är vad dina hörlurar behöver. För din kurva dit för hand, eller med ”Matcha”.
 Dina hörlurar
 Tittar i AutoEqs lista…
 Hämtar deras korrigering…
@@ -911,7 +917,6 @@ Skriv tillverkare och modell, eller en del av det. Korrigeringarna kommer från 
 Till exempel HD 600 eller AirPods Pro
 Leta efter dem
 HÖRLURAR
-Välj dina hörlurar
 Glöm dem
 Jämnar ut det hörlurarna gör med ljudet. Fungerar med equalizern på eller av.
 Mätt av {}, korrigerat av AutoEq. Det blir lite tystare för att ge utrymme. Stäng av för högtalare och andra hörlurar: appen vet inte vilka som är anslutna.

@@ -878,7 +878,8 @@ test "app: a remote reaches everything, sets a filter, and Back leads to Home" {
         press(mut p, mut scene, .Enter)
         press(mut p, mut scene, .Down)
         press(mut p, mut scene, .Down)
-        // The filters, and under them what the chosen one has.
+        press(mut p, mut scene, .Down)
+        // First whose headphones it is for, then the filters, and under them what the chosen one has.
         press(mut p, mut scene, .Right)
         press(mut p, mut scene, .Enter)
         assert p.state.shaper.at >= 1

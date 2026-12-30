@@ -3,8 +3,10 @@
 namespace bitchord.app
 
 struct Tuned {
-    // Kept in the file "headphones": 0 or 1, the name, who measured them, and the filters as they came.
+    // Kept in the file "headphones": 0 or 1 and a - where the target is not to be seen, the name, who measured them, and the filters as they came.
     on: bool = false
+    /// What they need is drawn into the graph.
+    pub target: bool = true
     name: str = ""
     by: str = ""
     text: str = ""
@@ -24,7 +26,7 @@ struct Tuned {
 @derive(Copy, Eq, Show)
 pub enum TunePage { Look, Found }
 @derive(Copy, Eq, Show)
-pub enum TuneAct { Open, Find, Take { at: u64 }, Flip, Drop }
+pub enum TuneAct { Open, Find, Take { at: u64 }, Flip, Drop, Target, Match }
 priv const MOST_FOUND: u64 = 60
 
 fn Tuned.busy(t: Tuned) -> bool { t.request != 0 || t.asked || t.pick is .Some(_) }
@@ -37,12 +39,12 @@ fn read_tuned(mut s: State) needs { std.sys.Fs } {
     if x.len() < 4 { return }
     let text = std.text.join(x[3..x.len()].to_vec(), "\n")
     let .Some(does) = bitchord.tuning.read(text) else { return }
-    s.tuned = Tuned { on: x[0] == "1", name: x[1].clone(), by: x[2].clone(), text, does }
+    s.tuned = Tuned { on: x[0].starts_with("1"), target: !x[0].ends_with("-"), name: x[1].clone(), by: x[2].clone(), text, does }
 }
 priv fn keep_tuned(mut s: State) needs { std.sys.Fs } {
     let t = s.tuned
     if t.name.is_empty() { remove(beside(s, "headphones")); return }
-    if !write_private(beside(s, "headphones"), "${bit(t.on)}\n${t.name}\n${t.by}\n${t.text}") { s.say("Can't write down the headphones") }
+    if !write_private(beside(s, "headphones"), "${bit(t.on)}${if t.target { "" } else { "-" }}\n${t.name}\n${t.by}\n${t.text}") { s.say("Can't write down the headphones") }
 }
 
 fn tune_act(mut s: State, to: TuneAct) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
@@ -63,6 +65,19 @@ fn tune_act(mut s: State, to: TuneAct) needs { bitchord.audio.Player, bitchord.n
             s.tuned.pick = .Some(at)
         }
         .Flip => if !s.tuned.name.is_empty() { s.tuned.on = !s.tuned.on; keep_tuned(mut s); equalise(s) }
+        .Target => { s.tuned.target = !s.tuned.target; keep_tuned(mut s) }
+        // The filters do it from here on, so it isn't done beside them once more.
+        .Match => if !s.tuned.name.is_empty() {
+            let made = bitchord.parametric.Shape {}
+            for f in s.tuned.does.filters { made.bands.push(bitchord.parametric.Band { kind: match f.kind { .LowShelf => .LowShelf, .HighShelf => .HighShelf, _ => .Bell }, hz: f.hz, gain_db: f.gain_db, q: f.q }) }
+            s.shaper.swap(made, s.tuned.on)
+            s.tuned.on = false
+            s.tuned.target = true
+            keep_tuned(mut s)
+            equalise(s)
+            keep_shaper(mut s)
+            s.say("Your curve now follows the target")
+        }
         .Drop => { s.tuned.on = false; s.tuned.name = ""; s.tuned.does = bitchord.tuning.Tuning {}; keep_tuned(mut s); equalise(s); close_menu(mut s) }
     }
 }
@@ -99,7 +114,72 @@ fn tend_tuned(mut s: State) needs { bitchord.audio.Player, bitchord.net.Net, std
 }
 priv fn find_tuned(mut s: State) { s.tuned.found = bitchord.tuning.find(s.tuned.all, s.tuned.query, MOST_FOUND); s.tuned.asked = false }
 
+/// What they need at each place of the graph, if that is to be seen.
+fn Tuned.wants(t: Tuned) -> Vec<f32> {
+    let out: Vec<f32> = []
+    if !t.target || t.name.is_empty() { return out }
+    for hz in places() { out.push(t.does.gain_at(hz)) }
+    out
+}
+
 // What is seen of it.
+
+/// The target in the graph, in dashes that are as long on a slope as where it is level.
+priv fn target_line(mut v: ui.View<Msg>, size: ui.Size, does: Vec<f32>, most: f32) {
+    if does.len() < 2 { return }
+    let wide = size.w - 2.0 * EDGE
+    let tall = size.h - OVER - BELOW
+    let mid = OVER + tall / 2.0
+    let n = does.len() - 1
+    v.canvas_static("target", size) { mut c =>
+        let gone: f32 = 0.0
+        for i in 0..n {
+            let (x0, x1) = (EDGE + wide * i.to_f32() / n.to_f32(), EDGE + wide * (i + 1).to_f32() / n.to_f32())
+            let (y0, y1) = (mid - std.f32.clamp(does[i] / most, -1.0, 1.0) * tall / 2.0, mid - std.f32.clamp(does[i + 1] / most, -1.0, 1.0) * tall / 2.0)
+            let long = std.f32.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0))
+            let at: f32 = 0.0
+            while at < long - 0.01 {
+                let on = gone < DASH
+                let step = std.f32.min((if on { DASH } else { DASH + GAP }) - gone, long - at)
+                if on { c.line(ui.canvas.Pt.new(x0 + (x1 - x0) * at / long, y0 + (y1 - y0) * at / long), ui.canvas.Pt.new(x0 + (x1 - x0) * (at + step) / long, y0 + (y1 - y0) * (at + step) / long), ui.canvas.StrokeStyle { width: 2.5, ink: dim_ink(0.92) }) }
+                at += step
+                gone += step
+                if gone >= DASH + GAP - 0.001 { gone = 0.0 }
+            }
+        }
+    }
+}
+priv const DASH: f32 = 8.0
+priv const GAP: f32 = 5.0
+
+/// Under the screen: whether the target is seen, which is also how one knows its line, and the curve brought to it.
+priv fn target_keys(s: State, mut v: ui.View<Msg>, wide: f32) {
+    v.col("target keys", ui.Box { pad: ui.Insets { left: 0.0, top: 8.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        if s.tuned.name.is_empty() {
+            lone(s, mut v, "which", "Choose your headphones", Key { w: wide, h: 46.0, dished: false }, .Tune { to: .Open }) { mut v, k => written(s, mut v, k, s.tr("Choose your headphones"), 14.0, .Some(.Headphones)) }
+        } else {
+            block(s, mut v, "row", wide, 46.0) { mut v, whole =>
+                let k = Key { w: whole / 2.0, h: 46.0, place: -1.0, dished: false, lit: if s.tuned.target { 1.0 } else { 0.0 }, on: .Some(s.tuned.target) }
+                block_key(s, mut v, "seen", "Target", k, .Tune { to: .Target }) { mut v => dashed_name(s, mut v, k) }
+                let m = Key { w: whole / 2.0, h: 46.0, place: 1.0, dished: false }
+                let undo = s.shaper.undoes() && s.shaper.now.bands.len() > 0 && s.shaper.now.bands.len() == s.tuned.does.filters.len()
+                block_key(s, mut v, "match", if undo { "Undo" } else { "Match it" }, m, if undo { .Shape { to: .Again } } else { .Tune { to: .Match } }) { mut v => written(s, mut v, m, s.tr(if undo { "Undo" } else { "Match it" }), 14.0, .None) }
+            }
+        }
+    }
+}
+priv fn dashed_name(s: State, mut v: ui.View<Msg>, k: Key) {
+    let f = face_of(s, k)
+    let ink = key_ink(s, k, if s.tuned.target { 1.0 } else { 0.78 })
+    v.row("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 9.0, align: .Center, justify: .Center }) { mut v =>
+        v.canvas_static("dashes", ui.Size { w: 28.0, h: 12.0 }) { mut c => for x in [0.0f32, 10.5, 21.0] { c.line(ui.canvas.Pt.new(x, 6.0), ui.canvas.Pt.new(x + 7.0, 6.0), ui.canvas.StrokeStyle { width: 2.5, ink }) } }
+        one_line(mut v, "text", s.tr("Target"), 14.0, SEMIBOLD, ink, f.w - 52.0)
+    }
+}
+/// What the dashes are.
+fn target_said(s: State) -> str {
+    if s.tuned.on { "The dashed line is what your headphones need. That is added already, so your own curve is only for taste." } else { "The dashed line is what your headphones need. Bring your curve to it by hand, or with Match it." }
+}
 
 fn tune_head(s: State) -> (str, str) {
     let t = s.tuned

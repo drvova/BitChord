@@ -75,6 +75,9 @@ pub extern service Player {
     /// Has the phone say which way is up, for as long as it is asked with true: how much of it is to the right and to the top. False while
     /// that isn't known, or never.
     fn lean(on: bool, mut out: [f32]) -> bool = "bc_audio_lean"
+    /// How much there is of each pitch in what is heard, in as many bands from 20 Hz to 20 kHz as `out` is long and in decibels under
+    /// a full tone. It listens from the first time it is asked with true until it is asked with false.
+    fn bands(on: bool, mut out: [f32]) -> bool = "bc_audio_bands"
     /// Looks for the outputs there are now, and says how many.
     fn outputs() -> u32 = "bc_audio_outputs"
     /// The length of an output's name; bit 30 is set when it is in use, bit 31 when it is the system's own.

@@ -896,9 +896,15 @@ Usuń je
 Twoje słuchanie zostaje na tym urządzeniu
 Jeśli wciąż działa, wróci
 Nie można zapisać słuchawek
+Twoja krzywa podąża teraz za celem
 Nie można połączyć się z listą AutoEq
 Nie można pobrać tych słuchawek
 Dostrojono do {}
+Wybierz swoje słuchawki
+Cel
+Dopasuj
+Linia przerywana to to, czego potrzebują twoje słuchawki. Jest to już dodane, więc twoja krzywa to tylko kwestia gustu.
+Linia przerywana to to, czego potrzebują twoje słuchawki. Doprowadź do niej krzywą ręcznie albo przyciskiem „Dopasuj”.
 Twoje słuchawki
 Przeglądam listę AutoEq…
 Pobieram ich korekcję…
@@ -911,7 +917,6 @@ Wpisz producenta i model lub ich część. Korekcje pochodzą z AutoEq, darmoweg
 Np. HD 600 lub AirPods Pro
 Poszukaj
 SŁUCHAWKI
-Wybierz swoje słuchawki
 Zapomnij je
 Wyrównuje to, jak słuchawki zmieniają dźwięk. Działa z włączonym i wyłączonym equalizerem.
 Pomiar: {}, korekcja: AutoEq. Dźwięk jest trochę cichszy, by zrobić zapas. Wyłącz to dla głośników i innych słuchawek: aplikacja nie wie, które są podłączone.

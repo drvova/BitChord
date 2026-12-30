@@ -144,6 +144,9 @@ still the full one, and nothing here changes it.
   The preamp makes room by itself, or is yours to set. Curves are kept by name, and *Import filters* reads the text of Equalizer APO, Room EQ Wizard and AutoEq,
   as *Export as a file* writes it. Filters for one side only, all-pass filters and graphic curves in such a file are left out, and it says how many.
 - Or a pad instead, to pull the sound warmer or brighter; and with either the balance between left and right.
+- What is heard now stands behind the curve, pitch by pitch, so one sees what a filter takes hold of. It is off for whoever wants
+  less motion, and has nothing to show while sound goes out bit-perfect.
+- A target in the graph: the dashed line is what your headphones need. *Match it* makes your own filters do it, and can be undone.
 - Sound tuned for your headphones: *Settings, Equalizer, Tune for my headphones* looks a model up in
   [AutoEq](https://github.com/jaakkopasanen/AutoEq)'s list of several thousand, and puts the correction measured for it under your own equalizer. The list and
   the ten filters of your model come from GitHub, once; after that it needs no network. AutoEq's results are MIT, copyright (c) 2018-2022 Jaakko Pasanen.

@@ -184,7 +184,7 @@ test "app: every page and panel draws at phone and window size, with controls a 
             s.panel = panel
             let scene = drawn(s, size)
             let wide = size.0 >= 700.0
-            let column = if wide { bitchord.app.player_id().child("halves").child("left") } else { bitchord.app.player_id().child("deck") }
+            let column = if wide { bitchord.app.player_id().child("halves").child("left").child("foot").child("keys") } else { bitchord.app.player_id().child("deck") }
             let .Some(row) = scene.rect_of(column.child("actions")) else { assert false; return }
             assert row.y >= 0.0 && row.y + row.h <= size.1 && row.h >= 44.0
         }

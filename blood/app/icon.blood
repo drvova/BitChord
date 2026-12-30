@@ -5,24 +5,24 @@ namespace bitchord.app
 pub enum Icon {
     TabHome, TabExplore, TabRadio, TabLibrary, TabSearch
     Play, Pause, Back, Next, MiniPlay, MiniPause, MiniNext, RoundPlay
-    Lyrics, LyricsOn, Output, Queue, QueueOn
-    Shuffle, ShuffleOn, Repeat, RepeatOn, RepeatOne, Mix, MixOn
+    Lyrics, Output, Queue
+    Shuffle, Repeat, RepeatOne, Mix
     Quiet, Loud, Bars, Paused, Check, Chevron, Again, Note, RowTune
     Before, Leave, Speaker, Headphones
-    Save, Saved, Radio, RadioOn, RowLiked, RowQueue, RowDisc, RowPerson, RowMic, RowOut, RowTogether, RowDiscord, Share, Add, Bin
+    Save, Saved, Radio, RowLiked, RowQueue, RowDisc, RowPerson, RowMic, RowOut, RowTogether, RowDiscord, Share, Add, Bin
     Star, StarFill, More, PlayNext, PlayLast, AddTo, TakeOut, Up, Down, Pencil
     Clock, Speed, Wifi, Cell, Settings, Level, Fade, Silence, Sun, Film, Phone, Lock, Info, Torch, Sort, Pin, Dash, Find, Cross
 }
 
 /// Every icon, in the order the gallery keeps them.
-pub const ICONS: [Icon; 82] = [
+pub const ICONS: [Icon; 76] = [
     .TabHome, .TabExplore, .TabRadio, .TabLibrary, .TabSearch
     .Play, .Pause, .Back, .Next, .MiniPlay, .MiniPause, .MiniNext, .RoundPlay
-    .Lyrics, .LyricsOn, .Output, .Queue, .QueueOn
-    .Shuffle, .ShuffleOn, .Repeat, .RepeatOn, .RepeatOne, .Mix, .MixOn
+    .Lyrics, .Output, .Queue
+    .Shuffle, .Repeat, .RepeatOne, .Mix
     .Quiet, .Loud, .Bars, .Paused, .Check, .Chevron, .Again, .Note, .RowTune
     .Before, .Leave, .Speaker, .Headphones
-    .Save, .Saved, .Radio, .RadioOn, .RowLiked, .RowQueue, .RowDisc, .RowPerson, .RowMic, .RowOut, .RowTogether, .RowDiscord, .Share, .Add, .Bin
+    .Save, .Saved, .Radio, .RowLiked, .RowQueue, .RowDisc, .RowPerson, .RowMic, .RowOut, .RowTogether, .RowDiscord, .Share, .Add, .Bin
     .Star, .StarFill, .More, .PlayNext, .PlayLast, .AddTo, .TakeOut, .Up, .Down, .Pencil
     .Clock, .Speed, .Wifi, .Cell, .Settings, .Level, .Fade, .Silence, .Sun, .Film, .Phone, .Lock, .Info, .Torch, .Sort, .Pin, .Dash, .Find, .Cross
 ]
@@ -36,8 +36,8 @@ pub fn Icon.pt(i: Icon) -> f32 {
         .MiniPlay | .MiniPause => 32.0
         .MiniNext => 25.0
         .RoundPlay => 34.0
-        .Lyrics | .LyricsOn | .Output | .Queue | .QueueOn => 26.0
-        .Shuffle | .ShuffleOn | .Repeat | .RepeatOn | .RepeatOne | .Mix | .MixOn | .RowTune | .Again | .Save | .Saved | .Radio | .RadioOn | .RowLiked | .RowQueue | .RowDisc | .RowPerson | .RowMic | .Phone | .Lock | .Info | .Torch | .Sort | .Pin | .Dash | .RowOut | .RowTogether | .RowDiscord | .Share | .Add | .Bin | .Star | .StarFill | .More | .PlayNext | .PlayLast | .AddTo | .TakeOut | .Up | .Down | .Pencil | .Clock | .Speed | .Wifi | .Cell | .Settings | .Level | .Fade | .Silence | .Sun | .Film => 24.0
+        .Lyrics | .Output | .Queue => 26.0
+        .Shuffle | .Repeat | .RepeatOne | .Mix | .RowTune | .Again | .Save | .Saved | .Radio | .RowLiked | .RowQueue | .RowDisc | .RowPerson | .RowMic | .Phone | .Lock | .Info | .Torch | .Sort | .Pin | .Dash | .RowOut | .RowTogether | .RowDiscord | .Share | .Add | .Bin | .Star | .StarFill | .More | .PlayNext | .PlayLast | .AddTo | .TakeOut | .Up | .Down | .Pencil | .Clock | .Speed | .Wifi | .Cell | .Settings | .Level | .Fade | .Silence | .Sun | .Film => 24.0
         .Note => 96.0
         .Check => 22.0
         .Quiet | .Loud | .Bars | .Paused | .Chevron | .Before | .Find | .Cross => 20.0
@@ -150,16 +150,11 @@ pub fn Icon.svg(i: Icon) -> str {
         .Next | .MiniNext => ("0 0 960 960", solid(NEXT, WHITE))
         .Back => ("0 0 960 960", solid(BACK, WHITE))
         .Lyrics => ("0 0 24 24", quote(WHITE))
-        .LyricsOn => ("0 0 24 24", quote(BLACK))
         .Queue => ("0 0 24 24", list(WHITE))
-        .QueueOn => ("0 0 24 24", list(BLACK))
         .Shuffle => ("0 0 24 24", shuffle(WHITE))
-        .ShuffleOn => ("0 0 24 24", shuffle(BLACK))
         .Repeat => ("0 0 24 24", repeat(WHITE))
-        .RepeatOn => ("0 0 24 24", repeat(BLACK))
-        .RepeatOne => ("0 0 24 24", repeat_one(BLACK))
+        .RepeatOne => ("0 0 24 24", repeat_one(WHITE))
         .Mix => ("0 0 24 24", mix(WHITE))
-        .MixOn => ("0 0 24 24", mix(BLACK))
         .Quiet => ("0 0 24 24", solid("M7 9.6v4.8q0 .6 .6 .6h3l4.2 4.2q1.2 1 1.2-.5V5.300q0-1.5-1.2-.5L10.6 9h-3q-.6 0-.6 .6Z", WHITE))
         .Loud => ("0 0 24 24", both(solid("M3 9.6v4.800q0 .6 .6 .6h3l4.2 4.200q1.2 1 1.2-.5V5.300q0-1.5-1.2-.5L6.6 9h-3q-.6 0-.6 .6Z", WHITE), line("M15 9.200a4 4 0 0 1 0 5.600M17.8 6.400a8 8 0 0 1 0 11.2", "1.8", WHITE)))
         .Bars => ("0 0 24 24", line("M4 10.500V13.500M8 7V17M12 3.500V20.500M16 7V17M20 10.500V13.5", "2", WHITE))
@@ -167,7 +162,6 @@ pub fn Icon.svg(i: Icon) -> str {
         .Chevron => ("0 0 24 24", line("M9.5 6.200L15.3 12L9.5 17.8", "2.2", WHITE))
         .Again => ("0 0 24 24", line("M19 12a7 7 0 1 1 -2.2 -5.100M17.4 3.400L17.2 7.200L13.4 7", "2", WHITE))
         .TabRadio | .Radio => ("0 0 24 24", solid(RADIO, WHITE))
-        .RadioOn => ("0 0 24 24", solid(RADIO, BLACK))
         .Save => ("0 0 24 24", line("M12 4.5V15.5M7.5 11L12 15.500L16.5 11M4.5 18.500H19.5", "2", WHITE))
         .Saved => ("0 0 24 24", both(solid("M12 2.500a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0 -19Z", WHITE), line("M7.8 12.400L10.8 15.200L16.4 9.200", "2", BLACK)))
         .RowLiked => ("0 0 24 24", solid("M12 20.500C5.5 15.800 3 12.600 3 9A4.8 4.8 0 0 1 12 6.700A4.8 4.8 0 0 1 21 9C21 12.600 18.5 15.800 12 20.5Z", WHITE))

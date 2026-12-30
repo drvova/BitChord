@@ -897,9 +897,17 @@ priv fn fill(mut v: ui.View<Msg>, key: str, picture: ui.ImageId, w: f32, h: f32)
 /// The cover, cropped to a box, with the song's own colours coming over its edge.
 priv fn hero(s: State, mut v: ui.View<Msg>, w: f32, h: f32, over: ui.ImageId) {
     let side = std.num.max(w, h)
+    let front = s.gallery.stage.front
+    let deep = !front.is_none() && s.sways()
     let clip = v.style(ui.Style { clip_children: true })
     v.stack("hero", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: clip }) { mut v =>
-        v.col("crop", ui.Box { h: .Fill, align: .Center, justify: .Start }) { mut v => fill(mut v, "cover", s.gallery.stage.hero, side, side) }
+        v.col("crop", ui.Box { h: .Fill, align: .Center, justify: .Start }) { mut v =>
+            let cover = s.gallery.stage.hero
+            if deep { v.image_styled("cover", ui.Size { w: side, h: side }, cover, v.style(s.sway.look(false))) } else { fill(mut v, "cover", cover, side, side) }
+        }
+        if !front.is_none() { v.col("front", ui.Box { h: .Fill, align: .Center, justify: .Start }) { mut v =>
+            if deep { v.image_styled("picture", ui.Size { w: side, h: side }, front, v.style(s.sway.look(true))) } else { fill(mut v, "picture", front, side, side) }
+        } }
         if !s.gallery.stage.covered {
             v.col("bare", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => icon(s, mut v, .Note, 0.5) }
         }

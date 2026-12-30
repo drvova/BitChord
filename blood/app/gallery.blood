@@ -36,6 +36,9 @@ pub struct Stage {
     /// The song has a cover of its own.
     pub covered: bool = false
     pub hero: ui.ImageId = ui.ImageId { raw: 0 }
+    /// What stands in front on it, when something does and it was taken apart, and until then all of it: `Gallery.deepen`.
+    pub front: ui.ImageId = ui.ImageId { raw: 0 }
+    priv whole: Option<image.Image> = .None
     pub thumb: ui.ImageId = ui.ImageId { raw: 0 }
     /// The song's colours, for the whole player and for the right half of a wide one.
     pub field: ui.ImageId = ui.ImageId { raw: 0 }
@@ -122,7 +125,7 @@ pub fn Gallery.clear(mut g: Gallery) {
 }
 
 priv fn Gallery.drop_stage(mut g: Gallery) {
-    for id in [g.stage.hero, g.stage.thumb, g.stage.field, g.stage.right, g.stage.below, g.stage.beside] { g.trash.push(id) }
+    for id in [g.stage.hero, g.stage.front, g.stage.thumb, g.stage.field, g.stage.right, g.stage.below, g.stage.beside] { g.trash.push(id) }
     g.stage = Stage {}
 }
 
@@ -213,6 +216,16 @@ fn Gallery.drift(mut g: Gallery, ms: i64, host: u64) -> bool needs { ui.WindowHo
     true
 }
 
+/// Takes the cover on the player apart, once. True when it did.
+fn Gallery.deepen(mut g: Gallery, host: u64) -> bool needs { ui.WindowHost } {
+    let .Some(p) = std.mem.replace(mut g.stage.whole, .None) else { return false }
+    if bitchord.cover.layers(p) is .Some(l) {
+        g.stage.front = put(host, l.front)
+        if !g.stage.front.is_none() { redraw(host, g.stage.hero, l.ground) }
+    }
+    true
+}
+
 /// Turns the icons black, or white again. There is no room for both.
 priv fn Gallery.ink(mut g: Gallery, dark: bool, host: u64) needs { ui.WindowHost } {
     for at in 0..g.drawn.len() {
@@ -257,6 +270,7 @@ priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, clot
         posted: poster.len() > 0
         covered
         hero: put(host, hero)
+        whole: if covered { std.Option<image.Image>.Some(hero) } else { .None }
         thumb: put(host, thumb)
         field: put(host, bitchord.cover.field(mesh, 0, bitchord.cover.MESH))
         right: put(host, bitchord.cover.field(mesh, bitchord.cover.MESH / 2, bitchord.cover.MESH))

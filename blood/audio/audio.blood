@@ -72,6 +72,9 @@ pub extern service Player {
     fn facts(mut out: [u32]) = "bc_audio_facts"
     /// Has the phone vibrate a moment, in one of the ways of `bitchord.app.Feel`. Nothing where there is no motor.
     fn buzz(how: u32) = "bc_audio_buzz"
+    /// Has the phone say which way is up, for as long as it is asked with true: how much of it is to the right and to the top. False while
+    /// that isn't known, or never.
+    fn lean(on: bool, mut out: [f32]) -> bool = "bc_audio_lean"
     /// Looks for the outputs there are now, and says how many.
     fn outputs() -> u32 = "bc_audio_outputs"
     /// The length of an output's name; bit 30 is set when it is in use, bit 31 when it is the system's own.

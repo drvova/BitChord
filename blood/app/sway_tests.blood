@@ -1,0 +1,67 @@
+namespace bitchord.sway_tests
+
+/// `w` after `n` looks at a phone held like that.
+priv fn held(mut w: bitchord.app.Sway, x: f32, y: f32, n: u64) { for _ in 0..n { let _ = w.feel(x, y) } }
+
+test "sway: a tilt moves the cover, and however the phone is held it comes back" {
+    let w = bitchord.app.Sway.new()
+    held(mut w, 0.0, 0.8, 20)
+    assert w.x == 0.0 && w.y == 0.0
+    // Its right side down, and then its top further up.
+    held(mut w, -0.2, 0.8, 30)
+    assert w.x > 0.4 && w.x <= 1.0 && std.f32.abs(w.y) < 0.02
+    held(mut w, 0.0, 0.8, 400)
+    assert std.f32.abs(w.x) < 0.05
+    held(mut w, 0.0, 0.95, 30)
+    assert w.y > 0.2
+    held(mut w, 0.0, 0.95, 900)
+    assert std.f32.abs(w.y) < 0.05
+    // Never further than the cover is larger.
+    held(mut w, -1.0, -1.0, 40)
+    assert w.x <= 1.0 && w.y >= -1.0
+    // It says when there is nothing more to draw.
+    held(mut w, 0.0, 0.5, 2000)
+    assert !w.feel(0.0, 0.5)
+}
+
+test "sway: on its side, a tilt to the right is still one to the right" {
+    let a = bitchord.app.Sway.new()
+    held(mut a, 0.9, 0.0, 20)
+    held(mut a, 0.9, 0.2, 30)
+    let b = bitchord.app.Sway.new()
+    held(mut b, -0.9, 0.0, 20)
+    held(mut b, -0.9, -0.2, 30)
+    // Up is to the right with its left side down: the screen's right is where its lower edge was.
+    assert a.x > 0.4 && b.x > 0.4
+}
+
+/// A disc on a plain ground, or stripes.
+priv fn picture(disc: bool) -> image.Image {
+    let pixels: Vec<u8> = Vec.with_capacity(480 * 480 * 4)
+    for y in 0..480i64 { for x in 0..480i64 {
+        let on = if disc { (x - 240) * (x - 240) + (y - 250) * (y - 250) < 130 * 130 } else { (x / 48) % 2 == 0 }
+        for c in (if on { [230u8, 40, 30, 255] } else { [40u8, 180, 200, 255] }) { pixels.push(c) }
+    } }
+    image.Image { w: 480, h: 480, pixels }
+}
+
+test "depth: what stands in front comes off, the ground goes on behind it, and together they are the cover" {
+    let p = picture(true)
+    let .Some(l) = bitchord.cover.layers(p) else { assert false; return }
+    let centre: u64 = (250 * 480 + 240) * 4
+    assert l.front.pixels[centre + 3] == 255 && l.front.pixels[3] == 0
+    // Blue-green where the red was.
+    assert l.ground.pixels[centre] < 60 && l.ground.pixels[centre + 1] > 160
+    let most: f32 = 0.0
+    for i in 0..480 * 480u64 {
+        let a = l.front.pixels[i * 4 + 3].to_f32() / 255.0
+        for k in 0..3u64 { most = std.f32.max(most, std.f32.abs(l.front.pixels[i * 4 + k].to_f32() * a + l.ground.pixels[i * 4 + k].to_f32() * (1.0 - a) - p.pixels[i * 4 + k].to_f32())) }
+    }
+    assert most < 2.0
+}
+
+test "depth: stripes, one colour and a small picture stay whole" {
+    assert bitchord.cover.layers(picture(false)) is .None
+    assert bitchord.cover.layers(image.Image { w: 480, h: 480, pixels: Vec.filled<u8>(480 * 480 * 4, 90) }) is .None
+    assert bitchord.cover.layers(image.Image { w: 40, h: 40, pixels: Vec.filled<u8>(6400, 90) }) is .None
+}

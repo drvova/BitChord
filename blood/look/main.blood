@@ -63,7 +63,7 @@ priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
 priv fn shelf(title: str, list: bool, items: Vec<bitchord.catalog.Item>) -> bitchord.catalog.Shelf { bitchord.catalog.Shelf { title: title.clone(), list, items: items.clone() } }
 
 /// The app with something in it, its settings in `folder`.
-priv fn fresh(folder: str, tag: str, light: bool, phone: bool, tv: bool) -> bitchord.app.State {
+priv fn fresh(folder: str, tag: str, light: bool, phone: bool, tv: bool, covers: str) -> bitchord.app.State {
     let s = bitchord.app.State.new("/nowhere", "")
     s.hears(tag)
     s.light = light
@@ -73,7 +73,7 @@ priv fn fresh(folder: str, tag: str, light: bool, phone: bool, tv: bool) -> bitc
     let items: Vec<bitchord.catalog.Item> = []
     for i in 0..SONGS.len {
         let (title, artist) = SONGS[i]
-        s.songs.push(bitchord.library.Song { path: "/nowhere/$i.mp3", title: title.clone(), artist: artist.clone() })
+        s.songs.push(bitchord.library.Song { path: "$covers/$i.mp3", title: title.clone(), artist: artist.clone() })
         s.shown.push(i)
         items.push(bitchord.catalog.Item { title: title.clone(), subtitle: artist.clone(), video: "video$i" })
     }
@@ -140,9 +140,10 @@ priv fn dress(mut shell: ui.Window, s: bitchord.app.State) needs { std.sys.Env, 
 priv fn points(x: str) -> f32 { try { std.num.parse_u64(x)?.to_f32() } catch { _ => 390.0 } }
 
 pub fn main() -> u8 { provide { std.sys.Host } { provide { bitchord.audio.Player, Offline, Alone, ui.WindowHost, bitchord.ink.Ink, bitchord.ink.Reel } { walk() } } }
-priv fn walk() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, bitchord.ink.Ink, bitchord.ink.Reel, ui.WindowHost } {
+priv fn walk() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, bitchord.ink.Ink, bitchord.ink.Reel, ui.WindowHost } {
     let args = std.os.args()
     if args.len() > 1 && args[0] == "crop" { return crops(args) }
+    if args.len() > 2 && args[0] == "depth" { return depths(args) }
     if args.len() < 5 { return 2 }
     let folder = args[0].clone()
     let light = args[4] == "light"
@@ -155,16 +156,19 @@ priv fn walk() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, bitchord.au
     if !shell.is_open() { return 2 }
     defer shell.close()
     let host = shell.host_handle()
-    dress(mut shell, fresh(folder, args[1], light, phone, tv))
+    let covers = std.sys.Env.var("LOOK_COVERS") ?? "/nowhere"
+    dress(mut shell, fresh(folder, args[1], light, phone, tv, covers))
     let lines: Vec<str> = []
     // The pictures are the same on every page, and the window has room for only so many.
-    let last = fresh(folder, args[1], light, phone, tv)
+    let last = fresh(folder, args[1], light, phone, tv, covers)
     let only = std.sys.Env.var("LOOK_ONLY") ?? ""
+    let sway = std.sys.Env.var("LOOK_SWAY") ?? ""
     for (name, steps) in pages(tv) {
         if !only.is_empty() && !only.split(",").contains(name) { continue }
-        let s = fresh(folder, args[1], light, phone, tv)
+        let s = fresh(folder, args[1], light, phone, tv, covers)
         std.mem.swap(mut s.gallery, mut last.gallery)
         for m in steps { let _ = bitchord.app.update(mut s, m.clone()) }
+        if !sway.is_empty() { s.sway.x = if sway == "left" { -1.0 } else if sway == "right" { 1.0 } else { 0.0 } }
         let scene = ui.Scene.new<bitchord.app.Msg>(w, h)
         scene.prefer(.Instant)
         // Until every picture is there, and the frost has seen what is under it.
@@ -193,6 +197,21 @@ priv fn crops(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         let p = try { image.decode(bytes, image.Caps.default())? } catch { _ => return 1 }
         let c = bitchord.cover.crop(p)
         std.sys.Stdio.eprintln("${args[i]} ${c.left} ${c.top} ${c.edge}")
+    }
+    0
+}
+
+/// `look depth FOLDER PICTURE...`: takes each apart and writes the two halves there, or says that it stays whole.
+priv fn depths(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    for i in 2..args.len() {
+        let bytes = try { std.sys.Fs.read_regular_bounded(args[i], 24_000_000)? } catch { std.sys.IoError { .. } => return 1 }
+        let .Some(p) = bitchord.cover.square(bytes, 1080) else { return 1 }
+        let from = std.sys.Clock.now()
+        let l = bitchord.cover.layers(p)
+        let ms = (std.sys.Clock.now() - from) / 1_000_000
+        let .Some(both) = l else { std.sys.Stdio.eprintln("${args[i]} still $ms"); continue }
+        std.sys.Stdio.eprintln("${args[i]} moves $ms")
+        let _ = try { std.sys.Fs.write("${args[1]}/$i.ground.png", image.png_encode(both.ground)?)?; std.sys.Fs.write("${args[1]}/$i.front.png", image.png_encode(both.front)?)?; true } catch { _ => false }
     }
     0
 }

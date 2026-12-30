@@ -1,0 +1,93 @@
+/// What stands in front on a cover moves a little against what is behind it when the phone is tilted: `depth.blood` tells them apart, and
+/// the phone says which way is up, `audio/lean.c` and `ios/lean.m`. A cover with nothing in front stays as it is.
+namespace bitchord.app
+
+pub struct Sway {
+    /// How far it is on its way, from -1 to 1 to the side and up.
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    /// How the phone is held: what it goes back to, however that is.
+    priv held: Option<(f32, f32)> = .None
+    /// The phone is being asked, and how often it had nothing to say yet.
+    priv on: bool = false
+    priv unheard: u8 = 0
+    /// Counts pictures while it moves, for the lights, which are slower.
+    priv beat: u8 = 0
+    /// The system was told that things should move less.
+    pub calm: bool = false
+}
+
+pub fn Sway.new() -> Sway { Sway {} }
+
+/// How much larger both halves are drawn, so that no edge shows. It is also how far they can go: `Sway.look`.
+priv const LARGER: f32 = 1.03
+/// A lean by about twenty degrees is all of it.
+priv const PER_LEAN: f32 = 2.9
+/// Between two pictures while it moves, and between two looks at the phone while it doesn't.
+priv const MOVING_MS: i64 = 16
+priv const RESTING_MS: i64 = 120
+
+/// The phone says that up is `x` to its right and `y` to its top, 1 being all of it. True while the cover is still on its way.
+pub fn Sway.feel(mut w: Sway, x: f32, y: f32) -> bool {
+    // On its side, up is along the other edge.
+    let (x, y) = if std.f32.abs(x) > std.f32.abs(y) && std.f32.abs(x) > 0.6 { if x > 0.0 { (-y, x) } else { (y, -x) } } else { (x, y) }
+    let (hx, hy) = w.held ?? (x, y)
+    // Held another way for some seconds, that is how it is held.
+    let hx = hx + (x - hx) * 0.008
+    let hy = hy + (y - hy) * 0.008
+    w.held = .Some((hx, hy))
+    w.go(std.f32.clamp((hx - x) * PER_LEAN, -1.0, 1.0), std.f32.clamp((y - hy) * PER_LEAN, -1.0, 1.0))
+}
+priv fn Sway.go(mut w: Sway, x: f32, y: f32) -> bool {
+    let far = std.f32.max(std.f32.abs(x - w.x), std.f32.abs(y - w.y))
+    // Less than a third of a pixel.
+    if far < 0.02 { return false }
+    w.x += (x - w.x) * 0.18
+    w.y += (y - w.y) * 0.18
+    true
+}
+
+/// How the ground is drawn, or what is in front of it. Growing from another place moves a picture without showing its edge.
+fn Sway.look(w: Sway, front: bool) -> ui.Style {
+    let much: f32 = if front { 0.5 } else { -0.25 }
+    ui.Style { scale: LARGER, anchor_x: 0.5 - w.x * much, anchor_y: 0.5 - w.y * much }
+}
+
+/// Whether covers move here at all.
+fn State.sways(s: State) -> bool { s.handset && !s.tv && !s.sway.calm && s.has(.Depth) }
+
+/// Takes the cover apart, and has it follow the phone while it is on show. Says how soon it wants to be called again, or 0.
+fn tend_sway(mut s: State, host: u64) -> i64 needs { ui.WindowHost, bitchord.audio.Player } {
+    let may = s.sways()
+    if may && s.open && s.gallery.deepen(host) { return 1 }
+    let seen = may && s.open && s.panel == .Cover && !s.gallery.stage.front.is_none() && s.film_now(true) is .None && !clip_wanted(s)
+    if !seen {
+        rest_sway(mut s)
+        return if s.sway.go(0.0, 0.0) { MOVING_MS } else { 0 }
+    }
+    if !s.sway.on { s.sway.on = true; s.sway.unheard = 0 }
+    let up: [f32; 2] = [0.0; 2]
+    if bitchord.audio.Player.lean(true, mut up) {
+        s.sway.unheard = 0
+        return if s.sway.feel(up[0], up[1]) { MOVING_MS } else { RESTING_MS }
+    }
+    // It takes a moment, and what isn't a phone never says it.
+    if s.sway.unheard >= 10 { return 0 }
+    s.sway.unheard += 1
+    RESTING_MS
+}
+
+/// Whether the lights are to take a step now: with more pictures than they need they would hurry.
+fn Sway.lets_drift(mut w: Sway, moving: bool) -> bool {
+    w.beat = if moving { (w.beat + 1) % 3 } else { 0 }
+    w.beat == 0
+}
+
+/// Nobody is looking: the phone needn't say how it is held.
+fn rest_sway(mut s: State) needs { bitchord.audio.Player } {
+    if !s.sway.on { return }
+    let up: [f32; 2] = [0.0; 2]
+    let _ = bitchord.audio.Player.lean(false, mut up)
+    s.sway.on = false
+    s.sway.held = .None
+}

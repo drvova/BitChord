@@ -19,6 +19,7 @@ fn cloth_rows(s: State) -> Vec<Choice> {
 /// Lets the lights go on their way after a new song. True while they move.
 fn drift_lights(mut s: State, host: u64) -> bool needs { ui.WindowHost } {
     if s.gallery.cloth != .Lights || !s.open { return false }
+    if !s.sway.lets_drift(s.film.nap == MOVING_MS) { return true }
     s.gallery.drift(LIGHTS_MS, host)
 }
 /// Between two pictures of them. They are slow, and large.
@@ -84,6 +85,8 @@ priv fn player_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
         rule(s, mut v, 5, 56.0)
         flip_row(s, mut v, "Hide the handle", .Down, .NoHandle)
         if !s.handset { return }
+        rule(s, mut v, 8, 56.0)
+        flip_row(s, mut v, "3D covers", .RowDisc, .Depth)
         rule(s, mut v, 6, 56.0)
         flip_row(s, mut v, "Hide the clock and battery", .Phone, .NoClock)
         rule(s, mut v, 7, 56.0)

@@ -135,6 +135,9 @@ still the full one, and nothing here changes it.
   play is counted once, also after a restore, and a new device can go on as an old one. It too has met only a stand-in for
   Google. What holds between this app and the Kotlin one is under
   [All your devices together](#all-your-devices-together).
+- Covers with depth, on phones: what stands in front on a cover moves a little against what is behind it when you tilt the phone. The app
+  works out by itself what that is, on the device; patterns, letters and plain colours stay still. *Settings, Player, 3D covers* turns it
+  off, and so does the system's own setting for less motion.
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
 - An equalizer: a pad to pull the sound warmer or brighter, or seven sliders with BitChord's presets; and the balance between left and right.
 - A parametric equalizer beside those: up to 20 filters, each a bell, a shelf, a pass or a notch, dragged on a graph of what they do together or set by number.

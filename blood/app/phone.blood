@@ -97,6 +97,7 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
     let _ = tend_poster(mut p.state)
     rest_film(mut p.state)
     rest_clip(mut p.state)
+    rest_sway(mut p.state)
     // The surface's own ticks take over again when it is back.
     p.state.ticking = p.due
     if !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }

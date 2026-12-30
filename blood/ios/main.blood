@@ -29,6 +29,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
     let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
     app.surface.window.prefer(if reduce_motion { .Reduced } else { .Full })
+    app.phone.state.sway.calm = reduce_motion
     // A native text field mirrors ours and sends all of its text after each change.
     if kind == ui.engine.EV_COMMIT || kind == ui.engine.EV_PREEDIT {
         if bitchord.app.typing(app.surface.window) > 0 { app.phone.inbox.push(.Search { text: std.text.from_utf8_slice(text) ?? "" }) }

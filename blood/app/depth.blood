@@ -1,0 +1,386 @@
+/// Which part of a cover stands in front, so it can move by itself when the phone is tilted. There is no net behind it: what isn't of the
+/// colours along the edges, near the middle, in one piece. Most covers have no such thing, a pattern or letters or one plain colour,
+/// and then the answer is that there is none. Worked out with OpenCV, against its GrabCut; `look/README.md`.
+namespace bitchord.cover
+
+/// The cover without what stands in front, where the ground goes on behind it, and that by itself: at rest one on the other is the cover.
+pub struct Layers { ground: image.Image, front: image.Image }
+
+/// How many cells a side it is told apart in, and how many the outline is drawn in.
+priv const SPOTS: u64 = 96
+priv const FINE: u64 = 240
+/// How many colours each side is made of.
+priv const TONES: u64 = 6
+
+pub fn layers(p: image.Image) -> Option<Layers> {
+    if p.w != p.h || p.w.to_u64() < FINE { return .None }
+    let .Some(front) = in_front(shrunk(p, SPOTS)) else { return .None }
+    .Some(taken_apart(p, front))
+}
+
+/// `p` as `n` cells a side, red, green and blue from 0 to 1.
+priv fn shrunk(p: image.Image, n: u64) -> Vec<[f32; 3]> {
+    let out: Vec<[f32; 3]> = Vec.with_capacity(n * n)
+    let side = p.w.to_u64()
+    for y in 0..n { for x in 0..n {
+        let c: [f32; 3] = [0.0, 0.0, 0.0]
+        for i in 0..16u64 {
+            let q = at(p, (side * (x * 8 + (i % 4) * 2 + 1) / (n * 8)).to_u32(), (side * (y * 8 + (i / 4) * 2 + 1) / (n * 8)).to_u32())
+            for k in 0..3u64 { c[k] += q[k] / 4080.0 }
+        }
+        out.push(c)
+    } }
+    out
+}
+
+/// The mean over `r` cells to each side; at the edges, over what there is.
+priv fn soft(a: Vec<f32>, n: u64, r: u64) -> Vec<f32> {
+    let half = Vec.filled<f32>(n * n, 0.0)
+    let out = Vec.filled<f32>(n * n, 0.0)
+    for y in 0..n {
+        let sum: f32 = 0.0
+        for x in 0..r { sum += a[y * n + x] }
+        for x in 0..n {
+            if x + r < n { sum += a[y * n + x + r] }
+            if x > r { sum -= a[y * n + x - r - 1] }
+            half[y * n + x] = sum / (std.num.min(x + r, n - 1) + 1 - (if x > r { x - r } else { 0 })).to_f32()
+        }
+    }
+    for x in 0..n {
+        let sum: f32 = 0.0
+        for y in 0..r { sum += half[y * n + x] }
+        for y in 0..n {
+            if y + r < n { sum += half[(y + r) * n + x] }
+            if y > r { sum -= half[(y - r - 1) * n + x] }
+            out[y * n + x] = sum / (std.num.min(y + r, n - 1) + 1 - (if y > r { y - r } else { 0 })).to_f32()
+        }
+    }
+    out
+}
+
+priv fn apart(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let x = a[0] - b[0]
+    let y = a[1] - b[1]
+    let z = a[2] - b[2]
+    x * x + y * y + z * z
+}
+priv fn nearest(c: [f32; 3], tones: [[f32; 3]; 6]) -> f32 {
+    let best = apart(c, tones[0])
+    for i in 1..TONES { best = std.f32.min(best, apart(c, tones[i])) }
+    best
+}
+
+/// The colours that the cells in `part` are made of.
+priv fn tones(cells: Vec<[f32; 3]>, part: Vec<bool>) -> [[f32; 3]; 6] {
+    let own: Vec<u64> = []
+    for i in 0..cells.len() { if part[i] { own.push(i) } }
+    let out: [[f32; 3]; 6] = [[0.0; 3]; 6]
+    if own.len() == 0 { return out }
+    for k in 0..TONES { out[k] = cells[own[(own.len() - 1) * k / (TONES - 1)]] }
+    for _ in 0..6u64 {
+        let sum: [[f32; 3]; 6] = [[0.0; 3]; 6]
+        let n: [f32; 6] = [0.0; 6]
+        for i in own {
+            let c = cells[i]
+            let best: u64 = 0
+            let least = apart(c, out[0])
+            for k in 1..TONES { let d = apart(c, out[k]); if d < least { least = d; best = k } }
+            for j in 0..3u64 { sum[best][j] += c[j] }
+            n[best] += 1.0
+        }
+        for k in 0..TONES { if n[k] > 0.0 { for j in 0..3u64 { out[k][j] = sum[k][j] / n[k] } } }
+    }
+    out
+}
+
+/// Which cells of `SPOTS` by `SPOTS` stand in front, if any do.
+priv fn in_front(small: Vec<[f32; 3]>) -> Option<Vec<bool>> {
+    let n = SPOTS
+    let whole = n * n
+    // How light, how red against green, and how blue, with the hue counting for more.
+    let cells: Vec<[f32; 3]> = Vec.with_capacity(whole)
+    for c in small { cells.push([(c[0] + c[1] + c[2]) / 3.0, (c[0] - c[1]) * 1.6, (c[2] - (c[0] + c[1]) / 2.0) * 1.6]) }
+    let near: Vec<f32> = Vec.with_capacity(whole)
+    let front: Vec<bool> = Vec.with_capacity(whole)
+    let ground: Vec<bool> = Vec.with_capacity(whole)
+    for y in 0..n { for x in 0..n {
+        let across = (x.to_f32() / (n - 1).to_f32() - 0.5) / 0.27
+        let down = (y.to_f32() / (n - 1).to_f32() - 0.62) / 0.38
+        let m = std.f32.exp(-(across * across + down * down))
+        near.push(m)
+        front.push(m > 0.6)
+        ground.push(y < 7 || (y < n * 7 / 10 && (x < 7 || x >= n - 7)))
+    } }
+    let like = Vec.filled<f32>(whole, 0.0)
+    for _ in 0..5u64 {
+        let own = tones(cells, front)
+        let others = tones(cells, ground)
+        let lean = Vec.filled<f32>(whole, 0.0)
+        let m = Vec.filled<f32>(whole, 0.0)
+        for i in 0..whole {
+            let a = nearest(cells[i], own)
+            let b = nearest(cells[i], others)
+            like[i] = (b - a) / (a + b + 0.004)
+            lean[i] = like[i] + 0.5 * (near[i] - 0.5) - 0.12
+            m[i] = if lean[i] > 0.0 { 1.0 } else { 0.0 }
+        }
+        // What is around a cell has a say in it.
+        for _ in 0..3u64 {
+            let around = soft(m, n, 2)
+            for i in 0..whole { m[i] = if around[i] * 2.0 - 1.0 + 0.55 * lean[i] > 0.0 { 1.0 } else { 0.0 } }
+        }
+        front = one_piece(m)
+        let count: u64 = 0
+        for i in 0..whole { ground[i] = !front[i]; if front[i] { count += 1 } }
+        if count < 60 || count + 60 > whole { return .None }
+    }
+    if stands(cells, front, like) { .Some(move front) } else { .None }
+}
+
+/// The largest piece of `m`, with its holes.
+priv fn one_piece(m: Vec<f32>) -> Vec<bool> {
+    let n = SPOTS
+    let of = Vec.filled<u32>(n * n, 0)
+    let next: u32 = 0
+    let largest: u32 = 0
+    let most: u64 = 0
+    for i in 0..n * n {
+        if m[i] < 0.5 || of[i] != 0 { continue }
+        next += 1
+        let size = spread(mut of, m, i, next, true)
+        if size > most { most = size; largest = next }
+    }
+    // What can be reached from the edge without crossing it is outside.
+    let piece = Vec.filled<f32>(n * n, 0.0)
+    for i in 0..n * n { if largest > 0 && of[i] == largest { piece[i] = 1.0 } }
+    let out = Vec.filled<u32>(n * n, 0)
+    for i in 0..n { for at in [i, (n - 1) * n + i, i * n, i * n + n - 1] { if piece[at] < 0.5 && out[at] == 0 { let _ = spread(mut out, piece, at, 1, false) } } }
+    let all: Vec<bool> = Vec.with_capacity(n * n)
+    for i in 0..n * n { all.push(largest > 0 && out[i] == 0) }
+    all
+}
+/// Marks everything that hangs together with cell `from`, and says how much that is.
+priv fn spread(mut of: Vec<u32>, m: Vec<f32>, from: u64, mark: u32, on: bool) -> u64 {
+    let n = SPOTS
+    let todo: Vec<u64> = [from]
+    of[from] = mark
+    let size: u64 = 0
+    while size < todo.len() {
+        let i = todo[size]
+        size += 1
+        let x = i % n
+        let y = i / n
+        for (may, to) in [(x > 0, i.wrapping_sub(1)), (x + 1 < n, i + 1), (y > 0, i.wrapping_sub(n)), (y + 1 < n, i + n)] {
+            if may && of[to] == 0 && (m[to] > 0.5) == on { of[to] = mark; todo.push(to) }
+        }
+    }
+    size
+}
+
+/// Whether that is something: neither a speck nor nearly all of it, of colours that change where it ends, that the rest hasn't got, and not hung
+/// from the top and the sides.
+priv fn stands(cells: Vec<[f32; 3]>, front: Vec<bool>, like: Vec<f32>) -> bool {
+    let n = SPOTS
+    let size: f32 = 0.0
+    let sure: f32 = 0.0
+    let leaks: f32 = 0.0
+    let touch: f32 = 0.0
+    let m = Vec.filled<f32>(n * n, 0.0)
+    for i in 0..n * n {
+        if front[i] {
+            m[i] = 1.0
+            size += 1.0
+            if like[i] > 0.0 { sure += 1.0 }
+            if i < n { touch += 1.0 / n.to_f32() }
+            if (i % n == 0 || i % n == n - 1) && i / n < n * 7 / 10 { touch += 10.0 / (7.0 * n.to_f32()) }
+        } else if like[i] > 0.2 { leaks += 1.0 }
+    }
+    let all = (n * n).to_f32()
+    if size < all * 0.12 || size > all * 0.66 || sure < size * 0.8 || leaks > (all - size) * 0.12 || touch > 0.9 { return false }
+    // The colours on both sides of the outline, a little away from it.
+    let around = soft(m, n, 4)
+    let sums: Vec<[f32; 3]> = []
+    let inside = Vec.filled<f32>(n * n, 0.0)
+    let outside = Vec.filled<f32>(n * n, 0.0)
+    for i in 0..n * n { if around[i] > 0.62 && around[i] < 0.96 && front[i] { inside[i] = 1.0 } else if around[i] < 0.38 && around[i] > 0.04 && !front[i] { outside[i] = 1.0 } }
+    let much = [soft(inside, n, 4), soft(outside, n, 4)]
+    let colour: Vec<Vec<f32>> = []
+    for part in 0..2u64 { for k in 0..3u64 {
+        let c = Vec.filled<f32>(n * n, 0.0)
+        for i in 0..n * n { c[i] = cells[i][k] * (if part == 0 { inside[i] } else { outside[i] }) }
+        colour.push(soft(c, n, 4))
+    } }
+    let edge: f32 = 0.0
+    let jumps: f32 = 0.0
+    for y in 1..n - 1 { for x in 1..n - 1 {
+        let i = y * n + x
+        if !front[i] || (front[i - 1] && front[i + 1] && front[i - n] && front[i + n]) { continue }
+        edge += 1.0
+        if much[0][i] < 0.01 || much[1][i] < 0.01 { continue }
+        let d: f32 = 0.0
+        for k in 0..3u64 { let x = colour[k][i] / much[0][i] - colour[3 + k][i] / much[1][i]; d += x * x }
+        if d > 0.0144 { jumps += 1.0 }
+    } }
+    edge > 0.0 && jumps > edge * 0.6 && 12.566 * size > 0.12 * edge * edge
+}
+
+/// Takes the cover apart along the outline that is there in the picture, near the edge of those cells.
+priv fn taken_apart(p: image.Image, front: Vec<bool>) -> Layers {
+    let n = FINE
+    let fine = shrunk(p, n)
+    let light: Vec<f32> = Vec.with_capacity(n * n)
+    let rough: Vec<f32> = Vec.with_capacity(n * n)
+    let cells: Vec<f32> = Vec.with_capacity(SPOTS * SPOTS)
+    for on in front { cells.push(if on { 1.0 } else { 0.0 }) }
+    for y in 0..n { for x in 0..n {
+        let c = fine[y * n + x]
+        light.push((c[0] + c[1] + c[2]) / 3.0)
+        rough.push(amid(cells, SPOTS, x, y, n))
+    } }
+    // A guided filter: within a few cells the outline is what goes along with the light.
+    let ml = soft(light, n, 8)
+    let mr = soft(rough, n, 8)
+    let both = soft(times(light, rough), n, 8)
+    let own = soft(times(light, light), n, 8)
+    let a: Vec<f32> = Vec.with_capacity(n * n)
+    let b: Vec<f32> = Vec.with_capacity(n * n)
+    for i in 0..n * n {
+        let k = (both[i] - ml[i] * mr[i]) / (own[i] - ml[i] * ml[i] + 0.002)
+        a.push(k)
+        b.push(mr[i] - k * ml[i])
+    }
+    let ma = soft(a, n, 8)
+    let mb = soft(b, n, 8)
+    let exact: Vec<f32> = Vec.with_capacity(n * n)
+    for i in 0..n * n { exact.push(std.f32.clamp((ma[i] * light[i] + mb[i]) * 1.6 - 0.3, 0.0, 1.0)) }
+    // Some cells wider, for what lies round it to be ground, and no hair of it to stay behind.
+    let wide = soft(wider(exact, n, 5), n, 2)
+    for i in 0..n * n { wide[i] = std.f32.clamp(wide[i] * 1.25 - 0.1, 0.0, 1.0) }
+    let behind = filled(fine, wide, n)
+
+    let side = p.w.to_u64()
+    let under = p.pixels.clone()
+    let over = p.pixels.clone()
+    // Where the four cells around a pixel are, and how near it is to the later ones: the same for each row and column.
+    let steps: Vec<(u64, f32)> = Vec.with_capacity(side)
+    for x in 0..side {
+        let u = std.f32.clamp((x.to_f32() + 0.5) * n.to_f32() / side.to_f32() - 0.5, 0.0, (n - 1).to_f32() - 0.001)
+        steps.push((u.to_u64(), std.f32.fract(u)))
+    }
+    for y in 0..side {
+        let (j, dv) = steps[y]
+        for x in 0..side {
+            let (i, du) = steps[x]
+            let o = (y * side + x) * 4
+            let c = j * n + i
+            let a = wide[c]
+            let b = wide[c + 1]
+            let d = wide[c + n]
+            let e = wide[c + n + 1]
+            under[o + 3] = 255
+            if a + b + d + e <= 0.0 { over[o + 3] = 0; continue }
+            let w = (a * (1.0 - du) + b * du) * (1.0 - dv) + (d * (1.0 - du) + e * du) * dv
+            over[o + 3] = if w >= 0.9 { 255 } else { byte(w / 0.9 * 255.0) }
+            if w <= 0.9 { continue }
+            let hidden = (w - 0.9) * 10.0
+            for k in 0..3u64 {
+                let l = (behind[c][k] * (1.0 - du) + behind[c + 1][k] * du) * (1.0 - dv) + (behind[c + n][k] * (1.0 - du) + behind[c + n + 1][k] * du) * dv
+                under[o + k] = byte(under[o + k].to_f32() * (1.0 - hidden) + l * 255.0 * hidden)
+            }
+        }
+    }
+    Layers { ground: image.Image { w: p.w, h: p.h, pixels: move under }, front: image.Image { w: p.w, h: p.h, pixels: move over } }
+}
+
+priv fn times(a: Vec<f32>, b: Vec<f32>) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(a.len())
+    for i in 0..a.len() { out.push(a[i] * b[i]) }
+    out
+}
+
+/// The value of `a`, `n` cells a side, at pixel `x`, `y` of `side`.
+priv fn amid(a: Vec<f32>, n: u64, x: u64, y: u64, side: u64) -> f32 {
+    let u = std.f32.clamp((x.to_f32() + 0.5) * n.to_f32() / side.to_f32() - 0.5, 0.0, (n - 1).to_f32())
+    let v = std.f32.clamp((y.to_f32() + 0.5) * n.to_f32() / side.to_f32() - 0.5, 0.0, (n - 1).to_f32())
+    let i = u.to_u64()
+    let j = v.to_u64()
+    let du = u - i.to_f32()
+    let dv = v - j.to_f32()
+    let right = std.num.min(i + 1, n - 1)
+    let below = std.num.min(j + 1, n - 1)
+    (a[j * n + i] * (1.0 - du) + a[j * n + right] * du) * (1.0 - dv) + (a[below * n + i] * (1.0 - du) + a[below * n + right] * du) * dv
+}
+
+/// The most within `r` cells.
+priv fn wider(a: Vec<f32>, n: u64, r: u64) -> Vec<f32> {
+    let half = Vec.filled<f32>(n * n, 0.0)
+    let out = Vec.filled<f32>(n * n, 0.0)
+    for y in 0..n { for x in 0..n {
+        let m: f32 = 0.0
+        for i in (if x > r { x - r } else { 0 })..std.num.min(x + r + 1, n) { m = std.f32.max(m, a[y * n + i]) }
+        half[y * n + x] = m
+    } }
+    for y in 0..n { for x in 0..n {
+        let m: f32 = 0.0
+        for j in (if y > r { y - r } else { 0 })..std.num.min(y + r + 1, n) { m = std.f32.max(m, half[j * n + x]) }
+        out[y * n + x] = m
+    } }
+    out
+}
+
+/// The ground, gone on under what stands on it: made smaller until there is no hole left, and larger again.
+priv fn filled(c: Vec<[f32; 3]>, front: Vec<f32>, n: u64) -> Vec<[f32; 3]> {
+    let sizes: Vec<u64> = [n]
+    let much: Vec<Vec<f32>> = []
+    let sums: Vec<Vec<[f32; 3]>> = []
+    let w: Vec<f32> = Vec.with_capacity(n * n)
+    let s: Vec<[f32; 3]> = Vec.with_capacity(n * n)
+    for i in 0..n * n {
+        let k = 1.0 - std.f32.clamp(front[i] * 3.0, 0.0, 1.0)
+        w.push(k)
+        s.push([c[i][0] * k, c[i][1] * k, c[i][2] * k])
+    }
+    much.push(w)
+    sums.push(s)
+    while sizes[sizes.len() - 1] > 2 {
+        let last = sizes.len() - 1
+        let from = sizes[last]
+        let to = (from + 1) / 2
+        let w: Vec<f32> = Vec.with_capacity(to * to)
+        let s: Vec<[f32; 3]> = Vec.with_capacity(to * to)
+        for y in 0..to { for x in 0..to {
+            let k: f32 = 0.0
+            let q: [f32; 3] = [0.0, 0.0, 0.0]
+            for (dx, dy) in [(0u64, 0u64), (1, 0), (0, 1), (1, 1)] {
+                let i = std.num.min(y * 2 + dy, from - 1) * from + std.num.min(x * 2 + dx, from - 1)
+                k += much[last][i] / 4.0
+                for j in 0..3u64 { q[j] += sums[last][i][j] / 4.0 }
+            }
+            // Half of a cell known is as good as all of it.
+            let more = std.f32.min(k * 2.0, 1.0) / std.f32.max(k, 0.000001)
+            w.push(k * more)
+            s.push([q[0] * more, q[1] * more, q[2] * more])
+        } }
+        much.push(w)
+        sums.push(s)
+        sizes.push(to)
+    }
+    let at = sizes.len() - 1
+    let out: [Vec<f32>; 3] = [[], [], []]
+    for i in 0..sizes[at] * sizes[at] { for j in 0..3u64 { out[j].push(sums[at][i][j] / std.f32.max(much[at][i], 0.000001)) } }
+    while at > 0 {
+        at -= 1
+        let to = sizes[at]
+        for j in 0..3u64 {
+            let next: Vec<f32> = Vec.with_capacity(to * to)
+            for y in 0..to { for x in 0..to {
+                let i = y * to + x
+                next.push(sums[at][i][j] + amid(out[j], sizes[at + 1], x, y, to) * (1.0 - std.f32.min(much[at][i], 1.0)))
+            } }
+            out[j] = next
+        }
+    }
+    let all: Vec<[f32; 3]> = Vec.with_capacity(n * n)
+    for i in 0..n * n { all.push([out[0][i], out[1][i], out[2][i]]) }
+    all
+}

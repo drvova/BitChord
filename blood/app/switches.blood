@@ -29,15 +29,17 @@ pub enum Switch {
     NoHandle
     NoClock
     PlayerAwake
+    /// `sway.blood`: covers with something in front move with the phone.
+    Depth
 }
-priv const SWITCHES: [Switch; 20] = [.Feels, .Nerds, .Lock, .LockPaused, .LockClock, .LockButtons, .LockAwake, .WordByWord, .SaveLikes, .KeepLists, .BlurCloth, .LightsCloth, .Heavy, .WholeLength, .NoLine, .NoVolume, .NoOrigin, .NoHandle, .NoClock, .PlayerAwake]
+priv const SWITCHES: [Switch; 21] = [.Feels, .Nerds, .Lock, .LockPaused, .LockClock, .LockButtons, .LockAwake, .WordByWord, .SaveLikes, .KeepLists, .BlurCloth, .LightsCloth, .Heavy, .WholeLength, .NoLine, .NoVolume, .NoOrigin, .NoHandle, .NoClock, .PlayerAwake, .Depth]
 
 /// As it is in the settings, so it has to stay what it is.
 priv fn Switch.key(c: Switch) -> str {
-    match c { .Feels => "feels", .Nerds => "nerds", .Lock => "lock", .LockPaused => "lock-paused", .LockClock => "lock-clock", .LockButtons => "lock-buttons", .LockAwake => "lock-awake", .SaveLikes => "save-likes", .KeepLists => "keep-lists", .WordByWord => "word-by-word", .BlurCloth => "blur", .LightsCloth => "lights", .Heavy => "heavy", .WholeLength => "length", .NoLine => "no-line", .NoVolume => "no-volume", .NoOrigin => "no-origin", .NoHandle => "no-handle", .NoClock => "no-clock", .PlayerAwake => "player-awake" }
+    match c { .Feels => "feels", .Depth => "depth", .Nerds => "nerds", .Lock => "lock", .LockPaused => "lock-paused", .LockClock => "lock-clock", .LockButtons => "lock-buttons", .LockAwake => "lock-awake", .SaveLikes => "save-likes", .KeepLists => "keep-lists", .WordByWord => "word-by-word", .BlurCloth => "blur", .LightsCloth => "lights", .Heavy => "heavy", .WholeLength => "length", .NoLine => "no-line", .NoVolume => "no-volume", .NoOrigin => "no-origin", .NoHandle => "no-handle", .NoClock => "no-clock", .PlayerAwake => "player-awake" }
 }
 /// How it is until somebody touches it.
-priv fn Switch.at_first(c: Switch) -> bool { c == .Feels || c == .LockClock || c == .LockButtons }
+priv fn Switch.at_first(c: Switch) -> bool { c == .Feels || c == .Depth || c == .LockClock || c == .LockButtons }
 
 pub fn State.has(s: State, c: Switch) -> bool {
     for x in s.flipped { if x == c { return !c.at_first() } }

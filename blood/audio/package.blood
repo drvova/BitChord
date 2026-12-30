@@ -11,7 +11,7 @@ Package {
         // Android reads `common` alone. On iOS the files compile to nothing by themselves: the audio
         // session needs Objective-C, so `ios/player.m` and those beside it include them.
         common: Link {
-            c_sources: ["player.c", "opus.c", "faad.c", "dolby.c", "film.c", "buzz.c"]
+            c_sources: ["player.c", "opus.c", "faad.c", "dolby.c", "film.c", "buzz.c", "lean.c"]
             include_dirs: ["vendor/opus/include", "vendor/opus/celt", "vendor/opus/silk", "vendor/opus/silk/float", "vendor/opus/src", "vendor/opus", "vendor/faad/include", "vendor/faad/libfaad"]
             c_flags: ["-std=c23", "-O2"]
         }

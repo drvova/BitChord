@@ -16,7 +16,7 @@ pub const FACES: [(u8, str, u8); 5] = [
 ]
 
 /// The window holds 256 pictures. This leaves room for the icons, the player, the bars and `MAX_ART`.
-priv const MAX_COVERS: u64 = 84
+priv const MAX_COVERS: u64 = 65
 /// The largest a small cover is drawn, in points.
 pub const THUMB: f32 = 54.0
 priv const HERO_PX: u32 = 1080
@@ -60,6 +60,8 @@ priv struct Drawn { px: Vec<u8>, w: u64, h: u64 }
 pub struct Gallery {
     priv scale: f32 = 0.0
     priv icons: Vec<ui.ImageId> = []
+    /// Those that are on a key that is lit, as black as the others are white.
+    priv flips: Vec<ui.ImageId> = []
     /// The page's own colour, from nothing at the top to nearly all of it: what the bars stand on.
     pub fall: ui.ImageId = ui.ImageId { raw: 0 }
     /// How they were drawn, white on nothing, and whether they are black now, for a white page.
@@ -109,6 +111,12 @@ pub fn Gallery.icon(g: Gallery, i: Icon) -> ui.ImageId {
     ui.ImageId.none()
 }
 
+/// The same against a key that is lit.
+pub fn Gallery.flipped(g: Gallery, i: Icon) -> ui.ImageId {
+    for at in 0..g.flips.len() { if LIT[at] == i { return g.flips[at] } }
+    g.icon(i)
+}
+
 /// The thinnest line that is still drawn, in points.
 pub fn Gallery.hairline(g: Gallery) -> f32 { if g.scale > 0.0 && g.scale < 2.0 { 1.0 / g.scale } else { 0.5 } }
 
@@ -154,7 +162,9 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
     if scale != g.scale {
         for id in g.icons { g.trash.push(id) }
         if !g.fall.is_none() { g.trash.push(g.fall); g.fall = ui.ImageId.none() }
+        for id in g.flips { g.trash.push(id) }
         g.icons = []
+        g.flips = []
         g.drawn = []
         g.dark = false
         for i in ICONS {
@@ -162,8 +172,9 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
             g.icons.push(ui.ImageId { raw: ui.WindowHost.image(host, 0, d.px, d.w, d.h).to_u32() })
             g.drawn.push(move d)
         }
+        for i in LIT { for at in 0..g.drawn.len() { if ICONS[at] == i { g.flips.push(ui.ImageId { raw: ui.WindowHost.image(host, 0, against(g.drawn[at].px), g.drawn[at].w, g.drawn[at].h).to_u32() }) } } }
         // No surface to draw on yet, as on a phone before its first layout.
-        if g.icons[0].is_none() { g.icons = []; return true }
+        if g.icons[0].is_none() { g.icons = []; g.flips = []; return true }
         g.fall = put(host, falling(g.dark))
         g.clear()
         g.drop_stage()
@@ -227,13 +238,17 @@ fn Gallery.deepen(mut g: Gallery, host: u64) -> bool needs { ui.WindowHost } {
     true
 }
 
+priv fn against(px: Vec<u8>) -> Vec<u8> { let out = px.clone(); for i in 0..out.len() { if i % 4 != 3 { out[i] = 255 - out[i] } }; out }
 /// Turns the icons black, or white again. There is no room for both.
 priv fn Gallery.ink(mut g: Gallery, dark: bool, host: u64) needs { ui.WindowHost } {
     for at in 0..g.drawn.len() {
-        let px = g.drawn[at].px.clone()
-        if dark { for i in 0..px.len() { if i % 4 != 3 { px[i] = 255 - px[i] } } }
+        let px = if dark { against(g.drawn[at].px) } else { g.drawn[at].px.clone() }
         if !g.icons[at].is_none() { let _ = ui.WindowHost.image(host, g.icons[at].raw.to_u64(), px, g.drawn[at].w, g.drawn[at].h) }
     }
+    for k in 0..g.flips.len() { for at in 0..g.drawn.len() { if ICONS[at] == LIT[k] && !g.flips[k].is_none() {
+        let px = if dark { g.drawn[at].px.clone() } else { against(g.drawn[at].px) }
+        let _ = ui.WindowHost.image(host, g.flips[k].raw.to_u64(), px, g.drawn[at].w, g.drawn[at].h)
+    } } }
     if !g.fall.is_none() { redraw(host, g.fall, falling(dark)) }
     g.dark = dark
 }

@@ -139,7 +139,7 @@ still the full one, and nothing here changes it.
   works out by itself what that is, on the device; patterns, letters and plain colours stay still. *Settings, Player, 3D covers* turns it
   off, and so does the system's own setting for less motion.
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
-- An equalizer: a pad to pull the sound warmer or brighter, or seven sliders with BitChord's presets; and the balance between left and right.
+- An equalizer: a pad to pull the sound warmer or brighter, or seven sliders with BitChord's presets. In each the points of the curve are there to drag as well. And the balance between left and right.
 - A parametric equalizer beside those: up to 20 filters, each a bell, a shelf, a pass or a notch, dragged on a graph of what they do together or set by number.
   The preamp makes room by itself, or is yours to set. Curves are kept by name, and *Import filters* reads the text of Equalizer APO, Room EQ Wizard and AutoEq,
   as *Export as a file* writes it. Filters for one side only, all-pass filters and graphic curves in such a file are left out, and it says how many.

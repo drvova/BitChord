@@ -24,6 +24,8 @@ pub enum Toning {
     At { x: i64, y: i64 }
     Focused { on: bool }
     Lean { to: i64 }
+    /// The curve itself, taken hold of at `band` and moved by so many decibels from where it was, which `from` says at first.
+    Bend { band: u64, by: f32, from: Option<f32> }
 }
 
 fn State.toned(mut s: State, to: Toning) {
@@ -33,6 +35,22 @@ fn State.toned(mut s: State, to: Toning) {
         .Own => s.tone.own = true
         .At { x, y } => { s.tone.x = std.num.clamp(x, -most, most); s.tone.y = std.num.clamp(y, -most, most) }
         .Focused { on } => s.tone.focused = on
+        .Bend { band, by, from } => {
+            if from is .Some(x) { s.shaper.turned = x }
+            let want = std.f32.clamp(s.shaper.turned + by, -bitchord.eq.MANUAL_RANGE_DB, bitchord.eq.MANUAL_RANGE_DB)
+            if s.tone.pad {
+                let step = std.num.clamp(std.f32.round(want / bitchord.eq.TONE_DB_PER_STEP).to_i64(), -most, most)
+                if band == 0 { s.tone.x = -step } else if band == 1 { s.tone.y = step } else { s.tone.x = step }
+            } else if band < s.bands.len {
+                // The neighbours reach over here too, so this band does the rest.
+                let hz = hold_at(false, band)
+                let alone: [f32; 7] = [0.0; 7]
+                alone[band] = 6.0
+                let own = bent(bitchord.eq.manual_curve(alone), [hz])[0] / 6.0
+                let rest = bent(bitchord.eq.manual_curve(s.bands), [hz])[0] - bitchord.eq.section_gain_db(bitchord.eq.LAYOUT[band], s.bands[band], bitchord.eq.MANUAL_Q, hz)
+                s.bands[band] = std.f32.clamp(std.f32.round((want - rest) / own * 2.0) / 2.0, -bitchord.eq.MANUAL_RANGE_DB, bitchord.eq.MANUAL_RANGE_DB)
+            }
+        }
         // The middle is easy to find again.
         .Lean { to } => s.tone.lean = if to > -4 && to < 4 { 0 } else { std.num.clamp(to, -100, 100) }
     }
@@ -196,4 +214,24 @@ test "app: the tone pad and the balance are heard, kept, and stay on their dots"
     let old = "1 1 0 30 24 24 24 24 24 24 1 0"
     t.restore(old)
     assert !t.tone.pad && t.bands[0] == 3.0
+}
+
+test "app: the curve goes where a finger takes it" {
+    let s = State.new("/nowhere", "")
+    s.tone.pad = false
+    for band in 0..bitchord.eq.MANUAL_COUNT {
+        for want in [6.0f32, -5.0] {
+            s.bands = bitchord.eq.presets()[9].bands
+            let hz = hold_at(false, band)
+            let was = bent(s.made(), [hz])[0]
+            s.toned(.Bend { band, by: 0.0, from: .Some(was) })
+            assert std.f32.abs(s.bands[band] - bitchord.eq.presets()[9].bands[band]) <= 0.5
+            s.toned(.Bend { band, by: want - was, from: .None })
+            assert std.f32.abs(bent(s.made(), [hz])[0] - want) < 0.6
+        }
+    }
+    s.tone.pad = true
+    s.toned(.Bend { band: 0, by: 3.6, from: .Some(0.0) })
+    s.toned(.Bend { band: 1, by: 2.4, from: .Some(0.0) })
+    assert s.tone.x == -3 && s.tone.y == 2
 }

@@ -11,9 +11,9 @@ struct Shaper {
     ] }
     /// The band that is being set.
     at: u64 = 0
-    /// How far the finger is from the middle of the point it holds, across and up. None when it holds none.
+    /// Where the point that a finger holds was when it took it, across and up. None when it holds none.
     held: Option<(f32, f32)> = .None
-    priv turned: f32 = 0.0
+    turned: f32 = 0.0
     /// One's own curves, by name.
     saved: Vec<(str, bitchord.parametric.Shape)> = []
     /// Files with filters in the music folder.
@@ -25,7 +25,7 @@ pub enum ShapePage { Kinds, Exact, Name, Files, One { at: u64 } }
 pub enum ShapeAct {
     Choose { at: u64 }
     /// A finger on the graph: both from 0 to 1 and from the lower left, and how much wider than high that is.
-    Grab { x: f32, y: f32, wide: f32 }
+    Grab { at: u64 }
     Pull { x: f32, y: f32 }
     Let
     Hz { to: f32 }
@@ -110,16 +110,9 @@ fn shape_act(mut s: State, to: ShapeAct) needs { bitchord.audio.Player, bitchord
     let moving = false
     match to {
         .Choose { at } => { s.shaper.at = at; return }
-        .Grab { x, y, wide } => {
+        .Grab { at } => {
             s.shaper.held = .None
-            let best: f32 = 0.35
-            for i in 0..s.shaper.now.bands.len() {
-                let b = s.shaper.now.bands[i]
-                let (dx, dy) = (bitchord.parametric.place(b.hz) - x, db_place(b) - y)
-                let far = std.f32.sqrt(dx * wide * dx * wide + dy * dy)
-                // Of two at one place the chosen one stays in hand.
-                if far < best || (i == at && far <= best) { best = far; s.shaper.at = i; s.shaper.held = .Some((dx, dy)) }
-            }
+            if at < s.shaper.now.bands.len() { let b = s.shaper.now.bands[at]; s.shaper.at = at; s.shaper.held = .Some((bitchord.parametric.place(b.hz), db_place(b))) }
             return
         }
         .Pull { x, y } => {
@@ -392,7 +385,7 @@ priv fn shape_chips(s: State, mut v: ui.View<Msg>, wide: f32) {
                     block_key(s, mut v, "chip$i", if plus { "Add a filter" } else { "Filter ${i + 1}" }, k, .Shape { to: if plus { .Add } else { .Choose { at: i } } }) { mut v =>
                         if plus { signed_with(s, mut v, .Add, k, 1.0); return }
                         let f = face_of(s, k)
-                        v.row("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, align: .Center, justify: .Center }) { mut v => words(mut v, "n", "${i + 1}", 15.0, SEMIBOLD, white(s, if !x.now.bands[i].on { 0.4 } else if on { 1.0 } else { 0.78 })) }
+                        v.row("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, align: .Center, justify: .Center }) { mut v => words(mut v, "n", "${i + 1}", 15.0, SEMIBOLD, key_ink(s, k, if x.now.bands[i].on { 0.8 } else { 0.4 })) }
                     }
                 }
             }
@@ -400,40 +393,24 @@ priv fn shape_chips(s: State, mut v: ui.View<Msg>, wide: f32) {
     }
 }
 
-/// The screen when filters are set: what all of them do together, and a point for each to drag.
+/// The screen when filters are set: what all of them do together, and a point with its number for each to drag.
 priv fn shape_graph(s: State, mut v: ui.View<Msg>, width: f32) {
     let x = s.shaper
-    let (wide, tall) = (width - 2.0 * EDGE, GLASS - OVER - BELOW)
+    let wide = width - 2.0 * EDGE
+    let tall = tall_of(s)
     glass(s, mut v, width) { mut v =>
         let said: Vec<str> = if x.band() is .Some(b) { [hertz_said(b.hz), if b.kind.lifts() { decibels_said(b.gain_db) } else { s.tr(b.kind.name()) }] } else { [] }
         readout(s, mut v, width, said, decibels_said(x.now.preamp(RATE_SHAPED)))
-        drawn_curve(s, mut v, width, x.now.response(places(), RATE_SHAPED), SHAPE_DB)
-        v.canvas_static("points", ui.Size { w: width, h: GLASS }) { mut c =>
-            for i in 0..x.now.bands.len() {
-                let b = x.now.bands[i]
-                let px = EDGE + wide * std.f32.clamp(bitchord.parametric.place(b.hz), 0.0, 1.0)
-                let py = OVER + tall * (1.0 - db_place(b))
-                if i == x.at { blob(mut c, px, py, 26.0, glow_ink(0.28)); blob(mut c, px, py, 15.0, dim_ink(1.0)); blob(mut c, px, py, 8.0, ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0)) } else { blob(mut c, px, py, 11.0, dim_ink(if b.on { 0.85 } else { 0.35 })) }
-            }
-        }
-        if s.tv { return }
-        let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
-        v.button_box("grip", "", .Fill, .Fill, clear, .Nothing)
-        v.describe_label(s.tr("The curve of the filters"))
-        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
-            if ev.rect.w <= 2.0 * EDGE || ev.rect.h <= OVER + BELOW { return .None }
-            let across = (ev.x - ev.rect.x - EDGE) / (ev.rect.w - 2.0 * EDGE)
-            let up = 1.0 - (ev.y - ev.rect.y - OVER) / (ev.rect.h - OVER - BELOW)
-            .Some(.Shape { to: match ev.kind { .Start => .Grab { x: across, y: up, wide: ev.rect.w / ev.rect.h }, .Move => .Pull { x: across, y: up }, _ => .Let } })
-        })
-        if x.band() is .Some(b) {
-            v.on_key(.Left, ui.Mods {}, .Shape { to: .Hz { to: b.hz / 1.0595 } })
-            v.on_key(.Right, ui.Mods {}, .Shape { to: .Hz { to: b.hz * 1.0595 } })
-            if b.kind.lifts() {
-                v.on_key(.Down, ui.Mods {}, .Shape { to: .Gain { to: b.gain_db - 0.5 } })
-                v.on_key(.Up, ui.Mods {}, .Shape { to: .Gain { to: b.gain_db + 0.5 } })
-            }
-        }
+        drawn_curve(s, mut v, width, x.now.response(places(), RATE_SHAPED), SHAPE_DB, [(bitchord.parametric.place(100.0), "100"), (bitchord.parametric.place(1000.0), "1k"), (bitchord.parametric.place(10000.0), "10k")])
+        let n = x.now.bands.len()
+        // The chosen one over the others.
+        for turn in 0..2u64 { for i in 0..n { if (i == x.at) == (turn == 1) {
+            let b = x.now.bands[i]
+            let (px, py) = (EDGE + wide * std.f32.clamp(bitchord.parametric.place(b.hz), 0.0, 1.0), OVER + tall * (1.0 - db_place(b)))
+            point(s, mut v, i, "Filter ${i + 1}", "${i + 1}", px, py, 52.0, i == x.at, b.on, .Shape { to: .Choose { at: i } }, |ev: ui.DragEvent| -> Option<Msg> {
+                .Some(.Shape { to: match ev.kind { .Start => .Grab { at: i }, .Move => .Pull { x: ev.dx / wide, y: -ev.dy / tall }, _ => .Let } })
+            })
+        } } }
     }
 }
 priv fn tidy_name(text: str) -> str { let all: Vec<str> = []; for w in text.replace("\n", " ").split(" ") { if !w.is_empty() { all.push(w.clone()) } }; std.text.join(all, " ") }

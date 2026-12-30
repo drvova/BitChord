@@ -873,9 +873,9 @@ priv fn bars(s: State, mut v: ui.View<Msg>, full: f32) {
                     let k = Key { place: place_of(i, TABS.len), w: whole / TABS.len.to_f32(), h: TAB_BAR, outer: 16.0, lit, on: .Some(on), dished: false }
                     let f = face_of(s, k)
                     block_key(s, mut v, t.2, t.2, k, .Show { tab: t.0 }) { mut v =>
-                        v.col("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h - 4.0 }, gap: 1.0, align: .Center, justify: .Center }) { mut v =>
-                            icon(s, mut v, t.1, if on { 1.0 } else { 0.7 })
-                            words(mut v, "label", s.tr(t.2), 10.0, MEDIUM, white(s, if on { 1.0 } else { 0.78 }))
+                        v.col("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 1.0, align: .Center, justify: .Center }) { mut v =>
+                            key_icon(s, mut v, t.1, k, 0.78)
+                            words(mut v, "label", s.tr(t.2), 10.0, MEDIUM, key_ink(s, k, 0.8))
                         }
                     }
                 }
@@ -1175,10 +1175,10 @@ priv fn sheet_row(s: State, mut v: ui.View<Msg>, i: u64, glyph: Icon, name: str,
     lone(s, mut v, "way$i", s.tr("$name $detail"), k, msg) { mut v, k =>
         let f = face_of(s, k)
         v.row("line", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 14.0, align: .Center, pad: sides(16.0, 0.0) }) { mut v =>
-            v.row("glyph", ui.Box { w: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, glyph, if on { 1.0 } else { 0.78 }) }
+            v.row("glyph", ui.Box { w: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v => key_icon(s, mut v, glyph, k, 0.8) }
             v.col("text", ui.Box { gap: 1.0 }) { mut v =>
-                one_line(mut v, "name", name, 16.0, if on { SEMIBOLD } else { MEDIUM }, white(s, if on { 1.0 } else { 0.9 }), f.w - 80.0)
-                if !detail.is_empty() { one_line(mut v, "detail", detail, 12.0, MEDIUM, white(s, 0.7), f.w - 80.0) }
+                one_line(mut v, "name", name, 16.0, if on { SEMIBOLD } else { MEDIUM }, key_ink(s, k, 0.92), f.w - 80.0)
+                if !detail.is_empty() { one_line(mut v, "detail", detail, 12.0, MEDIUM, key_ink(s, k, 0.7), f.w - 80.0) }
             }
         }
     }

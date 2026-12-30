@@ -43,7 +43,7 @@ priv fn play_key(s: State, mut v: ui.View<Msg>, label: str, k: Key, move msg: Ms
 /// A word on a key, as much of it as there is room for, with an icon before it or none.
 priv fn written(s: State, mut v: ui.View<Msg>, k: Key, label: str, size: f32, glyph: Option<Icon>) {
     let f = face_of(s, k)
-    let ink = if k.hot { ui.Color.srgb(255, 255, 255, 1.0) } else { white(s, if k.on == .Some(false) { 0.72 } else { 1.0 }) }
+    let ink = key_ink(s, k, if k.on == .Some(false) { 0.78 } else { 1.0 })
     v.row("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
         let room = f.w - 14.0
         if glyph is .Some(i) { if i.pt() <= 24.0 { icon(s, mut v, i, 0.9); room -= 32.0 } }

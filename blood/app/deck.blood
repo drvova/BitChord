@@ -92,7 +92,7 @@ priv fn dish(mut v: ui.View<Msg>, w: f32, h: f32, radius: f32, dark: f32, light:
 }
 
 /// A key of a block. `place` is -1 for the leftmost, 1 for the rightmost, 0 between and 2 for one alone; `on` is for one of
-/// which it is told whether it is on, and `lit` how far its light is, 0 to 1. None of them moves: only light changes. In more
+/// which it is told whether it is on, and `lit` how far it has turned from dark to light, 0 to 1. None of them moves. In more
 /// than one row, only the first is round at its `top` and the last at its `foot`.
 priv struct Key { place: f32 = 2.0, w: f32, h: f32, lip: f32 = 4.0, outer: f32 = 13.0, lit: f32 = 0.0, top: bool = true, foot: bool = true, hot: bool = false, on: Option<bool> = Option.None, dished: bool = true, grabs: Option<f32> = Option.None }
 
@@ -114,10 +114,9 @@ priv fn block_key(s: State, mut v: ui.View<Msg>, name: str, label: str, k: Key, 
     let right = if k.place > 0.0 { k.outer } else { inner }
     let radii = ui.CornerRadii { tl: if k.top { left } else { inner }, bl: if k.foot { left } else { inner }, tr: if k.top { right } else { inner }, br: if k.foot { right } else { inner } }
     let day = s.bright()
-    let pale = day && !k.hot
-    // One that could be on and is not stands back a little.
-    let up = if k.on is .Some(_) { k.lit } else { 0.5 }
-    let (top, foot, side) = if k.hot { (ui.Color.srgb(236, 40, 52, 1.0), ui.Color.srgb(206, 22, 34, 1.0), ui.Color.srgb(116, 8, 16, 1.0)) } else if day { (even(between(238.0, 255.0, up)), even(between(220.0, 246.0, up)), even(176.0)) } else { (even(between(29.0, 58.0, up)), even(between(20.0, 40.0, up)), even(12.0)) }
+    // One that is lit is as light as the others are dark, or on a white page as dark as they are light.
+    let (up, pale) = (k.lit, !k.hot && day != (k.lit > 0.5))
+    let (top, foot, side) = if k.hot { (ui.Color.srgb(236, 40, 52, 1.0), ui.Color.srgb(206, 22, 34, 1.0), ui.Color.srgb(116, 8, 16, 1.0)) } else if day { (even(between(252.0, 58.0, up)), even(between(232.0, 34.0, up)), even(between(176.0, 6.0, up))) } else { (even(between(38.0, 250.0, up)), even(between(27.0, 216.0, up)), even(between(12.0, 128.0, up))) }
     let fw = k.w - 2.0 * free
     let fh = k.h - 2.0 * free - k.lip
     let slot = v.style(ui.Style { radii: .Some(radii), radius: inner, ..edged(s, ui.Style {}) })
@@ -132,12 +131,6 @@ priv fn block_key(s: State, mut v: ui.View<Msg>, name: str, label: str, k: Key, 
         v.col("over", ui.Box { pad: set_in(free) }) { mut v => v.stack("face", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, style: face }) { mut v =>
             if k.dished { dish(mut v, fw, fh, std.f32.min(fw, fh) * 0.40, if pale { 0.13 } else if k.hot { 0.34 } else { 0.6 }, if pale { 0.8 } else if k.hot { 0.07 } else { 0.035 }) }
             body(mut v)
-            // The light of one that is on, at its foot.
-            if k.lit > 0.01 { v.canvas_static("lamp", ui.Size { w: fw, h: fh }) { mut c =>
-                let half = std.f32.min(fw * 0.16, 10.0) * k.lit
-                capsule(mut c, fw / 2.0 - half, fw / 2.0 + half, fh - 5.0, 7.0, ui.Color.srgb(255, 40, 54, 0.22 * k.lit))
-                capsule(mut c, fw / 2.0 - half, fw / 2.0 + half, fh - 5.0, 2.5, ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], k.lit))
-            } }
         } }
         // Under a finger it is in the shade.
         let shut = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, if pale { 0.12 } else { 0.4 })), radii: .Some(radii), radius: inner, opacity: 0.0, hover_opacity: .Some(0.0), pressed_opacity: .Some(1.0), inherit_hover: true })
@@ -145,15 +138,24 @@ priv fn block_key(s: State, mut v: ui.View<Msg>, name: str, label: str, k: Key, 
     }
 }
 
+/// What is written on a key: against its face, whichever that is.
+priv fn key_ink(s: State, k: Key, alpha: f32) -> ui.Color {
+    if k.hot { return ui.Color.srgb(255, 255, 255, 1.0) }
+    if k.lit <= 0.5 { return white(s, alpha) }
+    if s.bright() { ui.Color.srgb(255, 255, 255, 1.0) } else { ui.Color.srgb(12, 12, 13, 1.0) }
+}
+priv fn key_icon(s: State, mut v: ui.View<Msg>, i: Icon, k: Key, opacity: f32) {
+    if k.lit <= 0.5 { icon(s, mut v, i, opacity); return }
+    v.image_styled("icon", ui.Size { w: i.pt(), h: i.pt() }, s.gallery.flipped(i), v.style(ui.Style {}))
+}
 /// One that is lit while it is on.
 priv fn kept(k: Key, place: f32, on: bool) -> Key { Key { place, on: .Some(on), lit: if on { 1.0 } else { 0.0 }, ..k } }
 /// A small key with an icon.
 priv fn icon_key(s: State, mut v: ui.View<Msg>, name: str, label: str, i: Icon, k: Key, move msg: Msg) {
     let fw = k.w - 2.0 * free(s)
     let fh = k.h - 2.0 * free(s) - k.lip
-    let lit = k.on == .Some(true)
     block_key(s, mut v, name, label, k, move msg) { mut v =>
-        v.row("sign", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, i, if lit { 1.0 } else { 0.78 }) }
+        v.row("sign", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, align: .Center, justify: .Center }) { mut v => key_icon(s, mut v, i, k, 0.82) }
     }
 }
 

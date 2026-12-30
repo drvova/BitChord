@@ -27,6 +27,9 @@ pub const ICONS: [Icon; 76] = [
     .Clock, .Speed, .Wifi, .Cell, .Settings, .Level, .Fade, .Silence, .Sun, .Film, .Phone, .Lock, .Info, .Torch, .Sort, .Pin, .Dash, .Find, .Cross
 ]
 
+/// Those that a key which can be lit has on it.
+pub const LIT: [Icon; 19] = [.RowMic, .StarFill, .Shuffle, .Repeat, .RepeatOne, .Mix, .Radio, .TabHome, .TabExplore, .TabRadio, .TabLibrary, .TabSearch, .Lyrics, .Queue, .Output, .Speaker, .Headphones, .Clock, .RowTogether]
+
 /// How large an icon is drawn, in points. Each is rasterised for that size and never stretched.
 pub fn Icon.pt(i: Icon) -> f32 {
     match i {

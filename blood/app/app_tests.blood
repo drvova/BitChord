@@ -1104,7 +1104,7 @@ test "app: files are named after their tags, in every format" {
     provide { std.sys.Host } { provide { bitchord.audio.Player, Alone, Offline } {
         let s = bitchord.app.State.new("audio/testdata", "")
         send(mut s, .Rescan)
-        assert s.shown.len() == 8
+        assert s.shown.len() == 9
         ticks(mut s, 3)
         let named: u64 = 0
         for i in s.shown {
@@ -1112,7 +1112,7 @@ test "app: files are named after their tags, in every format" {
             if s.songs[i].path.ends_with("flac") { assert s.songs[i].gain == .Some(-750) }
         }
         // The WebM has none, and keeps its file's name.
-        assert named == 7
+        assert named == 7 && s.songs.any(|x| x.title == "Tone" && x.artist == "The Maker")
     } }
 }
 

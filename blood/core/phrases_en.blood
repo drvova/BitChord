@@ -218,6 +218,8 @@ No video version found for this song
 PIC
 APIC
 RIFF
+DSD
+FRM8
 fLaC
 Mono
 Stereo
@@ -685,6 +687,26 @@ The player stands over the phone's own lock screen, whose PIN and fingerprint st
 OggS
 LIST
 INFO
+Dynamic
+Manual
+tone heading
+TONE
+Tilt
+Contour
+Tilt {}
+Contour {}
+Broad
+Focused
+tone footer
+Tone: tilt {}, contour {}
+balance heading
+BALANCE
+Left
+Middle
+Right
+Balance
+balance footer
+Shifts the sound towards one ear by quietening the other.
 Can't write to the settings folder
 That device isn't in Google Drive any more
 That device's listening can't be read whole

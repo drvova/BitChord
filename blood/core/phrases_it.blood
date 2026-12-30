@@ -219,6 +219,8 @@ No video version found for this song
 
 
 
+
+
 Mono
 Stereo
 
@@ -685,6 +687,26 @@ Pulsanti torcia e BitChord
 
 ELENCO
 
+Dynamic
+Manual
+
+TONE
+Tilt
+Contour
+
+
+Broad
+Focused
+
+
+
+BALANCE
+
+
+
+Balance
+
+Shifts the sound towards one ear by quietening the other.
 
 
 

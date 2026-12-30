@@ -41,6 +41,7 @@ pub enum Msg {
     Repeat
     Blend
     Band { band: u64, db: f32 }
+    Tone { to: Toning }
     Preset { index: u64 }
     Bypass
     Rescan
@@ -319,6 +320,7 @@ pub struct State {
     pub now: bitchord.audio.Now = bitchord.audio.Now {}
     pub lyrics: Vec<bitchord.lyrics.Line> = []
     pub bands: [f32; 7] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    pub tone: Tone = Tone {}
     pub eq_on: bool = true
     /// Songs run into each other; off, each one plays to its end.
     pub blend: bool = true
@@ -402,12 +404,14 @@ pub fn State.restore(mut s: State, saved: str) {
     // The last two are newer than the rest.
     let all = 3 + s.bands.len
     if n.len() < all || n.len() > all + 2 || n[0] != 1 { return }
+    for i in 0..s.bands.len { s.bands[i] = n[3 + i].to_f32() / 2.0 - bitchord.eq.MANUAL_RANGE_DB }
+    // Whoever has set the bands before there was a pad goes on with them.
+    s.tone.pad = !s.bands.any(|x| x != 0.0)
     s.restore_more(saved)
     if n.len() > all { s.radio = n[all] == 1 }
     if n.len() > all + 1 { s.discord.on = n[all + 1] == 1 }
     s.eq_on = n[1] == 1
     s.blend = n[2] == 1
-    for i in 0..s.bands.len { s.bands[i] = n[3 + i].to_f32() / 2.0 - bitchord.eq.MANUAL_RANGE_DB }
 }
 
 /// The song playing, or paused.
@@ -685,10 +689,11 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .Repeat => { s.queue.cycle_repeat(); forget_next(mut s) }
         .Discord => { s.discord.on = !s.discord.on; s.discord.asks = s.discord.on; s.discord.trouble = ""; keep(s) }
         .Blend => { s.blend = !s.blend; forget_next(mut s); keep(s) }
-        .Band { band, db } => if band < s.bands.len { s.bands[band] = db; equalise(s); keep(s) }
+        .Band { band, db } => if band < s.bands.len { s.bands[band] = db; s.tone.pad = false; equalise(s); keep(s) }
+        .Tone { to } => { s.toned(to); equalise(s); keep(s) }
         .Preset { index } => {
             let all = bitchord.eq.presets()
-            if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
+            if index < all.len() { s.bands = all[index].bands; s.eq_on = true; s.tone.pad = false; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
         .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_arranged(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); look_at_season(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); read_drive(mut s); read_addons(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); read_saves(mut s); read_kept(mut s); welcome_first(mut s); let tab = s.tab; show(mut s, tab) }
@@ -759,7 +764,9 @@ priv fn move_along(mut p: Page, shelf: u64, to: u64) {
 }
 
 priv fn equalise(s: State) needs { bitchord.audio.Player } {
-    bitchord.audio.apply(if s.eq_on { bitchord.eq.manual_curve(s.bands) } else { bitchord.eq.Curve.flat() })
+    bitchord.audio.apply(s.curve())
+    let (left, right) = s.sides()
+    bitchord.audio.Player.balance(left, right)
 }
 
 /// Has what came out of a backup heard and kept.

@@ -1319,31 +1319,39 @@ priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
             }
         }
         let strength: f32 = if s.eq_on { 1.0 } else { 0.38 }
-        heading(s, mut v, "bands heading", "BANDS")
-        v.col("bands", ui.Box { pad: inset }) { mut v =>
-            v.row("card", ui.Box { style: v.style(ui.Style { opacity: strength, ..card }), pad: sides(12.0, 14.0) }) { mut v =>
-                for i in 0..bitchord.eq.MANUAL_COUNT { fader(s, mut v, i, (inner - 24.0) / bitchord.eq.MANUAL_COUNT.to_f32()) }
-            }
-        }
-        footer(s, mut v, "bands footer", if s.tv { "Press OK on a band, then move it up or down. OK again lets go." } else { "Drag a band up to boost it, or down to cut it." })
-        heading(s, mut v, "presets heading", "PRESET")
-        let chosen = bitchord.eq.matching_preset(s.bands)
-        let all = bitchord.eq.presets()
-        v.col("presets", ui.Box { pad: inset }) { mut v =>
-            v.col("card", ui.Box { style: v.style(ui.Style { opacity: strength, ..card }) }) { mut v =>
-                for i in 0..all.len() {
-                    let row = v.style(ui.Style { hover_bg: .Some(white(s, 0.05)), pressed_bg: .Some(white(s, 0.08)) })
-                    v.row_ix(i, ui.Box { h: .Fixed { pt: 50.0 }, align: .Center, style: row, pad: inset }) { mut v =>
-                        v.on_click(.Preset { index: i })
-                        v.describe_label(all[i].name)
-                        v.row("name", ui.Box {}) { mut v => words(mut v, "text", all[i].name, 16.0, REGULAR, white(s, 1.0)) }
-                        if chosen == .Some(i) { icon(s, mut v, .Check, 1.0) }
-                    }
-                    if i + 1 < all.len() { rule(s, mut v, i, GUTTER) }
-                }
-            }
-        }
+        tone_ways(s, mut v, inner)
+        if s.tone.pad { tone_pad(s, mut v, inner, ui.Style { opacity: strength, ..card }) } else { by_hand(s, mut v, inner, ui.Style { opacity: strength, ..card }) }
+        balance(s, mut v, inner, ui.Style { opacity: strength, ..card })
         gap(mut v, "end", clearance(s))
+    }
+}
+
+/// The seven bands, and curves to begin with.
+priv fn by_hand(s: State, mut v: ui.View<Msg>, inner: f32, card: ui.Style) {
+    let inset = sides(GUTTER, 0.0)
+    heading(s, mut v, "bands heading", "BANDS")
+    v.col("bands", ui.Box { pad: inset }) { mut v =>
+        v.row("card", ui.Box { style: v.style(card), pad: sides(12.0, 14.0) }) { mut v =>
+            for i in 0..bitchord.eq.MANUAL_COUNT { fader(s, mut v, i, (inner - 24.0) / bitchord.eq.MANUAL_COUNT.to_f32()) }
+        }
+    }
+    footer(s, mut v, "bands footer", if s.tv { "Press OK on a band, then move it up or down. OK again lets go." } else { "Drag a band up to boost it, or down to cut it." })
+    heading(s, mut v, "presets heading", "PRESET")
+    let chosen = bitchord.eq.matching_preset(s.bands)
+    let all = bitchord.eq.presets()
+    v.col("presets", ui.Box { pad: inset }) { mut v =>
+        v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+            for i in 0..all.len() {
+                let row = v.style(ui.Style { hover_bg: .Some(white(s, 0.05)), pressed_bg: .Some(white(s, 0.08)) })
+                v.row_ix(i, ui.Box { h: .Fixed { pt: 50.0 }, align: .Center, style: row, pad: inset }) { mut v =>
+                    v.on_click(.Preset { index: i })
+                    v.describe_label(all[i].name)
+                    v.row("name", ui.Box {}) { mut v => words(mut v, "text", all[i].name, 16.0, REGULAR, white(s, 1.0)) }
+                    if chosen == .Some(i) { icon(s, mut v, .Check, 1.0) }
+                }
+                if i + 1 < all.len() { rule(s, mut v, i, GUTTER) }
+            }
+        }
     }
 }
 

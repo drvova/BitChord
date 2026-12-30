@@ -59,6 +59,7 @@ static Plain *plain_open(const char *name) {
     }
     p->lossy = malloc(sizeof *p->lossy);
     ma_decoder_config c = ma_decoder_config_init(ma_format_f32, 0, 0);
+    with_dsd(&c);
 #ifdef _WIN32
     bool ok = p->lossy && ma_decoder_init_file_w(wide, &c, p->lossy) == MA_SUCCESS;
 #else

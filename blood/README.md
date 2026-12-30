@@ -15,7 +15,7 @@ still the full one, and nothing here changes it.
 
 ## What it does
 
-- Plays MP3, FLAC, WAV, M4A (AAC and Apple Lossless), Ogg Vorbis and Opus files from a folder and the folders inside it. Titles and
+- Plays MP3, FLAC, WAV, M4A (AAC and Apple Lossless), Ogg Vorbis, Opus and DSD (DSF, and DFF, packed or not) files from a folder and the folders inside it. Titles and
   artists come from the files' tags, or from their names (`Artist - Title.mp3`) without any.
 - Queue, shuffle, repeat, search and seeking.
 - A menu on every song, behind its three dots or a right click: like it, play it next, add it to the queue or a playlist,
@@ -117,7 +117,7 @@ still the full one, and nothing here changes it.
   Google. What holds between this app and the Kotlin one is under
   [All your devices together](#all-your-devices-together).
 - A light theme, for everything but the player, which keeps the colours of the cover. A television stays dark.
-- Seven equalizer sliders, with BitChord's presets.
+- An equalizer: a pad to pull the sound warmer or brighter, or seven sliders with BitChord's presets; and the balance between left and right.
 - Home the way you want it: the button beside its title hides rows and moves them up. A row that is new comes behind yours. Playlists, here or
   on YouTube Music, can be pinned to the top of the library, and playlists, albums and the songs on this device sorted by title, or turned
   round; this device's also by when they came. The first time, the app asks what to call you and offers to sign in, and both can be skipped.
@@ -250,6 +250,7 @@ still the full one, and nothing here changes it.
   and from Genius, which has no times. The words of a second voice, where a source marks them, are left out.
 - On shared lyrics: the glow and the small lift that the Kotlin app gives the word being sung, and a moving cover behind them. Of Arabic, Hebrew
   and Indian scripts what is said above of Replay's pictures.
+- DSD goes to a DAC as ordinary sound at 176.4 kHz or below, and never as DSD.
 - Songs that need YouTube's proof that a browser asked. YouTube also turns some networks away as bots, and then
   nothing online plays.
 - Live broadcasts with DRM: Widevine and FairPlay open only for licensed players.
@@ -478,6 +479,7 @@ is stb_vorbis 1.22 (public domain or MIT), with a few lines, marked BitChord, th
 writes them (BSD 2-Clause), and those of AAC turned round from FAAD2's.
 `audio/vendor/faad`
 is FAAD2 2.11.1 without its DRM and SSR parts (GPL 2 or later). Code from FAAD2 is copyright (c) Nero AG, www.nero.com.
+`audio/vendor/dst` is a decoder for packed DSD, FFmpeg's by Peter Ross, as DSD-Nexus has it (LGPL 2.1 or later).
 `audio/study.h`, `audio/hear.h` and `core/heard.blood` are Orchard's song analysis, in C and in Blood, and stay under the AGPL 3 or later.
 The apps come with [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.0 (MIT, Microsoft), for Android the Kotlin app's own cut of it, and
 with the Kotlin app's two models. `../native/onnxruntime` says how that cut is made.

@@ -154,7 +154,7 @@ test "ios: typing replaces the search, and the keyboard follows the field" {
     let typed = ""
     // Open the search page, touch its field, type, then touch the library's tab, which has no field.
     let events: Vec<(u32, i32, i32, str)> = [
-        (ui.engine.EV_RESIZE, 390, 760, ""), (ui.engine.EV_DOWN, 332, 714, ""), (ui.engine.EV_UP, 332, 714, ""),
+        (ui.engine.EV_RESIZE, 390, 700, ""), (ui.engine.EV_RESIZE, 390, 760, ""), (ui.engine.EV_DOWN, 332, 714, ""), (ui.engine.EV_UP, 332, 714, ""),
         (ui.engine.EV_DOWN, 180, 84, ""), (ui.engine.EV_UP, 180, 84, ""),
         (ui.engine.EV_PREEDIT, 0, 0, "q"), (ui.engine.EV_COMMIT, 0, 0, "qu"), (ui.engine.EV_TICK, 390, 760, ""),
         (ui.engine.EV_DOWN, 262, 714, ""), (ui.engine.EV_UP, 262, 714, ""), (ui.engine.EV_COMMIT, 0, 0, "late"),
@@ -165,7 +165,7 @@ test "ios: typing replaces the search, and the keyboard follows the field" {
         if e.0 == ui.engine.EV_RESIZE { let _ = std.hot.try_with_box_mut<App, bool>(handle) { mut app => app.phone.state.welcome = .No; true } }
     }
     let keyboard = "$answers"
-    assert keyboard == "[0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0]"
+    assert keyboard == "[0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0]"
     // Leaving the page clears the search, and what a hidden field sends is ignored.
     assert typed == "qu" && searched(handle).is_empty()
     // The Apple Watch's crown. Without a song there is no queue and no cover.

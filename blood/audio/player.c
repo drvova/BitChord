@@ -27,6 +27,7 @@ enum { RATE = 48000, CHUNK = 256, SLOTS = 10, CURVE = 65 };
 #include "stream.h"
 #include "live.h"
 #include "packed.h"
+#include "dsd.h"
 #include "mixer.h"
 #include "study.h"
 #include "voice.h"
@@ -65,6 +66,7 @@ static struct {
     Stretch stretch[2];  // one for each deck
     Biquad eq[SLOTS];
     float preamp, reduction, volume, heard;
+    float side[2], sided[2];     // the balance: each side should be so loud, and is
     float level[2], leveled[2];  // how loud each deck should be, and is
     double speed;
     bool skip;       // silence is left out
@@ -287,8 +289,9 @@ static void equalise(float *out, uint32_t n) {
         g.reduction = wanted < g.reduction ? wanted : g.reduction + (wanted - g.reduction) * release;
         // The volume glides, over some 10 ms, so that moving it does not crackle.
         g.heard += (g.volume - g.heard) * 0.002f;
-        out[i * 2] = l * g.reduction * g.heard;
-        out[i * 2 + 1] = r * g.reduction * g.heard;
+        for (int c = 0; c < 2; c++) g.sided[c] += (g.side[c] - g.sided[c]) * 0.002f;
+        out[i * 2] = l * g.reduction * g.heard * g.sided[0];
+        out[i * 2 + 1] = r * g.reduction * g.heard * g.sided[1];
     }
 }
 
@@ -340,7 +343,7 @@ int32_t bc_audio_open(bool with_device) {
     if (!g.ready) {
         if (ma_mutex_init(&g.lock) != MA_SUCCESS) return -1;
         g.ready = true;
-        g.preamp = g.reduction = g.volume = g.heard = 1;
+        g.preamp = g.reduction = g.volume = g.heard = g.side[0] = g.side[1] = g.sided[0] = g.sided[1] = 1;
         g.stretch[0].rate = g.stretch[1].rate = pace.rate = g.speed = 1;
         g.level[0] = g.level[1] = g.leveled[0] = g.leveled[1] = 1;
         for (int i = 0; i < SLOTS; i++) g.eq[i].b0 = 1;
@@ -433,6 +436,7 @@ static ma_decoder *open_file(const uint8_t *path, size_t len) {
     ma_decoder *d = malloc(sizeof *d);
     if (!d) return NULL;
     ma_decoder_config c = ma_decoder_config_init(ma_format_f32, 2, RATE);
+    with_dsd(&c);
 #ifdef _WIN32
     wchar_t wide[4096];
     ma_result r = MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, 4096)
@@ -781,6 +785,15 @@ void bc_audio_volume(float gain) {
     if (!g.ready || !(gain >= 0) || gain > 1) return;
     ma_mutex_lock(&g.lock);
     g.volume = gain;
+    ma_mutex_unlock(&g.lock);
+}
+
+// And each side of it, from 0 to 1.
+void bc_audio_balance(float left, float right) {
+    if (!g.ready || !(left >= 0) || left > 1 || !(right >= 0) || right > 1) return;
+    ma_mutex_lock(&g.lock);
+    g.side[0] = left;
+    g.side[1] = right;
     ma_mutex_unlock(&g.lock);
 }
 

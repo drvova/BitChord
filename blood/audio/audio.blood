@@ -49,6 +49,8 @@ pub extern service Player {
     fn seek(at: f64) = "bc_audio_seek"
     fn eq(coefficients: [f32], preamp: f32) -> bool = "bc_audio_eq"
     fn volume(gain: f32) = "bc_audio_volume"
+    /// How loud the left side and the right one are, beside that.
+    fn balance(left: f32, right: f32) = "bc_audio_balance"
     /// How loud one song is made, before the volume: on the live deck or the waiting one.
     fn level(waiting: bool, gain: f32) = "bc_audio_level"
     /// How fast songs go, from 0.5 to 2 at the same pitch, and whether silences are left out.

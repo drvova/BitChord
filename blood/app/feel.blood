@@ -41,6 +41,12 @@ pub fn State.feel_of(s: State, msg: Msg) -> Option<Feel> {
         .Enqueue { .. } => .Some(.Tap)
         // A whole dB further.
         .Band { band, db } => if band < s.bands.len() && std.f32.round(db) != std.f32.round(s.bands[band]) { .Some(.Tick) } else { .None }
+        .Tone { to } => match to {
+            .At { x, y } => if x != s.tone.x || y != s.tone.y { .Some(.Tick) } else { .None }
+            .Lean { to } => if to == 0 && s.tone.lean != 0 { .Some(.Tick) } else { .None }
+            .Pad { .. } => .Some(.Select)
+            .Focused { .. } => .Some(.Select)
+        }
         .Like { song } => flips(s.liked(song))
         .Shuffle => flips(s.queue.shuffled)
         .Repeat => .Some(.Select)

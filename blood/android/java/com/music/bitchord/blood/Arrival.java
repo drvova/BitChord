@@ -96,6 +96,8 @@ final class Arrival {
             case "audio/mp4": case "audio/x-m4a": case "audio/m4a": case "audio/aac": return ".m4a";
             case "audio/wav": case "audio/x-wav": return ".wav";
             case "audio/webm": return ".webm";
+            case "audio/x-dsf": case "audio/dsf": case "audio/dsd": return ".dsf";
+            case "audio/x-dff": case "audio/dff": return ".dff";
             default: return ".mp3";
         }
     }

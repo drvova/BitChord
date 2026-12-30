@@ -107,8 +107,9 @@ pub fn embedded(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
             }
             return .None
         }
-        if starts(head, 0, "RIFF") {
-            let .Some((from, to)) = bitchord.app.chunks(file, size)?.id3 else { return .None }
+        if starts(head, 0, "RIFF") || starts(head, 0, "DSD ") || starts(head, 0, "FRM8") {
+            let found = if starts(head, 0, "RIFF") { bitchord.app.chunks(file, size)?.id3 } else { bitchord.app.tagged_dsd(file, size)? }
+            let .Some((from, to)) = found else { return .None }
             if to - from > MAX_TAGS { return .None }
             let tag = std.sys.Fs.read_exact_at(file, from, to - from)?
             if id3_picture(tag) is .Some((a, z)) { return .Some(tag.slice(a, z)) }

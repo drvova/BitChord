@@ -46,6 +46,61 @@ priv fn sides(left: [f64], right: [f64], seconds: f64) -> Vec<u8> {
     out
 }
 
+/// A tone of 0.5 as DSD64, in a DSF or a DFF.
+priv fn single_bits(hz: f64, seconds: f64, dff: bool) -> Vec<u8> {
+    let bytes = (seconds * 352800.0).to_u64()
+    let line = std.Vec.filled<u8>(bytes, 0)
+    let a: f64 = 0.0
+    let b: f64 = 0.0
+    let y: f64 = 0.0
+    for i in 0..bytes {
+        let all: u64 = 0
+        for k in 0..8 {
+            a += 0.5 * std.f64.sin(2.0 * std.f64.PI * hz * (i * 8 + k).to_f64() / 2822400.0) - y
+            b += a - y
+            y = if b >= 0.0 { 1.0 } else { -1.0 }
+            if y > 0.0 { all += if dff { 128 >> k } else { 1 << k } }
+        }
+        line[i] = all.to_u8()
+    }
+    let out = std.bytes.Bytes.new()
+    if dff {
+        out.push_str("FRM8")
+        out.push_u64_be(4 + 16 + 70 + 12 + bytes * 2)
+        out.push_str("DSD FVER")
+        out.push_u64_be(4)
+        out.push_u32_be(0x01050000)
+        out.push_str("PROP")
+        out.push_u64_be(58)
+        out.push_str("SND FS  ")
+        out.push_u64_be(4)
+        out.push_u32_be(2822400)
+        out.push_str("CHNL")
+        out.push_u64_be(10)
+        out.push_u16_be(2)
+        out.push_str("SLFTSRGT")
+        out.push_str("CMPR")
+        out.push_u64_be(4)
+        out.push_str("DSD DSD ")
+        out.push_u64_be(bytes * 2)
+        for x in line { out.push_byte(x); out.push_byte(x) }
+        return std.bytes.Bytes.into_vec(move out)
+    }
+    let blocks = (bytes + 4095) / 4096
+    out.push_str("DSD ")
+    for x in [28u64, 92 + blocks * 8192, 0] { out.push_u64_le(x) }
+    out.push_str("fmt ")
+    out.push_u64_le(52)
+    for x in [1u32, 0u32, 2u32, 2u32, 2822400u32, 1u32] { out.push_u32_le(x) }
+    out.push_u64_le(bytes * 8)
+    out.push_u32_le(4096)
+    out.push_u32_le(0)
+    out.push_str("data")
+    out.push_u64_le(12 + blocks * 8192)
+    for at in 0..blocks { for _ in 0..2 { for i in 0..4096 { out.push_byte(if at * 4096 + i < bytes { line[at * 4096 + i] } else { 0x69 }) } } }
+    std.bytes.Bytes.into_vec(move out)
+}
+
 /// How much of `hz` the next `seconds` hold, as an amplitude.
 priv fn heard(hz: f64, seconds: f64) -> f64 needs { bitchord.audio.Player } {
     let frames = (seconds * RATE.to_f64()).to_u64()
@@ -325,6 +380,31 @@ test "player: plays, seeks, equalises, crossfades and ends" {
             assert bitchord.audio.now().ended
             assert studied("audio/testdata/$name").whole
         }
+
+        // Single bits, in both kinds of file, and packed.
+        for (name, dff) in [("tone.dsf", false), ("tone.dff", true)] {
+            let file = std.path.join(dir.path(), name)
+            std.sys.Fs.write_atomic(file, single_bits(1000.0, 1.0, dff))?
+            assert std.f64.abs((bitchord.audio.load(false, file, 0.0) ?? 0.0) - 1.0) < 0.001
+            bitchord.audio.Player.play(true)
+            let _ = heard(1000.0, 0.1)
+            assert std.f64.abs(heard(1000.0, 0.3) - 0.5) < 0.01
+            bitchord.audio.Player.seek(0.2)
+            assert std.f64.abs(heard(1000.0, 0.5) - 0.5) < 0.01 && std.f64.abs(bitchord.audio.now().position - 0.7) < 0.001
+        }
+        // The balance takes one side down and leaves the other.
+        bitchord.audio.Player.balance(0.25, 1.0)
+        bitchord.audio.Player.seek(0.0)
+        let _ = heard(1000.0, 0.1)
+        assert std.f64.abs(heard(1000.0, 0.3) - 0.125) < 0.01
+        bitchord.audio.Player.balance(1.0, 1.0)
+        // Twelve pieces as SACDs have them, a tone on each side.
+        assert std.f64.abs((bitchord.audio.load(false, "audio/testdata/tone.dff", 0.0) ?? 0.0) - 0.16) < 0.001
+        bitchord.audio.Player.play(true)
+        let _ = heard(1000.0, 0.02)
+        let both: Vec<f32> = Vec.filled(9600, 0.0f32)
+        bitchord.audio.Player.render(mut both)
+        assert std.f64.abs(tone(both, 1000.0) - 0.5) < 0.01 && tone(both, 3000.0) < 0.01
 
         // A broadcast starts with two seconds in hand, waits when it runs dry, and ends when it is over.
         // The pieces are what ffmpeg makes of a 1 kHz tone at 44.1 kHz.

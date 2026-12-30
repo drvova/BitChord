@@ -1,0 +1,30 @@
+namespace bitchord.spotify_tests
+
+test "spotify: the way to its sign-in and back" {
+    // RFC 7636, appendix B.
+    assert bitchord.spotify.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    let id = "0123456789abcdef0123456789ABCDEF"
+    assert bitchord.spotify.good_id(id) && !bitchord.spotify.good_id("${id}0") && !bitchord.spotify.good_id("0123456789abcdef0123456789abcde&")
+    let url = bitchord.spotify.door(id, "v", "m", bitchord.spotify.TO_PAGE)
+    assert url.starts_with("https://accounts.spotify.com/authorize?client_id=$id&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A8321%2Fcallback&state=m&scope=playlist-read-private%20") && !url.contains("=v&")
+    assert bitchord.spotify.returned("code=a%2Fb&state=m", "m") == .Some(.Code { code: "a/b" })
+    assert bitchord.spotify.returned("error=access_denied&state=m", "m") == .Some(.No { why: "You said no at Spotify" })
+    for (query, mark) in [("code=a&state=x", "m"), ("code=a", "m"), ("code=a&state=", ""), ("", "m")] { assert bitchord.spotify.returned(query, mark) is .None }
+    assert bitchord.links.read("bitchord://spotify?code=a&state=m") == .Spotify { said: "code=a&state=m" }
+}
+
+test "spotify: what a key's answer means" {
+    assert bitchord.spotify.read_key(200, "{\"access_token\":\"a\",\"expires_in\":3600,\"refresh_token\":\"r\"}") == .Yes { token: "a", refresh: "r", lasts: 3600 }
+    assert bitchord.spotify.read_key(200, "{\"access_token\":\"a\"}") == .Yes { token: "a", refresh: "", lasts: 3600 }
+    assert bitchord.spotify.read_key(200, "{\"access_token\":\"a\\nb\"}") == .Later && bitchord.spotify.read_key(200, "<html>") == .Later && bitchord.spotify.read_key(0, "") == .Later && bitchord.spotify.read_key(503, "{}") == .Later
+    assert bitchord.spotify.read_key(400, "{\"error\":\"invalid_grant\"}") == .Over && bitchord.spotify.read_key(400, "{\"error\":\"invalid_client\"}") == .Stranger
+    assert bitchord.spotify.heard(std.bytes.of_str("429\n7\na\nb")) == (429, 7, "a\nb") && bitchord.spotify.heard([]) == (0, 0, "") && bitchord.spotify.heard(std.bytes.of_str("200\n")) == (0, 0, "")
+}
+
+test "spotify: one's own lists and their songs, by the new names and the old" {
+    let (lists, n, total) = bitchord.spotify.read_lists("{\"total\":3,\"items\":[{\"id\":\"37i9dQZF1DXcBWIGoYBM5M\",\"name\":\"Mine\",\"owner\":{\"display_name\":\"Me\"},\"items\":{\"total\":7}},null,{\"id\":\"37i9dQZF1DXcBWIGoYBM5N\",\"name\":\"\",\"owner\":{\"display_name\":null},\"tracks\":{\"total\":2}},{\"id\":\"../x\",\"name\":\"Bad\"}]}")
+    assert n == 4 && total == 3 && lists.len() == 2 && lists[0] == bitchord.spotify.Own { id: "37i9dQZF1DXcBWIGoYBM5M", name: "Mine", by: "Me", songs: 7 } && lists[1].name == "Spotify playlist" && lists[1].songs == 2
+    let (songs, m, all) = bitchord.spotify.read_songs("{\"total\":5,\"items\":[{\"item\":{\"type\":\"track\",\"name\":\"One\",\"artists\":[{\"name\":\"A\"},{\"name\":\"B\"}]}},{\"track\":{\"name\":\"Two\",\"artists\":[]}},{\"item\":null},{\"item\":{\"type\":\"episode\",\"name\":\"Talk\"}}]}")
+    assert m == 4 && all == 5 && songs == [bitchord.spotify.Track { title: "One", artist: "A, B" }, bitchord.spotify.Track { title: "Two", artist: "" }]
+    for bad in ["", "[]", "{\"items\":7}", "{\"error\":{\"status\":401}}"] { assert bitchord.spotify.read_songs(bad).1 == 0 && bitchord.spotify.read_lists(bad).1 == 0 }
+}

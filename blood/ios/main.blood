@@ -71,6 +71,17 @@ pub fn card(handle: u64, mut out: [u8]) -> u64 {
 @export("bitchord_ios_bright")
 pub fn bright(handle: u64) -> bool { std.hot.try_with_box_mut<App, bool>(handle) { mut app => app.phone.state.bright() } ?? false }
 
+/// What the phone's window is to do: `State.window_bits`.
+@export("bitchord_ios_window")
+pub fn window(handle: u64) -> u64 { std.hot.try_with_box_mut<App, u64>(handle) { mut app => app.phone.state.window_bits() } ?? 0 }
+
+/// Tells it which icon the home screen has, and gives back the one it is to have. How long that is.
+@export("bitchord_ios_icon")
+pub fn icon(handle: u64, now: [u8], mut out: [u8]) -> u64 {
+    let has = std.text.from_utf8_slice(now) ?? ""
+    give(std.bytes.of_str(std.hot.try_with_box_mut<App, str>(handle) { mut app => app.phone.icon(has) } ?? ""), mut out)
+}
+
 /// Its cover, still encoded. How long that is, or 0.
 @export("bitchord_ios_picture")
 pub fn picture(handle: u64, mut out: [u8]) -> u64 {

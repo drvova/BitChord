@@ -92,6 +92,7 @@ if [ -n "$discord" ]; then
     plutil -insert LSApplicationQueriesSchemes -json '["discord"]' "$app/Info.plist"
 fi
 for cut in regular medium semibold bold heavy; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$app/fonts/"; done
+cp ios/icons/*.png "$app/"
 # The Mac's own trusted certificates, for YouTube Music: Blood's TLS can't read the phone's.
 cp "${BITCHORD_ROOTS:-/etc/ssl/cert.pem}" "$app/cert.pem"
 

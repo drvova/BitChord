@@ -38,6 +38,7 @@ fn welcome(mut s: State, text: str) -> bool needs { bitchord.audio.Player, bitch
             s.room.note = ""
         }
         .File { path } => open_file(mut s, path)
+        .Spotify { said } => back_from_spotify(mut s, said)
         .Nothing => return false
     }
     true

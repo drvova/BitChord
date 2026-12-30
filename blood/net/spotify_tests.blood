@@ -1,0 +1,10 @@
+namespace bitchord.net
+
+test "net: a key for Spotify goes to its API and nowhere else" {
+    for url in ["https://api.spotify.com.evil.test/v1/me", "http://api.spotify.com/v1/me", "https://api.spotify.com/v2/me", "https://accounts.spotify.com/api/token", "https://evil.test/"] { assert signed(url, spotify("t"), 9) == "" }
+    assert signed("https://api.spotify.com/v1/me/playlists", spotify("t"), 9) == spotify("t") && signed("https://accounts.spotify.com/api/token", spotify(""), 9) == spotify("") && signed("https://api.spotify.com/v1/me", spotify(""), 9) == ""
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/v1/me/tracks", 403, "no")
+        assert fetch("https://api.spotify.com/v1/me/tracks", [], spotify("t")) == std.bytes.of_str("403\n0\nno")
+    }
+}

@@ -145,6 +145,10 @@ still the full one, and nothing here changes it.
   against a made-up YouTube, never with a real account.
 - Public Spotify playlists: paste the link, and the songs are looked up on YouTube Music. The playlist is kept on this
   device, says what wasn't found, and asks for no Spotify account.
+- Your own Spotify playlists, private ones and Liked Songs too: sign in on Spotify's page in the browser. Spotify asks two things of you: Premium,
+  and a client ID, which you make for free at developer.spotify.com. *Library, Your own Spotify playlists* leads through it. The app
+  only reads there, and nothing plays from Spotify. Its [terms for developers](https://developer.spotify.com/terms) are between you and them. It was tested with a
+  stand-in for Spotify, not with an account there.
 - Links from other apps. A YouTube Music link opens its song, album, artist, playlist or search here, a song from a file manager
   plays, and an invitation fills in the party's code and waits for you to press *Join*. On Android, use *Share* or *Open with*. A tap on a web link
   also comes here once you allow it, under *Open by default* in Android's settings for the app: only a site's owner can do that for you. On an iPhone it is
@@ -220,6 +224,9 @@ still the full one, and nothing here changes it.
 - Looks like the Kotlin app: its typefaces, icons, colours and sizes, the floating tab bar and mini player, and
   the full-screen player with colours taken from the cover. The cover comes from the song's MP3 or FLAC tag, or
   from `cover.jpg` or the like beside it. A song without one gets a coloured tile.
+- Yours to dress, in the settings: the player on the cover's colours, on a blur of it or on lights that drift; heavier type; and a player without the
+  volume, the line of lyrics, the handle, where the song comes from, or the phone's clock. The home screen has 23 icons to choose from on Android and 9 on
+  iPhones and iPads, by their names. Nobody has seen the ones for iPhones on a phone yet.
 - Moving covers: a short silent film in place of the cover in the open player, for the songs and downloads from YouTube
   Music that have one in the list the Kotlin app's community keeps, under 200 so far. The whole list is read, on the device, so
   nobody hears of songs that aren't in it. The host of a film sees that somebody plays its song when the film is first
@@ -259,6 +266,7 @@ still the full one, and nothing here changes it.
   and Indian scripts aren't joined up and ordered as they should be. Saving one to the photos needs Android 10; sharing doesn't.
 - Looking for new songs in downloaded playlists while the app is closed: it looks when it opens, and every six hours while it plays. The Kotlin app
   has Android wake it twice a day.
+- Of the settings for looks: blurring glass, less motion, a cover that doesn't reach the edges, and a picture of each app icon to choose by.
 - In the library: a grid in place of rows, a playlist's own menu without opening it, and the song number of a file on the device to sort an album by.
 - A song's likes and comments, which the Kotlin app reads off YouTube's web page by passing for a browser.
 - On the lock screen player: lyrics, moving and tall covers, and swiping to the next song. Xiaomi's phones have two more switches of their own

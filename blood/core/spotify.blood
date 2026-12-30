@@ -40,7 +40,7 @@ pub fn playlist_id(text: str) -> Option<str> {
     if to < t.len() && t.byte(to) != '?' && t.byte(to) != '/' && t.byte(to) != '#' { return .None }
     .Some(t[from..to].clone())
 }
-priv fn plain(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') }
+fn plain(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') }
 
 /// The page other sites show the playlist with.
 pub fn page(id: str) -> str { "https://open.spotify.com/embed/playlist/$id" }
@@ -104,14 +104,14 @@ pub fn read_more(body: [u8]) -> (Vec<Track>, u64, u64) {
     (out, entries, total)
 }
 
-priv fn keep(mut out: Vec<Track>, title: str, artist: str) {
+fn keep(mut out: Vec<Track>, title: str, artist: str) {
     let name = tidy(title)
     if !name.is_empty() { out.push(Track { title: name, artist: tidy(artist) }) }
 }
 /// Spotify joins names with spaces that don't break.
-priv fn tidy(s: str) -> str { std.text.replace(s, "\u{00A0}", " ").trim().clone() }
+fn tidy(s: str) -> str { std.text.replace(s, "\u{00A0}", " ").trim().clone() }
 
-priv fn text(n: std.json.DocNode, path: [str]) -> str {
+fn text(n: std.json.DocNode, path: [str]) -> str {
     if path.len == 0 { return n.as_str() ?? "" }
     if n.get(path[0]) is .Some(x) { text(x, path[1..path.len]) } else { "" }
 }

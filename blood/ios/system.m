@@ -17,6 +17,8 @@
 extern void bitchord_ios_beat(uint64_t handle, uint32_t order, double seconds);
 extern uint64_t bitchord_ios_card(uint64_t handle, uint8_t *out, size_t len);
 extern bool bitchord_ios_bright(uint64_t handle);
+extern uint64_t bitchord_ios_window(uint64_t handle);
+extern uint64_t bitchord_ios_icon(uint64_t handle, const uint8_t *now, size_t len, uint8_t *out, size_t room);
 extern uint64_t bitchord_ios_picture(uint64_t handle, uint8_t *out, size_t len);
 extern uint64_t bitchord_ios_work(uint64_t handle, uint32_t news, uint8_t *out, size_t len);
 extern bool bitchord_ios_arrive(uint64_t handle, const uint8_t *text, size_t len);
@@ -24,6 +26,9 @@ extern uint64_t bitchord_ios_discord(uint64_t handle, uint32_t news, int64_t now
 
 // `Order` in app/phone.blood.
 enum { NONE, PLAY, PAUSE, NEXT, BACK, SEEK, HUSH, METERED = 10 };
+
+// The player goes without the clock: main.m.
+bool bitchord_no_clock;
 
 // The network is one that is paid by the byte. Another thread finds that out.
 static atomic_bool expensive;
@@ -103,6 +108,9 @@ static void discord(uint64_t app) {
 @property(nonatomic) MPMediaItemArtwork *art;
 @property(nonatomic) UIImage *cover;
 @property(nonatomic) int looks, bits;
+// The icon is being changed, and to which it was last.
+@property(nonatomic) BOOL dressing;
+@property(nonatomic, copy) NSString *worn;
 @property(nonatomic) double told, toldAt;
 @property(nonatomic) BOOL toldArt;
 @end
@@ -201,6 +209,21 @@ static void discord(uint64_t app) {
     if (why == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) dispatch_async(dispatch_get_main_queue(), ^{ [self order:HUSH at:0]; });
 }
 
+/// Gives the home screen the icon that was chosen. The phone tells of it by itself.
+- (void)dress:(uint64_t)app {
+    UIApplication *phone = UIApplication.sharedApplication;
+    if (_dressing || !phone.supportsAlternateIcons) return;
+    NSString *now = phone.alternateIconName ?: @"Default";
+    uint8_t raw[64];
+    uint64_t n = bitchord_ios_icon(app, (const uint8_t *)now.UTF8String, strlen(now.UTF8String), raw, sizeof raw);
+    NSString *to = [[NSString alloc] initWithBytes:raw length:n encoding:NSUTF8StringEncoding];
+    if (!to.length || [to isEqualToString:now] || [to isEqualToString:_worn]) return;
+    _dressing = YES;
+    // Asked for once: it may be refused.
+    _worn = to;
+    [phone setAlternateIconName:[to isEqualToString:@"Default"] ? nil : to completionHandler:^(NSError *error) { (void)error; dispatch_async(dispatch_get_main_queue(), ^{ self.dressing = NO; }); }];
+}
+
 - (void)look {
     uint64_t app = bitchord_app(_window);
     if (!app) return;
@@ -215,6 +238,11 @@ static void discord(uint64_t app) {
     // The clock in black over a white page.
     UIUserInterfaceStyle style = bitchord_ios_bright(app) ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark;
     if (_window.overrideUserInterfaceStyle != style) _window.overrideUserInterfaceStyle = style;
+    // `State.window_bits`.
+    uint64_t window = bitchord_ios_window(app);
+    UIApplication.sharedApplication.idleTimerDisabled = window & 1;
+    if (bitchord_no_clock != ((window & 2) != 0)) { bitchord_no_clock = !bitchord_no_clock; [_window.rootViewController setNeedsStatusBarAppearanceUpdate]; }
+    [self dress:app];
     // `Phone.card`: title, artist, position, duration and bits, a line each.
     uint8_t raw[16 << 10];
     uint64_t n = bitchord_ios_card(app, raw, sizeof raw);

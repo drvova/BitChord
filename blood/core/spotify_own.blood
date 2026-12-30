@@ -1,0 +1,143 @@
+/// One's own Spotify: private playlists and Liked Songs, by Spotify's official Web API and its sign-in for apps that can
+/// keep no secret (PKCE, RFC 7636). It wants a client ID, which everybody with Premium makes for themselves for free. It is
+/// only for reading names of songs: nothing plays from there.
+namespace bitchord.spotify
+
+pub const ACCOUNTS: str = "https://accounts.spotify.com"
+pub const API: str = "https://api.spotify.com/v1"
+/// Where one makes the client ID.
+pub const DASHBOARD: str = "https://developer.spotify.com/dashboard"
+/// Where the browser goes back to: to the app itself on a phone, and on a computer to a page that it shows for the moment.
+pub const TO_APP: str = "bitchord://spotify"
+pub const TO_PAGE: str = "http://127.0.0.1:8321/callback"
+priv const MAY: str = "playlist-read-private playlist-read-collaborative user-library-read"
+/// The most the lists give at a time.
+pub const SHEET: u64 = 50
+
+pub fn good_id(id: str) -> bool { if id.len() != 32 { return false }; for i in 0..32u64 { if !plain(id.byte(i)) { return false } }; true }
+
+/// The page that asks whether BitChord may. `verifier` stays here, and only its sum goes along.
+pub fn door(id: str, verifier: str, mark: str, to: str) -> str {
+    "$ACCOUNTS/authorize?client_id=$id&response_type=code&redirect_uri=${bitchord.lrclib.escaped(to)}&state=$mark&scope=${bitchord.lrclib.escaped(MAY)}&code_challenge_method=S256&code_challenge=${challenge(verifier)}"
+}
+fn challenge(verifier: str) -> str { std.enc.base64_str(std.crypto.sha256(std.bytes.of_str(verifier)), .UrlNoPad) }
+/// What gets the first key, and what gets the next ones.
+pub fn first_key(id: str, code: str, verifier: str, to: str) -> str { "grant_type=authorization_code&code=${bitchord.lrclib.escaped(code)}&redirect_uri=${bitchord.lrclib.escaped(to)}&client_id=$id&code_verifier=$verifier" }
+pub fn next_key(id: str, refresh: str) -> str { "grant_type=refresh_token&refresh_token=${bitchord.lrclib.escaped(refresh)}&client_id=$id" }
+
+/// What the browser came back with. None when it isn't the answer to this question.
+@derive(Eq, Show)
+pub enum Returned { Code { code: str }, No { why: str } }
+pub fn returned(query: str, mark: str) -> Option<Returned> {
+    let (code, error, state) = ("", "", "")
+    for pair in query.split("&") {
+        let at = pair.find("=") ?? continue
+        let text = ""
+        std.enc.push_percent_decode_lossy(mut text, pair[at + 1..pair.len()])
+        match pair[0..at] { "code" => code = text, "error" => error = text, "state" => state = text, _ => () }
+    }
+    if mark.is_empty() || state != mark { return .None }
+    if code.is_empty() { .Some(.No { why: if error == "access_denied" { "You said no at Spotify" } else { "Spotify didn't let BitChord in" } }) } else { .Some(.Code { code }) }
+}
+
+@derive(Eq, Show)
+pub enum Key {
+    /// The key, what gets the next one, "" when that stays, and the seconds it is good for.
+    Yes { token: str, refresh: str, lasts: i64 }
+    /// What was allowed is over: after half a year, or because it was taken back.
+    Over
+    /// It doesn't know the client ID, or the address to go back to.
+    Stranger
+    Later
+}
+pub fn read_key(status: u64, body: str) -> Key {
+    if status == 0 || status == 429 || status >= 500 { return .Later }
+    let doc = try { std.json.Doc.parse(body)? } catch { std.json.Bad { .. } => return .Later }
+    let x = doc.root()
+    if status == 200 {
+        let token = text(x, ["access_token"])
+        let refresh = text(x, ["refresh_token"])
+        if !printed(token) || (!refresh.is_empty() && !printed(refresh)) { return .Later }
+        return .Yes { token, refresh, lasts: if x.get("expires_in") is .Some(n) { std.num.clamp(n.as_i64() ?? 3600, 60, 86400) } else { 3600 } }
+    }
+    if text(x, ["error"]) == "invalid_grant" { .Over } else { .Stranger }
+}
+priv fn printed(s: str) -> bool { if s.is_empty() || s.len() > 8192 { return false }; for i in 0..s.len() { if s.byte(i) <= ' ' || s.byte(i) >= 127 { return false } }; true }
+
+/// A playlist of one's own, or one that is followed.
+@derive(Eq, Show)
+pub struct Own { pub id: str, pub name: str, pub by: str = "", pub songs: u64 = 0 }
+/// The number that Liked Songs have here.
+pub const LIKED: str = "liked"
+
+pub fn own_lists(from: u64) -> str { "$API/me/playlists?limit=$SHEET&offset=$from" }
+pub fn own_songs(id: str, from: u64) -> str { if id == LIKED { "$API/me/tracks?limit=$SHEET&offset=$from" } else { "$API/playlists/$id/items?limit=$SHEET&offset=$from" } }
+
+/// For a playlist that only its link is known of.
+pub fn own_name(id: str) -> str { "$API/playlists/$id?fields=name" }
+pub fn read_name(body: str) -> str {
+    let doc = try { std.json.Doc.parse(body)? } catch { std.json.Bad { .. } => return "" }
+    tidy(text(doc.root(), ["name"]))
+}
+
+/// How many there were in an answer, and how many there are. (0, 0) for none.
+pub fn read_lists(body: str) -> (Vec<Own>, u64, u64) {
+    let out: Vec<Own> = []
+    let doc = try { std.json.Doc.parse(body)? } catch { std.json.Bad { .. } => return (out, 0, 0) }
+    let .Some(list) = doc.root().get("items") else { return (out, 0, 0) }
+    let entries: u64 = 0
+    let it = list.elems()
+    while it.next(list) is .Some(x) {
+        entries += 1
+        let id = text(x, ["id"])
+        if playlist_id("spotify:playlist:$id") is .None { continue }
+        let name = tidy(text(x, ["name"]))
+        // "tracks" is what "items" was called until 2026.
+        out.push(Own { id, name: if name.is_empty() { "Spotify playlist" } else { name }, by: tidy(text(x, ["owner", "display_name"])), songs: std.num.max(number(x, ["items", "total"]), number(x, ["tracks", "total"])) })
+    }
+    (out, entries, number(doc.root(), ["total"]))
+}
+pub fn read_songs(body: str) -> (Vec<Track>, u64, u64) {
+    let out: Vec<Track> = []
+    let doc = try { std.json.Doc.parse(body)? } catch { std.json.Bad { .. } => return (out, 0, 0) }
+    let .Some(list) = doc.root().get("items") else { return (out, 0, 0) }
+    let entries: u64 = 0
+    let it = list.elems()
+    while it.next(list) is .Some(x) {
+        entries += 1
+        for name in ["item", "track"] {
+            let .Some(song) = x.get(name) else { continue }
+            // Episodes are in playlists too, and songs that are gone are nothing.
+            if !song.is_object() || text(song, ["type"]) == "episode" { continue }
+            let by = ""
+            if song.get("artists") is .Some(all) {
+                let each = all.elems()
+                while each.next(all) is .Some(a) { let one = text(a, ["name"]); if !one.is_empty() { by = if by.is_empty() { one } else { "$by, $one" } } }
+            }
+            keep(mut out, text(song, ["name"]), by)
+            break
+        }
+    }
+    (out, entries, number(doc.root(), ["total"]))
+}
+priv fn number(n: std.json.DocNode, path: [str]) -> u64 {
+    if path.len == 0 { return n.as_u64() ?? 0 }
+    if n.get(path[0]) is .Some(x) { number(x, path[1..path.len]) } else { 0 }
+}
+/// An answer as `bitchord.net` hands it over: the status, the seconds to wait, and the text. 0 for none.
+pub fn heard(raw: [u8]) -> (u64, i64, str) {
+    let all = std.text.from_utf8_slice(raw) ?? ""
+    let a = all.find("\n") ?? return (0, 0, "")
+    let b = a + 1 + (all[a + 1..all.len()].find("\n") ?? return (0, 0, ""))
+    (std.num.parse_u64(all[0..a]) ?? 0, std.num.parse_i64(all[a + 1..b]) ?? 0, all[b + 1..all.len()].clone())
+}
+/// Why it said no.
+pub fn refusal(status: u64) -> str {
+    match status {
+        0 => "Can't reach Spotify"
+        403 => "Spotify doesn't let this account use that client ID. It needs Premium, and to be added there under User Management"
+        404 => "Spotify doesn't hand that playlist out, as with the ones it makes itself"
+        429 => "Spotify wants a break. Try again later"
+        _ => "Spotify has trouble of its own. Try again later"
+    }
+}

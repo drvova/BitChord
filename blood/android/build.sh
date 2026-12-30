@@ -9,13 +9,17 @@ cd "$(dirname "$0")/.."
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
 out=${1:-target/android}
-mkdir -p "$out/lib/arm64-v8a" "$out/res/mipmap-xxxhdpi" "$out/res/drawable-xhdpi" "$out/res/values" "$out/res/drawable" "$out/res/layout" "$out/res/xml" "$out/res/font" "$out/assets/fonts"
+mkdir -p "$out/lib/arm64-v8a" "$out/res/mipmap-xxxhdpi" "$out/res/mipmap-anydpi" "$out/res/drawable-xhdpi" "$out/res/values" "$out/res/drawable" "$out/res/layout" "$out/res/xml" "$out/res/font" "$out/assets/fonts"
 
 blood build bitchord.android --emit cdylib --target android-arm64 -o "$out/lib/arm64-v8a/libapp.so"
 
 # The Kotlin app's own icon and typefaces, so there is one copy of each.
 for cut in regular medium semibold bold heavy; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$out/assets/fonts/"; done
 cp ../app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp "$out/res/mipmap-xxxhdpi/"
+# The icons to choose from.
+cp ../app/src/main/res/mipmap-xxxhdpi/ic_*_foreground.png ../app/src/main/res/mipmap-xxxhdpi/ic_glass_*.png "$out/res/mipmap-xxxhdpi/"
+for icon in ../app/src/main/res/mipmap-anydpi/ic_*.xml; do case $icon in *ic_launcher*) ;; *) cp "$icon" "$out/res/mipmap-anydpi/" ;; esac; done
+cp ../app/src/main/res/drawable/ic_neon_background.xml ../app/src/main/res/drawable/ic_monochrome_background.xml ../app/src/main/res/drawable/ic_launcher_foreground.xml "$out/res/drawable/"
 # And its widgets.
 kotlin=../app/src/main/res
 for what in pill compact pill_preview compact_preview; do cp "$kotlin/layout/widget_media_$what.xml" "$out/res/layout/"; done

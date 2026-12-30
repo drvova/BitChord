@@ -36,6 +36,37 @@
         <key>CFBundleURLName</key><string>com.music.bitchord.blood.link</string>
         <key>CFBundleURLSchemes</key><array><string>bitchord</string></array>
     </dict></array>
+    <!-- The home screen's, to be chosen in the settings: `ICONS_HOME` in app/dress.blood. -->
+    <key>CFBundleIcons</key>
+    <dict>
+        <key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>Default60x60</string></array></dict>
+        <key>CFBundleAlternateIcons</key>
+        <dict>
+            <key>Monochrome</key><dict><key>CFBundleIconFiles</key><array><string>Monochrome60x60</string></array></dict>
+            <key>GlassLight</key><dict><key>CFBundleIconFiles</key><array><string>GlassLight60x60</string></array></dict>
+            <key>GlassDark</key><dict><key>CFBundleIconFiles</key><array><string>GlassDark60x60</string></array></dict>
+            <key>GlassClear</key><dict><key>CFBundleIconFiles</key><array><string>GlassClear60x60</string></array></dict>
+            <key>GlassClearDark</key><dict><key>CFBundleIconFiles</key><array><string>GlassClearDark60x60</string></array></dict>
+            <key>NeonSilver</key><dict><key>CFBundleIconFiles</key><array><string>NeonSilver60x60</string></array></dict>
+            <key>NeonCyan</key><dict><key>CFBundleIconFiles</key><array><string>NeonCyan60x60</string></array></dict>
+            <key>NeonViolet</key><dict><key>CFBundleIconFiles</key><array><string>NeonViolet60x60</string></array></dict>
+        </dict>
+    </dict>
+    <key>CFBundleIcons~ipad</key>
+    <dict>
+        <key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>Default76x76</string></array></dict>
+        <key>CFBundleAlternateIcons</key>
+        <dict>
+            <key>Monochrome</key><dict><key>CFBundleIconFiles</key><array><string>Monochrome76x76</string></array></dict>
+            <key>GlassLight</key><dict><key>CFBundleIconFiles</key><array><string>GlassLight76x76</string></array></dict>
+            <key>GlassDark</key><dict><key>CFBundleIconFiles</key><array><string>GlassDark76x76</string></array></dict>
+            <key>GlassClear</key><dict><key>CFBundleIconFiles</key><array><string>GlassClear76x76</string></array></dict>
+            <key>GlassClearDark</key><dict><key>CFBundleIconFiles</key><array><string>GlassClearDark76x76</string></array></dict>
+            <key>NeonSilver</key><dict><key>CFBundleIconFiles</key><array><string>NeonSilver76x76</string></array></dict>
+            <key>NeonCyan</key><dict><key>CFBundleIconFiles</key><array><string>NeonCyan76x76</string></array></dict>
+            <key>NeonViolet</key><dict><key>CFBundleIconFiles</key><array><string>NeonViolet76x76</string></array></dict>
+        </dict>
+    </dict>
     <key>UIBackgroundModes</key><array><string>audio</string></array>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>Saves the pictures you choose to keep.</string>

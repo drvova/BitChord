@@ -214,6 +214,8 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
             row_to(s, mut v, s.lists.len() + 1, .Add, "New playlist", .MenuPart { part: .Name { fresh: true } })
             rule(s, mut v, s.lists.len() + 1, GUTTER + 40.0)
             row_to(s, mut v, s.lists.len(), .Add, if s.import.busy() { "Importing${progress(s.import)}" } else { "Import from Spotify" }, .Import { on: true })
+            rule(s, mut v, s.lists.len() + 2, GUTTER + 40.0)
+            row_to(s, mut v, s.lists.len() + 3, .Add, "Your own Spotify playlists", .Spot { to: .Enter })
         }
         gap(mut v, "after lists", 14.0)
         kept_lists(s, mut v)
@@ -861,8 +863,10 @@ priv fn handle(s: State, mut v: ui.View<Msg>) {
         // A remote has Back for that.
         if !s.tv { v.on_click(.Fold); v.describe_label(s.tr("Close the player")) }
         let grip = v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.5)) })
-        v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: grip })
+        if !s.has(.NoHandle) || s.tv { v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: grip }) }
         let nerds = s.nerd_line()
+        // What it waits for is worth knowing all the same.
+        if s.has(.NoOrigin) && nerds.is_empty() && !s.loading && !s.now.waiting && s.server.awaited is .None { return }
         words(mut v, "from", if nerds.is_empty() { from } else { nerds }, 12.0, MEDIUM, white(s, 0.75))
     }
 }
@@ -960,7 +964,7 @@ priv fn strip(s: State, mut v: ui.View<Msg>, width: f32) {
         }
         return
     }
-    if s.lyrics.len() == 0 { gap(mut v, "strip", 14.0); return }
+    if s.lyrics.len() == 0 || s.has(.NoLine) { gap(mut v, "strip", 14.0); return }
     let on = bitchord.lyrics.active(s.lyrics, s.sung_at())
     let text = if on is .Some(i) { s.lyrics[i].text.clone() } else { "" }
     v.row("strip", ui.Box { h: .Fixed { pt: 34.0 }, gap: 4.0, align: .Center, style: v.style(edged(s, ui.Style { radius: 10.0 })) }) { mut v =>
@@ -977,7 +981,7 @@ priv fn controls(s: State, mut v: ui.View<Msg>, width: f32, low: bool) {
     slider(s, mut v, "seek", "Position", through, width, 32.0, 7.0) { to => .Seek { to } }
     v.row("clocks", ui.Box { h: .Fixed { pt: 14.0 }, justify: .SpaceBetween }) { mut v =>
         words(mut v, "at", bitchord.library.clock(s.now.position), 12.0, MEDIUM, white(s, 0.55))
-        words(mut v, "left", s.tr(if s.now.live { "Live" } else { "-${bitchord.library.clock(s.now.duration - s.now.position)}" }), 12.0, MEDIUM, white(s, 0.55))
+        words(mut v, "left", s.tr(if s.now.live { "Live" } else if s.has(.WholeLength) { bitchord.library.clock(s.now.duration) } else { "-${bitchord.library.clock(s.now.duration - s.now.position)}" }), 12.0, MEDIUM, white(s, 0.55))
     }
     gap(mut v, "a", if low { 0.0 } else { 8.0 })
     v.row("transport", ui.Box { h: .Fixed { pt: 92.0 }, align: .Center, justify: .SpaceAround }) { mut v =>
@@ -986,6 +990,7 @@ priv fn controls(s: State, mut v: ui.View<Msg>, width: f32, low: bool) {
         control(s, mut v, "next", "Next song", .Next, 72.0, if s.queue.next_at(true) is .Some(_) { 1.0 } else { 0.35 }, .Next)
     }
     if low { return }
+    if s.has(.NoVolume) { gap(mut v, "b", 6.0); return }
     gap(mut v, "b", 12.0)
     v.row("volume", ui.Box { h: .Fixed { pt: 32.0 }, gap: 10.0, align: .Center }) { mut v =>
         icon(s, mut v, .Quiet, 0.5)

@@ -6,7 +6,7 @@ out=${1:-target/desktop}
 mkdir -p "$out/fonts"
 blood build bitchord.desktop.main -o "$out/bitchord"
 # The Kotlin app's own typefaces, so there is one copy of them.
-for cut in regular medium semibold bold; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$out/fonts/"; done
+for cut in regular medium semibold bold heavy; do cp "../app/src/main/res/font/sf_pro_display_$cut.otf" "$out/fonts/"; done
 
 # Automix's models are the Kotlin app's too. What runs them, ONNX Runtime (MIT), comes from its makers, checked against its sum.
 # Without it the app mixes by what it measures itself: BITCHORD_NO_ONNXRUNTIME=1 leaves both out.

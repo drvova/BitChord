@@ -1,0 +1,305 @@
+/// One's own playlists at Spotify, private ones and Liked Songs too, to be brought over like a public one. The sign-in is
+/// Spotify's own page in the browser, and the client ID is one's own: see `core/spotify_own.blood`.
+namespace bitchord.app
+
+struct Spot {
+    // Kept in the file "spotify", which only this user can read, and in no backup.
+    id: str = ""
+    /// What gets the next key, "" until Spotify's page heard yes.
+    refresh: str = ""
+
+    /// The key, and until when it is good, by `Line.now`.
+    token: str = ""
+    until: i64 = 0
+    /// While the browser is waited for: what only this app knows, what the answer is told by, and until when.
+    verifier: str = ""
+    mark: str = ""
+    limit: i64 = 0
+    /// The page on this computer that it comes back to.
+    porch: u32 = 0
+    /// A question about keys or lists, how often that failed, and when the next may be.
+    request: u32 = 0
+    step: SpotStep = .Key
+    tries: u64 = 0
+    after: i64 = 0
+    /// The key was refused once already.
+    renewed: bool = false
+    /// The code that the first key is asked with.
+    code: str = ""
+    /// The lists are wanted, and what came of them so far.
+    look: bool = false
+    from: u64 = 0
+    lists: Vec<bitchord.spotify.Own> = []
+    whole: bool = false
+    trouble: str = ""
+}
+@derive(Copy, Eq, Show)
+priv enum SpotStep { First, Key, Lists }
+@derive(Copy, Eq, Show)
+pub enum SpotPage { Steps, Id, Lists, Leave }
+@derive(Eq, Show)
+pub enum SpotAct {
+    /// The way in, wherever one is.
+    Enter
+    Open { what: SpotPage }
+    Dashboard
+    /// Takes the client ID that was typed, and opens Spotify's page.
+    Join
+    Again
+    Stop
+    Bring { at: u64 }
+    Leave
+}
+priv const SPOT_WAIT_MS: i64 = 600_000
+priv const SPOT_TRIES: u64 = 3
+/// Longer breaks aren't waited for.
+priv const SPOT_BREAK: i64 = 30
+priv const MOST_LISTS: u64 = 500
+
+fn Spot.on(p: Spot) -> bool { !p.refresh.is_empty() }
+fn Spot.away(p: Spot) -> bool { !p.mark.is_empty() }
+fn Spot.busy(p: Spot) -> bool { p.request != 0 || p.away() || p.look || !p.code.is_empty() }
+/// Where the browser goes back to on this device.
+priv fn way_back(s: State) -> str { if s.handset { bitchord.spotify.TO_APP.clone() } else { bitchord.spotify.TO_PAGE.clone() } }
+
+fn read_spot(mut s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let x = read(beside(s, "spotify")).split("\n")
+    if x.len() >= 2 { s.spot = Spot { id: x[0].clone(), refresh: x[1].clone() } }
+}
+priv fn keep_spot(s: State) -> bool needs { std.sys.Fs } {
+    if s.spot.id.is_empty() { remove(beside(s, "spotify")); return true }
+    write_private(beside(s, "spotify"), "${s.spot.id}\n${s.spot.refresh}\n")
+}
+
+fn spot_act(mut s: State, move to: SpotAct) needs { bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    match move to {
+        .Enter => {
+            s.menu = Menu { on: true, part: .Spot { what: if s.spot.on() { .Lists } else { .Steps } } }
+            if s.spot.on() { look_for_lists(mut s) }
+        }
+        .Open { what } => {
+            s.menu = Menu { on: true, part: .Spot { what } }
+            // It is a field so that it can be copied where fields let one.
+            if what == .Id { s.menu.text = s.spot.id.clone(); s.menu.more = [way_back(s)] }
+        }
+        .Dashboard => if !bitchord.net.Net.open(bitchord.spotify.DASHBOARD) { s.say("No app here opens it") }
+        .Join => {
+            let id = s.menu.field(0).trim().clone()
+            if !bitchord.spotify.good_id(id) { s.say("A client ID has 32 letters and digits"); return }
+            s.spot.id = id
+            s.spot.trouble = ""
+            let _ = keep_spot(s)
+            go_to_spotify(mut s)
+        }
+        .Again => go_to_spotify(mut s)
+        .Stop => { s.spot.mark = ""; s.spot.code = ""; close_menu(mut s) }
+        .Bring { at } => if at <= s.spot.lists.len() {
+            if s.import.busy() { s.say("An import is under way already"); return }
+            close_menu(mut s)
+            let (id, name) = if at == 0 { (bitchord.spotify.LIKED.clone(), "Liked on Spotify") } else { (s.spot.lists[at - 1].id.clone(), s.spot.lists[at - 1].name.clone()) }
+            s.import = Import { sheet: true, phase: .Own, id, name }
+        }
+        .Leave => {
+            if s.spot.request != 0 { s.online.dropped.push(s.spot.request) }
+            if s.import.phase == .Own { stop_import(mut s, "") }
+            // The page may still be waited on, which goes on for a while.
+            s.spot = Spot { porch: s.spot.porch }
+            let _ = keep_spot(s)
+            close_menu(mut s)
+            s.say("Disconnected from Spotify")
+        }
+    }
+}
+
+/// Opens Spotify's page in the browser.
+priv fn go_to_spotify(mut s: State) needs { bitchord.net.Net, bitchord.net.Line } {
+    s.spot.verifier = "${bitchord.net.Line.fresh()}${bitchord.net.Line.fresh()}"
+    s.spot.mark = bitchord.net.Line.fresh()
+    s.spot.limit = bitchord.net.Line.now() + SPOT_WAIT_MS
+    s.spot.trouble = ""
+    // It listens before the browser can come back.
+    if !s.handset && s.spot.porch == 0 { s.spot.porch = bitchord.net.Net.start(bitchord.spotify.TO_PAGE, "", bitchord.net.porch()) }
+    // PKCE wants 43 letters at least, which a real one has.
+    if bitchord.net.Net.open(bitchord.spotify.door(s.spot.id, s.spot.verifier, s.spot.mark, way_back(s))) { s.menu = Menu { on: true, part: .Spot { what: .Steps } } } else { s.spot.mark = ""; s.say("No app here opens it") }
+}
+/// The browser came back.
+fn back_from_spotify(mut s: State, said: str) {
+    match bitchord.spotify.returned(said, s.spot.mark) {
+        .None => return
+        .Some(.No { why }) => { s.spot.trouble = why.clone(); s.say(why) }
+        .Some(.Code { code }) => { s.spot.code = code.clone(); s.spot.tries = 0; s.spot.after = 0 }
+    }
+    s.spot.mark = ""
+}
+
+priv fn look_for_lists(mut s: State) {
+    if s.spot.look { return }
+    s.spot.look = true
+    s.spot.from = 0
+    s.spot.lists = []
+    s.spot.whole = false
+    s.spot.renewed = false
+    s.spot.tries = 0
+    s.spot.trouble = ""
+}
+/// A playlist that isn't public may still be one's own.
+fn own_instead(mut s: State) -> bool {
+    if !s.spot.on() { return false }
+    s.import.phase = .Own
+    s.import.tries = 0
+    s.import.request = 0
+    s.spot.renewed = false
+    true
+}
+
+fn tend_spot(mut s: State, now: i64) needs { bitchord.net.Net, std.sys.Fs } {
+    if s.spot.porch != 0 {
+        match bitchord.net.Net.check(s.spot.porch) {
+            .Waiting => ()
+            .Failed => { s.spot.porch = 0; if s.spot.away() { s.spot.mark = ""; s.spot.trouble = "Another program has the address that Spotify would come back to" } }
+            .Back { body } => { s.spot.porch = 0; back_from_spotify(mut s, std.text.from_utf8_slice(body) ?? "") }
+        }
+    }
+    if s.spot.away() && now >= s.spot.limit { s.spot.mark = ""; s.spot.trouble = "Spotify's page wasn't answered" }
+    if s.spot.request != 0 {
+        let body = match bitchord.net.Net.check(s.spot.request) { .Waiting => return, .Failed => [], .Back { body } => body }
+        s.spot.request = 0
+        let (status, wait, text) = bitchord.spotify.heard(body)
+        if s.spot.step == .Lists { heard_lists(mut s, status, wait, text, now) } else { heard_key(mut s, status, wait, text, now) }
+        return
+    }
+    if now < s.spot.after { return }
+    if !s.spot.code.is_empty() { ask_key(mut s, .First, bitchord.spotify.first_key(s.spot.id, s.spot.code, s.spot.verifier, way_back(s))); return }
+    if !s.spot.look && s.import.phase != .Own { return }
+    if !s.spot.on() { give_up_spot(mut s, "Sign in to Spotify first"); return }
+    if s.spot.token.is_empty() || now >= s.spot.until { ask_key(mut s, .Key, bitchord.spotify.next_key(s.spot.id, s.spot.refresh)); return }
+    if s.spot.look { s.spot.step = .Lists; s.spot.request = bitchord.net.Net.start(bitchord.spotify.own_lists(s.spot.from), "", bitchord.net.spotify(s.spot.token)); return }
+    bring_own(mut s, now)
+}
+priv fn ask_key(mut s: State, step: SpotStep, body: str) needs { bitchord.net.Net } {
+    s.spot.step = step
+    s.spot.request = bitchord.net.Net.start("${bitchord.spotify.ACCOUNTS}/api/token", body, bitchord.net.spotify(""))
+}
+/// Whatever is waiting for Spotify gets to hear why it won't come.
+priv fn give_up_spot(mut s: State, why: str) {
+    s.spot.look = false
+    s.spot.code = ""
+    s.spot.trouble = why.clone()
+    if s.import.phase == .Own { stop_import(mut s, "$why.") }
+}
+priv fn heard_key(mut s: State, status: u64, wait: i64, text: str, now: i64) needs { std.sys.Fs } {
+    let first = s.spot.step == .First
+    match bitchord.spotify.read_key(status, text) {
+        .Yes { token, refresh, lasts } => {
+            if first && refresh.is_empty() { give_up_spot(mut s, "Spotify gave no lasting key. Try again"); return }
+            s.spot.token = token.clone()
+            // A minute early, so that it lasts for what is asked with it.
+            s.spot.until = now + std.num.max(lasts - 60, 30) * 1000
+            s.spot.tries = 0
+            // The one before stops working when there is a new one.
+            if !refresh.is_empty() && refresh != s.spot.refresh { s.spot.refresh = refresh.clone(); if !keep_spot(s) { s.say("Can't write down the sign-in") } }
+            if !first { return }
+            s.spot.code = ""
+            s.spot.verifier = ""
+            s.say("Connected to Spotify")
+            if s.menu.on && s.menu.part == (.Spot { what: .Steps }) { s.menu.part = .Spot { what: .Lists } }
+            look_for_lists(mut s)
+        }
+        .Over => {
+            s.spot.refresh = ""
+            s.spot.token = ""
+            let _ = keep_spot(s)
+            give_up_spot(mut s, "Spotify wants you to sign in again")
+        }
+        .Stranger => give_up_spot(mut s, "Spotify doesn't know that client ID, or it lacks the redirect URI")
+        .Later => {
+            s.spot.tries += 1
+            s.spot.after = now + std.num.max(wait, 2) * 1000
+            if s.spot.tries >= SPOT_TRIES || wait > SPOT_BREAK { s.spot.tries = 0; s.spot.after = 0; give_up_spot(mut s, bitchord.spotify.refusal(status)) }
+        }
+    }
+}
+/// Whether a no may still turn into a yes, and what is done for that.
+priv fn once_more(mut s: State, status: u64, wait: i64, now: i64) -> bool {
+    if status == 401 && !s.spot.renewed { s.spot.renewed = true; s.spot.token = ""; return true }
+    if status != 0 && status != 429 && status < 500 { return false }
+    s.spot.tries += 1
+    if s.spot.tries >= SPOT_TRIES || wait > SPOT_BREAK { s.spot.tries = 0; return false }
+    s.spot.after = now + std.num.max(wait, 2) * 1000
+    true
+}
+priv fn heard_lists(mut s: State, status: u64, wait: i64, text: str, now: i64) {
+    if status != 200 { if !once_more(mut s, status, wait, now) { give_up_spot(mut s, bitchord.spotify.refusal(status)) }; return }
+    let (some, entries, total) = bitchord.spotify.read_lists(text)
+    s.spot.tries = 0
+    s.spot.from += entries
+    for x in some { s.spot.lists.push(x.clone()) }
+    if entries == 0 || s.spot.from >= total || s.spot.lists.len() >= MOST_LISTS { s.spot.look = false; s.spot.whole = true }
+}
+
+/// The next songs of a playlist that is brought over.
+priv fn bring_own(mut s: State, now: i64) needs { bitchord.net.Net } {
+    let nameless = s.import.name.is_empty()
+    if s.import.request == 0 {
+        let url = if nameless { bitchord.spotify.own_name(s.import.id) } else { bitchord.spotify.own_songs(s.import.id, s.import.from) }
+        s.import.request = bitchord.net.Net.start(url, "", bitchord.net.spotify(s.spot.token))
+        return
+    }
+    let body = match bitchord.net.Net.check(s.import.request) { .Waiting => return, .Failed => [], .Back { body } => body }
+    s.import.request = 0
+    let (status, wait, text) = bitchord.spotify.heard(body)
+    if status != 200 { if !once_more(mut s, status, wait, now) { stop_import(mut s, "${bitchord.spotify.refusal(status)}.") }; return }
+    s.spot.tries = 0
+    if nameless { let name = bitchord.spotify.read_name(text); s.import.name = if name.is_empty() { "Spotify playlist" } else { name }; return }
+    let (tracks, entries, total) = bitchord.spotify.read_songs(text)
+    s.import.from += entries
+    for t in tracks { s.import.tracks.push(t.clone()) }
+    if entries > 0 && s.import.from < total && s.import.tracks.len() < MOST_TRACKS { return }
+    if s.import.tracks.len() == 0 { stop_import(mut s, "There are no songs in it."); return }
+    if s.import.from < total { s.import.note = "Spotify gave only the first ${s.import.tracks.len()} songs" }
+    s.import.phase = .Matching
+}
+
+// What is seen of it.
+
+fn spot_head(s: State, what: SpotPage) -> (str, str) {
+    match what {
+        .Steps => ("Your own Spotify playlists", if s.spot.away() || !s.spot.code.is_empty() { "Waiting for Spotify's page in the browser" } else if !s.spot.trouble.is_empty() { s.spot.trouble.clone() } else { "Private ones and Liked Songs too. It needs Spotify Premium" })
+        .Lists => ("Your own Spotify playlists", if !s.spot.trouble.is_empty() { s.spot.trouble.clone() } else { "Choose one to bring it over" })
+        .Leave => ("Disconnect Spotify?", "Playlists that you brought over stay")
+        .Id => ("Spotify", "")
+    }
+}
+fn spot_menu(s: State, what: SpotPage) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    match what {
+        .Steps => {
+            if s.spot.away() || !s.spot.code.is_empty() { out.push(Choice { glyph: .RowOut, label: "Open Spotify's page again", msg: .Spot { to: .Again } }); out.push(Choice { glyph: .TakeOut, label: "Stop waiting for Spotify", msg: .Spot { to: .Stop } }); return out }
+            if bitchord.spotify.good_id(s.spot.id) { out.push(Choice { glyph: .RowOut, label: "Sign in at Spotify", detail: "In the browser", msg: .Spot { to: .Again } }) }
+            out.push(Choice { glyph: .RowOut, label: "1. Make an app at Spotify", detail: "Free, once. Choose Web API there", msg: .Spot { to: .Dashboard } })
+            out.push(Choice { glyph: .Pencil, label: "2. Give it an address and copy its ID", detail: "Both are on the next page", msg: .Spot { to: .Open { what: .Id } } })
+        }
+        .Lists => {
+            if s.spot.on() { out.push(Choice { glyph: .RowLiked, label: "Liked Songs", detail: brought(s, bitchord.spotify.LIKED, ""), msg: .Spot { to: .Bring { at: 0 } } }) }
+            for i in 0..s.spot.lists.len() {
+                let one = s.spot.lists[i]
+                out.push(Choice { glyph: .RowTogether, label: one.name.clone(), detail: brought(s, one.id, "${if one.by.is_empty() { "" } else { "${one.by} • " }}${one.songs} songs"), msg: .Spot { to: .Bring { at: i + 1 } }, plain: true })
+            }
+            if s.spot.look { out.push(Choice { glyph: .Again, label: "Looking at Spotify…", msg: .Nothing }) }
+            else if !s.spot.on() { out.push(Choice { glyph: .RowOut, label: "Sign in at Spotify", detail: "In the browser", msg: .Spot { to: .Again } }) }
+            out.push(Choice { glyph: .RowOut, label: "Disconnect", msg: .Spot { to: .Open { what: .Leave } } })
+        }
+        .Leave => {
+            out.push(Choice { glyph: .RowOut, label: "Disconnect", detail: "Forgets the client ID and the sign-in here", msg: .Spot { to: .Leave } })
+            out.push(Choice { glyph: .Leave, label: "Stay connected", msg: .CloseMenu })
+        }
+        .Id => ()
+    }
+    out
+}
+priv fn brought(s: State, id: str, or: str) -> str { for l in s.lists { if l.key == "spotify-$id" { return "Brought over. Again takes its place" } }; or.clone() }
+fn spot_form(s: State, what: SpotPage) -> Option<Form> {
+    if what != .Id { return .None }
+    .Some(Form { title: "Spotify", how: "At developer.spotify.com/dashboard, open your app's settings and add the lower line here under Redirect URIs, letter for letter. Then copy its Client ID into the upper one. No secret is needed.", hints: ["Client ID", "Redirect URI"], go: "Sign in at Spotify", msg: .Spot { to: .Join } })
+}

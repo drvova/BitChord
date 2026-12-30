@@ -76,6 +76,8 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .OrderOwn => ("Sort", "On This Device")
                 .Speed => ("Playback speed", "Songs keep their pitch")
                 .Speech => ("Language", "")
+                .Cloth => ("Background of the player", "")
+                .HomeIcon => ("App icon", if s.lock_may is .None { "" } else { "The home screen may take a moment" })
                 .Tongue => ("Translate lyrics", "Lyrics you look at go to Google Translate for it")
                 .Forget => ("Forget what you listened to?", if s.sends_totals() { "Google Drive forgets it later, ListenBrainz doesn't" } else { "ListenBrainz keeps what it was told." })
                 .Exact => ("Turn on bit-perfect USB?", "It plays at full volume: turn the DAC down first")
@@ -83,6 +85,7 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Drive { what } => drive_head(s, what)
                 .Addon { what } => addon_head(s, what)
                 .Pc { what } => pc_head(s, what)
+                .Spot { what } => spot_head(s, what)
                 .Clash => ("Already on the server", "${s.up.name}")
                 .WhichWatch => ("Which one is yours?", "The address is under the code on the watch")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
@@ -101,6 +104,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
     match s.menu.part {
         .Name { .. } | .Token | .LastFm | .Proxy | .Server | .Share | .WatchCode => ()
         .Pc { what } => return pc_menu(s, what)
+        .Spot { what } => return spot_menu(s, what)
         .Clash => return clash_rows(s)
         .Drive { what } => return drive_rows(s, what)
         .Addon { what } => return addon_menu(s, what)
@@ -114,6 +118,8 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
         .Undownload => return drop_rows()
         .Order => return order_rows(s, false)
         .OrderOwn => return order_rows(s, true)
+        .Cloth => return cloth_rows(s)
+        .HomeIcon => return icon_rows(s)
         .Speech => {
             out.push(Choice { glyph: if s.speech.is_empty() { .Check } else { .Leave }, label: "System", detail: bitchord.phrases.name(bitchord.phrases.tag(s.native)), msg: .Speech { to: "" } })
             for t in bitchord.phrases.TONGUES { out.push(Choice { glyph: if s.speech == t.0 { .Check } else { .Lyrics }, label: t.1.clone(), msg: .Speech { to: t.0.clone() } }) }
@@ -267,6 +273,7 @@ priv fn form_of(s: State) -> Option<Form> {
         .Drive { what } => drive_form(s, what)
         .Addon { what } => addon_form(s, what)
         .Pc { what } => pc_form(s, what)
+        .Spot { what } => spot_form(s, what)
         .WatchCode => .Some(install_form(s))
         _ => .None
     }

@@ -9,6 +9,7 @@ pub struct Phone {
     pub opened: bool = false
     /// The app's own typefaces are bound.
     priv dressed: bool = false
+    priv heavy: bool = false
     /// The surface has a `Tick` coming.
     priv due: bool = false
 }
@@ -39,10 +40,11 @@ pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { b
         p.opened = true
         let _ = bitchord.audio.Player.open(true)
     }
+    if p.heavy != p.state.has(.Heavy) { p.heavy = !p.heavy; p.dressed = false }
     if !p.dressed {
         p.dressed = true
         // Inside the app. A face that can't be bound yet, or at all, is the system's.
-        for f in FACES { if ui.WindowHost.font(host, f.0.to_u64(), std.bytes.of_str("fonts/${f.1}"), 0) != 1 { p.dressed = false } }
+        for f in p.state.faces() { if ui.WindowHost.font(host, f.0.to_u64(), std.bytes.of_str("fonts/${f.1}"), 0) != 1 { p.dressed = false } }
     }
     let changed = p.inbox.len() > 0
     let waiting = std.mem.replace(mut p.inbox, [])
@@ -126,6 +128,11 @@ pub fn Phone.queue(p: Phone, ahead: u64) -> str {
         out.push("\n$i\t${cell(song.title)}\t${cell(song.artist)}")
     }
     move out
+}
+/// For a phone whose shell takes no orders: the icon it has goes in, and the one that is wanted comes out.
+pub fn Phone.icon(mut p: Phone, has: str) -> str {
+    if p.state.home_icon.is_empty() { p.state.home_icon = has.clone() }
+    p.state.home_icon.clone()
 }
 fn cell(text: str) -> str { text.replace("\n", " ").replace("\t", " ") }
 

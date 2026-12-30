@@ -55,11 +55,12 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
                 rule(s, mut v, 0, 56.0)
                 line_to(s, mut v, "speech", "Language", .Lyrics, s.speech_name(), .Pick { part: .Speech })
                 rule(s, mut v, 1, 56.0)
-                flip_row(s, mut v, "Sound format on the player", .Info, .Nerds)
+                flip_row(s, mut v, "Heavier type", .Pencil, .Heavy)
+                if !s.home_icon.is_empty() { rule(s, mut v, 3, 56.0); line_to(s, mut v, "icon", "App icon", .RowDisc, icon_name(s), .Pick { part: .HomeIcon }) }
                 if s.handset { rule(s, mut v, 2, 56.0); flip_row(s, mut v, "Vibrate on touch", .Phone, .Feels) }
             } }
-            footer(s, mut v, "look footer", "The player keeps the colours of the cover.")
         }
+        player_settings(s, mut v, card)
         heading(s, mut v, "home heading", "HOME")
         v.col("home", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
             line_to(s, mut v, "arrange", "Arrange Home", .TabHome, "", .Pick { part: .Home })

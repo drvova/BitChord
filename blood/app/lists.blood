@@ -13,7 +13,7 @@ pub struct List {
 }
 
 @derive(Copy, Eq, Show)
-pub enum Phase { Idle, Reading, More, Matching }
+pub enum Phase { Idle, Reading, More, Matching, Own }
 
 pub struct Import {
     /// The sheet is on show.
@@ -25,12 +25,12 @@ pub struct Import {
     pub name: str = ""
     pub done: u64 = 0
     pub tracks: Vec<bitchord.spotify.Track> = []
-    priv id: str = ""
+    id: str = ""
     priv token: str = ""
-    priv request: u32 = 0
-    priv tries: u64 = 0
+    request: u32 = 0
+    tries: u64 = 0
     /// Entries of the playlist asked for so far; some aren't songs.
-    priv from: u64 = 0
+    from: u64 = 0
     priv found: Vec<bitchord.catalog.Item> = []
     priv next: u64 = 0
     priv jobs: Vec<Job> = []
@@ -125,11 +125,11 @@ fn tend_import(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
                 .Failed => {
                     s.import.request = 0
                     s.import.tries += 1
-                    if s.import.tries >= JOB_TRIES { stop_import(mut s, "Can't open that playlist. It has to be public, and you have to be online.") }
+                    if s.import.tries >= JOB_TRIES { if own_instead(mut s) { return }; stop_import(mut s, "Can't open that playlist. It has to be public, and you have to be online.") }
                 }
                 .Back { body } => {
                     s.import.request = 0
-                    let .Some(p) = bitchord.spotify.read(body) else { stop_import(mut s, "Can't read that playlist. It has to be public."); return }
+                    let .Some(p) = bitchord.spotify.read(body) else { if own_instead(mut s) { return }; stop_import(mut s, "Can't read that playlist. It has to be public."); return }
                     s.import.name = p.name.clone()
                     s.import.token = p.token.clone()
                     s.import.from = p.tracks.len()
@@ -154,6 +154,8 @@ fn tend_import(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
             }
             s.import.request = 0
         }
+        // `spot.blood`
+        .Own => ()
         .Matching => match_tracks(mut s)
     }
 }

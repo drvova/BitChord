@@ -1,0 +1,56 @@
+namespace bitchord.app_tests
+
+test "app: the player stands on what was chosen, and leaves out what isn't wanted" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-dress")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        provide { bitchord.audio.Player, MartClock(at.clone()), Notes(at.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            s.handset = true
+            send(mut s, .Open)
+            assert s.cloth() == .Colours && s.faces()[1].1.contains("medium") && s.faces()[4].1.contains("heavy")
+            for c in [bitchord.cover.Cloth.Lights, .Blur, .Colours, .Blur] { send(mut s, .Wear { cloth: c }); assert s.cloth() == c }
+            for c in [bitchord.app.Switch.Heavy, .NoClock, .PlayerAwake] { send(mut s, .Flip { what: c }) }
+            assert s.faces()[0].1.contains("regular") && s.faces()[1].1.contains("semibold") && s.faces()[3].1.contains("heavy") && s.faces()[4].1.contains("heavy")
+            // Only while the player is open.
+            assert s.window_bits() == 0
+            s.open = true
+            assert s.window_bits() == 3
+
+            // The icon is asked for once, and only where there is one to choose.
+            send(mut s, .HomeIcon { to: "NeonCyan" })
+            assert s.wrist.orders.len() == 0
+            s.home_icon = "Default"
+            send(mut s, .HomeIcon { to: "../x" })
+            send(mut s, .HomeIcon { to: "NeonCyan" })
+            assert s.wrist.orders == ["icon\tNeonCyan"] && s.home_icon == "NeonCyan"
+
+            let again = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut again, .Open)
+            assert again.cloth() == .Blur && again.has(.Heavy) && !again.has(.NoLine)
+        }
+    }
+}
+
+test "cover: what the player stands on is made of the cover's colours" {
+    // Red above, blue below, and a little white.
+    let pixels: Vec<u8> = []
+    for y in 0..64u64 { for x in 0..64u64 { if x < 6 && y < 6 { pixels.append_cloned([255u8, 255, 255, 255]) } else if y < 32 { pixels.append_cloned([200u8, 20, 20, 255]) } else { pixels.append_cloned([20u8, 20, 200, 255]) } } }
+    let cover = image.Image { w: 64, h: 64, pixels }
+    let n = bitchord.cover.MESH * bitchord.cover.MESH * 3
+    // It goes on from the cover's lower edge.
+    let blur = bitchord.cover.blurred(cover)
+    assert blur.len() == n && blur[2] > blur[0] * 4.0 && blur[n - 3] > blur[n - 1] * 4.0 && blur[2] < 200.0
+    let four = bitchord.cover.lights(cover)
+    // The two there are, and two that fan out from them.
+    assert std.f32.abs(four[0][0] - four[1][0]) > 0.2 && four[2] != four[0] && four[3] != four[1]
+    let a = bitchord.cover.lit(four, 0.0)
+    let b = bitchord.cover.lit(four, bitchord.cover.DRIFT)
+    assert a.len() == n && a != b && a.all(|x| x >= 0.0 && x <= 255.0)
+    assert bitchord.cover.drifted(0.0) == 0.0 && bitchord.cover.drifted(9000.0) == bitchord.cover.DRIFT
+    // Nothing but black has colours as well.
+    let black = bitchord.cover.lights(image.Image { w: 4, h: 4, pixels: Vec.filled(64, 0) })
+    for c in black { assert c[2] >= 0.28 }
+}

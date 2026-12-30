@@ -279,6 +279,69 @@ Your Discord account isn't linked any more. Switch this on to link it again.
 Your Discord account wasn't linked.
 Discord asks you to link your account first.
 Your Discord account is linked. Switching this off unlinks it.
+Colours
+Blurred cover
+Drifting lights
+The cover's own colours go on below it
+A soft blur of the cover
+Four lights in its colours, that move when a song starts
+Default
+Monochrome
+GlassLight
+Liquid glass
+GlassDark
+Liquid glass, dark
+GlassClear
+Liquid glass, clear
+GlassClearDark
+Liquid glass, clear and dark
+NeonSilver
+Neon silver
+NeonCyan
+Neon cyan
+NeonViolet
+Neon violet
+SamsungGlass
+Samsung glass
+SamsungGlassDark
+Samsung glass, dark
+SamsungGlassClear
+Samsung glass, clear
+SamsungGlassClearDark
+Samsung glass, clear and dark
+SamsungNeonSilver
+Samsung neon silver
+SamsungNeonCyan
+Samsung neon cyan
+SamsungNeonViolet
+Samsung neon violet
+PixelGlass
+Pixel glass
+PixelGlassDark
+Pixel glass, dark
+PixelGlassClear
+Pixel glass, clear
+PixelGlassClearDark
+Pixel glass, clear and dark
+PixelNeonSilver
+Pixel neon silver
+PixelNeonCyan
+Pixel neon cyan
+PixelNeonViolet
+Pixel neon violet
+player heading
+PLAYER
+Background
+Sound format
+Length instead of time left
+Hide the line of lyrics
+Hide the volume
+Hide where it plays from
+Hide the handle
+Hide the clock and battery
+Keep the screen on
+player footer
+It keeps the colours of the cover, in the light theme too.
 1. Make a project for yourself
 Any type. The ID it shows isn't the one
 2. Turn on the Google Drive API
@@ -478,6 +541,9 @@ Every playlist and album is shown this way
 On This Device
 Songs keep their pitch
 Language
+Background of the player
+App icon
+The home screen may take a moment
 Translate lyrics
 Lyrics you look at go to Google Translate for it
 Forget what you listened to?
@@ -646,10 +712,8 @@ Uses about a third of the data, and sounds a little duller. It goes for songs th
 look heading
 LOOK
 Light theme
-Sound format on the player
+Heavier type
 Vibrate on touch
-look footer
-The player keeps the colours of the cover.
 home heading
 HOME
 lyrics heading
@@ -698,6 +762,40 @@ Month
 Year
 MPREb
 Single
+A client ID has 32 letters and digits
+An import is under way already
+Liked on Spotify
+Disconnected from Spotify
+Another program has the address that Spotify would come back to
+Spotify's page wasn't answered
+Sign in to Spotify first
+Spotify gave no lasting key. Try again
+Connected to Spotify
+Spotify wants you to sign in again
+Spotify doesn't know that client ID, or it lacks the redirect URI
+Spotify playlist
+There are no songs in it.
+Your own Spotify playlists
+Waiting for Spotify's page in the browser
+Private ones and Liked Songs too. It needs Spotify Premium
+Choose one to bring it over
+Disconnect Spotify?
+Playlists that you brought over stay
+Spotify
+Open Spotify's page again
+Stop waiting for Spotify
+Sign in at Spotify
+In the browser
+1. Make an app at Spotify
+Free, once. Choose Web API there
+2. Give it an address and copy its ID
+Both are on the next page
+{}{} songs
+Looking at Spotify…
+Forgets the client ID and the sign-in here
+Brought over. Again takes its place
+At developer.spotify.com/dashboard, open your app's settings and add the lower line here under Redirect URIs, letter for letter. Then copy its Client ID into the upper one. No secret is needed.
+Redirect URI
 sign in
 page {} {}
 equalizer
@@ -735,7 +833,6 @@ Allow it in the system
 While paused too
 Large clock
 Flashlight and BitChord buttons
-Keep the screen on
 lock footer
 The player stands over the phone's own lock screen, whose PIN and fingerprint stay as they are. Swipe up or press Back to get there. Android asks you to let BitChord draw over other apps for it.
 OggS

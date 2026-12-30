@@ -46,7 +46,12 @@ pub struct Stage {
     /// Those colours as `cover.mesh` has them: the still cover's, and a film's while one plays.
     priv still: Vec<f32> = []
     priv tint: Vec<f32> = []
+    /// The lights' colours, and how long they have been on their way: `cloth.blood`.
+    priv lights: [[f32; 3]; 4] = [[0.0; 3]; 4]
+    priv went: f32 = 0.0
+    priv cloth: bitchord.cover.Cloth = .Colours
 }
+fn Stage.turned(g: Stage) -> f32 { bitchord.cover.drifted(g.went) }
 
 priv struct Drawn { px: Vec<u8>, w: u64, h: u64 }
 
@@ -56,6 +61,8 @@ pub struct Gallery {
     /// How they were drawn, white on nothing, and whether they are black now, for a white page.
     priv drawn: Vec<Drawn> = []
     priv dark: bool = false
+    /// What the player is to stand on.
+    cloth: bitchord.cover.Cloth = .Colours
     priv covers: Vec<Cover> = []
     /// Which cover each song has, for as many songs as have been looked at.
     priv of_song: Vec<u64> = []
@@ -158,9 +165,9 @@ pub fn Gallery.tend(mut g: Gallery, songs: Vec<bitchord.library.Song>, current: 
 
     if g.dark != bright { g.ink(bright, host); return true }
     let small = std.f32.ceil(THUMB * scale).to_u32()
-    if current is .Some(song) && (songs[song].path != g.stage.path || (!g.stage.posted && poster.len() > 0)) {
+    if current is .Some(song) && (songs[song].path != g.stage.path || g.stage.cloth != g.cloth || (!g.stage.posted && poster.len() > 0)) {
         g.drop_stage()
-        g.stage = set_stage(songs[song], poster, small, host)
+        g.stage = set_stage(songs[song], poster, small, g.cloth, host)
         return true
     }
     // One whose file came only now.
@@ -193,6 +200,15 @@ fn Gallery.look_again(mut g: Gallery, song: u64, path: str) {
     if g.stage.path == path { g.stage.path = "" }
 }
 
+/// Has the lights go on for `ms`. True while they do. A film has colours of its own.
+fn Gallery.drift(mut g: Gallery, ms: i64, host: u64) -> bool needs { ui.WindowHost } {
+    if g.stage.cloth != .Lights || g.stage.path.is_empty() || g.stage.went >= bitchord.cover.DRIFT_MS { return false }
+    g.stage.went += ms.to_f32()
+    g.stage.still = bitchord.cover.lit(g.stage.lights, g.stage.turned())
+    if g.stage.tint.len() == 0 { dye(g.stage, g.stage.still, host) }
+    true
+}
+
 /// Turns the icons black, or white again. There is no room for both.
 priv fn Gallery.ink(mut g: Gallery, dark: bool, host: u64) needs { ui.WindowHost } {
     for at in 0..g.drawn.len() {
@@ -210,12 +226,14 @@ priv fn draw_icon(i: Icon, scale: f32) -> Drawn {
     Drawn { px: move drawn.pixels, w: drawn.width, h: drawn.height }
 }
 
-priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, host: u64) -> Stage needs { ui.WindowHost, std.sys.Fs } {
+priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, cloth: bitchord.cover.Cloth, host: u64) -> Stage needs { ui.WindowHost, std.sys.Fs } {
     let seed = bitchord.mix.pair_hash(song.title, "")
     let own: Option<image.Image> = if poster.len() > 0 { bitchord.cover.square(poster, HERO_PX) } else if !song.video.is_empty() { .None } else if bitchord.cover.find(song.path) is .Some(bytes) { bitchord.cover.square(bytes, HERO_PX) } else { .None }
     let covered = own is .Some(_)
     let hero = own ?? bitchord.cover.stand_in(seed % 12, 256)
-    let mesh = bitchord.cover.mesh(hero, seed)
+    let mesh = bitchord.cover.cloth(cloth, hero, seed, 0.0)
+    let lights: [[f32; 3]; 4] = [[0.0; 3]; 4]
+    if cloth == .Lights { lights = bitchord.cover.lights(hero) }
     let thumb = try { image.resize(hero, small, small)? } catch { _ => bitchord.cover.stand_in(seed % 12, small) }
     Stage {
         path: song.path.clone()
@@ -228,5 +246,7 @@ priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, host
         below: put(host, bitchord.cover.below_cover(mesh))
         beside: put(host, bitchord.cover.beside_cover(mesh))
         still: mesh
+        cloth
+        lights
     }
 }

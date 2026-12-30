@@ -1,0 +1,80 @@
+/// Asking Spotify for what is one's own, with an answer that says how it went; and the page on this computer that the
+/// browser comes back to after the sign-in.
+namespace bitchord.net
+
+/// The answer is its status, how many seconds to wait, a line's end each, and its text. `token` goes to Spotify's API and
+/// nowhere else, and is "" for the question that gets one.
+pub fn spotify(token: str) -> str { "$SPOTIFY$token" }
+priv const SPOTIFY: str = "Spotify\n"
+priv fn for_spotify(url: str, who: str) -> str {
+    if if who == SPOTIFY { url == "${bitchord.spotify.ACCOUNTS}/api/token" } else { url.starts_with("${bitchord.spotify.API}/") } { who.clone() } else { "" }
+}
+priv fn ask_spotify(url: str, body: [u8], who: str) -> Vec<u8> needs { http.Client } {
+    try {
+        let ask = if body.len == 0 { http.ClientRequest.get(url) } else { http.ClientRequest.post(url).with_text_body(std.text.from_utf8_slice(body) ?? "").with_header("Content-Type", "application/x-www-form-urlencoded")? }
+        ask = (move ask).with_header("User-Agent", "BitChord")?
+        if who != SPOTIFY { ask = (move ask).with_bearer(who[SPOTIFY.len()..who.len()].clone())? }
+        let r = http.Client.execute(ask)?
+        let wait = r.header("Retry-After") ?? ""
+        let out = std.bytes.of_str("${r.status}\n${std.num.parse_u64(wait.trim()) ?? 0}\n")
+        out.append_cloned(r.body)
+        out
+    } catch { _ => [] }
+}
+
+/// Waits for the browser to come back to `url`, an address of this computer that only it can reach. What that is asked
+/// with after the "?" is the answer.
+pub fn porch() -> str { PORCH.clone() }
+priv const PORCH: str = "Porch\n"
+/// Nobody takes longer than this to sign in, and a request has to be over some time.
+priv const PORCH_NS: u64 = 600_000_000_000
+priv const LOOPBACK: u32 = 0x7f000001
+
+priv fn wait_on_porch(url: str) -> Vec<u8> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let rest = if url.starts_with("http://127.0.0.1:") { url["http://127.0.0.1:".len()..url.len()].clone() } else { return [] }
+    let cut = rest.find("/") ?? return []
+    let port = std.num.parse_u16(rest[0..cut]) ?? return []
+    let path = rest[cut..rest.len()].clone()
+    let until = std.sys.Clock.now() + PORCH_NS
+    let door = try { std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(LOOPBACK), port), std.sys.ListenOptions {})? } catch { std.sys.IoError { .. } => return [] }
+    let out: Vec<u8> = []
+    while out.len() == 0 && std.sys.Clock.now() < until {
+        if !stirs(door, left(until)) { continue }
+        let guest = try { std.sys.Net.accept(door)? } catch { std.sys.IoError { .. } => continue }
+        let asked = heard_line(guest, std.sys.Clock.now() + 5_000_000_000)
+        let words = asked.split(" ")
+        let here = words.len() == 3 && words[0] == "GET" && words[1].starts_with("$path?")
+        if here { out = std.bytes.of_str(words[1][path.len() + 1..words[1].len()]) }
+        let page = if here { "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>BitChord</title><body style='font:20px system-ui;background:#000;color:#fff;display:grid;place-items:center;height:90vh;margin:0'>You can go back to BitChord." } else { "Nothing here" }
+        let _ = try { std.sys.Net.send(guest, std.bytes.of_str("HTTP/1.1 ${if here { "200 OK" } else { "404 Not Found" }}\r\nContent-Type: text/html\r\nContent-Length: ${page.len()}\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n$page"))?; std.sys.Net.shutdown_write(guest)?; true } catch { std.sys.IoError { .. } => false }
+        std.sys.Net.close_quiet(move guest)
+    }
+    std.sys.Net.close_quiet(move door)
+    out
+}
+/// Whether something comes before the time is up.
+priv fn stirs(fd: std.os.Fd, ns: u64) -> bool needs { std.sys.Poll } {
+    try {
+        let poll = std.sys.Poll.open()?
+        let n = try {
+            std.sys.Poll.register_fd(mut poll, fd.borrow(), std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))?
+            let events: Vec<std.sys.PollEvent> = []
+            std.sys.Poll.wait(mut poll, mut events, .Some(ns))?
+        } catch { std.sys.IoError { .. } => 0 }
+        std.sys.Poll.close(mut poll)?
+        n > 0
+    } catch { std.sys.IoError { .. } => false }
+}
+/// The first line of what a browser asks.
+priv fn heard_line(fd: std.os.Fd, until: u64) -> str needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let got = std.bytes.Bytes.new()
+    while got.len() < 8192 && std.sys.Clock.now() < until {
+        let text = std.text.from_utf8_slice(got.view_of()) ?? ""
+        // All of it is read, or the answer could get lost.
+        if text.contains("\r\n\r\n") { return text[0..text.find("\r\n") ?? 0].clone() }
+        if !stirs(fd, left(until)) { break }
+        let n = try { std.sys.Net.recv_upto(fd, mut got, 4096)? } catch { std.sys.IoError { .. } => 0 }
+        if n == 0 { break }
+    }
+    ""
+}

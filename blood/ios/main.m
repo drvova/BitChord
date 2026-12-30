@@ -1,6 +1,13 @@
 #import "BloodViewController.h"
 #include "system.h"
 
+// The player may go without the clock: system.m says when.
+@interface AppViewController : BloodViewController
+@end
+@implementation AppViewController
+- (BOOL)prefersStatusBarHidden { return bitchord_no_clock; }
+@end
+
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property(nonatomic) UIWindow *window;
 @end
@@ -17,7 +24,7 @@
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.window.backgroundColor = UIColor.blackColor;
-    self.window.rootViewController = [[BloodViewController alloc] initWithSnapshotURL:unused];
+    self.window.rootViewController = [[AppViewController alloc] initWithSnapshotURL:unused];
     [self.window makeKeyAndVisible];
     bitchord_watch(self.window);
     return YES;

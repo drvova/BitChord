@@ -119,7 +119,7 @@ fn tint_player(mut s: State, side: u64, ms: i64, host: u64) needs { ui.WindowHos
         if !dark_frame(s.film.px, side) {
             let px = std.mem.replace(mut s.film.px, [])
             let frame = image.Image { w: side.to_u32(), h: side.to_u32(), pixels: move px }
-            s.film.aim = bitchord.cover.mesh(frame, bitchord.mix.pair_hash(s.songs[song].title, ""))
+            s.film.aim = bitchord.cover.cloth(s.gallery.cloth, frame, bitchord.mix.pair_hash(s.songs[song].title, ""), s.gallery.stage.turned())
             s.film.px = move frame.pixels
         }
         s.film.since = 0

@@ -27,6 +27,9 @@ pub enum Part {
     Tongue
     /// The language of the app.
     Speech
+    /// What the player stands on, and the icon on the home screen.
+    Cloth
+    HomeIcon
     /// ListenBrainz's token, Last.fm's keys, and the proxy's address.
     Token
     LastFm
@@ -35,6 +38,7 @@ pub enum Part {
     Share
     /// The backups in Google Drive.
     Drive { what: DrivePage }
+    Spot { what: SpotPage }
     Addon { what: AddonPage }
     /// The code of a watch that is to get the app, and which watch that is.
     WatchCode

@@ -45,7 +45,7 @@
             <meta-data android:name="android.app.lib_name" android:value="app" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <!-- A phone starts it by one of the aliases below. -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <!-- "Play so and so on BitChord", said to the phone: Arrival.java. -->
@@ -86,6 +86,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="bitchord" android:host="party" />
+                <data android:scheme="bitchord" android:host="spotify" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -102,6 +103,76 @@
                 <data android:mimeType="application/x-flac" />
             </intent-filter>
         </activity>
+        <!-- One of them is on, which chooses the icon: Dress.java. -->
+        <activity-alias android:name=".LauncherDefault" android:enabled="true" android:exported="true" android:icon="@mipmap/ic_launcher" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherMonochrome" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_monochrome" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherGlassLight" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_liquid_glass" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherGlassDark" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_liquid_glass_dark" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherGlassClear" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_liquid_glass_clear" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherGlassClearDark" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_liquid_glass_clear_dark" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherNeonSilver" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_neon_silver" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherNeonCyan" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_neon_cyan" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherNeonViolet" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_neon_violet" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherSamsungGlass" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_samsung_glass" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherSamsungGlassDark" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_samsung_glass_dark" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherSamsungGlassClear" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_samsung_glass_clear" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherSamsungGlassClearDark" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_samsung_glass_clear_dark" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherSamsungNeonSilver" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_samsung_neon_silver" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherSamsungNeonCyan" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_samsung_neon_cyan" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherSamsungNeonViolet" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_samsung_neon_violet" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherPixelGlass" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_pixel_glass" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherPixelGlassDark" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_pixel_glass_dark" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherPixelGlassClear" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_pixel_glass_clear" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherPixelGlassClearDark" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_pixel_glass_clear_dark" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherPixelNeonSilver" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_pixel_neon_silver" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherPixelNeonCyan" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_pixel_neon_cyan" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherPixelNeonViolet" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_pixel_neon_violet" android:label="BitChord (Blood)" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
         <activity
             android:name=".LoginActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"

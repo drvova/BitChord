@@ -1,0 +1,93 @@
+/// How the app is dressed, `AppearanceSettings`: what the player stands on and which parts of it are there, how heavy the
+/// type is, and the icon on the home screen.
+namespace bitchord.app
+
+fn State.cloth(s: State) -> bitchord.cover.Cloth { if s.has(.BlurCloth) { .Blur } else if s.has(.LightsCloth) { .Lights } else { .Colours } }
+fn wear_cloth(mut s: State, to: bitchord.cover.Cloth) needs { std.sys.Fs } {
+    // One of them at most is on.
+    for (c, kind) in [(Switch.BlurCloth, bitchord.cover.Cloth.Blur), (Switch.LightsCloth, bitchord.cover.Cloth.Lights)] { if s.has(c) != (to == kind) { flip(mut s, c) } }
+}
+fn cloth_name(c: bitchord.cover.Cloth) -> str { match c { .Colours => "Colours", .Blur => "Blurred cover", .Lights => "Drifting lights" } }
+fn cloth_rows(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    for (c, detail) in [(bitchord.cover.Cloth.Colours, "The cover's own colours go on below it"), (.Blur, "A soft blur of the cover"), (.Lights, "Four lights in its colours, that move when a song starts")] {
+        out.push(Choice { glyph: if s.cloth() == c { .Check } else { .Sun }, label: cloth_name(c), detail: detail.clone(), msg: .Wear { cloth: c } })
+    }
+    out
+}
+
+/// Lets the lights go on their way after a new song. True while they move.
+fn drift_lights(mut s: State, host: u64) -> bool needs { ui.WindowHost } {
+    if s.gallery.cloth != .Lights || !s.open { return false }
+    s.gallery.drift(LIGHTS_MS, host)
+}
+/// Between two pictures of them. They are slow, and large.
+priv const LIGHTS_MS: i64 = 50
+
+/// The files of the typefaces, a cut heavier each when that is wanted: `SFProDisplayLegacy`.
+pub fn State.faces(s: State) -> Vec<(u8, str, u8)> {
+    let out: Vec<(u8, str, u8)> = []
+    for i in 0..FACES.len {
+        let from = if s.has(.Heavy) && i > 0 { std.num.min(i + 1, FACES.len - 1) } else { i }
+        out.push((FACES[i].0, FACES[from].1.clone(), FACES[from].2))
+    }
+    out
+}
+
+/// What the phone's own window is to do, one bit each: stay on, and go without the clock.
+pub fn State.window_bits(s: State) -> u64 { if !s.open || s.tv { 0 } else { (if s.has(.PlayerAwake) { 1u64 } else { 0 }) + (if s.has(.NoClock) { 2u64 } else { 0 }) } }
+
+/// The icons there are, `AppIcon.kt`: as the shells know them, and their names. The first few have one for iPhones too.
+pub const ICONS_HOME: [(str, str); 23] = [
+    ("Default", "BitChord"), ("Monochrome", "Monochrome")
+    ("GlassLight", "Liquid glass"), ("GlassDark", "Liquid glass, dark"), ("GlassClear", "Liquid glass, clear"), ("GlassClearDark", "Liquid glass, clear and dark")
+    ("NeonSilver", "Neon silver"), ("NeonCyan", "Neon cyan"), ("NeonViolet", "Neon violet")
+    ("SamsungGlass", "Samsung glass"), ("SamsungGlassDark", "Samsung glass, dark"), ("SamsungGlassClear", "Samsung glass, clear"), ("SamsungGlassClearDark", "Samsung glass, clear and dark")
+    ("SamsungNeonSilver", "Samsung neon silver"), ("SamsungNeonCyan", "Samsung neon cyan"), ("SamsungNeonViolet", "Samsung neon violet")
+    ("PixelGlass", "Pixel glass"), ("PixelGlassDark", "Pixel glass, dark"), ("PixelGlassClear", "Pixel glass, clear"), ("PixelGlassClearDark", "Pixel glass, clear and dark")
+    ("PixelNeonSilver", "Pixel neon silver"), ("PixelNeonCyan", "Pixel neon cyan"), ("PixelNeonViolet", "Pixel neon violet")
+]
+priv const ON_IPHONE: u64 = 9
+fn icon_rows(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    // Only Android says whether it lets the player over its lock screen.
+    for i in 0..if s.lock_may is .None { ON_IPHONE } else { ICONS_HOME.len } {
+        let (key, name) = ICONS_HOME[i]
+        out.push(Choice { glyph: if s.home_icon == key { .Check } else { .RowDisc }, label: name.clone(), msg: .HomeIcon { to: key.clone() } })
+    }
+    out
+}
+fn icon_name(s: State) -> str { for x in ICONS_HOME { if x.0 == s.home_icon { return x.1.clone() } }; "BitChord" }
+fn put_icon(mut s: State, to: str) {
+    close_menu(mut s)
+    if s.home_icon.is_empty() || !ICONS_HOME.any(|x| x.0 == to) || s.home_icon == to { return }
+    s.home_icon = to.clone()
+    s.wrist.orders.push("icon\t$to")
+}
+
+/// The part of the settings for the player.
+priv fn player_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
+    heading(s, mut v, "player heading", "PLAYER")
+    v.col("player", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+        line_to(s, mut v, "cloth", "Background", .Sun, cloth_name(s.cloth()), .Pick { part: .Cloth })
+        rule(s, mut v, 0, 56.0)
+        flip_row(s, mut v, "Sound format", .Info, .Nerds)
+        rule(s, mut v, 1, 56.0)
+        flip_row(s, mut v, "Length instead of time left", .Clock, .WholeLength)
+        rule(s, mut v, 2, 56.0)
+        flip_row(s, mut v, "Hide the line of lyrics", .Lyrics, .NoLine)
+        rule(s, mut v, 3, 56.0)
+        flip_row(s, mut v, "Hide the volume", .Speaker, .NoVolume)
+        rule(s, mut v, 4, 56.0)
+        flip_row(s, mut v, "Hide where it plays from", .RowDisc, .NoOrigin)
+        if s.tv { return }
+        rule(s, mut v, 5, 56.0)
+        flip_row(s, mut v, "Hide the handle", .Down, .NoHandle)
+        if !s.handset { return }
+        rule(s, mut v, 6, 56.0)
+        flip_row(s, mut v, "Hide the clock and battery", .Phone, .NoClock)
+        rule(s, mut v, 7, 56.0)
+        flip_row(s, mut v, "Keep the screen on", .Torch, .PlayerAwake)
+    } }
+    footer(s, mut v, "player footer", "It keeps the colours of the cover, in the light theme too.")
+}

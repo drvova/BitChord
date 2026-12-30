@@ -18,12 +18,23 @@ pub enum Switch {
     /// Songs that are liked are downloaded, and so is what is added to playlists that were.
     SaveLikes
     KeepLists
+    /// `dress.blood`: what the player stands on, when it isn't its colours, heavier type, and what the player goes without.
+    BlurCloth
+    LightsCloth
+    Heavy
+    WholeLength
+    NoLine
+    NoVolume
+    NoOrigin
+    NoHandle
+    NoClock
+    PlayerAwake
 }
-priv const SWITCHES: [Switch; 10] = [.Feels, .Nerds, .Lock, .LockPaused, .LockClock, .LockButtons, .LockAwake, .WordByWord, .SaveLikes, .KeepLists]
+priv const SWITCHES: [Switch; 20] = [.Feels, .Nerds, .Lock, .LockPaused, .LockClock, .LockButtons, .LockAwake, .WordByWord, .SaveLikes, .KeepLists, .BlurCloth, .LightsCloth, .Heavy, .WholeLength, .NoLine, .NoVolume, .NoOrigin, .NoHandle, .NoClock, .PlayerAwake]
 
 /// As it is in the settings, so it has to stay what it is.
 priv fn Switch.key(c: Switch) -> str {
-    match c { .Feels => "feels", .Nerds => "nerds", .Lock => "lock", .LockPaused => "lock-paused", .LockClock => "lock-clock", .LockButtons => "lock-buttons", .LockAwake => "lock-awake", .SaveLikes => "save-likes", .KeepLists => "keep-lists", .WordByWord => "word-by-word" }
+    match c { .Feels => "feels", .Nerds => "nerds", .Lock => "lock", .LockPaused => "lock-paused", .LockClock => "lock-clock", .LockButtons => "lock-buttons", .LockAwake => "lock-awake", .SaveLikes => "save-likes", .KeepLists => "keep-lists", .WordByWord => "word-by-word", .BlurCloth => "blur", .LightsCloth => "lights", .Heavy => "heavy", .WholeLength => "length", .NoLine => "no-line", .NoVolume => "no-volume", .NoOrigin => "no-origin", .NoHandle => "no-handle", .NoClock => "no-clock", .PlayerAwake => "player-awake" }
 }
 /// How it is until somebody touches it.
 priv fn Switch.at_first(c: Switch) -> bool { c == .Feels || c == .LockClock || c == .LockButtons }

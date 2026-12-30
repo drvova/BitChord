@@ -1,0 +1,94 @@
+namespace bitchord.app_tests
+
+/// Spotify as it is for one account, with a browser that says yes when "yes" says so, and YouTube Music that has "One" only.
+layer Notes(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, who: str) -> u32 {
+        let n = noted(at, "asked").split("\n").len()
+        note(at, "asked", "${noted(at, "asked")}${who.replace("\n", "|")} $url $body\n")
+        n.to_u32()
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let line = noted(at, "asked").split("\n")[id.to_u64() - 1].clone()
+        if line.starts_with("Porch") {
+            let went = noted(at, "door")
+            if went.is_empty() { return .Waiting }
+            let mark = went[(went.find("state=") ?? 0) + 6..went.len()]
+            return .Back { body: std.bytes.of_str("code=c1&state=${mark[0..mark.find("&") ?? 0]}") }
+        }
+        if line.contains("/api/token") {
+            if line.contains("refresh_token=gone") { return notes_said(400, "{\"error\":\"invalid_grant\"}") }
+            assert line.contains("code=c1") == line.contains("code_verifier=") && line.starts_with("Spotify| ")
+            return notes_said(200, "{\"access_token\":\"${if line.contains("code=c1") { "t1" } else { "t2" }}\",\"expires_in\":3600,\"refresh_token\":\"${if line.contains("code=c1") { "r1" } else { "r2" }}\"}")
+        }
+        if line.starts_with("Spotify|t1 ") && noted(at, "stale") == "1" { return notes_said(401, "{}") }
+        if line.contains("/me/playlists") { return notes_said(200, "{\"total\":2,\"items\":[{\"id\":\"37i9dQZF1DXcBWIGoYBM5${if line.contains("offset=0") { "A" } else { "B" }}\",\"name\":\"${if line.contains("offset=0") { "Secret" } else { "Other" }}\",\"items\":{\"total\":2}}]}") }
+        if line.contains("/me/tracks") { return notes_said(403, "{}") }
+        if line.contains("?fields=name") { return notes_said(200, "{\"name\":\"By link\"}") }
+        if line.contains("/items?") { return notes_said(200, if line.contains("offset=0") { "{\"total\":2,\"items\":[{\"item\":{\"name\":\"One\",\"artists\":[{\"name\":\"Ann\"}]}}]}" } else { "{\"total\":2,\"items\":[{\"item\":{\"name\":\"Two\",\"artists\":[{\"name\":\"Ann\"}]}}]}" }) }
+        .Failed
+    }
+    fn open(url: str) -> bool { note(at, "door", url); true }
+    fn sign_in() -> bool { false }
+}
+
+priv fn notes_said(code: u64, text: str) -> bitchord.net.Reply { .Back { body: std.bytes.of_str("$code\n0\n$text") } }
+
+test "app: one's own Spotify playlists are signed in to and read, and their songs looked up" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-spot")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        provide { bitchord.audio.Player, MartClock(at.clone()), Notes(at.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            send(mut s, .Spot { to: .Enter })
+            assert s.menu.part == (.Spot { what: .Steps })
+            send(mut s, .Spot { to: .Open { what: .Id } })
+            assert s.menu.field(1) == bitchord.spotify.TO_PAGE
+            send(mut s, .MenuName { text: "short" })
+            send(mut s, .Spot { to: .Join })
+            assert !s.spot.away() && noted(at, "door") == ""
+            let id = "0123456789abcdef0123456789abcdef"
+            send(mut s, .MenuName { text: id.clone() })
+            send(mut s, .Spot { to: .Join })
+            assert s.spot.away() && noted(at, "door").contains(id)
+            mart_ticks(mut s, 10)
+            assert s.spot.on() && !s.spot.busy() && s.spot.lists.len() == 2 && s.menu.part == (.Spot { what: .Lists })
+            assert read_text(at, "kept/spotify") == "$id\nr1\n" && !bitchord.app.backup_text(s).contains(id)
+
+            // A key that isn't taken any more is renewed once, and what gets the next is written down.
+            note(at, "stale", "1")
+            send(mut s, .Spot { to: .Bring { at: 1 } })
+            assert s.import.sheet && s.import.name == "Secret" && !s.menu.on
+            mart_ticks(mut s, 8)
+            assert s.import.tracks.len() == 2 && s.import.phase == .Matching && read_text(at, "kept/spotify") == "$id\nr2\n"
+            send(mut s, .StopImport)
+
+            // One that isn't public is asked for as one's own when only its link is known.
+            send(mut s, .ImportLink { text: "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M" })
+            send(mut s, .StartImport)
+            for _ in 0..24 { if s.import.phase != .Matching { mart_ticks(mut s, 1) } }
+            assert s.import.name == "By link" && s.import.tracks.len() == 2
+            send(mut s, .StopImport)
+
+            send(mut s, .Spot { to: .Bring { at: 0 } })
+            mart_ticks(mut s, 6)
+            assert !s.import.busy() && s.import.note.contains("Premium")
+
+            // An answer to a question that nobody asked is nothing.
+            send(mut s, .Arrive { text: "bitchord://spotify?code=evil&state=" })
+            mart_ticks(mut s, 3)
+            assert !noted(at, "asked").contains("evil")
+
+            // When it was taken back, it says so.
+            s.spot.refresh = "gone"
+            s.spot.token = ""
+            send(mut s, .Spot { to: .Enter })
+            mart_ticks(mut s, 4)
+            assert !s.spot.on() && s.spot.trouble.contains("sign in again") && read_text(at, "kept/spotify") == "$id\n\n"
+            send(mut s, .Spot { to: .Leave })
+            assert !mart_there(at, "kept/spotify")
+        }
+    }
+}

@@ -30,14 +30,14 @@ priv const SCRIPTS: [(str, str); 19] = [
 ]
 
 /// Binds the app's typefaces: files in `fonts` beside the program, or the system's own.
-priv fn dress(mut shell: ui.Window, tag: str) needs { std.sys.Env, std.sys.Fs, ui.WindowHost, bitchord.ink.Ink } {
+priv fn dress(mut shell: ui.Window, tag: str, faces: Vec<(u8, str, u8)>) needs { std.sys.Env, std.sys.Fs, ui.WindowHost, bitchord.ink.Ink } {
     let own = try { std.sys.Fs.read_link("/proc/self/exe")? } catch { std.sys.IoError { .. } => program() }
     let folder = std.sys.Env.var("BITCHORD_FONTS") ?? std.path.join(std.path.parent(own) ?? ".", "fonts")
     bitchord.ink.Ink.folder(std.bytes.of_str(folder))
     // Linux looks for a missing letter in one other typeface, and that has none of these.
     let other = ""
     for x in SCRIPTS { if x.0 == tag && other.is_empty() && shell.font(bitchord.app.FACES[0].0, x.1, 0) { other = x.1.clone() } }
-    for f in bitchord.app.FACES {
+    for f in faces {
         if !other.is_empty() && shell.font(f.0, other, f.2) { continue }
         if !shell.font(f.0, std.path.join(folder, f.1), 0) && !shell.font(f.0, "SF Pro Display", f.2) {
             let _ = shell.font(f.0, "sans-serif", f.2) || shell.font(f.0, "Segoe UI", f.2)
@@ -72,8 +72,9 @@ pub fn main() -> u8 {
         let shell = ui.Window.open(1080.0, 720.0, "BitChord", .Dark, .Standard {})
         if !shell.is_open() { return 2 }
         defer shell.close()
-        dress(mut shell, state.spoken())
+        dress(mut shell, state.spoken(), state.faces())
         let spoken = state.spoken()
+        let heavy = state.faces()[1].1.clone()
         let host = shell.host_handle()
         let scene = ui.Scene.new<bitchord.app.Msg>(1080.0, 720.0)
         ui.dispatch_with(mut scene, mut state, .Open, bitchord.app.draw) { mut s, move msg, move cmds =>
@@ -97,7 +98,7 @@ pub fn main() -> u8 {
                 move cmds
             }
             if !open || scene.quit { break }
-            if state.spoken() != spoken { spoken = state.spoken(); dress(mut shell, spoken) }
+            if state.spoken() != spoken || state.faces()[1].1 != heavy { spoken = state.spoken(); heavy = state.faces()[1].1.clone(); dress(mut shell, spoken, state.faces()) }
             let kind = scene.step_host_with(state, mut shell, bitchord.app.draw)
             if kind is .Idle { continue }
             let _ = shell.present(mut scene, kind, scene.wants_frame())

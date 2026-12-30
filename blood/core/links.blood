@@ -11,6 +11,8 @@ pub enum Link {
     /// An invitation, and the server it is for unless that is the usual one.
     Party { code: str, server: str }
     File { path: str }
+    /// What Spotify's sign-in says, to be read by whoever asked it.
+    Spotify { said: str }
     /// Nothing that this app has.
     Nothing
 }
@@ -60,6 +62,7 @@ pub fn read(text: str) -> Link {
         let code = bitchord.party.code(if p.path.len() > 0 { p.path[0].clone() } else { p.asks("code") })
         return if code is .Some(c) { .Party { code: c.clone(), server: p.server() } } else { .Nothing }
     }
+    if p.scheme == "bitchord" && p.host == "spotify" { return .Spotify { said: p.query.clone() } }
     if p.scheme == "https" && p.path.len() == 2 && p.path[0].lower() == "invite" && "https://${p.host}" == bitchord.playlist.INVITE_ORIGIN {
         let code = bitchord.party.code(p.path[1])
         return if code is .Some(c) { .Party { code: c.clone(), server: p.server() } } else { .Nothing }

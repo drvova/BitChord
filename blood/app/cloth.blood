@@ -1,0 +1,126 @@
+/// What the player stands on, `PlayerTheme`: the cover's colours, a blur of it, or four lights that drift.
+namespace bitchord.cover
+
+@derive(Copy, Eq, Show)
+pub enum Cloth { Colours, Blur, Lights }
+
+/// The colours for it, as `mesh` has them. `drift` moves the lights.
+pub fn cloth(kind: Cloth, source: image.Image, seed: u64, drift: f32) -> Vec<f32> {
+    match kind { .Colours => mesh(source, seed), .Blur => blurred(source), .Lights => lit(lights(source), drift) }
+}
+
+/// `FullArtworkBlurBackdrop`. It is upside down, so that it goes on from the lower edge of the cover over it.
+fn blurred(source: image.Image) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(MESH * MESH * 3)
+    let w = source.w.to_u64()
+    let h = source.h.to_u64()
+    for y in 0..MESH { for x in 0..MESH {
+        let sum: [f32; 3] = [0.0, 0.0, 0.0]
+        // A few places in each part of it are enough, since it is blurred.
+        for i in 0..16u64 {
+            let px = std.num.min((x * 4 + i % 4) * w / (MESH * 4), w - 1)
+            let py = h - 1 - std.num.min((y * 4 + i / 4) * h / (MESH * 4), h - 1)
+            for c in 0..3u64 { sum[c] += source.pixels[(py * w + px) * 4 + c].to_f32() }
+        }
+        // `FullArtworkScrim`: what stands on it is white.
+        let t = y.to_f32() / (MESH - 1).to_f32()
+        let left = 1.0 - if t < 0.55 { 0.34 + 0.14 * t / 0.55 } else { 0.48 + 0.16 * (t - 0.55) / 0.45 }
+        for c in 0..3u64 { out.push(sum[c] / 16.0 * left) }
+    } }
+    for _ in 0..5u64 { out = blur(blur(out, 3), MESH * 3) }
+    out
+}
+
+/// The four colours a cover has most of, that aren't too much alike: `paletteOf`, `tuned`.
+fn lights(source: image.Image) -> [[f32; 3]; 4] {
+    let bins: Vec<[f64; 4]> = Vec.filled(512, [0.0f64, 0.0, 0.0, 0.0])
+    let w = source.w.to_u64()
+    let h = source.h.to_u64()
+    let step = std.num.max<u64>(std.num.min(w, h) / 64, 1)
+    for y in 0..h / step { for x in 0..w / step {
+        let at = (y * step * w + x * step) * 4
+        let r = source.pixels[at].to_u64()
+        let g = source.pixels[at + 1].to_u64()
+        let b = source.pixels[at + 2].to_u64()
+        let bin = r / 32 * 64 + g / 32 * 8 + b / 32
+        bins[bin][0] += r.to_f64()
+        bins[bin][1] += g.to_f64()
+        bins[bin][2] += b.to_f64()
+        bins[bin][3] += 1.0
+    } }
+    let kept: Vec<[f32; 3]> = []
+    // Black and white only when there is nothing else.
+    for all in [false, true] {
+        let left = bins.clone()
+        while kept.len() < 4 && (!all || kept.len() == 0) {
+            let best: u64 = 0
+            for i in 1..512u64 { if left[i][3] > left[best][3] { best = i } }
+            let n = left[best][3]
+            if n <= 0.0 { break }
+            let c = hue_of((left[best][0] / n).to_f32(), (left[best][1] / n).to_f32(), (left[best][2] / n).to_f32())
+            left[best][3] = 0.0
+            if !all && (c[2] < 0.05 || c[2] > 0.95) { continue }
+            let near = false
+            for k in kept { let gap = std.f32.abs(k[0] - c[0]); if std.f32.min(gap, 1.0 - gap) < 15.0 / 360.0 && std.f32.abs(k[2] - c[2]) < 0.12 { near = true } }
+            if !near { kept.push(c) }
+        }
+    }
+    let n = std.num.max(kept.len(), 1)
+    if kept.len() == 0 { kept.push([0.73, 0.6, 0.27]) }
+    let more: f32 = 1.0
+    // What is missing fans out from those there are.
+    while kept.len() < 4 {
+        let c = kept[(kept.len() - n) % n]
+        let turned = c[0] + 24.0 / 360.0 * more
+        kept.push([turned - std.f32.floor(turned), c[1], std.f32.clamp(c[2] + 0.12 * more, 0.2, 0.7)])
+        more += 1.0
+    }
+    [tuned(kept[0]), tuned(kept[1]), tuned(kept[2]), tuned(kept[3])]
+}
+priv fn tuned(c: [f32; 3]) -> [f32; 3] { [c[0], std.f32.min(c[1] * 1.35, 1.0), std.f32.clamp(c[2], 0.28, 0.58)] }
+/// Hue, saturation and lightness, all from 0 to 1.
+priv fn hue_of(r: f32, g: f32, b: f32) -> [f32; 3] {
+    let hi = std.f32.max(r, std.f32.max(g, b)) / 255.0
+    let lo = std.f32.min(r, std.f32.min(g, b)) / 255.0
+    let l = (hi + lo) / 2.0
+    let d = hi - lo
+    if d < 0.0001 { return [0.0, 0.0, l] }
+    let h = if hi * 255.0 == r { (g - b) / 255.0 / d } else if hi * 255.0 == g { (b - r) / 255.0 / d + 2.0 } else { (r - g) / 255.0 / d + 4.0 }
+    [(if h < 0.0 { h + 6.0 } else { h }) / 6.0, d / (1.0 - std.f32.abs(2.0 * l - 1.0)), l]
+}
+
+/// How far the lights drift for a new song, and in how many milliseconds: `DRIFT_RADIANS`.
+pub const DRIFT: f32 = 1.4137
+pub const DRIFT_MS: f32 = 8000.0
+/// `FastOutSlowInEasing`, near enough.
+pub fn drifted(ms: f32) -> f32 { let t = std.f32.clamp(ms / DRIFT_MS, 0.0, 1.0); DRIFT * t * t * (3.0 - 2.0 * t) }
+
+/// `MeshGradientBackground`: four soft lights on a dark ground, each around a corner of its own.
+fn lit(colours: [[f32; 3]; 4], drift: f32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(MESH * MESH * 3)
+    let ground = from_hsl(colours[0][0], colours[0][1], 0.12)
+    let at: [(f32, f32); 4] = [(0.2, 0.25), (0.8, 0.2), (0.75, 0.8), (0.25, 0.75)]
+    let speeds: [f32; 4] = [1.0, -0.7, 0.85, -1.15]
+    let rgb: [[u8; 3]; 4] = [from_hsl(colours[0][0], colours[0][1], colours[0][2]), from_hsl(colours[1][0], colours[1][1], colours[1][2]), from_hsl(colours[2][0], colours[2][1], colours[2][2]), from_hsl(colours[3][0], colours[3][1], colours[3][2])]
+    let middles: [(f32, f32); 4] = [(0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)]
+    for i in 0..4u64 {
+        let n = i.to_f32()
+        middles[i] = (at[i].0 + 0.16 * std.f32.cos(drift * speeds[i] + n * 1.7), at[i].1 + 0.16 * std.f32.sin(drift * speeds[i] * 0.9 + n * 2.3))
+    }
+    for ty in 0..MESH { for tx in 0..MESH {
+        let x = (tx.to_f32() + 0.5) / MESH.to_f32()
+        let y = (ty.to_f32() + 0.5) / MESH.to_f32()
+        let c: [f32; 3] = [ground[0].to_f32(), ground[1].to_f32(), ground[2].to_f32()]
+        for i in 0..4u64 {
+            // Round on a screen that is about twice as high as it is wide.
+            let dx = (x - middles[i].0) * 0.5
+            let dy = y - middles[i].1
+            let t = std.f32.clamp(std.f32.sqrt(dx * dx + dy * dy) / 0.62, 0.0, 1.0)
+            let much = 0.85 * (1.0 - t * t * t * (t * (t * 6.0 - 15.0) + 10.0))
+            for k in 0..3u64 { c[k] = std.f32.lerp(c[k], rgb[i][k].to_f32(), much) }
+        }
+        let shade = 1.0 - (0.10 + 0.28 * y)
+        for k in 0..3u64 { out.push(c[k] * shade) }
+    } }
+    out
+}

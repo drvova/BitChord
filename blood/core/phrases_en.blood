@@ -264,11 +264,11 @@ Your Discord account isn't linked any more. Switch this on to link it again.
 Your Discord account wasn't linked.
 Discord asks you to link your account first.
 Your Discord account is linked. Switching this off unlinks it.
-Dots
+Plain
 Colours
 Blurred cover
 Drifting lights
-Black or white, and the song on a dial of dots
+Black or white, and nothing else
 The cover's own colours go on below it
 A soft blur of the cover
 Four lights in its colours, that move when a song starts
@@ -428,7 +428,6 @@ Animated cover art
 Play animated cover over cellular
 Plays the looping video a few songs have instead of a still sleeve, from a list that people keep by hand. Whoever hosts such a video sees when it is first fetched.
 Covers stand still on this computer. Moving ones take Linux or a Mac with the ffmpeg program installed.
-own {}
 ListenBrainz doesn't know that token
 Connected to ListenBrainz as {}
 ListenBrainz doesn't take the token any more

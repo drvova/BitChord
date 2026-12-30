@@ -3,7 +3,7 @@
 namespace bitchord.app
 
 /// Whether what is on screen is black on white. The player keeps its cover's dark colours, and a television is dark.
-pub fn State.bright(s: State) -> bool { s.light && (!s.open || s.dotted()) && !s.tv }
+pub fn State.bright(s: State) -> bool { s.light && (!s.open || s.plain()) && !s.tv }
 
 /// `BitChordDarkScheme`: white on black, with greys between. `BitChordLightScheme` is the other way round.
 priv fn white(s: State, alpha: f32) -> ui.Color { if s.bright() { ui.Color.srgb(0, 0, 0, faint(alpha)) } else { ui.Color.srgb(255, 255, 255, seen(alpha)) } }
@@ -1057,7 +1057,7 @@ priv fn name(s: State, mut v: ui.View<Msg>, song: u64, width: f32, small: bool) 
             v.on_click(.Turn { panel: s.panel })
             v.describe_label(s.tr("Back to the cover"))
             // In the dots the large cover has come here itself.
-            if s.dotted() { v.spacer("cover", .Fixed { pt: THUMB }, .Fixed { pt: THUMB }) } else { art(s, mut v, s.gallery.stage.thumb, THUMB, 8.0) }
+            if s.plain() { v.spacer("cover", .Fixed { pt: THUMB }, .Fixed { pt: THUMB }) } else { art(s, mut v, s.gallery.stage.thumb, THUMB, 8.0) }
         }
         let room = width - if small { THUMB + 12.0 + if s.panel == .Lyrics { if s.lyrics.len() > 0 { 112.0 } else { 56.0 } } else { 0.0 } } else { 92.0 }
         let size: f32 = if small { 17.0 } else { 20.0 }
@@ -1093,8 +1093,8 @@ priv fn strip(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("strip", ui.Box { h: .Fixed { pt: 36.0 }, gap: 4.0, align: .Center, style: v.style(edged(s, ui.Style { radius: 10.0 })) }) { mut v =>
         v.on_click(.Turn { panel: .Lyrics })
         v.describe_label(s.tr("Show the lyrics"))
-        one_line(mut v, "text", if text.is_empty() { "• • •" } else { text }, 15.0, SEMIBOLD, white(s, 0.92), width - 26.0)
-        icon(s, mut v, .Chevron, 0.6)
+        one_line(mut v, "text", if text.is_empty() { "• • •" } else { text }, 15.0, if s.plain() { MEDIUM } else { SEMIBOLD }, white(s, if s.plain() { 0.6 } else { 0.92 }), width - 26.0)
+        icon(s, mut v, .Chevron, if s.plain() { 0.4 } else { 0.6 })
     }
 }
 

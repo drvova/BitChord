@@ -264,11 +264,11 @@ Ditt Discord-konto är inte länkat längre. Slå på det här för att länka d
 Ditt Discord-konto länkades inte.
 Discord ber dig länka ditt konto först.
 Ditt Discord-konto är länkat. Stänger du av det här tas länken bort.
-Prickar
+Enkel
 Färger
 Suddigt omslag
 Drivande ljus
-Svart eller vitt, och låten på en skala av prickar
+Svart eller vitt, inget annat
 Omslagets egna färger fortsätter nedanför
 En mjuk oskärpa av omslaget
 Fyra ljus i dess färger, som rör sig när en låt börjar
@@ -428,7 +428,6 @@ Animerat omslag
 Spela animerat omslag över mobilnät
 Spelar den loopande video som några få låtar har i stället för ett stilla omslag, från en lista som folk sköter för hand. Den som lagrar videon ser när den hämtas första gången.
 Omslagen står stilla på den här datorn. Rörliga kräver Linux eller en Mac med programmet ffmpeg installerat.
-
 ListenBrainz känner inte till den token
 Ansluten till ListenBrainz som {}
 ListenBrainz godtar inte token längre

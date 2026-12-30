@@ -264,11 +264,11 @@ Il tuo account Discord non è più collegato. Attiva questa opzione per ricolleg
 Il tuo account Discord non è stato collegato.
 Discord ti chiede prima di collegare il tuo account.
 Il tuo account Discord è collegato. Disattivando lo scolleghi.
-Punti
+Semplice
 Colori
 Copertina sfocata
 Luci fluttuanti
-Nero o bianco, e il brano su una scala di punti
+Nero o bianco, e nient'altro
 I colori della copertina proseguono sotto
 Una leggera sfocatura della copertina
 Quattro luci nei suoi colori, che si muovono quando inizia un brano
@@ -428,7 +428,6 @@ Copertina animata
 Riproduci copertina animata con dati mobili
 Riproduce il video in loop che alcuni brani hanno al posto della copertina fissa, da un elenco curato a mano. Chi ospita il video vede quando viene scaricato la prima volta.
 Su questo computer le copertine restano ferme. Per quelle animate servono Linux o un Mac con il programma ffmpeg installato.
-
 ListenBrainz non riconosce quel token
 Collegato a ListenBrainz come {}
 ListenBrainz non accetta più il token

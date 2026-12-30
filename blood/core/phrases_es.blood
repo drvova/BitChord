@@ -264,11 +264,11 @@ Tu cuenta de Discord ya no está vinculada. Activa esto para volver a vincularla
 No se ha vinculado tu cuenta de Discord.
 Discord te pide que vincules antes tu cuenta.
 Tu cuenta de Discord está vinculada. Si desactivas esto, se desvincula.
-Puntos
+Sencillo
 Colores
 Portada difuminada
 Luces flotantes
-Negro o blanco, y la canción en un dial de puntos
+Negro o blanco, y nada más
 Los colores de la portada continúan por debajo
 Un desenfoque suave de la portada
 Cuatro luces con sus colores que se mueven al empezar una canción
@@ -428,7 +428,6 @@ Portada animada
 Reproducir portada animada con datos móviles
 Muestra el vídeo en bucle que tienen algunas canciones en lugar de la portada fija, a partir de una lista mantenida a mano. Quien aloje el vídeo ve cuándo se descarga por primera vez.
 En este ordenador las portadas no se mueven. Para las animadas se necesita Linux o un Mac con el programa ffmpeg instalado.
-
 ListenBrainz no reconoce ese token
 Conectado a ListenBrainz como {}
 ListenBrainz ya no acepta el token

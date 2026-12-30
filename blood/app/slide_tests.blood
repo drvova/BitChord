@@ -130,11 +130,3 @@ test "app: a spring keeps the speed it is let go with, and comes to rest" {
     assert p.pass(2000) && p.at == 1.0
     assert bitchord.app.stretched(-1.0) > -0.3 && bitchord.app.stretched(-0.1) < -0.02
 }
-
-test "app: the dial has as many lights as there is singing" {
-    let l = bitchord.lyrics.parse("[00:10.00]A line that takes a while to sing\n[00:13.00]\n[00:20.00]Short")
-    assert bitchord.app.sung_much([], 0, 5000) == 3
-    assert bitchord.app.sung_much(l, 0, 5000) == 1 && bitchord.app.sung_much(l, 10000, 13000) == 5 && bitchord.app.sung_much(l, 14000, 19000) == 1
-    assert bitchord.app.sung_much(l, 19000, 24000) == 3
-    assert bitchord.app.dots_wide("1:14", 4.0) == 76.0
-}

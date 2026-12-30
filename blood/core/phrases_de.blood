@@ -264,11 +264,11 @@ Dein Discord-Konto ist nicht mehr verknüpft. Schalte dies ein, um es neu zu ver
 Dein Discord-Konto wurde nicht verknüpft.
 Discord bittet dich, zuerst dein Konto zu verknüpfen.
 Dein Discord-Konto ist verknüpft. Ausschalten hebt die Verknüpfung auf.
-Punkte
+Schlicht
 Farben
 Weichgezeichnetes Cover
 Schwebende Lichter
-Schwarz oder weiß, und der Song auf einer Skala aus Punkten
+Schwarz oder weiß, sonst nichts
 Die Farben des Covers laufen darunter weiter
 Eine sanfte Unschärfe des Covers
 Vier Lichter in seinen Farben, die sich bei jedem neuen Song bewegen
@@ -428,7 +428,6 @@ Animiertes Cover
 Animiertes Cover bei mobilen Daten abspielen
 Zeigt statt des Standbilds das Loop-Video, das wenige Songs haben, aus einer von Hand gepflegten Liste. Wer so ein Video hostet, sieht, wann es erstmals abgerufen wird.
 Auf diesem Computer stehen Cover still. Bewegte brauchen Linux oder einen Mac mit installiertem ffmpeg.
-
 ListenBrainz kennt dieses Token nicht
 Mit ListenBrainz verbunden als {}
 ListenBrainz akzeptiert das Token nicht mehr

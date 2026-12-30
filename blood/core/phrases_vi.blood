@@ -264,11 +264,11 @@ Tài khoản Discord của bạn không còn được liên kết. Bật mục n
 Tài khoản Discord của bạn chưa được liên kết.
 Discord yêu cầu bạn liên kết tài khoản trước.
 Tài khoản Discord của bạn đã liên kết. Tắt mục này sẽ hủy liên kết.
-Chấm
+Đơn giản
 Màu sắc
 Ảnh bìa làm mờ
 Ánh sáng trôi
-Đen hoặc trắng, bài hát trên thước chấm
+Đen hoặc trắng, không gì khác
 Màu của ảnh bìa lan tiếp xuống bên dưới
 Ảnh bìa được làm mờ nhẹ
 Bốn đốm sáng theo màu bìa, chuyển động khi bài hát bắt đầu
@@ -428,7 +428,6 @@ Tệp đó không còn trong thư mục nhạc
 Phát ảnh bìa động qua dữ liệu di động
 Phát video lặp mà một số bài có thay cho ảnh bìa tĩnh, lấy từ danh sách được soạn thủ công. Nơi lưu trữ video đó sẽ biết khi video được tải lần đầu.
 Ảnh bìa đứng yên trên máy tính này. Ảnh bìa động cần Linux hoặc Mac đã cài chương trình ffmpeg.
-
 ListenBrainz không nhận ra mã thông báo đó
 Đã kết nối ListenBrainz với tên {}
 ListenBrainz không còn nhận mã thông báo này

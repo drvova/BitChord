@@ -264,11 +264,11 @@ Akun Discord Anda tidak tertaut lagi. Aktifkan ini untuk menautkannya lagi.
 Akun Discord Anda tidak ditautkan.
 Discord meminta Anda menautkan akun terlebih dahulu.
 Akun Discord Anda tertaut. Menonaktifkan ini akan melepas tautannya.
-Titik
+Polos
 Warna
 Sampul buram
 Cahaya melayang
-Hitam atau putih, dan lagunya pada skala titik-titik
+Hitam atau putih, tanpa yang lain
 Warna sampul berlanjut di bawahnya
 Buram lembut dari sampul
 Empat cahaya dengan warnanya, yang bergerak saat lagu dimulai
@@ -428,7 +428,6 @@ Sampul animasi
 Putar sampul animasi lewat data seluler
 Memutar video berulang yang dimiliki beberapa lagu sebagai ganti sampul diam, dari daftar yang dikelola secara manual. Penyedia video tersebut melihat saat video pertama kali diambil.
 Sampul diam saja di komputer ini. Sampul bergerak memerlukan Linux atau Mac dengan program ffmpeg terpasang.
-
 ListenBrainz tidak mengenal token itu
 Terhubung ke ListenBrainz sebagai {}
 ListenBrainz tidak menerima token itu lagi

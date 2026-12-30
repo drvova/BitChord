@@ -264,11 +264,11 @@ Discord hesabınız artık bağlı değil. Yeniden bağlamak için bunu açın.
 Discord hesabınız bağlanmadı.
 Discord önce hesabınızı bağlamanızı istiyor.
 Discord hesabınız bağlı. Bunu kapatmak bağlantıyı kaldırır.
-Noktalar
+Sade
 Renkler
 Bulanık kapak
 Süzülen ışıklar
-Siyah ya da beyaz; şarkı noktalardan bir kadranda
+Siyah ya da beyaz, başka hiçbir şey
 Kapağın kendi renkleri altında devam eder
 Kapağın yumuşak bulanık hali
 Kapak renklerinde, şarkı başlayınca hareket eden dört ışık
@@ -428,7 +428,6 @@ Hareketli kapak resmi
 Mobil veri ile hareketli kapağı oynat
 Birkaç şarkıda bulunan döngü videosunu, elle tutulan bir listeden alıp sabit kapak yerine oynatır. Videoyu barındıran, ilk indirildiği anı görür.
 Bu bilgisayarda kapaklar hareketsizdir. Hareketli kapaklar için Linux ya da ffmpeg yüklü bir Mac gerekir.
-
 ListenBrainz bu jetonu tanımıyor
 ListenBrainz'e bağlanıldı: {}
 ListenBrainz artık jetonu kabul etmiyor

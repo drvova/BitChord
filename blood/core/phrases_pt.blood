@@ -264,11 +264,11 @@ Sua conta do Discord não está mais vinculada. Ative isto para vinculá-la de n
 Sua conta do Discord não foi vinculada.
 O Discord pede que você vincule sua conta primeiro.
 Sua conta do Discord está vinculada. Desativar isto a desvincula.
-Pontos
+Simples
 Cores
 Capa desfocada
 Luzes flutuantes
-Preto ou branco, e a música num mostrador de pontos
+Preto ou branco, e nada mais
 As cores da própria capa continuam abaixo dela
 Um desfoque suave da capa
 Quatro luzes nas cores dela, que se movem quando uma música começa
@@ -428,7 +428,6 @@ Capa animada
 Reproduzir capa animada com dados móveis
 Exibe o vídeo em loop que algumas músicas têm no lugar da capa parada, a partir de uma lista mantida à mão. Quem hospeda esse vídeo vê quando ele é buscado pela primeira vez.
 Neste computador as capas ficam paradas. Capas animadas exigem Linux ou um Mac com o programa ffmpeg instalado.
-
 O ListenBrainz não conhece esse token
 Conectado ao ListenBrainz como {}
 O ListenBrainz não aceita mais o token

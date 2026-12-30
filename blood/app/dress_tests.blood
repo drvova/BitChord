@@ -10,8 +10,8 @@ test "app: the player stands on what was chosen, and leaves out what isn't wante
             let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
             s.handset = true
             send(mut s, .Open)
-            assert s.cloth() == .Dots && s.faces()[1].1.contains("medium") && s.faces()[4].1.contains("heavy")
-            for c in [bitchord.cover.Cloth.Lights, .Dots, .Blur, .Colours, .Dots, .Blur] { send(mut s, .Wear { cloth: c }); assert s.cloth() == c }
+            assert s.cloth() == .Plain && s.faces()[1].1.contains("medium") && s.faces()[4].1.contains("heavy")
+            for c in [bitchord.cover.Cloth.Lights, .Plain, .Blur, .Colours, .Plain, .Blur] { send(mut s, .Wear { cloth: c }); assert s.cloth() == c }
             for c in [bitchord.app.Switch.Heavy, .NoClock, .PlayerAwake] { send(mut s, .Flip { what: c }) }
             assert s.faces()[0].1.contains("regular") && s.faces()[1].1.contains("semibold") && s.faces()[3].1.contains("heavy") && s.faces()[4].1.contains("heavy")
             // Only while the player is open.
@@ -71,7 +71,7 @@ test "cover: white can be read on every cover's colours, and dark ones stay as t
         let pixels: Vec<u8> = []
         for _ in 0..64u64 * 64 { for part in c { pixels.push(part) } }
         let cover = image.Image { w: 64, h: 64, pixels }
-        for kind in [bitchord.cover.Cloth.Dots, .Colours, .Blur, .Lights] {
+        for kind in [bitchord.cover.Cloth.Plain, .Colours, .Blur, .Lights] {
             let m = bitchord.cover.cloth(kind, cover, 7, 0.0)
             for i in 0..m.len() / 3 {
                 let l = 0.2126 * bitchord.cover.linear(m[i * 3]) + 0.7152 * bitchord.cover.linear(m[i * 3 + 1]) + 0.0722 * bitchord.cover.linear(m[i * 3 + 2])

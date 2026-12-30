@@ -264,11 +264,11 @@ Twoje konto Discord nie jest już połączone. Włącz to, aby połączyć je po
 Nie połączono konta Discord.
 Discord prosi, aby najpierw połączyć konto.
 Konto Discord jest połączone. Wyłączenie go rozłączy.
-Kropki
+Prosty
 Kolory
 Rozmyta okładka
 Dryfujące światła
-Czerń albo biel, a utwór na skali z kropek
+Czarny lub biały i nic więcej
 Kolory okładki przechodzą niżej
 Miękkie rozmycie okładki
 Cztery światła w jej kolorach, poruszające się przy starcie utworu
@@ -428,7 +428,6 @@ Animowana okładka
 Odtwarzaj animowaną okładkę w sieci komórkowej
 Zamiast nieruchomej okładki odtwarza zapętlone wideo, które ma kilka utworów, z ręcznie prowadzonej listy. Ten, kto hostuje takie wideo, widzi, kiedy jest ono pierwszy raz pobierane.
 Na tym komputerze okładki są nieruchome. Ruchome wymagają Linuksa lub Maca z zainstalowanym programem ffmpeg.
-
 ListenBrainz nie zna tego tokenu
 Połączono z ListenBrainz jako {}
 ListenBrainz nie przyjmuje już tokenu

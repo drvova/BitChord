@@ -220,6 +220,9 @@ pub fn Month.count(mut m: Month, all: [bitchord.history.Play], east: [i64]) {
     for i in 0..m.tracks.len() { songs.insert(m.tracks[i].id.clone(), i) }
     let artists: Map<str, u64> = Map.new()
     for i in 0..m.artists.len() { artists.insert(lead(m.artists[i].name).lower(), i) }
+    let albums: Map<str, u64> = Map.new()
+    for i in 0..m.albums.len() { albums.insert(album_key(m.albums[i]), i) }
+    let album_days = owned(m.albumDays)
     let song_days = owned(m.trackDays)
     let artist_days = owned(m.artistDays)
     for i in 0..all.len {
@@ -243,11 +246,22 @@ pub fn Month.count(mut m: Month, all: [bitchord.history.Play], east: [i64]) {
             if !who.is_empty() {
                 let key = who.lower()
                 let a = artists.lookup(key) ?? m.artists.len()
-                if a == m.artists.len() { m.artists.push(Name { name: who, art, key: .Some(key.clone()) }); artists.insert(key, a) }
+                if a == m.artists.len() { m.artists.push(Name { name: who.clone(), art: art.clone(), key: .Some(key.clone()) }); artists.insert(key, a) }
                 m.artists[a].ms += x.ms
                 m.artists[a].plays += n
                 note(mut m.artists[a].days, x.day, x.ms, n)
                 note(mut artist_days, x.day, x.ms, n)
+            }
+            if !p.album.is_empty() {
+                if m.tracks[t].album is .None { m.tracks[t].album = .Some(p.album.clone()) }
+                let one = Name { name: p.album.clone(), sub: if who.is_empty() { .None } else { .Some(who.clone()) }, art: art.clone() }
+                let key = album_key(one)
+                let b = albums.lookup(key) ?? m.albums.len()
+                if b == m.albums.len() { m.albums.push(one); albums.insert(key, b) }
+                m.albums[b].ms += x.ms
+                m.albums[b].plays += n
+                note(mut m.albums[b].days, x.day, x.ms, n)
+                note(mut album_days, x.day, x.ms, n)
             }
             m.hours[x.hour] += x.ms
             m.days.insert("${x.date}", (m.days.lookup("${x.date}") ?? 0) + x.ms)
@@ -255,7 +269,7 @@ pub fn Month.count(mut m: Month, all: [bitchord.history.Play], east: [i64]) {
     }
     m.trackDays = .Some(song_days)
     m.artistDays = .Some(artist_days)
-    m.albumDays = .Some(owned(m.albumDays))
+    m.albumDays = .Some(album_days)
 }
 /// Leaves out the ones that were heard least when there are too many: `prune`.
 pub fn Month.trim(mut m: Month) {

@@ -7,6 +7,7 @@ Package {
     deps: [
         Dep { name: "bitchord.audio", allow_ffi: true },
         Dep { name: "bitchord.core" },
+        Dep { name: "bitchord.ink", allow_ffi: true },
         Dep { name: "bitchord.net", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true },
         Dep { name: "image", source: .Blood },
         Dep { name: "svg", source: .Blood },

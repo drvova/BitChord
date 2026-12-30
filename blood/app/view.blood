@@ -137,12 +137,16 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             v.key(.Escape, ui.Mods {}, .Fold)
             if width >= WIDE && width > height { wide_player(s, mut v, song, width, height) } else { tall_player(s, mut v, song, width, height) }
             if s.sheet { output_sheet(s, mut v, width) }
+        } else if s.story.told() {
+            story(s, mut v, width, height)
         } else {
             if s.tv && !(s.tab == .Home && s.steer.on_tabs) && s.online.opened.len() == 0 { v.key(.Escape, ui.Mods {}, .Retreat) }
             page(s, mut v, width)
-            bars(s, mut v, width)
+            // They float over everything, also over the buttons of what is shared.
+            if !s.story.share { bars(s, mut v, width) }
             if s.menu.on { () } else if s.signing == .Paste { cookie_sheet(s, mut v, width) } else if s.import.sheet { import_sheet(s, mut v, width) } else if s.room.sheet { party_sheet(s, mut v, width) }
         }
+        if s.story.share && !s.open { share_sheet(s, mut v, width) }
         if s.menu.on { menu(s, mut v, width, height) }
         if !s.toast.is_empty() { said(s, mut v, width) }
     }
@@ -448,6 +452,7 @@ priv fn feed(s: State, mut v: ui.View<Msg>, width: f32, name: str) {
             v.col("sign", ui.Box { align: .Center, pad: sides(22.0, 64.0) }) { mut v => words(mut v, "text", "No mixes yet. Keep listening and they will come.", 16.0, REGULAR, muted(s)) }
             return
         }
+        if s.tab == .Home && !s.story.season.is_empty() { season(s, mut v, width) }
         contents(s, mut v, p, width, true)
         gap(mut v, "end", clearance(s))
     }
@@ -469,7 +474,7 @@ priv fn opened(s: State, mut v: ui.View<Msg>, width: f32) {
         if s.history_days() is .Some(days) { if s.adds() { total_spans(s, mut v) }; spans(s, mut v, days, p.note) }
         let high = v.height()
         if p.is_album() { sleeve(s, mut v, p, width, high) }
-        contents(s, mut v, p, width, true)
+        if s.replaying() { replay(s, mut v, width) } else { contents(s, mut v, p, width, true) }
         if !p.note.is_empty() && !p.browse.starts_with(HISTORY) { v.col("note", ui.Box { pad: sides(GUTTER, 6.0) }) { mut v => words(mut v, "text", p.note, 14.0, REGULAR, muted(s)) } }
         gap(mut v, "end", clearance(s))
     }

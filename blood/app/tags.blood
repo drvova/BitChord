@@ -117,6 +117,7 @@ fn tag(mut song: bitchord.library.Song) needs { std.sys.Fs } {
     let t = read_tags(song.path)
     if !t.title.is_empty() { song.title = t.title.clone() }
     if !t.artist.is_empty() { song.artist = t.artist.clone() }
+    if !t.album.is_empty() { song.album = t.album.clone() }
     song.gain = t.gain
 }
 

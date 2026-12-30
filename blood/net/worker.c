@@ -7,9 +7,11 @@ typedef int bc_net_is_in_the_host;
 #if !defined(_WIN32) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -20,7 +22,6 @@ typedef int bc_net_is_in_the_host;
 #include <fcntl.h>
 #include <pthread.h>
 #include <spawn.h>
-#include <stdio.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -426,6 +427,8 @@ uint64_t bc_net_desk_time(void) {
 #if defined(__ANDROID__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
 extern bool bitchord_open_url(const char *url);
 extern bool bitchord_sign_in(void);
+// Puts a file into the photos, or asks who is to get it.
+extern bool bitchord_hand(const char *path, bool keep);
 #else
 // A desktop has no web page to show: the cookie is pasted there.
 static bool bitchord_sign_in(void) { return false; }
@@ -453,6 +456,57 @@ bool bc_net_open(const uint8_t *url, size_t len) {
     char *c = copy(url, len);
     // Nothing but a web address goes to the system.
     bool ok = c && strncmp(c, "https://", 8) == 0 && strlen(c) == len && bitchord_open_url(c);
+    free(c);
+    return ok;
+}
+#if !(defined(__ANDROID__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE))
+// A desktop keeps it among the pictures, in a folder of the app's own, and never writes over one that is there.
+static bool bitchord_hand(const char *path, bool keep) {
+    if (!keep) return false;
+#ifdef _WIN32
+    const char *home = getenv("USERPROFILE");
+#else
+    const char *home = getenv("HOME");
+#endif
+    const char *own = getenv("XDG_PICTURES_DIR"), *name = strrchr(path, '/');
+#ifdef _WIN32
+    const char *back = strrchr(path, '\\');
+    if (back && (!name || back > name)) name = back;
+#endif
+    const char *dot = name ? strrchr(name, '.') : NULL;
+    char dir[3072], to[4096];
+    if (!dot || (!home && !own)) return false;
+    int n = own ? snprintf(dir, sizeof dir, "%s", own) : snprintf(dir, sizeof dir, "%s/Pictures", home);
+    if (n < 0 || (size_t)n + 10 >= sizeof dir) return false;
+#ifdef _WIN32
+#define FOLDER(p) CreateDirectoryA(p, NULL)
+#else
+#define FOLDER(p) mkdir(p, 0755)
+#endif
+    FOLDER(dir);
+    strcat(dir, "/BitChord");
+    FOLDER(dir);
+#undef FOLDER
+    FILE *in = fopen(path, "rb"), *out = NULL;
+    for (int i = 1; in && !out && i < 1000; i++) {
+        char more[16] = "";
+        if (i > 1) snprintf(more, sizeof more, " %d", i);
+        n = snprintf(to, sizeof to, "%s/%.*s%s%s", dir, (int)(dot - name - 1), name + 1, more, dot);
+        if (n < 0 || (size_t)n >= sizeof to) break;
+        out = fopen(to, "wbx");
+        if (!out && errno != EEXIST) break;
+    }
+    bool ok = in && out;
+    char part[65536];
+    for (size_t got; ok && (got = fread(part, 1, sizeof part, in)) > 0;) ok = fwrite(part, 1, got, out) == got;
+    if (in) { ok = ok && !ferror(in); fclose(in); }
+    if (out) { ok = fclose(out) == 0 && ok; if (!ok) remove(to); }
+    return ok;
+}
+#endif
+bool bc_net_hand(const uint8_t *path, size_t len, bool keep) {
+    char *c = copy(path, len);
+    bool ok = c && strlen(c) == len && bitchord_hand(c, keep);
     free(c);
     return ok;
 }

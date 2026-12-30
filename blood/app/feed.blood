@@ -249,6 +249,7 @@ fn adopt(mut s: State, item: bitchord.catalog.Item) -> u64 {
     s.songs.push(bitchord.library.Song {
         path: "yt:${item.video}", title: item.title.clone(), artist: bitchord.catalog.artist(item)
         video: item.video.clone(), art: item.art.clone()
+        album: if s.online.opened.len() > 0 && s.page().is_album() { s.page().title.clone() } else { "" }
     })
     s.songs.len() - 1
 }

@@ -34,7 +34,7 @@ pub fn Phone.keep(mut p: Phone, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cm
 }
 
 /// Handles everything collected, in order.
-pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs, ui.WindowHost } {
+pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs, ui.WindowHost, bitchord.ink.Ink } {
     if !p.opened {
         p.opened = true
         let _ = bitchord.audio.Player.open(true)

@@ -55,6 +55,12 @@
             android:name=".Unfit"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- What the listener shares, one picture at a time and only to the app they choose. -->
+        <provider
+            android:name=".Hand"
+            android:authorities="com.music.bitchord.blood.shared"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <service
             android:name=".PlaybackService"
             android:exported="false"

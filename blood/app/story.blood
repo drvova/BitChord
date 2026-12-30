@@ -1,0 +1,404 @@
+/// Replay: the page about a week, a month, a year or all time, the story it tells, and the picture of it to pass on.
+/// `ReplayScreen.kt`, `ReplayStories.kt`, `ReplayYearStory.kt` and `ReplayShareSheet.kt`. The cards are in `cards.blood`.
+namespace bitchord.app
+
+/// A picture of the story, square. `key` is where it is from: a web address, a song's path, or a title for a made-up one.
+struct StoryArt { key: str, path: str = "", request: u32 = 0, tried: bool = false, picture: image.Image = image.Image { w: 0, h: 0, pixels: [] }, id: ui.ImageId = ui.ImageId { raw: 0 }, disc: ui.ImageId = ui.ImageId { raw: 0 } }
+
+struct Story {
+    span: bitchord.replay.Span = .All
+    label: str = ""
+    since: str = ""
+    sum: bitchord.replay.Summary = bitchord.replay.Summary {}
+    arts: Vec<StoryArt> = []
+    looks: Looks = Looks {}
+    /// December's button is up, and for which year.
+    season: str = ""
+
+    /// The cards of the story that is told, none while it isn't, and which one is up.
+    cards: Vec<Card> = []
+    at: u64 = 0
+    /// How long that has been up, without the time it was held, and `Line.now` at the last look.
+    t: i64 = 0
+    last: i64 = 0
+    finger: bool = false
+    down: i64 = 0
+    /// The card as it is put together, for which one that was, and the colours behind it.
+    scene: Scene = Scene {}
+    ready: Option<u64> = .None
+    /// The picture that its colours are from came only after it was put together.
+    pale: bool = false
+    behind: image.Image = image.Image { w: 0, h: 0, pixels: [] }
+    backdrop: ui.ImageId = ui.ImageId { raw: 0 }
+    /// The colours of the page's large card.
+    front: ui.ImageId = ui.ImageId { raw: 0 }
+    front_ready: bool = false
+
+    /// The sheet with the picture to pass on: of the card that is up, or of the whole Replay.
+    share: bool = false
+    whole: bool = false
+    preview: ui.ImageId = ui.ImageId { raw: 0 }
+    /// The picture is to be made at the next `tend`, and then kept or handed on.
+    making: Option<bool> = .None
+
+    /// The genres of artists by `genres.key`, and who has none that anybody knows.
+    genres: bool = true
+    known: Map<str, Vec<str>> = Map.new()
+    asked: str = ""
+    request: u32 = 0
+    after: i64 = 0
+}
+fn Story.told(r: Story) -> bool { r.cards.len() > 0 }
+
+@derive(Eq, Show)
+pub enum Tell {
+    /// The page, for one stretch of time.
+    Page { span: bitchord.replay.Span }
+    /// Its story, or the year's own.
+    Tell { year: bool }
+    Next
+    Before
+    Close
+    Finger { touch: Touch, width: f32 }
+    Share { whole: bool }
+    Unshare
+    /// Into the photos, or to somebody.
+    Make { keep: bool }
+    Genres
+}
+
+const REPLAY: str = "replay:"
+fn State.replaying(s: State) -> bool { s.online.opened.len() > 0 && s.page().browse.starts_with(REPLAY) }
+
+fn narrate(mut s: State, move to: Tell) needs { bitchord.net.Line, std.sys.Fs } {
+    match to {
+        .Page { span } => open_replay(mut s, span)
+        .Tell { year } => {
+            if year { open_replay(mut s, .Year) }
+            if s.story.sum.empty() { return }
+            s.story.cards = cards_of(s.story.sum, year)
+            s.open = false
+            card_to(mut s, 0)
+        }
+        .Next => step_on(mut s)
+        .Before => { let at = s.story.at; card_to(mut s, if at > 0 { at - 1 } else { 0 }) }
+        .Close => close_story(mut s)
+        .Finger { touch, width } => {
+            let was = s.story.finger
+            s.story.finger = touch.does == .Down || touch.does == .Move
+            if touch.does == .Down { s.story.down = s.story.last }
+            if touch.does != .Up || !was { return }
+            // A swipe goes the way of the finger, and so does a tap on either side.
+            if std.f32.abs(touch.dx) > 40.0 && std.f32.abs(touch.dx) > std.f32.abs(touch.dy) { narrate(mut s, if touch.dx < 0.0 { .Next } else { .Before }) }
+            else if touch.dy > 90.0 { close_story(mut s) }
+            else if std.f32.abs(touch.dx) < 12.0 && std.f32.abs(touch.dy) < 12.0 && s.story.last - s.story.down < HELD_MS { narrate(mut s, if touch.x < width * 0.32 { .Before } else { .Next }) }
+        }
+        .Share { whole } => { s.story.share = true; s.story.whole = whole; s.gallery.release(s.story.preview); s.story.preview = ui.ImageId.none() }
+        .Unshare => { s.story.share = false; s.story.making = .None }
+        .Make { keep } => if s.story.making is .None { s.story.making = .Some(keep) }
+        .Genres => { s.story.genres = !s.story.genres; keep(s); if s.replaying() { let span = s.story.span; open_replay(mut s, span) } }
+    }
+}
+/// A touch longer than this only holds the card.
+priv const HELD_MS: i64 = 260
+
+priv fn card_to(mut s: State, at: u64) { s.story.at = at; s.story.t = 0; s.story.ready = .None }
+priv fn step_on(mut s: State) { let at = s.story.at + 1; if at < s.story.cards.len() { card_to(mut s, at) } else { close_story(mut s) } }
+fn close_story(mut s: State) {
+    s.story.cards = []
+    s.story.share = false
+    s.story.making = .None
+    s.story.finger = false
+    s.story.scene = Scene {}
+    s.story.ready = .None
+    for id in [s.story.backdrop, s.story.preview] { s.gallery.release(id) }
+    s.story.backdrop = ui.ImageId.none()
+    s.story.preview = ui.ImageId.none()
+}
+
+/// Whether December's button is up.
+fn look_at_season(mut s: State) needs { bitchord.net.Line } {
+    let today = today_here()
+    s.story.season = if s.history.plays.len() > 0 && bitchord.replay.december(today) { bitchord.replay.Span.Year.label(today) } else { "" }
+}
+priv fn today_here() -> i64 needs { bitchord.net.Line } { let wall = bitchord.net.Line.date(); std.i64.div_floor(wall + bitchord.net.Line.shift(wall), 86400) }
+
+fn open_replay(mut s: State, span: bitchord.replay.Span) needs { bitchord.net.Line, std.sys.Fs } {
+    let today = today_here()
+    let (from, to) = span.range(today)
+    fold_totals(mut s, false)
+    if s.story.known.len() == 0 { read_genres(mut s) }
+    let first = ""
+    let all: Vec<bitchord.totals.Month> = []
+    let names: Vec<str> = ["own"]
+    for p in s.totals.peers { names.push("peer-${p.id}") }
+    for who in names { for month in total_months(s, who) {
+        if first.is_empty() || month < first { first = month.clone() }
+        if !from.is_empty() && (month < from[0..7] || month > to[0..7]) { continue }
+        let got = if who == "own" { own_month(s, month) } else { read_month(own_path(s, who, month), month) }
+        if got is .Some(m) { all.push(bitchord.replay.part(m, from, to)) }
+    } }
+    s.story.span = span
+    s.story.label = span.label(today)
+    s.story.since = if first.len() == 7 { "${first[5..7]}/${first[2..4]}" } else { "" }
+    s.story.sum = bitchord.replay.sum(all)
+    if s.story.genres { let known = s.story.known.clone(); s.story.sum.sort_genres(known) }
+    s.story.front_ready = false
+    s.story.after = 0
+    gather(mut s)
+    // The songs are there to be played one after another.
+    let songs: Vec<bitchord.catalog.Item> = []
+    for r in s.story.sum.songs { songs.push(as_item(s, r)) }
+    if s.replaying() { s.online.opened = s.online.opened.slice(0, s.online.opened.len() - 1).clone() }
+    s.open = false
+    s.online.opened.push(Page { title: "Replay", browse: "$REPLAY${span.tab()}", load: .Ready, shelves: [bitchord.catalog.Shelf { title: "Top songs", list: true, items: songs }], along: [0] })
+}
+/// The song in the library for a file's number, which means nothing by itself.
+priv fn ours(s: State, r: bitchord.replay.Rank) -> Option<u64> {
+    if !r.id.starts_with("file://") && !r.id.starts_with("content://") { return .None }
+    let (title, artist) = (r.title.lower(), r.under.lower())
+    for i in 0..s.songs.len() { if s.songs[i].title.lower() == title && s.songs[i].artist.lower() == artist { return .Some(i) } }
+    .None
+}
+priv fn as_item(s: State, r: bitchord.replay.Rank) -> bitchord.catalog.Item {
+    if ours(s, r) is .Some(i) { return row_of(s, i) }
+    let away = r.id.contains("://")
+    bitchord.catalog.Item { title: r.title.clone(), subtitle: r.under.clone(), video: if away { "" } else { r.id.clone() }, art: r.art.clone() }
+}
+
+// The pictures.
+
+priv const STORY_ARTS: u64 = 32
+priv const STORY_PX: u32 = 360
+
+/// Which pictures the page and the story want. Those that are there already stay.
+priv fn gather(mut s: State) {
+    let old = std.mem.replace(mut s.story.arts, [])
+    let looks = Looks {}
+    let sum = s.story.sum.clone()
+    for i in 0..std.num.min(sum.songs.len(), 5) { let at = want_art(mut s, sum.songs[i], sum.songs[i]); looks.songs.push(at) }
+    for i in 0..std.num.min(sum.artists.len(), 5) {
+        // An artist is shown by the cover of what was played most of theirs.
+        let from = sum.artists[i].clone()
+        for x in sum.songs { if bitchord.totals.lead(x.under).lower() == sum.artists[i].id { from = x.clone(); break } }
+        let at = want_art(mut s, sum.artists[i], from)
+        looks.artists.push(at)
+    }
+    for i in 0..std.num.min(sum.albums.len(), 5) {
+        let from = sum.albums[i].clone()
+        for x in sum.songs { if x.album.lower() == sum.albums[i].title.lower() { from = x.clone(); break } }
+        let at = want_art(mut s, sum.albums[i], from)
+        looks.albums.push(at)
+    }
+    for (_, best) in sum.months { let at = want_art(mut s, best, best); looks.months.push(at) }
+    for i in 5..sum.songs.len() { if s.story.arts.len() < STORY_ARTS - 6 { let _ = want_art(mut s, sum.songs[i], sum.songs[i]) } }
+    for i in 0..s.story.arts.len() { if !looks.wall.contains(i) { looks.wall.push(i) } }
+    for was in old {
+        let stays = false
+        for i in 0..s.story.arts.len() { if s.story.arts[i].key == was.key && (!was.disc.is_none() || !looks.artists.contains(i)) { s.story.arts[i] = was.clone(); stays = true } }
+        if stays { continue }
+        if was.request != 0 { s.online.dropped.push(was.request) }
+        s.gallery.release(was.id)
+        s.gallery.release(was.disc)
+    }
+    s.story.looks = looks
+}
+/// The place of a picture among the story's, by where it is from.
+priv fn want_art(mut s: State, r: bitchord.replay.Rank, from: bitchord.replay.Rank) -> u64 {
+    let path = ""
+    let art = from.art.clone()
+    if ours(s, from) is .Some(i) {
+        path = s.songs[i].path.clone()
+        if art.is_empty() { art = s.songs[i].art.clone() }
+    }
+    let key = if art.starts_with("https://") { art.clone() } else if !path.is_empty() { path.clone() } else { r.title.clone() }
+    for i in 0..s.story.arts.len() { if s.story.arts[i].key == key { return i } }
+    if s.story.arts.len() >= STORY_ARTS { return std.u64.MAX }
+    s.story.arts.push(StoryArt { key, path: if art.starts_with("https://") { "" } else { path } })
+    s.story.arts.len() - 1
+}
+/// Lets go of them all.
+priv fn drop_arts(mut s: State) {
+    for a in s.story.arts { if a.request != 0 { s.online.dropped.push(a.request) }; s.gallery.release(a.id); s.gallery.release(a.disc) }
+    s.story.arts = []
+    s.gallery.release(s.story.front)
+    s.story.front = ui.ImageId.none()
+    s.story.front_ready = false
+}
+priv enum Step { Done, Wait, Came { at: u64 } }
+/// Gets one picture further.
+priv fn load_art(mut s: State, host: u64) -> Step needs { bitchord.net.Net, std.sys.Fs, ui.WindowHost } {
+    let going: u64 = 0
+    for i in 0..s.story.arts.len() {
+        if s.story.arts[i].tried { continue }
+        let key = s.story.arts[i].key.clone()
+        let bytes: Option<Vec<u8>> = .None
+        if key.starts_with("https://") {
+            if s.story.arts[i].request == 0 {
+                if going >= 5 { continue }
+                s.story.arts[i].request = ask_picture(s, key)
+                if s.story.arts[i].request != 0 { going += 1 }
+                continue
+            }
+            match bitchord.net.Net.check(s.story.arts[i].request) {
+                .Waiting => { going += 1; continue }
+                .Failed => ()
+                .Back { body } => bytes = .Some(body.clone())
+            }
+            s.story.arts[i].request = 0
+        } else if !s.story.arts[i].path.is_empty() { bytes = bitchord.cover.find(s.story.arts[i].path) }
+        let made = if bytes is .Some(b) { bitchord.cover.square(b, STORY_PX) } else { std.Option<image.Image>.None }
+        let picture = made ?? bitchord.cover.stand_in(bitchord.mix.pair_hash(key, "") % 12, STORY_PX)
+        s.story.arts[i].tried = true
+        s.story.arts[i].id = put(host, rounded(picture, CORNER))
+        if s.story.looks.artists.contains(i) { s.story.arts[i].disc = put(host, rounded(picture, 0.5)) }
+        s.story.arts[i].picture = picture
+        return .Came { at: i }
+    }
+    if going > 0 { .Wait } else { .Done }
+}
+
+// What goes on between two frames.
+
+/// Notes how long the card has been up.
+fn pass_story(mut s: State, now: i64) {
+    let step = std.num.clamp(now - s.story.last, 0, 100)
+    s.story.last = now
+    if !s.story.told() || s.story.finger || s.story.share { return }
+    if s.story.ready is .None { return }
+    s.story.t += step
+    if s.story.t >= s.story.cards[s.story.at].stays() { step_on(mut s) }
+}
+/// Loads and puts together what is to be shown. How many milliseconds until it wants to go on, and 0 for not at all.
+fn tend_story(mut s: State, host: u64) -> i64 needs { bitchord.ink.Ink, bitchord.net.Net, std.sys.Fs, ui.WindowHost } {
+    if !s.replaying() && !s.story.told() { if s.story.arts.len() > 0 { drop_arts(mut s) }; if s.story.request == 0 { return 0 } }
+    if host == 0 { return 0 }
+    let wait: i64 = 0
+    match load_art(mut s, host) {
+        .Done => ()
+        .Wait => wait = 40
+        .Came { at } => {
+            wait = 1
+            if s.story.told() && lead_art(s.story.cards[s.story.at], s.story.looks, s.story.at) == at { s.story.pale = true }
+            if s.story.looks.songs.len() > 0 && s.story.looks.songs[0] == at { s.story.front_ready = false }
+        }
+    }
+    if !s.story.front_ready && s.replaying() && s.story.looks.songs.len() > 0 {
+        let at = s.story.looks.songs[0]
+        if at < s.story.arts.len() && s.story.arts[at].tried {
+            let (under, _, _) = backdrop(bitchord.cover.mesh(s.story.arts[at].picture, 3), 0.0)
+            s.gallery.release(s.story.front)
+            s.story.front = put(host, under)
+            s.story.front_ready = true
+            wait = 1
+        }
+    }
+    let asks = tend_genres(mut s)
+    if asks > 0 && (wait == 0 || asks < wait) { wait = asks }
+    if !s.story.told() { if s.story.share { tend_share(mut s, host) }; return if s.story.share && s.story.making is .Some(_) { 1 } else { wait } }
+    if s.story.ready != .Some(s.story.at) || s.story.pale { set_card(mut s, host) }
+    if s.story.share { tend_share(mut s, host); return if s.story.making is .Some(_) { 1 } else { wait } }
+    // A held card only breathes, but its end has to be noticed.
+    if s.story.finger { 60 } else { 1 }
+}
+priv fn set_card(mut s: State, host: u64) needs { bitchord.ink.Ink, ui.WindowHost } {
+    let card = s.story.cards[s.story.at]
+    let lead = lead_art(card, s.story.looks, s.story.at)
+    let there = lead < s.story.arts.len() && s.story.arts[lead].tried
+    let source = if there { s.story.arts[lead].picture.clone() } else { bitchord.cover.stand_in(s.story.at % 12, 64) }
+    let (under, accent, paper) = backdrop(bitchord.cover.mesh(source, s.story.at), card.hue())
+    s.story.scene = deal(card, s.story.sum, s.story.looks, s.story.label, accent, paper)
+    let was = s.story.backdrop
+    s.story.backdrop = put(host, under)
+    s.gallery.release(was)
+    s.story.behind = under
+    s.story.ready = .Some(s.story.at)
+    s.story.pale = false
+}
+
+// The picture to pass on.
+
+/// Draws it, `k` times the size of a card.
+priv fn picture_of(s: State, k: f32) -> image.Image needs { bitchord.ink.Ink } {
+    let (under, scene, t) = if s.story.whole || !s.story.told() {
+        let lead = lead_art(.Recap, s.story.looks, 0)
+        let source = if lead < s.story.arts.len() && s.story.arts[lead].tried { s.story.arts[lead].picture.clone() } else { bitchord.cover.stand_in(3, 64) }
+        let (under, _, _) = backdrop(bitchord.cover.mesh(source, 0), 0.0)
+        (under, poster(s.story.sum, s.story.looks, if s.story.since.is_empty() { "" } else { "Member since ${s.story.since}" }), 100000i64)
+    } else { let card = s.story.cards[s.story.at]; (s.story.behind.clone(), s.story.scene.clone(), card.stays()) }
+    let page = blank((CARD_W * k).to_u32(), (CARD_H * k).to_u32(), under)
+    paint(mut page, scene, s.story.arts, t, k)
+    paint(mut page, Scene { pieces: header(s.story.label) }, [], 100000, k)
+    move page
+}
+priv fn tend_share(mut s: State, host: u64) needs { bitchord.ink.Ink, bitchord.net.Net, std.sys.Fs, ui.WindowHost } {
+    if s.story.preview.is_none() { let small = picture_of(s, 1.0); s.story.preview = put(host, small) }
+    if s.story.making is .Some(keeps) { s.story.making = .None; hand_over(mut s, keeps) }
+}
+fn hand_over(mut s: State, keeps: bool) needs { bitchord.ink.Ink, bitchord.net.Net, std.sys.Fs } {
+    let what = if s.story.whole || !s.story.told() { "" } else { " ${s.story.cards[s.story.at].name()}" }
+    let file = beside(s, std.path.join("shared", "BitChord Replay ${s.story.label}$what.png"))
+    let whole = picture_of(s, 8.0 / 3.0)
+    let done = try { let png = image.png_encode(whole)?; write_picture(file, png) } catch { _ => false }
+    if done && bitchord.net.Net.hand(file, keeps) { if keeps { s.say(if s.handset { "Saved to your photos" } else { "Saved in Pictures, under BitChord" }) } }
+    else { s.say("That picture couldn't be ${if keeps { "saved" } else { "shared" }}") }
+    // A phone reads it after this, so it stays until the next one.
+    if !s.handset { remove(file) }
+}
+/// Writes a file into a folder of its own, which only ever has that one.
+fn write_picture(path: str, bytes: Vec<u8>) -> bool needs { std.sys.Fs } {
+    if path.is_empty() { return false }
+    let folder = std.path.parent(path) ?? "."
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        for e in std.sys.Fs.list(folder)? { remove(std.path.join(folder, e.name)) }
+        std.sys.Fs.write(path, bytes)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+// Genres.
+
+priv const GENRE_ARTISTS: u64 = 60
+priv fn read_genres(mut s: State) needs { std.sys.Fs } {
+    for one in read(beside(s, "genres")).split("\n") {
+        let row = one.clone()
+        let at = row.find("\t") ?? continue
+        let all: Vec<str> = []
+        for g in row[at + 1..row.len()].clone().split("\t") { if !g.is_empty() { all.push(g.clone()) } }
+        s.story.known.insert(row[0..at].clone(), all)
+    }
+}
+priv fn keep_genres(s: State) needs { std.sys.Fs } {
+    let out = ""
+    for (who, all) in s.story.known.entries() { out.push(who); out.push("\t"); out.push(std.text.join(all, "\t")); out.push("\n") }
+    let _ = write_private(beside(s, "genres"), out)
+}
+/// Asks about the next artist of the Replay on show that nothing is known of, one after another.
+fn tend_genres(mut s: State) -> i64 needs { bitchord.net.Net, std.sys.Fs } {
+    if s.story.request != 0 {
+        match bitchord.net.Net.check(s.story.request) {
+            .Waiting => return 200
+            // The service is busy or away. Not again before the page is next opened.
+            .Failed => { s.story.request = 0; s.story.after = std.i64.MAX; return 0 }
+            .Back { body } => {
+                s.story.request = 0
+                let .Some(all) = bitchord.genres.read(body, s.story.asked) else { s.story.after = std.i64.MAX; return 0 }
+                s.story.known.insert(bitchord.genres.key(s.story.asked), all.clone())
+                keep_genres(s)
+                if all.len() > 0 && !s.story.told() { let known = s.story.known.clone(); s.story.sum.sort_genres(known) }
+            }
+        }
+    }
+    if !s.story.genres || !s.replaying() { return 0 }
+    if s.story.last < s.story.after { return if s.story.after == std.i64.MAX { 0 } else { 200 } }
+    for i in 0..std.num.min(s.story.sum.artists.len(), GENRE_ARTISTS) {
+        let who = s.story.sum.artists[i].title.clone()
+        if who.len() > 120 || s.story.known.lookup(bitchord.genres.key(who)) is .Some(_) { continue }
+        s.story.request = bitchord.net.Net.start(bitchord.genres.search(who), "", "")
+        s.story.asked = who
+        s.story.after = s.story.last + bitchord.genres.APART_MS
+        return 200
+    }
+    0
+}

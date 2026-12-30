@@ -15,6 +15,8 @@ pub struct Song {
     pub gain: Option<i64> = .None
     /// For a file on a server, its address there; `path` is where it is kept once it was fetched.
     pub far: str = ""
+    /// The album it is from, where that is known.
+    pub album: str = ""
 }
 
 /// The formats the player decodes.

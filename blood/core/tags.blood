@@ -6,6 +6,7 @@ pub struct Tags {
     /// "" where nothing is said.
     pub title: str = ""
     pub artist: str = ""
+    pub album: str = ""
     /// How much louder to play it for ReplayGain's level, in hundredths of a dB.
     pub gain: Option<i64> = .None
 }
@@ -49,6 +50,7 @@ priv fn Tags.take(mut t: Tags, name: str, text: str) {
     match name.lower() {
         "title" => if t.title.is_empty() { t.title = said.clone() }
         "artist" => if t.artist.is_empty() { t.artist = said.clone() }
+        "album" => if t.album.is_empty() { t.album = said.clone() }
         "replaygain_track_gain" => if t.gain is .None { t.gain = decibels(said) }
         // Opus's own, in 256ths of a dB, and for a level 5 dB lower.
         "r128_track_gain" => if t.gain is .None { if decibels_of_256(said) is .Some(x) { t.gain = .Some(x + 500) } }
@@ -113,6 +115,7 @@ pub fn id3(tag: [u8]) -> Tags {
             let how = tag[from]
             if starts(tag, at, if version == 2 { "TT2" } else { "TIT2" }) { let (x, _) = words(tag, from + 1, to, how); t.take("title", x) }
             else if starts(tag, at, if version == 2 { "TP1" } else { "TPE1" }) { let (x, _) = words(tag, from + 1, to, how); t.take("artist", x) }
+            else if starts(tag, at, if version == 2 { "TAL" } else { "TALB" }) { let (x, _) = words(tag, from + 1, to, how); t.take("album", x) }
             else if starts(tag, at, if version == 2 { "TXX" } else { "TXXX" }) {
                 let (name, next) = words(tag, from + 1, to, how)
                 if next < to { let (x, _) = words(tag, next, to, how); t.take(if name.lower() == "replaygain_track_gain" { name } else { "" }, x) }
@@ -158,6 +161,7 @@ pub fn Tags.riff(mut t: Tags, b: [u8]) {
         if n < 4096 && end > at + 8 {
             if t.title.is_empty() && starts(b, at, "INAM") { t.take("title", utf8(b[at + 8..end])) }
             if t.artist.is_empty() && starts(b, at, "IART") { t.take("artist", utf8(b[at + 8..end])) }
+            if t.album.is_empty() && starts(b, at, "IPRD") { t.take("album", utf8(b[at + 8..end])) }
         }
         at += 8 + n + n % 2
     }
@@ -194,7 +198,7 @@ priv fn ogg_comments(p: Vec<u8>) -> Tags {
 /// One entry of an MP4's `ilst`: its kind, and what is in it.
 pub fn Tags.entry(mut t: Tags, kind: [u8], b: [u8]) {
     if kind.len != 4 { return }
-    let name = if kind[0] == 0xA9 && starts(kind, 1, "nam") { "title" } else if kind[0] == 0xA9 && starts(kind, 1, "ART") { "artist" } else { "" }
+    let name = if kind[0] == 0xA9 && starts(kind, 1, "nam") { "title" } else if kind[0] == 0xA9 && starts(kind, 1, "ART") { "artist" } else if kind[0] == 0xA9 && starts(kind, 1, "alb") { "album" } else { "" }
     let own = starts(kind, 0, "----")
     if name.is_empty() && !own { return }
     let at: u64 = 0

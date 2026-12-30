@@ -1,0 +1,347 @@
+/// A card of a story, or a picture to share: a list of pieces on a page of 405 by 720 points. The window shows them on their
+/// way in, and `paint` draws them as they end up, so that what is sent is what was seen.
+namespace bitchord.app
+
+pub const CARD_W: f32 = 405.0
+pub const CARD_H: f32 = 720.0
+
+@derive(Copy, Eq, Show)
+struct Dash { x1: f32, y1: f32, x2: f32, y2: f32, width: f32, rgb: u32 = 0xFFFFFF, alpha: f32 = 1.0 }
+
+@derive(Eq, Show)
+enum Shape {
+    /// One line. `typed` letter by letter.
+    Words { text: str, px: f32, face: u8, typed: bool }
+    /// A number that counts up to where it is going, in so many milliseconds.
+    Count { to: i64, px: f32, ms: i64 }
+    /// One of the story's covers.
+    Cover { art: u64, radius: f32, lifted: bool }
+    Box { radius: f32 }
+    Dashes { all: Vec<Dash> }
+    /// Three arcs that turn about the middle.
+    Rings
+    /// Paper flying about, while the card is new.
+    Burst
+}
+/// Where it stands when it is there, and how it comes: at `at`, for `span` milliseconds, from `dx` and `dy` away, `from` its
+/// size and `turn` degrees askew, going a little too far.
+@derive(Eq, Show)
+struct Piece {
+    shape: Shape
+    x: f32 = 0.0
+    y: f32 = 0.0
+    w: f32 = 0.0
+    h: f32 = 0.0
+    rgb: u32 = 0xFFFFFF
+    alpha: f32 = 1.0
+    at: i64 = 0
+    span: i64 = 560
+    dx: f32 = 0.0
+    dy: f32 = 0.0
+    from: f32 = 1.0
+    turn: f32 = 0.0
+    /// Dropped in from too big, it shakes as it lands.
+    slam: bool = false
+    /// Its dashes grow.
+    grows: bool = false
+    tilt: f32 = 0.0
+    /// It is away again by then, unless this is 0, and never on a picture.
+    gone: i64 = 0
+    /// It swells and sinks from then on.
+    breathes: i64 = 0
+    /// How far along the way it is tilted it is, how many points a second it goes there, and after how many it begins again.
+    along: f32 = 0.0
+    drift: f32 = 0.0
+    wrap: f32 = 0.0
+    /// How far it is taken to the left while the card is up.
+    pan: f32 = 0.0
+}
+@derive(Copy, Eq, Show)
+struct Pose { x: f32, y: f32, scale: f32 = 1.0, turn: f32 = 0.0, alpha: f32 = 1.0 }
+
+struct Scene {
+    pieces: Vec<Piece> = []
+    /// The colour that stands out, and those of the paper.
+    accent: u32 = 0xFFFFFF
+    paper: Vec<u32> = []
+}
+
+fn out_cubic(x: f32) -> f32 { let y = 1.0 - x; 1.0 - y * y * y }
+fn in_out_cubic(x: f32) -> f32 { if x < 0.5 { 4.0 * x * x * x } else { let y = 2.0 - 2.0 * x; 1.0 - y * y * y / 2.0 } }
+fn out_back(x: f32, over: f32) -> f32 { let y = x - 1.0; 1.0 + (over + 1.0) * y * y * y + over * y * y }
+fn during(t: i64, from: i64, span: i64) -> f32 { std.f32.clamp((t - from).to_f32() / std.num.max(span, 1).to_f32(), 0.0, 1.0) }
+/// When what is panned sets off, and for how long it goes: `RIBBON_START`.
+const RIBBON_AT: i64 = 1500
+const RIBBON_MS: i64 = 9000
+
+fn round_to(x: f32, n: f32) -> f32 { x - std.f32.floor(x / n) * n }
+/// Where a piece is `t` milliseconds into its card.
+fn Piece.pose(p: Piece, t: i64) -> Pose {
+    let k = during(t, p.at, p.span)
+    let e = out_back(k, if p.slam { 1.2 } else { 1.70158 })
+    let out = Pose {
+        x: p.x + p.dx * (1.0 - e), y: p.y + p.dy * (1.0 - e), scale: p.from + (1.0 - p.from) * e, turn: p.tilt + p.turn * (1.0 - e)
+        alpha: p.alpha * out_cubic(std.f32.min(k * (if p.slam { 2.2 } else { 1.6 }), 1.0))
+    }
+    if p.gone > 0 { out.alpha *= 1.0 - during(t, p.gone - 160, 160) }
+    if p.wrap > 0.0 {
+        let along = round_to(p.drift * t.to_f32() / 1000.0 + p.along, p.wrap)
+        let a = p.tilt * 0.017453293
+        out.x += along * std.f32.cos(a)
+        out.y += along * std.f32.sin(a)
+    }
+    if p.pan > 0.0 { out.x -= p.pan * in_out_cubic(during(t, RIBBON_AT, RIBBON_MS)) }
+    if p.slam {
+        let after = (t - p.at - p.span).to_f32()
+        if after > 0.0 && after < 420.0 { let fades = std.f32.exp(0.0 - after / 90.0); out.x += std.f32.sin(after / 14.0) * 14.0 * fades; out.turn += std.f32.sin(after / 19.0) * 2.2 * fades }
+    }
+    if p.breathes > 0 && t > p.breathes {
+        let after = (t - p.breathes).to_f32()
+        out.scale *= 1.0 + 0.025 * std.f32.min(after / 600.0, 1.0) * std.f32.sin(6.2831853 * after / 2600.0)
+    }
+    out
+}
+
+/// How high a line stands, and where in that its letters do: SF Pro's own.
+const LINE: f32 = 1.193
+const STAND: f32 = 0.952
+
+/// What a card is put together with.
+struct Desk { scene: Scene = Scene {}, x: f32 = 22.0, y: f32 = 0.0, w: f32 = 361.0 }
+
+fn wide(text: str, px: f32, face: u8) -> f32 needs { bitchord.ink.Ink } { bitchord.ink.Ink.width(std.bytes.of_str(text), px, (face - REGULAR).to_u32(), 0.0) }
+/// As much of a line as fits.
+fn fit(text: str, px: f32, face: u8, room: f32) -> str needs { bitchord.ink.Ink } {
+    if wide(text, px, face) <= room { return text.clone() }
+    let fits: u64 = 0
+    let over = text.len()
+    while over - fits > 1 {
+        let mid = (fits + over) / 2
+        if wide("${text[0..text.floor_char_boundary(mid)]}…", px, face) <= room { fits = mid } else { over = mid }
+    }
+    "${text[0..text.floor_char_boundary(fits)].trim()}…"
+}
+/// A line of text that rises into its place at `at`.
+fn rise(text: str, x: f32, y: f32, px: f32, face: u8, room: f32, at: i64) -> Piece needs { bitchord.ink.Ink } {
+    let said = fit(text, px, face, room)
+    let w = wide(said, px, face)
+    Piece { shape: .Words { text: said, px, face, typed: false }, x, y, w, h: px * LINE, at, dy: 36.0 }
+}
+fn Desk.put(mut d: Desk, move p: Piece) { d.scene.pieces.push(p) }
+/// A sentence of words that come one after another, the plain ones fainter: `KineticText`. `d.y` is below it after.
+fn Desk.kinetic(mut d: Desk, runs: [(str, bool)], px: f32, at: i64) needs { bitchord.ink.Ink } {
+    let all: Vec<(str, bool)> = []
+    for (text, strong) in runs { for word in text.split(" ") { if !word.is_empty() { all.push((word.clone(), strong)) } } }
+    let space = px * 0.24
+    let x: f32 = 0.0
+    let n: i64 = 0
+    for (word, strong) in all {
+        let face = if strong { HEAVY } else { MEDIUM }
+        let w = wide(word, px, face)
+        if x > 0.0 && x + w > d.w { x = 0.0; d.y += px * 1.13 }
+        let p = rise(word, d.x + x, d.y, px, face, d.w, at + n * 55)
+        p.alpha = if strong { 1.0 } else { 0.82 }
+        p.dy = 30.0
+        p.turn = if n % 2 == 0 { 7.0 } else { -5.0 }
+        d.put(p)
+        x += w + space
+        n += 1
+    }
+    d.y += px * 1.13
+}
+/// A title over as many lines as it needs, up to `most`.
+fn Desk.lines(mut d: Desk, text: str, px: f32, face: u8, most: u64, at: i64) needs { bitchord.ink.Ink } {
+    let rows: Vec<str> = []
+    for word in text.split(" ") {
+        let last = rows.len()
+        if last > 0 && (rows.len() >= most || wide("${rows[last - 1]} $word", px, face) <= d.w) { rows[last - 1] = "${rows[last - 1]} $word" } else { rows.push(word.clone()) }
+    }
+    for i in 0..rows.len() { let p = rise(rows[i], d.x, d.y, px, face, d.w, at + i.to_i64() * 90); d.put(p); d.y += px * 1.08 }
+}
+fn Desk.cover(mut d: Desk, art: u64, x: f32, y: f32, side: f32, radius: f32, at: i64) -> u64 {
+    d.put(Piece { shape: .Cover { art, radius, lifted: side > 90.0 }, x, y, w: side, h: side, at, dy: 36.0 })
+    d.scene.pieces.len() - 1
+}
+
+// In the window.
+
+/// A box at a place that may be off its page to the left or the top: the right and lower edge are set, and it hangs over the others.
+priv fn placed(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 1.0 || y + h <= 1.0 { return }
+    v.row(key, ui.Box { w: .Fixed { pt: x + w }, h: .Fixed { pt: y + h }, justify: .End, align: .End }) { mut v => body(mut v) }
+}
+priv fn tint(rgb: u32, alpha: f32) -> ui.Color { ui.Color.srgb((rgb / 65536 % 256).to_u8(), (rgb / 256 % 256).to_u8(), (rgb % 256).to_u8(), std.f32.pow(std.f32.clamp(alpha, 0.0, 1.0), 1.6)) }
+/// The number that is reached by then.
+fn counted(to: i64, ms: i64, since: i64) -> str { bitchord.replay.grouped((to.to_f64() * out_cubic(during(since, 0, ms)).to_f64()).to_i64()) }
+
+/// The card at `t`, `k` times its size.
+priv fn show_scene(s: State, mut v: ui.View<Msg>, scene: Scene, t: i64, k: f32) {
+    for i in 0..scene.pieces.len() {
+        let p = scene.pieces[i]
+        if t < p.at || (p.gone > 0 && t >= p.gone) { continue }
+        let o = p.pose(t)
+        // A page's edge cuts it anyway.
+        if o.x > CARD_W + 60.0 || o.y > CARD_H + 60.0 || o.alpha <= 0.0 { continue }
+        let (x, y, w, h) = (o.x * k, o.y * k, std.f32.max(p.w * k, 1.0), std.f32.max(p.h * k, 1.0))
+        let key = "p$i"
+        match p.shape {
+            .Words { text, px, face, typed } => {
+                let much = if typed { std.num.min((std.num.max(t - p.at, 0) / 38).to_u64(), text.len()) } else { text.len() }
+                // Room to the right, or a line that is measured a little wider here would break.
+                placed(mut v, key, x, y, w * 1.12 + 24.0, h) { mut v =>
+                    let look = v.style(ui.Style { font: ui.Font.sized(px * k, face), color: .Some(tint(p.rgb, 1.0)), opacity: o.alpha, scale: o.scale, rotation: o.turn, anchor_x: 0.45 })
+                    v.row("line", ui.Box { w: .Fixed { pt: w * 1.12 + 24.0 }, h: .Fixed { pt: h } }) { mut v => v.text("text", text[0..text.floor_char_boundary(much)], look) }
+                }
+            }
+            .Count { to, px, ms } => placed(mut v, key, x, y, w * 1.12 + 24.0, h) { mut v =>
+                let look = v.style(ui.Style { font: ui.Font.sized(px * k, HEAVY), color: .Some(tint(p.rgb, 1.0)), opacity: o.alpha, scale: o.scale })
+                v.row("line", ui.Box { w: .Fixed { pt: w * 1.12 + 24.0 }, h: .Fixed { pt: h } }) { mut v => v.text("text", counted(to, ms, t - p.at), look) }
+            }
+            .Cover { art, radius, lifted } => if art < s.story.arts.len() && !s.story.arts[art].id.is_none() {
+                placed(mut v, key, x, y, w, h) { mut v =>
+                    // Its corners are off the picture itself, or they wouldn't turn with it.
+                    let disc = radius >= p.w / 2.0
+                    let look = v.style(ui.Style { radius: if disc { w / 2.0 } else { w * CORNER }, opacity: o.alpha, scale: o.scale, rotation: o.turn, shadow_blur: if lifted { 26.0 } else { 0.0 }, shadow_dy: if lifted { 8.0 } else { 0.0 }, shadow_alpha: if lifted { 0.5 } else { 0.0 } })
+                    v.image_styled("cover", ui.Size { w, h }, if disc { s.story.arts[art].disc } else { s.story.arts[art].id }, look)
+                }
+            }
+            .Box { radius } => placed(mut v, key, x, y, w, h) { mut v =>
+                let look = v.style(ui.Style { radius: std.f32.min(radius * k, std.f32.min(w, h) / 2.0), bg: .Some(tint(p.rgb, 1.0)), opacity: std.f32.pow(o.alpha, 1.6), scale: o.scale, rotation: o.turn })
+                v.rect("box", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: look })
+            }
+            .Dashes { all } => {
+                let much = if p.grows { out_back(during(t, p.at, p.span), 1.70158) } else { 1.0 }
+                placed(mut v, key, x, y, w, h) { mut v => v.canvas_static("dashes", ui.Size { w, h }) { mut c =>
+                    for d in all {
+                        let end = ui.canvas.Pt.new((d.x1 + (d.x2 - d.x1) * much) * k, (d.y1 + (d.y2 - d.y1) * much) * k)
+                        c.line(ui.canvas.Pt.new(d.x1 * k, d.y1 * k), end, ui.canvas.StrokeStyle { width: d.width * k, ink: tint(d.rgb, d.alpha * o.alpha), caps: ui.CAP_ROUND })
+                    }
+                } }
+            }
+            .Rings => {
+                let grow = out_cubic(during(t, p.at, 900))
+                placed(mut v, key, x, y, w, h) { mut v => v.canvas_static("rings", ui.Size { w, h }) { mut c =>
+                    for a in rings(t) { c.arc(ui.canvas.Pt.new(w / 2.0, h / 2.0), w / 2.0 * a.radius * grow, a.from * 0.017453293, (a.from + a.sweep) * 0.017453293, ui.canvas.StrokeStyle { width: a.width * k, ink: tint(p.rgb, a.alpha) }) }
+                } }
+            }
+            .Burst => {
+                let after = (t - p.at).to_f32() / 1000.0
+                if after < 1.6 && scene.paper.len() > 0 { placed(mut v, key, x, y, w, h) { mut v => v.canvas_static("burst", ui.Size { w, h }) { mut c =>
+                    let fade = 1.0 - after * after / 2.56
+                    let reach = std.f32.min(w, h) / 2.0
+                    for n in 0..56u64 {
+                        let speed = (0.45 + scatter(n * 5 + 1) * 0.75) * reach * 1.7 * (1.0 - std.f32.exp(0.0 - after * 3.2)) / 3.2
+                        let a = scatter(n * 5) * 6.2831853
+                        let px = w / 2.0 + std.f32.cos(a) * speed
+                        let py = h / 2.0 + std.f32.sin(a) * speed + reach * 0.45 * after * after
+                        let side = (4.0 + scatter(n * 5 + 3) * 7.0) * k
+                        let spin = scatter(n * 5 + 2) * 6.28 + after * 9.4
+                        let half = if n % 2 == 0 { side / 2.0 } else { side / 8.0 }
+                        c.line(ui.canvas.Pt.new(px - std.f32.cos(spin) * half, py - std.f32.sin(spin) * half), ui.canvas.Pt.new(px + std.f32.cos(spin) * half, py + std.f32.sin(spin) * half), ui.canvas.StrokeStyle { width: if n % 2 == 0 { side / 2.0 } else { side * 0.75 }, ink: tint(scene.paper[n % scene.paper.len()], fade), caps: if n % 2 == 0 { 0 } else { ui.CAP_ROUND } })
+                    }
+                } } }
+            }
+        }
+    }
+}
+/// A number from 0 to 1 that is always the same for `n`.
+fn scatter(n: u64) -> f32 { ((n + 7).wrapping_mul(0x9E3779B97F4A7C15) >> 40).to_f32() / 16777216.0 }
+
+@derive(Copy)
+priv struct Ring { radius: f32, from: f32, sweep: f32, width: f32, alpha: f32 }
+priv fn rings(t: i64) -> [Ring; 3] {
+    let turn = std.i64.rem_floor(t, 1_440_000).to_f32() / 40.0
+    [
+        Ring { radius: 0.62, from: turn, sweep: 250.0, width: 2.5, alpha: 0.55 }
+        Ring { radius: 0.79, from: 40.0 - turn * 0.7, sweep: 200.0, width: 2.0, alpha: 0.41 }
+        Ring { radius: 0.96, from: 80.0 + turn, sweep: 150.0, width: 1.5, alpha: 0.27 }
+    ]
+}
+
+// On a picture.
+
+/// Draws the card as it stands `t` milliseconds in, on `page`, `k` times its size.
+fn paint(mut page: image.Image, scene: Scene, arts: Vec<StoryArt>, t: i64, k: f32) needs { bitchord.ink.Ink } {
+    let (w, h) = (page.w, page.h)
+    for p in scene.pieces {
+        if p.gone > 0 { continue }
+        let o = p.pose(t)
+        if o.alpha <= 0.0 { continue }
+        let cx = (o.x + p.w / 2.0) * k
+        let cy = (o.y + p.h / 2.0) * k
+        match p.shape {
+            .Words { text, px, face, .. } => { let _ = bitchord.ink.Ink.draw(mut page.pixels, w, h, std.bytes.of_str(text), o.x * k, (o.y + px * STAND) * k, px * k, (face - REGULAR).to_u32(), 0.0, p.rgb, o.alpha) }
+            .Count { to, px, .. } => { let _ = bitchord.ink.Ink.draw(mut page.pixels, w, h, std.bytes.of_str(bitchord.replay.grouped(to)), o.x * k, (o.y + px * STAND) * k, px * k, 4, 0.0, p.rgb, o.alpha) }
+            .Cover { art, radius, lifted } => if art < arts.len() && arts[art].picture.w > 0 {
+                let r = p.w * k * if radius >= p.w / 2.0 { 0.5 } else { CORNER }
+                if lifted { bitchord.ink.Ink.shadow(mut page.pixels, w, h, cx, cy + 8.0 * k, p.w * k, p.h * k, r, 26.0 * k, 0.5 * o.alpha) }
+                bitchord.ink.Ink.box(mut page.pixels, w, h, cx, cy, p.w * k, p.h * k, r, o.turn, 0, o.alpha, arts[art].picture.pixels, arts[art].picture.w)
+            }
+            .Box { radius } => bitchord.ink.Ink.box(mut page.pixels, w, h, cx, cy, p.w * k, p.h * k, radius * k, o.turn, p.rgb, o.alpha, [], 0)
+            .Dashes { all } => for d in all { bitchord.ink.Ink.stroke(mut page.pixels, w, h, (o.x + d.x1) * k, (o.y + d.y1) * k, (o.x + d.x2) * k, (o.y + d.y2) * k, d.width * k, d.rgb, d.alpha * o.alpha) }
+            .Rings => for a in rings(t) { bitchord.ink.Ink.arc(mut page.pixels, w, h, cx, cy, p.w / 2.0 * a.radius * k, a.width * k, a.from, a.sweep, p.rgb, a.alpha * o.alpha) }
+            .Burst => ()
+        }
+    }
+}
+/// A page to draw on, filled with a small picture's colours.
+fn blank(w: u32, h: u32, under: image.Image) -> image.Image needs { bitchord.ink.Ink } {
+    let page = image.Image { w, h, pixels: Vec.filled(w.to_u64() * h.to_u64() * 4, 255u8) }
+    bitchord.ink.Ink.field(mut page.pixels, w, h, under.pixels, under.w)
+    move page
+}
+
+/// How round a cover is, in parts of its width.
+const CORNER: f32 = 0.05
+/// A picture without its corners.
+fn rounded(p: image.Image, part: f32) -> image.Image {
+    let out = p.clone()
+    let half = p.w.to_f32() / 2.0
+    let r = p.w.to_f32() * part
+    for y in 0..p.h.to_u64() { for x in 0..p.w.to_u64() {
+        let dx = std.f32.max(std.f32.abs(x.to_f32() + 0.5 - half) - (half - r), 0.0)
+        let dy = std.f32.max(std.f32.abs(y.to_f32() + 0.5 - half) - (half - r), 0.0)
+        if dx > 0.0 && dy > 0.0 { out.pixels[(y * p.w.to_u64() + x) * 4 + 3] = (std.f32.clamp(r - std.f32.sqrt(dx * dx + dy * dy) + 0.5, 0.0, 1.0) * 255.0).to_u8() }
+    } }
+    move out
+}
+
+// The colours behind it.
+
+/// Red, green and blue from 0 to 255 as hue, once round from 0 to 1, saturation and lightness.
+fn hsl(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
+    let hi = std.f32.max(r, std.f32.max(g, b)) / 255.0
+    let lo = std.f32.min(r, std.f32.min(g, b)) / 255.0
+    let l = (hi + lo) / 2.0
+    let d = hi - lo
+    if d < 0.0001 { return (0.0, 0.0, l) }
+    let h = if hi * 255.0 == r { (g - b) / 255.0 / d } else if hi * 255.0 == g { (b - r) / 255.0 / d + 2.0 } else { (r - g) / 255.0 / d + 4.0 }
+    (std.f32.fract(h / 6.0 + 1.0), d / std.f32.max(1.0 - std.f32.abs(2.0 * l - 1.0), 0.0001), l)
+}
+fn packed_rgb(c: [u8; 3]) -> u32 { c[0].to_u32() * 65536 + c[1].to_u32() * 256 + c[2].to_u32() }
+/// The backdrop from a cover's `mesh`, its colours turned `degrees` round the wheel and darkened towards the foot; and what goes with
+/// that: `accentOf` and `confettiOf`.
+fn backdrop(mesh: Vec<f32>, degrees: f32) -> (image.Image, u32, Vec<u32>) {
+    let n = bitchord.cover.MESH
+    let px: Vec<u8> = Vec.with_capacity(n * n * 4)
+    let best: f32 = -1.0
+    let accent: u32 = 0xFFFFFF
+    let paper: Vec<u32> = []
+    for y in 0..n { for x in 0..n {
+        let at = (y * n + x) * 3
+        let (h, sat, l) = hsl(mesh[at], mesh[at + 1], mesh[at + 2])
+        let hue = std.f32.fract(h + degrees / 360.0)
+        let down = y.to_f32() / (n - 1).to_f32()
+        let shade = if down < 0.35 { std.f32.lerp(0.45, 0.10, down / 0.35) } else { std.f32.lerp(0.10, 0.34, (down - 0.35) / 0.65) }
+        let c = bitchord.cover.from_hsl(hue, sat * 0.82, std.f32.clamp(l, 0.10, 0.42))
+        for i in 0..3u64 { px.push((c[i].to_f32() * (1.0 - shade)).to_u8()) }
+        px.push(255)
+        if y % 6 == 3 && x % 6 == 3 {
+            let much = sat * (1.0 - std.f32.abs(l - 0.5))
+            if much > best { best = much; accent = packed_rgb(bitchord.cover.from_hsl(hue, std.f32.max(sat, 0.55), 0.72)) }
+            if x == y { paper.push(packed_rgb(bitchord.cover.from_hsl(hue, std.f32.max(sat, 0.6), 0.68))) }
+        }
+    } }
+    paper.push(0xFFFFFF)
+    (image.Image { w: n.to_u32(), h: n.to_u32(), pixels: px }, accent, paper)
+}

@@ -99,6 +99,11 @@ still the full one, and nothing here changes it.
   only on Wi-Fi unless you say otherwise. Each device keeps one there, as in the Kotlin app, over which it writes. You see
   them all, and can restore or delete one after a question. It wants a client ID that you make: see
   [Backups to Google Drive](#backups-to-google-drive). It has been tried against a stand-in for Google, not yet the real one.
+- Replay, in the settings and in December also on Home: your minutes, songs, artists, albums, genres and days of a week, month,
+  year or all time, as a page, as a story of cards that go on by themselves, and as one more story for the year. A card or the
+  whole page can be shared as a picture; a desktop saves it under *Pictures*. It counts what this device played. An artist's
+  picture is the cover of their song you played most. For genres it asks MusicBrainz, one artist a second, by name and with
+  nothing else; a switch turns that off.
 - What all your devices played, added up over your Google Drive: *Your listening* shows this device or all of them. Each
   device sends its own months only, after a backup or once a day while backups go by themselves, and reads the others'. A
   play is counted once, also after a restore, and a new device can go on as an old one. It too has met only a stand-in for
@@ -196,6 +201,8 @@ still the full one, and nothing here changes it.
 
 ## What it does not do yet
 
+- In Replay's story: playing a piece of each song, and the taps that the Kotlin app lets you feel. In its shared pictures, Arabic, Hebrew
+  and Indian scripts aren't joined up and ordered as they should be. Saving one to the photos needs Android 10; sharing doesn't.
 - Songs that need YouTube's proof that a browser asked. YouTube also turns some networks away as bots, and then
   nothing online plays.
 - Live broadcasts with DRM: Widevine and FairPlay open only for licensed players.
@@ -420,6 +427,7 @@ Xcode or run, on a simulator or a watch, and nor has the part of `ios/build.sh` 
 `pkg/ui` (MIT), but for lines marked BitChord in `image_store.h` and `vulkan_android.c` that let one picture change often. They are here because its build only reads C files inside the package. Copy them again when Blood is
 updated. `ios/host.m` adds what Blood's iOS host leaves out; look at it again then too. `audio/vendor/miniaudio.h` is miniaudio 0.11.22 (public domain or MIT-0). `audio/vendor/stb_vorbis.c`
 is stb_vorbis 1.22 (public domain or MIT), with a few lines, marked BitChord, that keep damaged files from crashing it.
+`ink/vendor/stb_truetype.h` is stb_truetype 1.28 (public domain or MIT).
 `audio/vendor/faad`
 is FAAD2 2.11.1 without its DRM and SSR parts (GPL 2 or later). Code from FAAD2 is copyright (c) Nero AG, www.nero.com.
 `audio/study.h`, `audio/hear.h` and `core/heard.blood` are Orchard's song analysis, in C and in Blood, and stay under the AGPL 3 or later.

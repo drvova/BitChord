@@ -102,7 +102,7 @@ priv fn finish_play(mut s: State) needs { std.sys.Fs } {
 }
 fn State.play_of(s: State, song: u64) -> bitchord.history.Play {
     let row = row_of(s, song)
-    bitchord.history.Play { at: s.history.began, heard: s.history.heard / 1000, title: row.title.clone(), artist: row.subtitle.clone(), video: row.video.clone(), file: row.browse.clone() }
+    bitchord.history.Play { at: s.history.began, heard: s.history.heard / 1000, title: row.title.clone(), artist: row.subtitle.clone(), video: row.video.clone(), file: row.browse.clone(), album: s.songs[song].album.clone() }
 }
 
 // ListenBrainz.

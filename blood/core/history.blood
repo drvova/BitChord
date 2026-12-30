@@ -11,6 +11,7 @@ pub struct Play {
     /// Its number on YouTube, or for a file what a playlist calls it.
     pub video: str = ""
     pub file: str = ""
+    pub album: str = ""
 }
 
 /// Plays that are kept; the oldest go first.
@@ -20,17 +21,17 @@ priv fn plain(s: str) -> str { s.replace("\t", " ").replace("\n", " ").replace("
 pub fn write(all: [Play]) -> str {
     let out = ""
     let from: u64 = if all.len > MOST { all.len - MOST } else { 0 }
-    for p in all[from..all.len] { out.push("${p.at}\t${p.heard}\t${plain(p.video)}\t${plain(p.file)}\t${plain(p.title)}\t${plain(p.artist)}\n") }
+    for p in all[from..all.len] { out.push("${p.at}\t${p.heard}\t${plain(p.video)}\t${plain(p.file)}\t${plain(p.title)}\t${plain(p.artist)}${if p.album.is_empty() { "" } else { "\t${plain(p.album)}" }}\n") }
     out
 }
 pub fn read(text: str) -> Vec<Play> {
     let out: Vec<Play> = []
     for line in text.split("\n") {
         let x = line.split("\t")
-        if x.len() != 6 || x[4].is_empty() { continue }
+        if x.len() < 6 || x.len() > 7 || x[4].is_empty() { continue }
         let at = std.num.parse_i64(x[0]) ?? 0
         let heard = std.num.parse_u64(x[1]) ?? 0
-        if at > 0 { out.push(Play { at, heard, video: x[2].clone(), file: x[3].clone(), title: x[4].clone(), artist: x[5].clone() }) }
+        if at > 0 { out.push(Play { at, heard, video: x[2].clone(), file: x[3].clone(), title: x[4].clone(), artist: x[5].clone(), album: if x.len() > 6 { x[6].clone() } else { "" } }) }
     }
     out
 }

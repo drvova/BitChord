@@ -1,0 +1,12 @@
+/// `bitchord.ink`: letters drawn into a picture, for what is shared. Over stb_truetype (vendored, public domain or MIT).
+Package {
+    name: "bitchord.ink"
+    caps: []
+    deps: []
+    ffi: Ffi {
+        symbols: ["bc_ink_*"]
+        // On iOS this compiles to nothing by itself, and `ios/net.m` includes it.
+        common: Link { c_sources: ["ink.c"], c_flags: ["-std=c23", "-O2"] }
+        linux: Link { libs: ["m"] }
+    }
+}

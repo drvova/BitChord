@@ -275,6 +275,28 @@ bool bitchord_film(uint32_t id, const char *path) {
     int n = snprintf(text, sizeof text, "%u %s", id, path);
     return n > 0 && (size_t)n < sizeof text && with_java(film, text);
 }
+// Hand.give(activity, path, keep): the path begins with "1" when it is to be kept in the photos.
+static bool hand(JNIEnv *env, const char *text) {
+    jclass here = (*env)->GetObjectClass(env, activity);
+    jmethodID way = here ? (*env)->GetMethodID(env, here, "hand", "(Ljava/lang/String;Z)Z") : NULL;
+    jstring path = way ? (*env)->NewStringUTF(env, text + 1) : NULL;
+    return path && (*env)->CallBooleanMethod(env, activity, way, path, (jboolean)(text[0] == '1')) && !(*env)->ExceptionCheck(env);
+}
+bool bitchord_hand(const char *path, bool keep) {
+    char text[4096];
+    int n = snprintf(text, sizeof text, "%d%s", keep, path);
+    return n > 0 && (size_t)n < sizeof text && with_java(hand, text);
+}
+// A file out of the app's package, for ink.c, which lets go of it.
+uint8_t *bitchord_asset(const char *name, size_t *len) {
+    AAsset *file = assets ? AAssetManager_open(assets, name, AASSET_MODE_BUFFER) : NULL;
+    off64_t n = file ? AAsset_getLength64(file) : 0;
+    uint8_t *out = n > 0 ? malloc((size_t)n) : NULL;
+    if (out && AAsset_read(file, out, (size_t)n) != n) { free(out); out = NULL; }
+    if (file) AAsset_close(file);
+    *len = out ? (size_t)n : 0;
+    return out;
+}
 bool bitchord_sign_in(void) { return with_java(login, ""); }
 void bitchord_bars(bool light) { with_java(bars, light ? "1" : "0"); }
 

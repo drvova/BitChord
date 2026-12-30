@@ -1,0 +1,126 @@
+namespace bitchord.app_tests
+
+/// Everything pictures and stories are made of, for a year that `n` songs were played in.
+priv fn year_of(n: u64) -> bitchord.replay.Summary {
+    let sum = bitchord.replay.Summary { ms: 6_000_000, plays: 40, hours: Vec.filled(24, 1000i64), all_songs: n, all_artists: n, all_albums: n }
+    for i in 0..n {
+        let r = bitchord.replay.Rank { id: "id$i", title: if i == 0 { "A Title That Is Far Too Long For Any One Line Of A Card, And Then Some" } else { "Song $i" }, under: "Somebody", ms: 60000 * (n - i).to_i64(), plays: 3 }
+        for m in 0..1 { sum.songs.push(r.clone()); sum.artists.push(r.clone()); sum.albums.push(r.clone()); sum.genres.push(r.clone()) }
+        if i < 12 { sum.months.push(("2026-${if i < 9 { "0" } else { "" }}${i + 1}", r.clone())); sum.days.insert("2026-${if i < 9 { "0" } else { "" }}${i + 1}-03", 1000 + i.to_i64()) }
+    }
+    sum.hours[22] = 900000
+    sum
+}
+
+test "replay: every card holds together, whatever there is to say, and stays on its page" {
+    provide { bitchord.ink.Ink } {
+        for n in [1u64, 3, 12] {
+            let sum = year_of(n)
+            let looks = bitchord.app.Looks { songs: [0], artists: [0], albums: [0], months: Vec.filled(12, 0u64), wall: [0] }
+            for year in [false, true] {
+                let cards = bitchord.app.cards_of(sum, year)
+                assert cards.len() >= 8 && cards[0] == (if year { bitchord.app.Card.YearIntro } else { bitchord.app.Card.Intro })
+                for c in cards {
+                    let scene = bitchord.app.deal(c, sum, looks, "2026", 0xFF8800, [0xFF0000])
+                    assert scene.pieces.len() > 1
+                    for p in scene.pieces {
+                        // At the end everything is up, and in its place.
+                        let o = p.pose(c.stays())
+                        if p.gone > 0 { assert o.alpha <= 0.0; continue }
+                        assert p.at + p.span < c.stays()
+                        if p.shape is .Words { .. } { assert o.alpha > 0.2 && (o.x > 0.0 || p.pan > 0.0) && (p.pan > 0.0 || o.x + p.w < bitchord.app.CARD_W + 1.0) && o.y > 60.0 && o.y + p.h < bitchord.app.CARD_H - 40.0 }
+                    }
+                }
+            }
+        }
+        // Songs in a month, no albums and no genres: those cards are left out.
+        let bare = year_of(1)
+        bare.albums = []
+        bare.genres = []
+        assert !bitchord.app.cards_of(bare, false).contains(.Albums) && !bitchord.app.cards_of(bare, true).contains(.YearGenres)
+    }
+}
+
+/// Knows Ann's genres, isn't there for Bob, and notes what is handed on.
+layer Brains(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, who: str) -> u32 { note(at, "asked", "${noted(at, "asked")}$url\n"); if url.contains("Ann") { 2 } else { 1 } }
+    fn check(id: u32) -> bitchord.net.Reply { if id == 2 { .Back { body: std.bytes.of_str("{\"artists\":[{\"name\":\"Ann\",\"tags\":[{\"count\":1,\"name\":\"jazz\"}]}]}") } } else { .Failed } }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+    fn hand(path: str, keep: bool) -> bool { note(at, "handed", "$keep $path"); true }
+}
+
+test "replay: a year is added up, told and handed on" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-replay")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        provide { bitchord.audio.Player, bitchord.ink.Ink, Alone, Brains(at.clone()) } {
+            let s = bitchord.app.State.new(at, std.path.join(at, "kept/settings"))
+            // Nothing was played, so there is nothing to tell.
+            send(mut s, .Open)
+            send(mut s, .Story { to: .Page { span: .All } })
+            assert s.replaying() && s.story.sum.empty() && s.story.arts.len() == 0
+            assert drawn(s, (390.0, 844.0)).rect_of(ui.key("root")) is .Some(_)
+            send(mut s, .Story { to: .Tell { year: false } })
+            assert !s.story.told()
+            send(mut s, .Leave)
+
+            let now = bitchord.net.Line.date()
+            for i in 0..12u64 { s.history.plays.push(bitchord.history.Play { at: now - 60 * i.to_i64(), heard: 200, title: "Song ${i % 4}", artist: if i % 4 == 0 { "Bob" } else { "Ann" }, video: "abcdefgh00${i % 4}", album: "One" }) }
+            s.totals.book.owing = 12
+            send(mut s, .Story { to: .Page { span: .All } })
+            assert s.story.sum.plays == 12 && s.story.sum.songs.len() == 4 && s.story.sum.artists[0].title == "Ann" && s.page().shelves[0].items.len() == 4
+            // Pages from one stretch of time to another take each other's place.
+            let deep = s.online.opened.len()
+            send(mut s, .Story { to: .Page { span: .Year } })
+            assert s.online.opened.len() == deep && s.story.label.len() == 4
+            assert drawn(s, (390.0, 844.0)).rect_of(ui.key("root")) is .Some(_)
+            // One artist after another is asked about, and not all at once.
+            assert bitchord.app.tend_genres(mut s) > 0 && noted(at, "asked").contains("Ann")
+            assert bitchord.app.tend_genres(mut s) > 0 && s.story.sum.genres[0].title == "Jazz" && !noted(at, "asked").contains("Bob")
+            bitchord.app.pass_story(mut s, 5000)
+            assert bitchord.app.tend_genres(mut s) > 0 && noted(at, "asked").contains("Bob")
+            // When nobody answers it is left for another day.
+            assert bitchord.app.tend_genres(mut s) == 0 && bitchord.app.tend_genres(mut s) == 0
+
+            send(mut s, .Story { to: .Tell { year: true } })
+            assert s.story.told() && s.story.at == 0
+            assert drawn(s, (390.0, 844.0)).rect_of(ui.key("root").child("story")) is .Some(_)
+            send(mut s, .Story { to: .Before })
+            assert s.story.at == 0
+            for _ in 0..3 { send(mut s, .Story { to: .Next }) }
+            assert s.story.at == 3
+            // A card goes on by itself, unless a finger holds it.
+            s.story.ready = .Some(3)
+            let clock = 10000i64
+            send(mut s, .Story { to: .Finger { touch: bitchord.app.Touch { does: .Down, x: 300.0, y: 300.0, dx: 0.0, dy: 0.0 }, width: 390.0 } })
+            for _ in 0..200 { clock += 100; bitchord.app.pass_story(mut s, clock) }
+            assert s.story.at == 3 && s.story.t == 0
+            send(mut s, .Story { to: .Finger { touch: bitchord.app.Touch { does: .Up, x: 300.0, y: 300.0, dx: 0.0, dy: 0.0 }, width: 390.0 } })
+            assert s.story.at == 3 && !s.story.finger
+            for _ in 0..151 { clock += 100; bitchord.app.pass_story(mut s, clock) }
+            assert s.story.at == 4
+            // A tap goes on, one on the left back, and a swipe the way of the finger.
+            for (x, dx, to) in [(300.0f32, 0.0f32, 5u64), (40.0, 0.0, 4), (40.0, -90.0, 5), (300.0, 90.0, 4)] {
+                send(mut s, .Story { to: .Finger { touch: bitchord.app.Touch { does: .Down, x, y: 300.0, dx: 0.0, dy: 0.0 }, width: 390.0 } })
+                send(mut s, .Story { to: .Finger { touch: bitchord.app.Touch { does: .Up, x, y: 300.0, dx, dy: 0.0 }, width: 390.0 } })
+                assert s.story.at == to
+            }
+
+            send(mut s, .Story { to: .Share { whole: true } })
+            assert drawn(s, (390.0, 844.0)).rect_of(ui.key("root").child("share")) is .Some(_)
+            s.handset = true
+            bitchord.app.hand_over(mut s, true)
+            let path = noted(at, "handed")
+            assert path.starts_with("true ") && path.ends_with("BitChord Replay ${s.story.label}.png") && s.toast == "Saved to your photos"
+            let made = image.decode(std.sys.Fs.read(path[5..path.len()].clone())?, image.Caps.default())?
+            assert made.w == 1080 && made.h == 1920
+            send(mut s, .Story { to: .Unshare })
+            while s.story.told() { send(mut s, .Story { to: .Next }) }
+            assert s.replaying()
+            send(mut s, .Story { to: .Genres })
+            assert s.story.sum.genres.len() == 0 && s.save().contains(" genres=0")
+        }
+    }
+}

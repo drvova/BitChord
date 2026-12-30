@@ -192,7 +192,7 @@ pub fn stand_in(seed: u64, side: u32) -> image.Image {
 priv fn byte(x: f32) -> u8 { std.f32.round(std.f32.clamp(x, 0.0, 255.0)).to_u8() }
 
 /// `h` goes round once from 0 to 1.
-priv fn from_hsl(h: f32, s: f32, l: f32) -> [u8; 3] {
+pub fn from_hsl(h: f32, s: f32, l: f32) -> [u8; 3] {
     let chroma = (1.0 - std.f32.abs(2.0 * l - 1.0)) * s
     [channel(h, chroma, l), channel(h + 2.0 / 3.0, chroma, l), channel(h + 1.0 / 3.0, chroma, l)]
 }

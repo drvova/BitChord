@@ -101,6 +101,9 @@ public final class MainActivity extends NativeActivity {
         });
     }
 
+    /** Keeps a picture or a film among the photos, or lets the listener choose who gets it. Called from bridge.c. */
+    boolean hand(String path, boolean keep) { return Hand.give(this, path, keep); }
+
     /** For dac.h, on Android 14 and later. */
     byte[] dac() {
         String name = Dac.name(this);

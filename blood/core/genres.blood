@@ -1,0 +1,108 @@
+/// What kind of music an artist makes, as MusicBrainz's listeners have it: `ArtistFacts.kt`.
+namespace bitchord.genres
+
+pub const HOST: str = "https://musicbrainz.org/ws/2"
+/// Asks for the artist of exactly this name.
+pub fn search(name: str) -> str {
+    let phrase = name.trim().replace("\\", "\\\\").replace("\"", "\\\"")
+    "$HOST/artist/?fmt=json&limit=5&query=${bitchord.lrclib.escaped("artist:\"$phrase\"")}"
+}
+/// How long after one question the next may come. Once a second is what MusicBrainz allows.
+pub const APART_MS: i64 = 1500
+priv const MOST: u64 = 2
+
+/// The genres in the answer, at most two. None when it can't be read; an artist nobody there knows has no genres.
+pub fn read(body: [u8], name: str) -> Option<Vec<str>> {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .None }
+    let .Some(all) = doc.root().get("artists") else { return .None }
+    let want = key(name)
+    let it = all.elems()
+    while it.next(all) is .Some(one) {
+        // A search always finds somebody. The first of that very name is the one people mean.
+        if !named(one, want) { continue }
+        let tags: Vec<(i64, str)> = []
+        if one.get("tags") is .Some(list) {
+            let each = list.elems()
+            while each.next(list) is .Some(t) {
+                let votes = if t.get("count") is .Some(n) { (n.as_f64() ?? 0.0).to_i64() } else { 0 }
+                tags.push((0 - votes, if t.get("name") is .Some(n) { n.as_str() ?? "" } else { "" }))
+            }
+        }
+        tags.sort_by_key(|t| t.0)
+        let out: Vec<str> = []
+        for (_, tag) in tags { if out.len() < MOST && genre(tag) is .Some(g) { if !out.contains(g) { out.push(g.clone()) } } }
+        return .Some(out)
+    }
+    .Some([])
+}
+pub fn key(name: str) -> str { name.trim().lower() }
+priv fn named(one: std.json.DocNode, want: str) -> bool {
+    for part in ["name", "sort-name"] { if one.get(part) is .Some(n) { if key(n.as_str() ?? "") == want { return true } } }
+    let .Some(list) = one.get("aliases") else { return false }
+    let it = list.elems()
+    while it.next(list) is .Some(a) { if a.get("name") is .Some(n) { if key(n.as_str() ?? "") == want { return true } } }
+    false
+}
+/// A tag as a genre. "seen live" and "british" are tags too, and no kind of music.
+pub fn genre(tag: str) -> Option<str> {
+    let plain = ""
+    let gap = false
+    let text = tag.lower().replace("-", " ").replace("&", "and")
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b == ' ' { gap = true; continue }
+        if !((b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')) { continue }
+        if gap && !plain.is_empty() { plain.push(" ") }
+        gap = false
+        plain.push(text[i..i + 1])
+    }
+    for a in ALIASES { if a.0 == plain { plain = a.1.clone() } }
+    for s in SPELLINGS { if s.0 == plain { return .Some(s.1.clone()) } }
+    for g in GENRES { if g == plain {
+        let out: Vec<str> = []
+        for w in plain.split(" ") { out.push(bitchord.replay.titled(w)) }
+        return .Some(std.text.join(out, " "))
+    } }
+    .None
+}
+priv const GENRES: [str; 107] = [
+    "pop", "rock", "hip hop", "rap", "randb", "soul", "funk", "jazz", "blues", "country"
+    "folk", "indie", "indie pop", "indie rock", "alternative", "alternative rock", "metal", "heavy metal", "punk", "punk rock"
+    "hardcore", "electronic", "house", "deep house", "techno", "trance", "dubstep", "drum and bass", "edm", "ambient"
+    "lo fi", "synthpop", "disco", "classical", "opera", "soundtrack", "instrumental", "acoustic", "reggae", "reggaeton"
+    "dancehall", "ska", "latin", "salsa", "bossa nova", "afrobeats", "afrobeat", "k pop", "j pop", "j rock"
+    "c pop", "bollywood", "punjabi", "desi", "bhangra", "hindi", "sufi", "ghazal", "singer songwriter", "emo"
+    "grunge", "shoegaze", "psychedelic", "progressive rock", "hard rock", "garage rock", "post punk", "new wave", "gospel", "christian"
+    "world", "experimental", "trap", "drill", "grime", "phonk", "hyperpop", "chillout", "downtempo", "jungle"
+    "garage", "bluegrass", "americana", "swing", "big band", "motown", "britpop", "dream pop", "art pop", "noise"
+    "industrial", "gothic", "doom metal", "black metal", "death metal", "thrash metal", "metalcore", "post rock", "math rock", "jam band"
+    "surf rock", "rockabilly", "boom bap", "cloud rap", "conscious hip hop", "west coast rap", "east coast rap"
+]
+priv const SPELLINGS: [(str, str); 13] = [
+    ("randb", "R&B"), ("edm", "EDM"), ("lo fi", "Lo-Fi"), ("hip hop", "Hip-Hop"), ("k pop", "K-Pop")
+    ("j pop", "J-Pop"), ("j rock", "J-Rock"), ("c pop", "C-Pop"), ("drum and bass", "Drum & Bass"), ("singer songwriter", "Singer-Songwriter")
+    ("post punk", "Post-Punk"), ("post rock", "Post-Rock"), ("bossa nova", "Bossa Nova")
+]
+priv const ALIASES: [(str, str); 53] = [
+    ("rnb", "randb"), ("r and b", "randb"), ("rhythm and blues", "randb"), ("contemporary randb", "randb"), ("hiphop", "hip hop")
+    ("hip hop rap", "hip hop"), ("lofi", "lo fi"), ("lo fi hip hop", "lo fi"), ("chillhop", "lo fi"), ("kpop", "k pop")
+    ("jpop", "j pop"), ("jrock", "j rock"), ("cpop", "c pop"), ("korean", "k pop"), ("dnb", "drum and bass")
+    ("drum n bass", "drum and bass"), ("drumandbass", "drum and bass"), ("electronica", "electronic"), ("electro", "electronic"), ("dance", "electronic")
+    ("electropop", "synthpop"), ("synth pop", "synthpop"), ("indierock", "indie rock"), ("indiepop", "indie pop"), ("alt rock", "alternative rock")
+    ("altrock", "alternative rock"), ("singersongwriter", "singer songwriter"), ("female vocalists", "pop"), ("hindi pop", "bollywood"), ("indian", "desi")
+    ("filmi", "bollywood"), ("afro beats", "afrobeats"), ("afropop", "afrobeats"), ("amapiano", "afrobeats"), ("regueton", "reggaeton")
+    ("latin pop", "latin"), ("trip hop", "downtempo"), ("nu metal", "metal"), ("classic rock", "rock"), ("soft rock", "rock")
+    ("pop rock", "rock"), ("pop punk", "punk"), ("hardcore punk", "hardcore"), ("orchestral", "classical"), ("film score", "soundtrack")
+    ("score", "soundtrack"), ("ost", "soundtrack"), ("chill", "chillout"), ("chillwave", "chillout"), ("worship", "christian")
+    ("rap rock", "rap"), ("gangsta rap", "rap"), ("underground hip hop", "hip hop")
+]
+
+test "genres: only the artist of that name, and only what is a genre" {
+    assert search("AC\"DC").ends_with("query=artist%3A%22AC%5C%22DC%22")
+    let body = "{\"artists\":[{\"name\":\"Other\",\"tags\":[{\"count\":9,\"name\":\"jazz\"}]},{\"name\":\"Ann\",\"aliases\":[{\"name\":\"Anna\"}],\"tags\":[{\"count\":1,\"name\":\"rock\"},{\"count\":8,\"name\":\"seen live\"},{\"count\":5,\"name\":\"R&B\"},{\"count\":4,\"name\":\"hip-hop\"},{\"count\":3,\"name\":\"rhythm and blues\"}]}]}"
+    for who in [" ann", "ANNA"] { assert (read(std.bytes.of_str(body), who) ?? []) == ["R&B", "Hip-Hop"] }
+    assert (read(std.bytes.of_str(body), "Nobody") ?? ["x"]).len() == 0
+    for bad in ["", "[]", "{}", "{\"artists\":"] { assert read(std.bytes.of_str(bad), "Ann") is .None }
+    assert read(std.bytes.of_str("{\"artists\":[1,{\"name\":2,\"aliases\":3,\"tags\":4},{\"name\":\"Ann\",\"tags\":[1,{\"name\":2}]}]}"), "Ann") is .Some(_)
+    assert (genre("K-Pop") ?? "") == "K-Pop" && (genre("alternative rock") ?? "") == "Alternative Rock" && genre("british") is .None && genre("") is .None
+}

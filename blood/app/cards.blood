@@ -1,0 +1,606 @@
+/// The cards of a Replay: what `ReplayStories.kt` and `ReplayYearSlides.kt` show, put together as scenes.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum Card {
+    /// The story of a week, a month, a year or all time.
+    Intro, Minutes, Artists, Songs, Albums, Genres, Habits, Recap
+    /// The year's own, in December.
+    YearIntro, YearMinutes, YearDay, YearClock, YearGenres, YearArtist, YearArtists, YearSong, YearSongs, YearAlbums, YearMonths, YearFound, YearRecap
+}
+/// How far round the colour wheel the card's colours are from the cover's.
+fn Card.hue(c: Card) -> f32 {
+    match c {
+        .Intro | .YearIntro => 0.0, .Minutes | .YearMinutes => 40.0, .YearDay => 75.0, .Songs => 95.0, .YearClock => 120.0, .Artists => 145.0, .YearGenres => 160.0
+        .Albums => 195.0, .YearArtist => 205.0, .YearArtists => 235.0, .Genres => 240.0, .YearSong => 270.0, .Habits => 285.0, .YearSongs => 300.0, .Recap => 325.0
+        .YearAlbums => 330.0, .YearMonths => 20.0, .YearFound => 100.0, .YearRecap => 180.0
+    }
+}
+fn Card.stays(c: Card) -> i64 { if c.yearly() { 15000 } else { 14000 } }
+fn Card.yearly(c: Card) -> bool { match c { .Intro | .Minutes | .Artists | .Songs | .Albums | .Genres | .Habits | .Recap => false, _ => true } }
+/// What its picture is called.
+fn Card.name(c: Card) -> str {
+    match c {
+        .Intro | .YearIntro => "Intro", .Minutes | .YearMinutes => "Minutes", .Artists | .YearArtists => "Top artists", .Songs | .YearSongs => "Top songs", .Albums | .YearAlbums => "Top albums"
+        .Genres | .YearGenres => "Genres", .Habits => "Habits", .Recap | .YearRecap => "Summary", .YearDay => "Biggest day", .YearClock => "Clock", .YearArtist => "Top artist", .YearSong => "Top song"
+        .YearMonths => "Months", .YearFound => "Discovery"
+    }
+}
+
+/// Which of the story's covers belong to what.
+struct Looks { songs: Vec<u64> = [], artists: Vec<u64> = [], albums: Vec<u64> = [], months: Vec<u64> = [], wall: Vec<u64> = [] }
+priv fn nth(all: Vec<u64>, i: u64) -> u64 { if i < all.len() { all[i] } else { std.u64.MAX } }
+
+/// The cards there is something to say on.
+fn cards_of(sum: bitchord.replay.Summary, year: bool) -> Vec<Card> {
+    if !year {
+        let out: Vec<Card> = [.Intro, .Minutes]
+        if sum.artists.len() > 0 { out.push(.Artists) }
+        out.push(.Songs)
+        if sum.albums.len() > 0 { out.push(.Albums) }
+        if sum.genres.len() > 0 { out.push(.Genres) }
+        out.push(.Habits)
+        out.push(.Recap)
+        return out
+    }
+    let out: Vec<Card> = [.YearIntro, .YearMinutes]
+    if sum.busiest() is .Some(_) { out.push(.YearDay) }
+    if bitchord.replay.kind_of(sum.hours) is .Some(_) { out.push(.YearClock) }
+    if sum.genres.len() > 0 { out.push(.YearGenres) }
+    if sum.artists.len() > 0 { out.push(.YearArtist) }
+    if sum.artists.len() >= 3 { out.push(.YearArtists) }
+    out.push(.YearSong)
+    if sum.songs.len() >= 3 { out.push(.YearSongs) }
+    if sum.albums.len() >= 3 { out.push(.YearAlbums) }
+    if sum.months.len() >= 2 { out.push(.YearMonths) }
+    out.push(.YearFound)
+    out.push(.YearRecap)
+    out
+}
+/// Whose cover the colours are from: the card's own first, or else one after the other's.
+fn lead_art(c: Card, looks: Looks, at: u64) -> u64 {
+    let own = match c { .Artists | .YearArtist | .YearArtists => looks.artists, .Albums | .YearAlbums => looks.albums, .Songs | .YearSong | .YearSongs | .YearRecap | .Intro | .YearIntro => looks.songs, _ => looks.wall }
+    let i = match c { .Artists | .YearArtist | .YearArtists | .Albums | .YearAlbums | .Songs | .YearSong | .YearSongs | .YearRecap | .Intro | .YearIntro => 0, _ => at }
+    if own.len() > 0 { own[i % own.len()] } else { nth(looks.wall, 0) }
+}
+
+const TOP: f32 = 102.0
+const FOOT: f32 = 648.0
+priv const PINK: u32 = 0xFA2D48
+
+/// Puts a card together. `accent` and `paper` come with its colours, `label` is what the stretch of time is called.
+fn deal(c: Card, sum: bitchord.replay.Summary, looks: Looks, label: str, accent: u32, paper: Vec<u32>) -> Scene needs { bitchord.ink.Ink } {
+    let d = Desk { scene: Scene { accent, paper: paper.clone() }, y: TOP }
+    match c {
+        .Intro => intro(mut d, sum, looks)
+        .Minutes => { d.kinetic([("You spent", false), (bitchord.replay.count(sum.ms / 60000, "minute", "minutes"), true), ("with music.", false)], 30.0, 120); habit_line(mut d, sum); collage(mut d, looks, 330.0) }
+        .Artists => { d.kinetic([("All ${over(label)},", false), (if sum.artists.len() > 0 { sum.artists[0].title.clone() } else { "" }, true), ("kept coming back.", false)], 30.0, 120); board(mut d, sum.artists, looks.artists, true) }
+        .Songs => { d.kinetic([("In total,", false), (bitchord.replay.count(sum.all_songs.to_i64(), "song", "songs"), true), ("filled your ${over(label)}.", false)], 30.0, 120); board(mut d, sum.songs, looks.songs, false) }
+        .Albums => { d.kinetic([("This time,", false), (if sum.albums.len() > 0 { sum.albums[0].title.clone() } else { "" }, true), ("held your attention.", false)], 30.0, 120); board(mut d, sum.albums, looks.albums, false) }
+        .Genres => { d.kinetic([("Together,", false), ("your genres", true), ("shaped your sound.", false)], 30.0, 120); genre_list(mut d, sum) }
+        .Habits => habits(mut d, sum)
+        .Recap => recap(mut d, sum, label)
+        .YearIntro => year_intro(mut d, looks, label)
+        .YearMinutes => year_minutes(mut d, sum)
+        .YearDay => year_day(mut d, sum, looks, label)
+        .YearClock => year_clock(mut d, sum)
+        .YearGenres => year_genres(mut d, sum)
+        .YearArtist => year_artist(mut d, sum, looks)
+        .YearArtists => ranks(mut d, "Your top artists", sum.artists, looks.artists, true)
+        .YearSong => year_song(mut d, sum, looks)
+        .YearSongs => ranks(mut d, "The rest of your top songs", sum.songs, looks.songs, false)
+        .YearAlbums => ranks(mut d, "Albums you lived in", sum.albums, looks.albums, false)
+        .YearMonths => year_months(mut d, sum, looks)
+        .YearFound => year_found(mut d, sum)
+        .YearRecap => year_recap(mut d, sum, looks, label)
+    }
+    std.mem.replace(mut d.scene, Scene {})
+}
+/// "week", "month", "year", for a sentence.
+priv fn over(label: str) -> str { if label == "This week" { "week" } else if label == "All time" { "time here" } else if label.len() == 4 { "year" } else { "month" } }
+
+// The story of any stretch of time.
+
+priv fn intro(mut d: Desk, sum: bitchord.replay.Summary, looks: Looks) needs { bitchord.ink.Ink } {
+    d.kinetic([("Your", false), ("Replay", true), ("is ready.", false)], 30.0, 120)
+    d.y += 8.0
+    let p = rise("${bitchord.replay.count(sum.all_songs.to_i64(), "song", "songs")}, ${bitchord.replay.count(sum.all_artists.to_i64(), "artist", "artists")}", d.x, d.y, 16.0, REGULAR, d.w, 500)
+    p.alpha = 0.62
+    d.put(p)
+    collage(mut d, looks, 300.0)
+}
+priv fn habit_line(mut d: Desk, sum: bitchord.replay.Summary) needs { bitchord.ink.Ink } {
+    d.y += 8.0
+    let when = if sum.peak() is .Some(h) { ", mostly around ${bitchord.replay.hour(h).lower()}" } else { "" }
+    let p = rise("That's ${bitchord.replay.count(sum.plays, "play", "plays")}$when.", d.x, d.y, 16.0, REGULAR, d.w, 600)
+    p.alpha = 0.62
+    d.put(p)
+}
+/// The pile of covers and faces: `ArtworkCollage`.
+priv fn collage(mut d: Desk, looks: Looks, y: f32) {
+    let used: Vec<u64> = []
+    let squares = [(0.26f32, 0.34f32, 168.0f32, -3.0f32), (0.05, 0.10, 88.0, -9.0), (0.62, 0.04, 72.0, 7.0)]
+    let n: u64 = 0
+    for a in looks.songs {
+        if n == 3 || used.contains(a) { continue }
+        let (x, down, side, tilt) = squares[n]
+        let i = d.cover(a, d.x + d.w * x, y + 300.0 * down, side, 4.0, 300 + n.to_i64() * 160)
+        d.scene.pieces[i].tilt = tilt
+        d.scene.pieces[i].from = 0.7
+        used.push(a)
+        n += 1
+    }
+    let faces = [(0.02f32, 0.62f32, 62.0f32), (0.70, 0.34, 76.0), (0.44, 0.88, 66.0)]
+    n = 0
+    for a in looks.artists {
+        if n == 3 || used.contains(a) { continue }
+        let (x, down, side) = faces[n]
+        let i = d.cover(a, d.x + d.w * x, y + 300.0 * down, side, side / 2.0, 800 + n.to_i64() * 160)
+        d.scene.pieces[i].from = 0.7
+        used.push(a)
+        n += 1
+    }
+}
+priv fn heard(r: bitchord.replay.Rank) -> str { "${bitchord.replay.heard(r.ms)} · ${bitchord.replay.count(r.plays, "play", "plays")}" }
+/// The first one large, and those after it at the foot: `Leaderboard`.
+priv fn board(mut d: Desk, all: Vec<bitchord.replay.Rank>, arts: Vec<u64>, round: bool) needs { bitchord.ink.Ink } {
+    if all.len() == 0 { return }
+    d.y += 18.0
+    let _ = d.cover(nth(arts, 0), d.x, d.y, 116.0, if round { 58.0 } else { 10.0 }, 500)
+    let x = d.x + 132.0
+    let own = Desk { x, y: d.y + if all[0].under.is_empty() { 22.0 } else { 10.0 }, w: d.w - 132.0 }
+    own.lines(all[0].title, 26.0, HEAVY, 2, 600)
+    if !all[0].under.is_empty() { let p = rise(all[0].under, x, own.y + 2.0, 16.0, REGULAR, own.w, 700); p.alpha = 0.7; own.put(p); own.y += 21.0 }
+    let p = rise(heard(all[0]), x, own.y + 4.0, 14.0, REGULAR, own.w, 800)
+    p.alpha = 0.55
+    own.put(p)
+    for one in own.scene.pieces { d.put(one.clone()) }
+    let n = std.num.min(all.len(), 5)
+    for i in 1..n {
+        let y = FOOT - (n - i).to_f32() * 48.0
+        let at = 900 + i.to_i64() * 130
+        let rank = rise("${i + 1}", d.x, y + 8.0, 17.0, BOLD, 30.0, at)
+        rank.rgb = PINK
+        d.put(rank)
+        let _ = d.cover(nth(arts, i), d.x + 28.0, y, 36.0, if round { 18.0 } else { 5.0 }, at)
+        let much = bitchord.replay.heard(all[i].ms)
+        let w = wide(much, 12.0, MEDIUM)
+        let side = rise(much, d.x + d.w - w, y + 11.0, 12.0, MEDIUM, w + 2.0, at)
+        side.alpha = 0.5
+        d.put(side)
+        d.put(rise(all[i].title, d.x + 76.0, y + 8.0, 16.0, SEMIBOLD, d.w - 90.0 - w, at))
+    }
+}
+priv fn genre_list(mut d: Desk, sum: bitchord.replay.Summary) needs { bitchord.ink.Ink } {
+    let n = std.num.min(sum.genres.len(), 5)
+    if n == 0 { return }
+    let y = FOOT - 8.0 - (n - 1).to_f32() * 34.0
+    let px: f32 = 60.0
+    let name = bitchord.replay.titled(sum.genres[0].title)
+    while px > 30.0 && wide(name, px, HEAVY) > d.w { px -= 2.0 }
+    d.put(rise(name, d.x, y - 50.0 - px * LINE, px, HEAVY, d.w, 600))
+    let p = rise(bitchord.replay.heard(sum.genres[0].ms), d.x, y - 48.0, 17.0, MEDIUM, d.w, 750)
+    p.alpha = 0.6
+    d.put(p)
+    for i in 1..n {
+        let at = 900 + i.to_i64() * 130
+        let down = y + (i - 1).to_f32() * 34.0
+        let rank = rise("${i + 1}", d.x, down, 17.0, BOLD, 30.0, at)
+        rank.rgb = PINK
+        d.put(rank)
+        let much = bitchord.replay.heard(sum.genres[i].ms)
+        let w = wide(much, 12.0, MEDIUM)
+        let side = rise(much, d.x + d.w - w, down + 4.0, 12.0, MEDIUM, w + 2.0, at)
+        side.alpha = 0.45
+        d.put(side)
+        d.put(rise(bitchord.replay.titled(sum.genres[i].title), d.x + 28.0, down, 18.0, SEMIBOLD, d.w - 42.0 - w, at))
+    }
+}
+priv fn habits(mut d: Desk, sum: bitchord.replay.Summary) needs { bitchord.ink.Ink } {
+    d.kinetic([("You explored", false), (bitchord.replay.count(sum.all_songs.to_i64(), "song", "songs"), true), ("from", false), ("${bitchord.replay.count(sum.all_artists.to_i64(), "artist", "artists")}.", true)], 30.0, 120)
+    let all: Vec<(str, str)> = []
+    if sum.all_albums > 0 { all.push((bitchord.replay.grouped(sum.all_albums.to_i64()), if sum.all_albums == 1 { "album" } else { "different albums" })) }
+    if sum.busiest() is .Some((day, ms)) { all.push((bitchord.replay.day(day), "Your biggest day, ${bitchord.replay.heard(ms)}")) }
+    if sum.peak() is .Some(h) { all.push((bitchord.replay.hour(h), "When you listen the most")) }
+    for i in 0..all.len() {
+        let y = FOOT - 8.0 - (all.len() - i).to_f32() * 82.0
+        d.put(rise(all[i].0, d.x, y, 32.0, HEAVY, d.w, 600 + i.to_i64() * 250))
+        let p = rise(all[i].1, d.x, y + 39.0, 14.5, REGULAR, d.w, 680 + i.to_i64() * 250)
+        p.alpha = 0.58
+        d.put(p)
+    }
+}
+priv fn recap(mut d: Desk, sum: bitchord.replay.Summary, label: str) needs { bitchord.ink.Ink } {
+    d.kinetic([("Your", false), (if label == "This week" { "week" } else if label == "All time" { "time" } else { label.clone() }, true), ("in music.", false)], 30.0, 120)
+    d.y += 20.0
+    let all: Vec<(str, str)> = [("Minutes", bitchord.replay.grouped(sum.ms / 60000))]
+    if sum.songs.len() > 0 { all.push(("Top song", sum.songs[0].title.clone())) }
+    if sum.artists.len() > 0 { all.push(("Top artist", sum.artists[0].title.clone())) }
+    if sum.albums.len() > 0 { all.push(("Top album", sum.albums[0].title.clone())) }
+    if sum.genres.len() > 0 { all.push(("Top genre", bitchord.replay.titled(sum.genres[0].title))) }
+    for i in 0..all.len() {
+        let at = 500 + i.to_i64() * 160
+        let p = rise(all[i].0, d.x, d.y + 12.0, 14.0, REGULAR, 92.0, at)
+        p.alpha = 0.5
+        d.put(p)
+        d.put(rise(all[i].1, d.x + 100.0, d.y + 9.0, 18.0, BOLD, d.w - 100.0, at))
+        d.y += 42.0
+    }
+}
+
+// The year's.
+
+priv fn year_intro(mut d: Desk, looks: Looks, year: str) needs { bitchord.ink.Ink } {
+    d.kinetic([("Your $year in BitChord", true)], 30.0, 120)
+    let middle = (d.y + 12.0 + FOOT - 44.0) / 2.0
+    // Three rows of covers, askew, that drift past each other behind the year.
+    let n = looks.wall.len()
+    if n > 0 {
+        let a: f32 = -9.0 * 0.017453293
+        let (ux, uy) = (std.f32.cos(a), std.f32.sin(a))
+        let across: u64 = 7
+        let wrap = across.to_f32() * 106.0
+        for row in 0..3u64 { for i in 0..across {
+            let down = (row.to_f32() - 1.0) * 106.0
+            d.put(Piece {
+                shape: .Cover { art: looks.wall[(i * 3 + row) % n], radius: 10.0, lifted: false }, w: 96.0, h: 96.0
+                x: CARD_W / 2.0 - ux * wrap / 2.0 - uy * down - 48.0, y: middle - uy * wrap / 2.0 + ux * down - 48.0, tilt: -9.0
+                along: i.to_f32() * 106.0, wrap, drift: if row % 2 == 0 { -16.0 } else { 16.0 }, alpha: if row == 1 { 0.42 } else { 0.32 }
+                at: 60 + row.to_i64() * 120, span: 1100
+            })
+        } }
+    }
+    d.put(Piece { shape: .Burst, x: 22.0, y: middle - 180.0, w: 361.0, h: 361.0, at: 1200 })
+    let x = (CARD_W - wide(year, 112.0, HEAVY)) / 2.0
+    for i in 0..year.len() {
+        let digit = year[i..i + 1].clone()
+        let p = rise(digit, x, middle - 112.0 * LINE / 2.0, 112.0, HEAVY, 200.0, 380 + i.to_i64() * 190)
+        dropped(mut p, 3.2)
+        x += p.w
+        d.put(p)
+    }
+    let p = rise("Let's look back at what you played.", d.x, FOOT - 32.0, 19.0, MEDIUM, d.w, 1500)
+    p.alpha = 0.8
+    d.put(p)
+}
+priv fn dropped(mut p: Piece, from: f32) { p.slam = true; p.from = from; p.dy = 0.0; p.span = 480 }
+priv fn year_minutes(mut d: Desk, sum: bitchord.replay.Summary) needs { bitchord.ink.Ink } {
+    let minutes = sum.ms / 60000
+    d.kinetic([("This year you listened for", true)], 30.0, 120)
+    let said = bitchord.replay.grouped(minutes)
+    let px: f32 = 104.0
+    while px > 40.0 && wide(said, px, HEAVY) > d.w { px -= 4.0 }
+    let y: f32 = 320.0 - px * LINE / 2.0
+    d.put(Piece { shape: .Rings, x: 22.0, y: 160.0, w: 361.0, h: 361.0, rgb: d.scene.accent, at: 1600 })
+    d.put(Piece { shape: .Burst, x: 22.0, y: 160.0, w: 361.0, h: 361.0, at: 3500 })
+    d.put(Piece { shape: .Count { to: minutes, px, ms: 1900 }, x: d.x, y, w: wide(said, px, HEAVY), h: px * LINE, at: 1600, span: 320, from: 0.6 })
+    let word = rise(if minutes == 1 { "minute" } else { "minutes" }, d.x, y + px * 1.02, 40.0, HEAVY, d.w, 1850)
+    word.rgb = d.scene.accent
+    d.put(word)
+    let tenths = minutes * 10 / 1440
+    d.y = FOOT - 62.0
+    let much = if tenths >= 10 { "${tenths / 10}.${tenths % 10} days" } else { bitchord.replay.count(minutes / 60, "hour", "hours") }
+    d.kinetic([("That's", false), (much, true), ("of music.", false)], 26.0, 3950)
+}
+priv fn year_day(mut d: Desk, sum: bitchord.replay.Summary, looks: Looks, year: str) needs { bitchord.ink.Ink } {
+    let .Some((busiest, ms)) = sum.busiest() else { return }
+    let accent = d.scene.accent
+    d.kinetic([("Your biggest day was", true)], 30.0, 120)
+    d.y += 10.0
+    let day = bitchord.replay.day(busiest)
+    let px: f32 = 58.0
+    while px > 30.0 && wide(day, px, HEAVY) > d.w { px -= 2.0 }
+    let p = rise(day, d.x, d.y, px, HEAVY, d.w, 1600)
+    p.rgb = accent
+    dropped(mut p, 2.2)
+    d.put(p)
+    // A row for each month, a dot for each day, the brighter the more was played.
+    let y = d.y + px * LINE + 18.0
+    let high = (FOOT - 96.0 - y) / 12.0
+    let cell: f32 = 345.0 / 31.0
+    let most: i64 = 1
+    for (_, x) in sum.days.entries() { most = std.num.max(most, x) }
+    for m in 0..12u64 {
+        let at = 200 + m.to_i64() * 70
+        let name = rise(bitchord.replay.MONTHS[m][0..1].clone(), d.x, y + m.to_f32() * high + high / 2.0 - 6.0, 10.0, BOLD, 16.0, at)
+        name.alpha = 0.6
+        d.put(name)
+        let dots: Vec<Dash> = []
+        let days: u64 = match m { 1 => if leap(year) { 29 } else { 28 }, 3 | 5 | 8 | 10 => 30, _ => 31 }
+        for n in 0..days {
+            let date = "$year-${two(m + 1)}-${two(n + 1)}"
+            let ms = sum.days.lookup(date) ?? 0
+            let x = n.to_f32() * cell + cell / 2.0
+            let best = date == busiest
+            dots.push(Dash { x1: x - 0.6, y1: high / 2.0, x2: x + 0.6, y2: high / 2.0, width: cell * if best { 0.98 } else { 0.78 }, rgb: if ms > 0 && !best { accent } else { 0xFFFFFF }, alpha: if best { 1.0 } else if ms > 0 { 0.25 + 0.75 * ms.to_f32() / most.to_f32() } else { 0.10 } })
+        }
+        d.put(Piece { shape: .Dashes { all: dots }, x: d.x + 16.0, y: y + m.to_f32() * high, w: 345.0, h: high, at, span: 420 })
+    }
+    d.put(rise("${bitchord.replay.grouped(ms / 60000)} minutes of music in one day", d.x, FOOT - 82.0, 19.0, SEMIBOLD, d.w, 2100))
+    if sum.months.len() > 0 && sum.songs.len() > 0 {
+        // The month's own best stands for the day: the days of each song aren't kept past a month.
+        for i in 0..sum.months.len() { if sum.months[i].0 == busiest[0..7] {
+            let _ = d.cover(nth(looks.months, i), d.x, FOOT - 48.0, 44.0, 5.0, 2450)
+            d.put(rise("${bitchord.replay.month(busiest)}'s song: ${sum.months[i].1.title}", d.x + 56.0, FOOT - 37.0, 17.0, MEDIUM, d.w - 56.0, 2450))
+        } }
+    }
+}
+priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+priv fn leap(year: str) -> bool { let y = std.num.parse_u64(year) ?? 1; y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) }
+priv fn year_clock(mut d: Desk, sum: bitchord.replay.Summary) needs { bitchord.ink.Ink } {
+    let (.Some(peak), .Some(kind)) = (sum.peak(), bitchord.replay.kind_of(sum.hours)) else { return }
+    let accent = d.scene.accent
+    d.kinetic([("You came alive around", true)], 30.0, 120)
+    let (cx, cy): (f32, f32) = (CARD_W / 2.0, d.y + 178.0)
+    let most: i64 = 1
+    for h in sum.hours { most = std.num.max(most, h) }
+    let outer: f32 = 152.0
+    let inner = outer * 0.42
+    for h in 0..24u64 {
+        let a = h.to_f32() / 24.0 * 6.2831853 - 1.5707963
+        let long = (outer - inner) * (0.12 + 0.88 * sum.hours[h].to_f32() / most.to_f32())
+        let bar = Dash { x1: 170.0 + std.f32.cos(a) * inner, y1: 170.0 + std.f32.sin(a) * inner, x2: 170.0 + std.f32.cos(a) * (inner + long), y2: 170.0 + std.f32.sin(a) * (inner + long), width: if h == peak { 9.0 } else { 5.0 }, alpha: 0.55 }
+        d.put(Piece { shape: .Dashes { all: [bar] }, x: cx - 170.0, y: cy - 170.0, w: 340.0, h: 340.0, at: 150 + h.to_i64() * 45, span: 520, grows: true })
+        if h == peak { bar.rgb = accent; bar.alpha = 1.0; d.put(Piece { shape: .Dashes { all: [bar] }, x: cx - 170.0, y: cy - 170.0, w: 340.0, h: 340.0, at: 1600, span: 300 }) }
+    }
+    let said = bitchord.replay.hour(peak)
+    let px: f32 = if said.len() > 6 { 26.0 } else { 34.0 }
+    let p = rise(said, cx - wide(said, px, HEAVY) / 2.0, cy - px * LINE / 2.0, px, HEAVY, 200.0, 1600)
+    dropped(mut p, 2.0)
+    d.put(p)
+    let big: f32 = 50.0
+    while big > 28.0 && wide(kind.name(), big, HEAVY) > d.w { big -= 2.0 }
+    d.y = FOOT - 60.0 - big * LINE
+    let title = rise(kind.name(), d.x, d.y, big, HEAVY, d.w, 2250)
+    title.rgb = accent
+    title.from = 0.5
+    title.dy = 0.0
+    d.put(title)
+    d.y = FOOT - 52.0
+    d.lines(kind.line(), 19.0, SEMIBOLD, 2, 2600)
+}
+priv fn year_genres(mut d: Desk, sum: bitchord.replay.Summary) needs { bitchord.ink.Ink } {
+    d.kinetic([("Your sound this year", true)], 30.0, 120)
+    let n = std.num.min(sum.genres.len(), 5)
+    d.y += 44.0
+    for i in 0..n {
+        let name = bitchord.replay.titled(sum.genres[i].title)
+        let px: f32 = if i == 0 { 70.0 } else { 60.0 }
+        let number = px * 0.42
+        let x = d.x + wide("${i + 1}", number, HEAVY) + 8.0
+        let room = d.x + d.w - x
+        let least = px * 0.45
+        while px > least && wide(name, px, HEAVY) > room { px -= 1.0 }
+        let at = 1600 + i.to_i64() * 240
+        let from: f32 = if i % 2 == 0 { -300.0 } else { 300.0 }
+        let one = rise("${i + 1}", d.x, d.y + (px - number) * STAND, number, HEAVY, 60.0, at)
+        let word = rise(name, x, d.y, px, HEAVY, room, at)
+        one.rgb = d.scene.accent
+        if i == 0 { word.rgb = d.scene.accent; word.breathes = 2300 }
+        for p in [one, word] { let q = p.clone(); q.dy = 0.0; q.dx = from; q.span = 620; q.turn = if i % 2 == 0 { -8.0 } else { 8.0 }; d.put(q) }
+        d.y += px * 1.06
+    }
+}
+/// How many lines a title takes, set at the foot, and how large.
+priv fn foot_title(mut d: Desk, text: str, px: f32, under: f32, at: i64) needs { bitchord.ink.Ink } {
+    let try_it = Desk { x: d.x, w: d.w }
+    try_it.lines(text, px, HEAVY, 2, at)
+    d.y = FOOT - under - try_it.y
+    d.lines(text, px, HEAVY, 2, at)
+}
+priv fn year_artist(mut d: Desk, sum: bitchord.replay.Summary, looks: Looks) needs { bitchord.ink.Ink } {
+    let accent = d.scene.accent
+    let cy: f32 = 330.0
+    d.kinetic([("Your top artist this year was…", true)], 30.0, 120)
+    // Those behind flash past, the nearest last.
+    let runners = std.num.min(sum.artists.len(), 5) - 1
+    if runners > 0 {
+        let step = std.num.min(1900 / runners.to_i64(), 420)
+        for i in 0..runners {
+            let rank = runners - i
+            let said = fit("#${rank + 1}  ${sum.artists[rank].title}", 34.0, HEAVY, d.w)
+            let p = rise(said, (CARD_W - wide(said, 34.0, HEAVY)) / 2.0, cy - 20.0, 34.0, HEAVY, d.w + 2.0, 1500 + i.to_i64() * step)
+            p.span = step / 2
+            p.dy = 0.0
+            p.from = 0.7
+            p.alpha = 0.9
+            p.gone = p.at + step
+            d.put(p)
+        }
+    }
+    d.put(Piece { shape: .Rings, x: 52.0, y: cy - 150.0, w: 300.0, h: 300.0, rgb: accent, at: 3400 })
+    d.put(Piece { shape: .Burst, x: 32.0, y: cy - 170.0, w: 340.0, h: 340.0, at: 3780 })
+    let i = d.cover(nth(looks.artists, 0), (CARD_W - 210.0) / 2.0, cy - 105.0, 210.0, 105.0, 3400)
+    dropped(mut d.scene.pieces[i], 2.4)
+    d.scene.pieces[i].breathes = 4300
+    foot_title(mut d, sum.artists[0].title, 46.0, 34.0, 3820)
+    d.put(rise("${bitchord.replay.grouped(sum.artists[0].ms / 60000)} minutes together  ·  ${bitchord.replay.count(sum.artists[0].plays, "play", "plays")}", d.x, FOOT - 26.0, 18.0, SEMIBOLD, d.w, 4300))
+}
+priv fn year_song(mut d: Desk, sum: bitchord.replay.Summary, looks: Looks) needs { bitchord.ink.Ink } {
+    let accent = d.scene.accent
+    let cy: f32 = 318.0
+    d.kinetic([("And your song of the year…", true)], 30.0, 120)
+    d.put(Piece { shape: .Box { radius: 10.0 }, x: (CARD_W - 230.0) / 2.0, y: cy - 115.0, w: 230.0, h: 230.0, alpha: 0.14, at: 200, from: 0.8, gone: 3040 })
+    let mark = rise("?", (CARD_W - wide("?", 110.0, HEAVY)) / 2.0, cy - 110.0 * LINE / 2.0, 110.0, HEAVY, 200.0, 200)
+    mark.alpha = 0.75
+    mark.gone = 3040
+    d.put(mark)
+    d.put(Piece { shape: .Rings, x: 42.0, y: cy - 160.0, w: 320.0, h: 320.0, rgb: accent, at: 3000 })
+    d.put(Piece { shape: .Burst, x: 22.0, y: cy - 180.0, w: 360.0, h: 360.0, at: 3300 })
+    let i = d.cover(nth(looks.songs, 0), (CARD_W - 236.0) / 2.0, cy - 118.0, 236.0, 10.0, 3000)
+    dropped(mut d.scene.pieces[i], 1.8)
+    d.scene.pieces[i].breathes = 3900
+    let from = d.scene.pieces.len()
+    foot_title(mut d, sum.songs[0].title, 42.0, 66.0, 3250)
+    for n in from..d.scene.pieces.len() { if d.scene.pieces[n].shape is .Words { text, px, face, .. } { d.scene.pieces[n].shape = .Words { text: text.clone(), px, face, typed: true }; d.scene.pieces[n].dy = 0.0 } }
+    let who = rise(sum.songs[0].under, d.x, FOOT - 58.0, 21.0, SEMIBOLD, d.w, 3600)
+    who.rgb = accent
+    d.put(who)
+    d.put(rise("Played ${bitchord.replay.count(sum.songs[0].plays, "time", "times")}", d.x, FOOT - 26.0, 19.0, SEMIBOLD, d.w, 3900))
+}
+priv fn ranks(mut d: Desk, title: str, all: Vec<bitchord.replay.Rank>, arts: Vec<u64>, round: bool) needs { bitchord.ink.Ink } {
+    d.kinetic([(title.clone(), true)], 30.0, 120)
+    let n = std.num.min(all.len(), 5)
+    let high = 110.0 + 76.0 * (n - 1).to_f32()
+    d.y += std.f32.max((FOOT - d.y - high) * 0.29, 0.0)
+    for i in 0..n {
+        let first = i == 0
+        let side: f32 = if first { 96.0 } else { 62.0 }
+        let row = side + 14.0
+        let at = 900 + i.to_i64() * 170
+        let px: f32 = if first { 46.0 } else { 32.0 }
+        let number = rise("${i + 1}", d.x, d.y + (row - px * LINE) / 2.0, px, HEAVY, 44.0, at)
+        number.rgb = if first { d.scene.accent } else { 0xFFFFFF }
+        number.alpha = if first { 1.0 } else { 0.85 }
+        let x = d.x + 44.0 + side + 14.0
+        let room = d.x + d.w - x
+        let name: f32 = if first { 24.0 } else { 19.0 }
+        let two_lines = !all[i].under.is_empty()
+        let name_y = d.y + (row - name * LINE - if two_lines { 18.0 } else { 0.0 }) / 2.0
+        let from = d.scene.pieces.len()
+        d.put(number)
+        let _ = d.cover(nth(arts, i), d.x + 44.0, d.y + 7.0, side, if round { side / 2.0 } else { 6.0 }, at)
+        d.put(rise(all[i].title, x, name_y, name, HEAVY, room, at))
+        if two_lines { let under = rise(all[i].under, x, name_y + name * LINE + 1.0, 14.0, MEDIUM, room, at); under.alpha = 0.7; d.put(under) }
+        for p in from..d.scene.pieces.len() { d.scene.pieces[p].dy = 0.0; d.scene.pieces[p].dx = 140.0; d.scene.pieces[p].turn = 3.0; d.scene.pieces[p].span = 600 }
+        if first { d.scene.pieces[from + 1].breathes = 1600 }
+        d.y += row
+    }
+}
+priv fn year_months(mut d: Desk, sum: bitchord.replay.Summary, looks: Looks) needs { bitchord.ink.Ink } {
+    d.kinetic([("Your year, month by month", true)], 30.0, 120)
+    let n = std.num.min(sum.months.len(), 12)
+    let y: f32 = 270.0
+    let pan = std.f32.max(n.to_f32() * 170.0 - 14.0 - d.w, 0.0)
+    for i in 0..n {
+        let x = d.x + i.to_f32() * 170.0
+        let at = 500 + i.to_i64() * 90
+        let from = d.scene.pieces.len()
+        let name = bitchord.replay.month("${sum.months[i].0}-01")
+        let m = rise(name[0..std.num.min(name.len(), 3)].upper(), x, y, 28.0, HEAVY, 156.0, at)
+        m.rgb = d.scene.accent
+        d.put(m)
+        let c = d.cover(nth(looks.months, i), x, y + 40.0, 156.0, 8.0, at)
+        d.scene.pieces[c].tilt = if i % 2 == 0 { -2.0 } else { 2.0 }
+        d.put(rise(sum.months[i].1.title, x, y + 206.0, 15.0, BOLD, 156.0, at))
+        for p in from..d.scene.pieces.len() { d.scene.pieces[p].pan = pan; d.scene.pieces[p].dy = 60.0; d.scene.pieces[p].turn = if i % 2 == 0 { -6.0 } else { 6.0 } }
+    }
+}
+priv fn year_found(mut d: Desk, sum: bitchord.replay.Summary) needs { bitchord.ink.Ink } {
+    d.kinetic([("This year you explored", true)], 30.0, 120)
+    d.y += 90.0
+    let i: i64 = 0
+    for (n, one, more) in [(sum.all_songs, "song", "songs"), (sum.all_artists, "artist", "artists"), (sum.all_albums, "album", "albums")] {
+        if n == 0 { continue }
+        let at = 1600 + i * 550
+        let said = bitchord.replay.grouped(n.to_i64())
+        let w = wide(said, 80.0, HEAVY)
+        let rgb = if i == 0 { d.scene.accent } else { 0xFFFFFF }
+        d.put(Piece { shape: .Count { to: n.to_i64(), px: 80.0, ms: 1300 }, x: d.x, y: d.y, w, h: 80.0 * LINE, rgb, at, dx: -160.0 })
+        let word = rise(if n == 1 { one } else { more }, d.x + w + 10.0, d.y + (80.0 - 28.0) * STAND, 28.0, HEAVY, 200.0, at)
+        word.dy = 0.0
+        word.dx = -160.0
+        d.put(word)
+        d.y += 96.0
+        i += 1
+    }
+}
+priv fn year_recap(mut d: Desk, sum: bitchord.replay.Summary, looks: Looks, year: str) needs { bitchord.ink.Ink } {
+    let faces = sum.artists.len() > 0
+    let i = d.cover(if faces { nth(looks.artists, 0) } else { nth(looks.songs, 0) }, d.x, d.y, 112.0, if faces { 56.0 } else { 8.0 }, 200)
+    dropped(mut d.scene.pieces[i], 1.8)
+    d.put(rise("Your $year", d.x + 128.0, d.y + 30.0, 44.0, HEAVY, d.w - 128.0, 450))
+    d.y += 138.0
+    let half = (d.w - 14.0) / 2.0
+    for (n, title, all, start) in [(0u64, "Top artists", sum.artists.clone(), 700i64), (1, "Top songs", sum.songs.clone(), 950)] {
+        let x = d.x + n.to_f32() * (half + 14.0)
+        let head = rise(title, x, d.y, 14.0, BOLD, half, start)
+        head.alpha = 0.7
+        d.put(head)
+        for k in 0..std.num.min(all.len(), 5) {
+            let y = d.y + 24.0 + k.to_f32() * 27.0
+            let at = start + 120 + k.to_i64() * 110
+            let rank = rise("${k + 1}", x, y, 17.0, HEAVY, 20.0, at)
+            rank.rgb = d.scene.accent
+            d.put(rank)
+            d.put(rise(all[k].title, x + 20.0, y, 17.0, BOLD, half - 20.0, at))
+        }
+    }
+    foot_stat(mut d, d.x, half, "Minutes listened", bitchord.replay.grouped(sum.ms / 60000), 1900)
+    if sum.genres.len() > 0 { foot_stat(mut d, d.x + half + 14.0, half, "Top genre", bitchord.replay.titled(sum.genres[0].title), 2100) }
+}
+priv fn foot_stat(mut d: Desk, x: f32, w: f32, name: str, value: str, at: i64) needs { bitchord.ink.Ink } {
+    let p = rise(name, x, FOOT - 58.0, 14.0, BOLD, w, at)
+    p.alpha = 0.7
+    d.put(p)
+    d.put(rise(value, x, FOOT - 38.0, 30.0, HEAVY, w, at))
+}
+
+/// The whole Replay on one picture: `renderReplayPoster`.
+fn poster(sum: bitchord.replay.Summary, looks: Looks, holder: str) -> Scene needs { bitchord.ink.Ink } {
+    let d = Desk { x: 27.0, w: 351.0 }
+    let small = rise(holder.upper(), d.x, 58.0, 9.0, SEMIBOLD, d.w, 0)
+    small.alpha = 0.55
+    d.put(small)
+    d.put(rise(bitchord.replay.grouped(sum.ms / 60000), d.x, 102.0, 55.0, HEAVY, d.w, 0))
+    for (text, y, px, alpha) in [("MINUTES LISTENED", 166.0f32, 11.0f32, 0.7f32), ("${bitchord.replay.count(sum.plays, "play", "plays")} · ${bitchord.replay.count(sum.all_songs.to_i64(), "song", "songs")} · ${bitchord.replay.count(sum.all_artists.to_i64(), "artist", "artists")}", 186.0, 11.5, 0.6)] {
+        let p = rise(text, d.x, y, px, SEMIBOLD, d.w, 0)
+        p.alpha = alpha
+        d.put(p)
+    }
+    let half = (d.w - 14.0) / 2.0
+    for (n, title, all) in [(0u64, "TOP SONGS", sum.songs.clone()), (1, "TOP ARTISTS", sum.artists.clone())] {
+        let x = d.x + n.to_f32() * (half + 14.0)
+        poster_head(mut d, title, x, 232.0)
+        for i in 0..std.num.min(all.len(), 5) {
+            let y = 256.0 + i.to_f32() * 43.5
+            let rank = rise("${i + 1}", x, y + 8.0, 12.5, HEAVY, 16.0, 0)
+            if i == 0 { rank.rgb = PINK } else { rank.alpha = 0.45 }
+            d.put(rank)
+            let _ = d.cover(nth(if n == 0 { looks.songs } else { looks.artists }, i), x + 16.0, y, 31.5, if n == 1 { 16.0 } else { 3.0 }, 0)
+            d.put(rise(all[i].title, x + 55.0, y + 1.0, 11.5, SEMIBOLD, half - 55.0, 0))
+            let under = rise(if all[i].under.is_empty() { bitchord.replay.heard(all[i].ms) } else { "${all[i].under} · ${bitchord.replay.heard(all[i].ms)}" }, x + 55.0, y + 16.0, 9.5, REGULAR, half - 55.0, 0)
+            under.alpha = 0.6
+            d.put(under)
+        }
+    }
+    let y: f32 = 494.0
+    if sum.albums.len() > 0 {
+        poster_head(mut d, "TOP ALBUMS", d.x, y)
+        for i in 0..std.num.min(sum.albums.len(), 3) {
+            let x = d.x + i.to_f32() * (75.0 + (d.w - 225.0) / 2.0)
+            let _ = d.cover(nth(looks.albums, i), x, y + 20.0, 75.0, 7.0, 0)
+            d.put(rise(sum.albums[i].title, x, y + 100.0, 9.5, SEMIBOLD, 75.0, 0))
+            let under = rise(if sum.albums[i].under.is_empty() { bitchord.replay.heard(sum.albums[i].ms) } else { sum.albums[i].under.clone() }, x, y + 113.0, 8.5, REGULAR, 75.0, 0)
+            under.alpha = 0.55
+            d.put(under)
+        }
+        y += 142.0
+    }
+    if sum.genres.len() > 0 {
+        poster_head(mut d, "TOP GENRES", d.x, y)
+        let x = d.x
+        for i in 0..std.num.min(sum.genres.len(), 4) {
+            let name = bitchord.replay.titled(sum.genres[i].title)
+            let w = wide(name, 12.0, SEMIBOLD) + 17.0
+            if x + w > d.x + d.w { break }
+            d.put(Piece { shape: .Box { radius: 11.5 }, x, y: y + 20.0, w, h: 23.0, alpha: 0.15 })
+            d.put(rise(name, x + 8.5, y + 24.0, 12.0, SEMIBOLD, w, 0))
+            x += w + 5.0
+        }
+    }
+    let foot = rise("COUNTED ON THIS DEVICE WITH BITCHORD", d.x, CARD_H - 34.0, 9.0, SEMIBOLD, d.w, 0)
+    foot.alpha = 0.45
+    d.put(foot)
+    std.mem.replace(mut d.scene, Scene {})
+}
+priv fn poster_head(mut d: Desk, text: str, x: f32, y: f32) needs { bitchord.ink.Ink } { let p = rise(text, x, y, 10.5, SEMIBOLD, 170.0, 0); p.alpha = 0.7; d.put(p) }
+/// What stands over a shared picture: which Replay it is, and whose app.
+fn header(label: str) -> Vec<Piece> needs { bitchord.ink.Ink } {
+    let said = if label.len() == 4 { "Replay ${label[2..4]}" } else { "Replay · $label" }
+    let w = wide("BitChord", 17.0, HEAVY)
+    let left = rise(said, 27.0, 33.0, 17.0, HEAVY, 220.0, 0)
+    let right = rise("BitChord", CARD_W - 27.0 - w, 33.0, 17.0, HEAVY, w + 2.0, 0)
+    right.alpha = 0.9
+    [left, right]
+}

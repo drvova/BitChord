@@ -10,6 +10,7 @@ pub enum Panel { Cover, Lyrics, Queue }
 
 @derive(Eq, Show)
 pub enum Msg {
+    Story { to: Tell }
     /// The first message: puts the settings back and reads the music folder.
     Open
     Tick
@@ -234,6 +235,7 @@ pub struct State {
     drive: Drive = Drive {}
     addons: Addons = Addons {}
     totals: Totals = Totals {}
+    story: Story = Story {}
     fitting: WatchInstall = WatchInstall {}
     away: Away = Away {}
     /// The way out, "" for a straight one.
@@ -419,7 +421,8 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             tend_fresh(mut s, bitchord.net.Line.date())
             if s.together != s.room.on() { set_pace(mut s) }
         }
-        .Show { tab } => { show(mut s, tab); s.drive.look = s.drive.on() }
+        .Show { tab } => { show(mut s, tab); look_at_season(mut s); s.drive.look = s.drive.on() }
+        .Story { to } => narrate(mut s, move to)
         .History { days } => open_history(mut s, days)
         .Tongue { to } => { s.tongue = move to; close_menu(mut s); keep(s) }
         .Covers { mobile } => { switch_covers(mut s, mobile); keep(s) }
@@ -572,7 +575,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         .SleepAfter => { close_menu(mut s); set_sleep(mut s, .End); s.say("Music stops after this song") }
         .SleepOff => { close_menu(mut s); set_sleep(mut s, .Off); s.say("Sleep timer is off") }
         .Pick { part } => { let song = if s.menu.on { s.menu.song } else { Option<u64>.None }; s.menu = Menu { on: true, part, song, from: s.menu.from, text: if part == .Proxy { s.proxy.clone() } else { "" } } }
-        .Paint => { s.painting = false; tend_glide(mut s, bitchord.net.Line.now()) }
+        .Paint => { s.painting = false; tend_glide(mut s, bitchord.net.Line.now()); pass_story(mut s, bitchord.net.Line.now()) }
         .Search { text } => {
             if text == s.query { return false }
             s.query = move text
@@ -627,7 +630,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if index < all.len() { s.bands = all[index].bands; s.eq_on = true; equalise(s); keep(s) }
         }
         .Bypass => { s.eq_on = !s.eq_on; equalise(s); keep(s) }
-        .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); read_drive(mut s); read_addons(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); read_saves(mut s); let tab = s.tab; show(mut s, tab) }
+        .Open => { s.film.here = bitchord.audio.Player.film_can(); s.restore(read(s.settings)); s.remember(); read_lists(mut s); read_room(mut s); read_loud(mut s); read_history(mut s); look_at_season(mut s); read_fm(mut s); read_proxy(mut s); read_server(mut s); read_drive(mut s); read_addons(mut s); equalise(s); shape(s); set_pace(mut s); set_exact(mut s); rescan(mut s); read_saves(mut s); let tab = s.tab; show(mut s, tab) }
         .Rescan => rescan(mut s)
     }
     wake(mut s)
@@ -641,14 +644,15 @@ priv fn wake(mut s: State) -> bool {
 }
 
 /// Loads the next few pictures into the window `host`. True asks for a `Paint` in `nap` milliseconds.
-pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net, bitchord.audio.Player } {
+pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs, bitchord.net.Net, bitchord.audio.Player, bitchord.ink.Ink } {
     let poster = tend_poster(mut s)
     let covers = s.gallery.tend(s.songs, s.song(), s.poster.bytes, s.bright(), host) || poster
     let art = tend_art(mut s, host) || tend_sleeve(mut s, host)
     let film = roll_film(mut s, host)
     let glide = s.gliding()
-    if covers || art || glide { s.film.nap = 1 }
-    let more = (covers || art || film || glide) && !s.painting
+    let story = tend_story(mut s, host)
+    if covers || art || glide { s.film.nap = 1 } else if story > 0 && (!film || story < s.film.nap) { s.film.nap = story }
+    let more = (covers || art || film || glide || story > 0) && !s.painting
     if more { s.painting = true }
     more
 }

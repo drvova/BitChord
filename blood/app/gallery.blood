@@ -8,10 +8,11 @@ pub const REGULAR: u8 = 16
 pub const MEDIUM: u8 = 17
 pub const SEMIBOLD: u8 = 18
 pub const BOLD: u8 = 19
+pub const HEAVY: u8 = 20
 /// A face's slot, the file it is in, and the system weight that stands in for it.
-pub const FACES: [(u8, str, u8); 4] = [
+pub const FACES: [(u8, str, u8); 5] = [
     (REGULAR, "sf_pro_display_regular.otf", 0), (MEDIUM, "sf_pro_display_medium.otf", 1)
-    (SEMIBOLD, "sf_pro_display_semibold.otf", 2), (BOLD, "sf_pro_display_bold.otf", 3)
+    (SEMIBOLD, "sf_pro_display_semibold.otf", 2), (BOLD, "sf_pro_display_bold.otf", 3), (HEAVY, "sf_pro_display_heavy.otf", 3)
 ]
 
 /// The window holds 256 pictures. This leaves room for the icons, the player, the bars and `MAX_ART`.

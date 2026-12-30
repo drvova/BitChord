@@ -11,6 +11,7 @@
     (void)options;
     // iOS has no file of trusted certificates to read, so the app brings one: see ios/build.sh.
     setenv("BITCHORD_ROOTS", [NSBundle.mainBundle pathForResource:@"cert" ofType:@"pem"].fileSystemRepresentation ?: "", 1);
+    setenv("BITCHORD_FONTS", [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"fonts"].fileSystemRepresentation ?: "", 1);
     // The app keeps its own settings file and never asks the host for a snapshot.
     NSURL *unused = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:@"snapshot"];
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
@@ -28,6 +29,30 @@ bool bitchord_open_url(const char *url) {
     NSURL *link = [NSURL URLWithString:@(url)];
     if (!link) return false;
     [UIApplication.sharedApplication openURL:link options:@{} completionHandler:nil];
+    return true;
+}
+
+// Keeps a picture or a film among the photos, or shows iOS's own sheet to pass it on with.
+bool bitchord_hand(const char *path, bool keep) {
+    NSString *file = @(path);
+    if (!file || ![NSFileManager.defaultManager isReadableFileAtPath:file]) return false;
+    if (keep) {
+        if ([file.pathExtension isEqualToString:@"mp4"]) {
+            if (!UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(file)) return false;
+            UISaveVideoAtPathToSavedPhotosAlbum(file, nil, nil, nil);
+            return true;
+        }
+        UIImage *picture = [UIImage imageWithContentsOfFile:file];
+        if (picture) UIImageWriteToSavedPhotosAlbum(picture, nil, nil, nil);
+        return picture != nil;
+    }
+    UIViewController *over = ((AppDelegate *)UIApplication.sharedApplication.delegate).window.rootViewController;
+    if (!over) return false;
+    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[ [NSURL fileURLWithPath:file] ] applicationActivities:nil];
+    // An iPad shows it in a bubble that has to come from somewhere.
+    sheet.popoverPresentationController.sourceView = over.view;
+    sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(over.view.bounds), CGRectGetMaxY(over.view.bounds) - 80, 1, 1);
+    dispatch_async(dispatch_get_main_queue(), ^{ [over presentViewController:sheet animated:YES completion:nil]; });
     return true;
 }
 

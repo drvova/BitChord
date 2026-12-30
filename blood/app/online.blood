@@ -231,6 +231,8 @@ pub fn State.page(s: State) -> view Page from { s } {
 /// The pictures the page needs, nearest the top first.
 priv fn wanted(s: State) -> Vec<str> {
     let out: Vec<str> = []
+    // It has pictures of its own.
+    if s.replaying() || s.story.told() { return out }
     if s.open {
         // The queue's next few.
         for at in s.queue.at..std.num.min(s.queue.order.len(), s.queue.at + 16) {

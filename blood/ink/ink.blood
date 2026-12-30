@@ -1,0 +1,22 @@
+/// Letters in a picture: the same typefaces as on screen, for what leaves the app as an image.
+namespace bitchord.ink
+
+/// `face` is 0 to 4: regular, medium, semibold, bold and heavy. Sizes and places are in pixels.
+pub extern service Ink {
+    /// Where the typefaces are. Without it the ones `BITCHORD_FONTS` names, or those in the app's package on Android.
+    fn folder(path: [u8]) = "bc_ink_folder"
+    /// How wide a line is, with `track` ems between its letters.
+    fn width(text: [u8], px: f32, face: u32, track: f32) -> f32 = "bc_ink_width"
+    /// Draws a line into `w` by `h` pixels of four bytes, whose left end is at `x` and which stands on `y`. `rgb` is 0xRRGGBB. False without a typeface.
+    fn draw(mut rgba: [u8], w: u32, h: u32, text: [u8], x: f32, y: f32, px: f32, face: u32, track: f32, rgb: u32, alpha: f32) -> bool = "bc_ink_draw"
+    /// A box around `cx` and `cy`, turned by `turn` degrees, in one colour or, unless `src` is empty, filled with that square of `side` pixels each way.
+    fn box(mut rgba: [u8], w: u32, h: u32, cx: f32, cy: f32, bw: f32, bh: f32, radius: f32, turn: f32, rgb: u32, alpha: f32, src: [u8], side: u32) = "bc_ink_box"
+    /// The soft shadow of such a box.
+    fn shadow(mut rgba: [u8], w: u32, h: u32, cx: f32, cy: f32, bw: f32, bh: f32, radius: f32, blur: f32, alpha: f32) = "bc_ink_shadow"
+    /// A line with round ends.
+    fn stroke(mut rgba: [u8], w: u32, h: u32, x1: f32, y1: f32, x2: f32, y2: f32, width: f32, rgb: u32, alpha: f32) = "bc_ink_stroke"
+    /// Part of a ring, clockwise from `from` for `sweep` degrees, where 0 is to the right.
+    fn arc(mut rgba: [u8], w: u32, h: u32, cx: f32, cy: f32, radius: f32, width: f32, from: f32, sweep: f32, rgb: u32, alpha: f32) = "bc_ink_arc"
+    /// Fills the picture with a small one of `side` pixels each way, smoothly.
+    fn field(mut rgba: [u8], w: u32, h: u32, src: [u8], side: u32) = "bc_ink_field"
+}

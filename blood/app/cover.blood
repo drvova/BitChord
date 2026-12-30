@@ -178,17 +178,12 @@ pub fn square(bytes: [u8], side: u32) -> Option<image.Image> {
     .Some(move out)
 }
 
-/// A cover for a song without one: a soft diagonal between two shades of a colour of its own.
+/// A cover for a song without one: one of twelve records of coloured vinyl, `side` pixels across.
 pub fn stand_in(seed: u64, side: u32) -> image.Image {
-    let hue = (seed % 12).to_f32() / 12.0
-    let pixels: Vec<u8> = Vec.with_capacity(side.to_u64() * side.to_u64() * 4)
-    for y in 0..side { for x in 0..side {
-        let t = (x + y).to_f32() / (side * 2).to_f32()
-        let c = from_hsl(hue + t * 0.09, 0.42, 0.46 - t * 0.30)
-        for v in c { pixels.push(v) }
-        pixels.push(255)
-    } }
-    image.Image { w: side, h: side, pixels: move pixels }
+    try {
+        let raw = std.enc.base64_decode_vec(std.bytes.of_str(RECORDS[seed % 12]), .Standard)?
+        image.resize(image.decode(raw, image.Caps.default())?, side, side)?
+    } catch { _ => image.Image { w: side, h: side, pixels: Vec.filled(side.to_u64() * side.to_u64() * 4, 255) } }
 }
 
 priv fn byte(x: f32) -> u8 { std.f32.round(std.f32.clamp(x, 0.0, 255.0)).to_u8() }
@@ -313,6 +308,8 @@ pub fn below_cover(m: Vec<f32>) -> image.Image {
     } }
     image.Image { w: MESH.to_u32(), h: 96, pixels: move out }
 }
+/// White reads on any cover through it.
+priv const FOOT: f32 = 0.68
 /// What lies over a cover in the left half: the mesh's own left half, coming in towards the middle.
 pub fn beside_cover(m: Vec<f32>) -> image.Image {
     let out: Vec<u8> = []
@@ -320,8 +317,10 @@ pub fn beside_cover(m: Vec<f32>) -> image.Image {
         // Evened out along the row, so the fade is finer than the mesh.
         let f = i.to_f32() / 95.0 * (MESH / 2 - 1).to_f32()
         let a = f.to_u64()
-        // The shade at the top, under those colours.
-        let top = shade(y.to_f32() / (MESH - 1).to_f32())
+        // The shade at the top, under those colours, and one at the bottom, where buttons lie on the cover.
+        let down = y.to_f32() / (MESH - 1).to_f32()
+        let k = std.f32.clamp((down - 0.56) / 0.30, 0.0, 1.0)
+        let top = std.f32.max(shade(down), FOOT * k * k * (3.0 - 2.0 * k))
         let own = fading(i.to_f32() / 95.0)
         let all = own + top * (1.0 - own)
         for c in 0..3u64 { out.push(byte(if all > 0.0 { std.f32.lerp(m[(y * MESH + a) * 3 + c], m[(y * MESH + a + 1) * 3 + c], f - a.to_f32()) * own / all } else { 0.0 })) }

@@ -90,6 +90,7 @@ priv fn sleeve(s: State, mut v: ui.View<Msg>, p: Page, side: f32) {
                 cells.push(if own.is_none() { face(s, x) } else { own })
             }
         }
+        if cells.len() == 0 && s.glow.cells.len() == 1 && blank_front(s) { cells.push(s.glow.cells[0].picture) }
         if !s.sleeve.picture.is_none() { v.image_styled("large", ui.Size { w: side, h: side }, s.sleeve.picture, round) }
         else if !small.is_none() { v.image_styled("small", ui.Size { w: side, h: side }, small, round) }
         else if cells.len() == 4 { v.col("four", ui.Box { h: .Fill }) { mut v => quarters(mut v, cells, side, SLEEVE_ROUND) } }

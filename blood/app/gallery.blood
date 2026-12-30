@@ -33,8 +33,6 @@ pub struct Stage {
     priv path: str = ""
     /// Made with a cover from the network.
     priv posted: bool = false
-    /// The song has a cover of its own.
-    pub covered: bool = false
     pub hero: ui.ImageId = ui.ImageId { raw: 0 }
     /// What stands in front on it, when something does and it was taken apart, and until then all of it: `Gallery.deepen`.
     pub front: ui.ImageId = ui.ImageId { raw: 0 }
@@ -263,7 +261,7 @@ priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, clot
     let seed = bitchord.mix.pair_hash(song.title, "")
     let own: Option<image.Image> = if poster.len() > 0 { bitchord.cover.square(poster, HERO_PX) } else if !song.video.is_empty() { .None } else if bitchord.cover.find(song.path) is .Some(bytes) { bitchord.cover.square(bytes, HERO_PX) } else { .None }
     let covered = own is .Some(_)
-    let hero = own ?? bitchord.cover.stand_in(seed % 12, 256)
+    let hero = own ?? bitchord.cover.stand_in(seed % 12, 512)
     let lead = signature(hero)
     let mesh = bitchord.cover.cloth(cloth, hero, seed, 0.0)
     let lights: [[f32; 3]; 4] = [[0.0; 3]; 4]
@@ -272,7 +270,6 @@ priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, clot
     Stage {
         path: song.path.clone()
         posted: poster.len() > 0
-        covered
         hero: put(host, hero)
         whole: if covered { std.Option<image.Image>.Some(hero) } else { .None }
         thumb: put(host, thumb)

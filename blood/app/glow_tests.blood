@@ -37,3 +37,13 @@ test "app: a playlist says its name on its front, and in the bar once that has g
     shows(mut p, mut scene)
     assert scene.rect_of(bar) is .Some(_)
 }
+
+test "app: a playlist of songs without covers is a record in a colour of its own" {
+    let s = album("VL1", "Playlist • Bo")
+    s.settings = "/nowhere"
+    s.online.opened[0].art = ""
+    for i in 0..s.online.opened[0].shelves[0].items.len() { s.online.opened[0].shelves[0].items[i].art = "" }
+    assert bitchord.app.blank_front(s)
+    s.online.opened[0].shelves[0].items[0].art = "http://a/1.jpg"
+    assert !bitchord.app.blank_front(s)
+}

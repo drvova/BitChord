@@ -930,9 +930,6 @@ priv fn hero(s: State, mut v: ui.View<Msg>, w: f32, h: f32, over: ui.ImageId) {
         if !front.is_none() { v.col("front", ui.Box { h: .Fill, align: .Center, justify: .Start }) { mut v =>
             if deep { v.image_styled("picture", ui.Size { w: side, h: side }, front, v.style(s.sway.look(true))) } else { fill(mut v, "picture", front, side, side) }
         } }
-        if !s.gallery.stage.covered {
-            v.col("bare", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => icon(s, mut v, .Note, 0.5) }
-        }
         if s.film_now(true) is .Some((picture, much)) {
             let look = v.style(ui.Style { opacity: much })
             v.col("film", ui.Box { h: .Fill, align: .Center, justify: .Start }) { mut v => v.image_styled("picture", ui.Size { w: side, h: side }, picture, look) }

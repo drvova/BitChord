@@ -23,7 +23,10 @@ priv const EASE: f32 = 0.22
 
 /// The front of a playlist that has covers of the library's songs on it: they are kept larger than in a list.
 priv struct Cell { song: u64, picture: ui.ImageId = ui.ImageId { raw: 0 } }
+/// The record of a playlist none of whose songs has a cover: `bitchord.cover.stand_in`.
+priv struct Blank { seed: u64, picture: ui.ImageId }
 priv struct Glow {
+    blanks: Vec<Blank> = []
     /// As stored, 0 to 1. The page's own colour is no glow.
     now: [f32; 3] = [0.0; 3]
     bright: bool = false
@@ -101,6 +104,33 @@ priv fn faces_of(s: State, items: Vec<bitchord.catalog.Item>) -> Vec<u64> {
     if out.len() < 4 { out.truncate(1) }
     out
 }
+/// No song of it has a cover, nor will have.
+priv fn faceless(s: State, items: Vec<bitchord.catalog.Item>) -> bool {
+    for x in items { if !x.art.is_empty() || s.file_of(x) is .Some(_) { return false } }
+    items.len() > 0
+}
+priv fn seed_of(name: str) -> u64 { bitchord.mix.pair_hash(name, "") % 12 }
+/// The front of the page is a record in the colours of its name.
+fn blank_front(s: State) -> bool { let p = s.page(); s.fronted() && p.art.is_empty() && p.shelves.len() > 0 && faceless(s, p.shelves[0].items) }
+/// The small one of a list's row, once it is made.
+priv fn State.blank(s: State, name: str) -> ui.ImageId {
+    for b in s.glow.blanks { if b.seed == seed_of(name) { return b.picture } }
+    ui.ImageId.none()
+}
+/// Makes the next of those the library shows. True when it made one.
+priv fn tend_blanks(mut s: State, host: u64) -> bool needs { ui.WindowHost } {
+    if s.tab != .Library || s.online.opened.len() > 0 { return false }
+    for l in s.lists {
+        if l.key == LIKED || !faceless(s, l.items) || !s.blank(l.name).is_none() { continue }
+        let seed = seed_of(l.name)
+        let picture = put(host, bitchord.cover.stand_in(seed, BLANK_PX))
+        if picture.is_none() { return false }
+        s.glow.blanks.push(Blank { seed, picture })
+        return true
+    }
+    false
+}
+priv const BLANK_PX: u32 = 156
 /// The small picture of a list's row.
 priv fn face(s: State, item: bitchord.catalog.Item) -> ui.ImageId { if s.file_of(item) is .Some(song) { s.thumb(song) } else { s.online.picture(item.art) } }
 
@@ -127,6 +157,7 @@ priv fn aim(s: State) -> Option<[f32; 3]> {
     if s.online.opened.len() > 0 {
         let p = s.page()
         if s.gallery.lead(s.online.picture(p.art)) is .Some(c) { return .Some(c) }
+        if blank_front(s) { for c in s.glow.cells { if s.gallery.lead(c.picture) is .Some(l) { return .Some(l) } } }
         if s.fronted() && p.shelves.len() > 0 { for i in faces_of(s, p.shelves[0].items) { if s.gallery.lead(face(s, p.shelves[0].items[i])) is .Some(c) { return .Some(c) } } }
     } else if s.tab == .Settings || s.tab == .Equalizer { return .None }
     if s.song() is .Some(_) && !s.gallery.stage.thumb.is_none() { .Some(s.gallery.stage.lead) } else { .None }
@@ -143,7 +174,7 @@ fn tend_glow(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs 
     let off: f32 = 0.0
     for i in 0..3 { off = std.f32.max(off, std.f32.abs(to[i] - s.glow.now[i])) }
     if off > 0.0 { for i in 0..3 { s.glow.now[i] = if off < 0.008 { to[i] } else { std.f32.lerp(s.glow.now[i], to[i], EASE) } } }
-    tend_cells(mut s, front, host) || off > 0.0
+    tend_cells(mut s, front, host) || tend_blanks(mut s, host) || off > 0.0
 }
 
 priv fn tend_cells(mut s: State, front: bool, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
@@ -152,7 +183,9 @@ priv fn tend_cells(mut s: State, front: bool, host: u64) -> bool needs { ui.Wind
         let items = s.page().shelves[0].items
         for i in faces_of(s, items) { if s.file_of(items[i]) is .Some(song) && s.songs[song].art.is_empty() { songs.push(song) } }
     }
-    let key = ""
+    // A record of its own is a song past all there are.
+    if front && songs.len() == 0 && blank_front(s) { songs.push(std.u64.MAX) }
+    let key = if songs.len() == 1 && songs[0] == std.u64.MAX { s.page().title.clone() } else { "" }
     for x in songs { key = "$key$x " }
     if key != s.glow.key {
         for c in s.glow.cells { s.gallery.release(c.picture) }
@@ -162,6 +195,13 @@ priv fn tend_cells(mut s: State, front: bool, host: u64) -> bool needs { ui.Wind
     }
     for i in 0..s.glow.cells.len() {
         if !s.glow.cells[i].picture.is_none() { continue }
+        if s.glow.cells[i].song == std.u64.MAX {
+            let p = bitchord.cover.stand_in(seed_of(s.page().title), SLEEVE_PX)
+            let made = put(host, p)
+            s.gallery.taste(made, p)
+            s.glow.cells[i].picture = made
+            return !made.is_none()
+        }
         let song = s.songs[s.glow.cells[i].song]
         let px: u32 = if songs.len() == 1 { SLEEVE_PX } else { SLEEVE_PX / 2 }
         let own: Option<image.Image> = if bitchord.cover.find(song.path) is .Some(bytes) { bitchord.cover.square(bytes, px) } else { .None }
@@ -266,6 +306,7 @@ priv fn tile_row(s: State, mut v: ui.View<Msg>, i: u64, face_: Face, label: str,
             .Covers { of } => {
                 let pictures: Vec<ui.ImageId> = []
                 for at in faces_of(s, of) { pictures.push(face(s, of[at])) }
+                if pictures.len() == 0 { pictures.push(s.blank(label)) }
                 faces(s, mut v, pictures, 52.0, 8.0)
             }
             .Icon { glyph } => {

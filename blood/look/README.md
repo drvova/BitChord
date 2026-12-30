@@ -24,3 +24,8 @@ look/look.py keep /tmp/look/out /tmp/look/kept
 what is behind it, to tune `app/crop.blood` and `app/depth.blood` by.
 
 The pages are in `pages` in `main.blood`. A new menu or sheet needs a line there.
+
+## The records
+
+A song without a cover has a record of coloured vinyl, `app/record_art.blood`. `look/record/record.sh OUT` renders the
+twelve of them with Baku, a headless Blender, from the scene in `look/record/record.js`. Only the pictures are in the app.

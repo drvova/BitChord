@@ -64,6 +64,8 @@ test "cover: the mesh meets the cover at its bottom edge, and the fade ends soli
     assert fade.pixels[0] == 0 && fade.pixels[3] > 120 && fade.pixels[48 * bitchord.cover.MESH * 4 + 3] == 0 && fade.pixels[fade.pixels.len() - 1] == 255
     let across = bitchord.cover.beside_cover(m)
     assert across.pixels[3] > 120 && across.pixels[16 * 96 * 4 + 3] == 0 && across.pixels[95 * 4 + 3] == 255
+    // Dark again at the bottom, under the buttons.
+    assert across.pixels[31 * 96 * 4] == 0 && across.pixels[31 * 96 * 4 + 3] > 160
 }
 
 /// A grey picture, a little lighter to the right, with a chequered patch from `x`, `y`, as busy as letters.

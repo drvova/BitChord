@@ -276,7 +276,7 @@ priv fn put_phone(w: Wall, mut s: bloodshot.Scene3D, t: f32, over: f32) {
     let h = Held { open: phone_at(t), close: phone_at(t + over) }
     let (n, _) = showing(t)
     let half = THICK * 0.5
-    let green = bloodshot.V3.srgb(207u8, 216u8, 190u8)
+    let green = bloodshot.V3.srgb(196u8, 218u8, 160u8)
     let frame = bloodshot.Material3D { albedo: green, metallic: 0.75, roughness: 0.34 }
     let ink = bloodshot.Material3D { albedo: p3(0.003, 0.003, 0.0035), roughness: 0.07, base_ior: 1.45 }
     let steel = bloodshot.Material3D { albedo: p3(0.80, 0.82, 0.78), metallic: 1.0, roughness: 0.2 }
@@ -295,7 +295,7 @@ priv fn put_phone(w: Wall, mut s: bloodshot.Scene3D, t: f32, over: f32) {
     part(mut s, h, w.button[1], bloodshot.Transform3D.at(p3(BODY_W * 0.5, 85.5 * DOT, 0.0)), frame)
     // The back, in two tones.
     let paint = bloodshot.Material3D { albedo: green.mul(0.92), roughness: 0.42, base_ior: 1.5 }
-    part(mut s, h, w.back, turned_over(0.0, 0.0, half + 0.0008), bloodshot.Material3D { albedo: bloodshot.V3.srgb(236u8, 241u8, 226u8), roughness: 0.16, base_ior: 1.5 })
+    part(mut s, h, w.back, turned_over(0.0, 0.0, half + 0.0008), bloodshot.Material3D { albedo: bloodshot.V3.srgb(226u8, 240u8, 200u8), roughness: 0.16, base_ior: 1.5 })
     part(mut s, h, w.upper, turned_over(0.0, 0.0, half + 0.0022), paint)
     // The camera.
     let y = 207.5 * DOT
@@ -350,7 +350,8 @@ impl bloodshot.Painter for Wall {
             let over = stage.shutter_s
             let phone = t >= PHONE_S && t < END_S
             stage.scene3d.begin_shutter(camera(t), camera(t + over), bloodshot.Trace3D {
-                spp: 24u32, bounces: 4u32, sample_key: .Some(7u64), denoise_passes: if phone { 0u32 } else { 3u32 }, coverage_filter: 0.6
+                spp: 24u32, bounces: 4u32, sample_key: .Some(7u64), // It would soften the words on the phone, so only as long as that shows its back.
+                denoise_passes: if phone && t >= 5.07 { 0u32 } else { 3u32 }, coverage_filter: 0.6
                 environment: if phone { p3(0.010, 0.008, 0.009) } else { p3(0.012, 0.012, 0.014) }, exposure: 1.0
             })
             lights(w, mut stage.scene3d, t)

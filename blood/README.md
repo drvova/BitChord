@@ -274,7 +274,7 @@ still the full one, and nothing here changes it.
   that is flung slows down as on Android and stops with a card in front. How it feels on a touch screen has not been tried: it
   was driven with a mouse on Linux and by tests. On Linux a trackpad moves the page only up and down, for Blood passes on
   nothing else there. On a television there are only the remote and its arrows.
-- The bars are frosted glass. Blood blurs only on Apple's systems, so `app/frost.blood` does it on the CPU, for all.
+- The bars at the bottom are blocks of keys, as in the player, where the Kotlin app has frosted glass. What the look is made of is in `app/parts.blood` and `app/deck.blood`.
 
 ## What it does not do yet
 

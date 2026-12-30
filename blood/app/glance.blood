@@ -1,0 +1,17 @@
+/// What is learnt from a frame once it is drawn.
+namespace bitchord.app
+
+/// A colour as it is stored, from the amount of light.
+priv fn stored(x: f32) -> f32 { std.f32.pow(std.f32.clamp(x, 0.0, 1.0), 1.0 / 2.2) }
+
+/// Looks at the frame just drawn: notes what is on screen. True asks for a
+/// `Paint` now, to load the pictures that came into view.
+pub fn State.look(mut s: State, mut scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) -> bool needs { ui.WindowHost } {
+    look_at_drawer(mut s, scene)
+    let moved = look(mut s, scene)
+    let shown = look_at_sleeve(mut s, scene)
+    let named = look_at_name(mut s, scene)
+    let stepped = s.follow(mut scene)
+    let pushed = follow_finger(mut s, mut scene)
+    moved || stepped || pushed || shown || named
+}

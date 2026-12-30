@@ -619,17 +619,7 @@ priv fn totals_page(mut s: State, days: i64, wall: i64) -> Page needs { bitchord
 }
 /// Which of the two the page is about.
 priv fn total_spans(s: State, mut v: ui.View<Msg>) {
-    v.row("devices", ui.Box { gap: 8.0, pad: sides(GUTTER, 4.0) }) { mut v =>
-        for x in [(false, "This device"), (true, "All devices")] {
-            let on = x.0 == s.totals.all
-            let look = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(white(s, if on { 0.24 } else { 0.08 })), hover_bg: .Some(white(s, 0.20)), pressed_bg: .Some(white(s, 0.30)) }))
-            v.row(x.1, ui.Box { w: .Fixed { pt: 116.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style: look }) { mut v =>
-                v.on_click(.Drive { to: .All { on: x.0 } })
-                v.describe_label(x.1)
-                words(mut v, "text", x.1, 14.0, MEDIUM, white(s, 1.0))
-            }
-        }
-    }
+    v.col("devices", ui.Box { pad: sides(GUTTER, 4.0) }) { mut v => choices(s, mut v, "keys", 260.0, 44.0, ["This device", "All devices"], if s.totals.all { 1 } else { 0 }) { i => .Drive { to: .All { on: i == 1 } } } }
 }
 
 priv fn device_count(s: State) -> str {

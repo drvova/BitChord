@@ -26,18 +26,12 @@ priv fn raised(s: State) -> ui.Color { if s.bright() { ui.Color.srgb(242, 242, 2
 priv fn outline(s: State) -> ui.Color { if s.bright() { ui.Color.srgb(229, 229, 234, 1.0) } else { ui.Color.srgb(44, 44, 46, 1.0) } }
 /// Lighter on a television: it is read from across a room, and on rows that light up.
 priv fn muted(s: State) -> ui.Color { if s.bright() { ui.Color.srgb(110, 110, 115, 1.0) } else if s.tv { ui.Color.srgb(178, 178, 184, 1.0) } else { ui.Color.srgb(142, 142, 147, 1.0) } }
-/// A floating bar: what is under it, frosted by `frost.blood`, with `GLASS_EDGE_COLOR` round it. `i`
-/// is its place in `State.panes`. Solid until the first frame has been read.
-priv fn glass(s: State, mut v: ui.View<Msg>, i: u64, w: f32, h: f32, seen: f32, body: |mut ui.View<Msg>| -> ()) {
-    let under = v.style(ui.Style { opacity: seen, radius: h / 2.0, clip_children: true, bg: .Some(if s.bright() { ui.Color.srgb(247, 247, 249, 1.0) } else { ui.Color.srgb(18, 18, 20, 1.0) }) })
-    let round = v.style(ui.Style { radius: h / 2.0 })
-    let edge = v.style(ui.Style { corners: .Capsule, border: .Some(white(s, 0.10)), border_w: 0.5 })
-    v.stack(BARS[i], ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: under }) { mut v =>
-        if !s.panes[i].picture.is_none() { v.image_styled("pane", ui.Size { w, h }, s.panes[i].picture, round) }
-        body(mut v)
-        v.rect("edge", ui.Box { h: .Fill, style: edge })
-    }
+/// A bar over the page: a block of keys. `seen` is less than 1 while the player goes over into it.
+priv fn bar(mut v: ui.View<Msg>, i: u64, w: f32, h: f32, seen: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.stack(BARS[i], ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: v.style(ui.Style { opacity: seen }) }) { mut v => body(mut v) }
 }
+/// As wide as the page's own margins let them be.
+priv fn bar_wide(full: f32) -> f32 { std.f32.min(full - 2.0 * GUTTER, 440.0) }
 priv const BARS: [str; 2] = ["tabs", "mini"]
 pub fn bar_id(i: u64) -> ui.Id { ui.key("root").child("bars").child(BARS[i]) }
 /// The equalizer is in the library.
@@ -45,9 +39,9 @@ fn tab_name(tab: Tab) -> str {
     for i in 0..TABS.len { if TABS[i].0 == tab { return TABS[i].2.clone() } }
     "Library"
 }
-fn tab_id(tab: Tab) -> ui.Id { bar_id(0).child("row").child(tab_name(tab)) }
+pub fn tab_id(tab: Tab) -> ui.Id { bar_id(0).child("row").child("block").child(tab_name(tab)) }
 /// The wide player's button to play and pause.
-fn toggle_id() -> ui.Id { player_id().child("halves").child("right").child("transport").child("toggle") }
+pub fn toggle_id() -> ui.Id { player_id().child("halves").child("right").child("transport").child("block").child("toggle") }
 /// What scrolls on an online page.
 fn page_list(s: State) -> ui.Id { ui.key("root").child("page").child("column").child(if s.online.opened.len() > 0 { "page${s.online.opened.len()}" } else { "list" }) }
 
@@ -79,7 +73,7 @@ priv const DECK_MAX: f32 = 560.0
 /// From here up the player puts the cover on the left: `LandscapePlayer.kt`.
 priv const WIDE: f32 = 700.0
 priv const TAB_BAR: f32 = 62.0
-priv const MINI: f32 = 50.0
+priv const MINI: f32 = 56.0
 priv const HEADER: f32 = 60.0
 
 priv fn sides(x: f32, y: f32) -> ui.Insets { ui.Insets.xy(x, y) }
@@ -114,18 +108,6 @@ priv fn overhang(i: Icon, side: f32) -> f32 { (side - i.pt()) / 2.0 + i.bare() }
 /// The inside of a row that ends with a target of `side`, or with a bare icon.
 priv fn ends_with(i: Icon, side: f32, y: f32) -> ui.Insets { ui.Insets { left: GUTTER, top: y, right: std.num.max(GUTTER - overhang(i, side), 0.0), bottom: y, specified: true } }
 priv fn ends_on(i: Icon) -> ui.Insets { ends_with(i, i.pt(), 0.0) }
-/// The head of a page with the arrow back on the margin, and what is at its other end.
-priv fn back_pad(end: Option<Icon>) -> ui.Insets {
-    let right = if end is .Some(i) { ends_with(i, 44.0, 0.0).right } else { GUTTER }
-    ui.Insets { left: std.num.max(GUTTER - overhang(.Leave, 44.0), 0.0), top: 0.0, right, bottom: 0.0, specified: true }
-}
-
-/// `edged` for what is white itself: a white edge wouldn't show on it.
-priv fn edged_green(s: State, style: ui.Style) -> ui.Style {
-    let e = edged(s, style)
-    if s.handset && !s.tv { e } else { ui.Style { pressed_border: .Some(ui.Color.srgb(48, 209, 88, 1.0)), ..e } }
-}
-
 /// An icon in a target of `side`.
 priv fn control(s: State, mut v: ui.View<Msg>, key: str, label: str, i: Icon, side: f32, opacity: f32, move msg: Msg) {
     let label = s.tr(label)
@@ -237,10 +219,13 @@ fn clearance(s: State) -> f32 { (if s.tv { TV_EDGE - 8.0 } else { TAB_BAR + s.un
 
 priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 8.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
-        title(s, mut v, "Library", width - 194.0)
-        control(s, mut v, "tune", "Settings", .Settings, 44.0, 0.92, .Show { tab: .Settings })
-        control(s, mut v, "shuffle", "Shuffle everything", .Shuffle, 44.0, 0.92, .PlayAll { shuffled: true })
-        play_disc(s, mut v, "Play everything", .PlayAll { shuffled: false })
+        title(s, mut v, "Library", width - 2.0 * GUTTER - 3.0 * (HEAD + 4.0) - 8.0)
+        block(s, mut v, "acts", 3.0 * (HEAD + 4.0), HEAD) { mut v, whole =>
+            let k = Key { w: whole / 3.0, h: HEAD }
+            icon_key(s, mut v, "tune", "Settings", .Settings, Key { place: -1.0, ..k }, .Show { tab: .Settings })
+            icon_key(s, mut v, "shuffle", "Shuffle everything", .Shuffle, Key { place: 0.0, ..k }, .PlayAll { shuffled: true })
+            play_key(s, mut v, "Play everything", Key { place: 1.0, ..k }, .PlayAll { shuffled: false })
+        }
     }
     v.scroll("list", ui.Box { h: .Fill }) { mut v =>
         // What there is comes before the way to more.
@@ -261,10 +246,14 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
         v.col("party", ui.Box {}) { mut v => tile_row(s, mut v, 0, .Icon { glyph: .RowTogether }, party_line(s), "", .Together { on: true }) }
         gap(mut v, "after party", 14.0)
         let sorts = s.shown.len() > 1
-        v.row("own", ui.Box { align: .Center, pad: ui.Insets { left: 0.0, top: 0.0, right: if sorts { ends_with(.Sort, 44.0, 0.0).right } else { 2.0 }, bottom: 0.0, specified: true } }) { mut v =>
+        v.row("own", ui.Box { h: .Fixed { pt: 54.0 }, align: .Center, pad: ui.Insets { left: 0.0, top: 0.0, right: GUTTER, bottom: 0.0, specified: true } }) { mut v =>
             v.row("name", ui.Box {}) { mut v => section(s, mut v, "head", "On This Device") }
-            control(s, mut v, "again", "Look for songs again", .Again, 44.0, 0.65, .Rescan)
-            if sorts { control(s, mut v, "sort", "Sort", .Sort, 44.0, 0.65, .Pick { part: .OrderOwn }) }
+            let n: f32 = if sorts { 2.0 } else { 1.0 }
+            block(s, mut v, "acts", n * HEAD, HEAD) { mut v, whole =>
+                let k = Key { w: whole / n, h: HEAD }
+                icon_key(s, mut v, "again", "Look for songs again", .Again, Key { place: if sorts { -1.0 } else { 2.0 }, ..k }, .Rescan)
+                if sorts { icon_key(s, mut v, "sort", "Sort", .Sort, Key { place: 1.0, ..k }, .Pick { part: .OrderOwn }) }
+            }
         }
         if s.shown.len() == 0 {
             v.col("empty", ui.Box { gap: 6.0, pad: sides(GUTTER, 6.0) }) { mut v =>
@@ -325,7 +314,7 @@ priv fn cookie_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
             card_head(s, mut v, "Sign in to YouTube Music", "Cancel", width - 40.0, .Unsign)
             for i in 0..STEPS.len { v.col_ix(i, ui.Box {}) { mut v => words(mut v, "text", s.tr("${i + 1}. ${STEPS[i]}"), 15.0, REGULAR, white(s, 0.85)) } }
-            let field = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.cookie.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
+            let field = v.style(ui.Style { pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.cookie.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)), ..well(s) })
             v.field("cookie", s.tr("Paste the Cookie header here"), s.cookie, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .Cookie { text } }
             words(mut v, "care", s.tr(if s.note.is_empty() { "It signs in to your Google account, so give it to nobody. BitChord keeps it on this computer and sends it only to YouTube." } else { s.note }), 13.0, REGULAR, muted(s))
             pill(s, mut v, "use", "Sign in", width - 40.0, .UseCookie)
@@ -366,7 +355,7 @@ priv fn import_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                 words(mut v, "care", s.tr(s.import.note), 15.0, REGULAR, white(s, 1.0))
                 pill(s, mut v, "go", "Import another file", width - 40.0, .Files { to: .Enter })
             } else {
-                let field = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.import.link.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
+                let field = v.style(ui.Style { pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.import.link.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)), ..well(s) })
                 v.field("link", s.tr("Paste a playlist's link here"), s.import.link, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .ImportLink { text } }
                 words(mut v, "care", s.tr(if s.import.note.is_empty() { "The playlist has to be public. Its songs are looked up on YouTube Music, and the playlist is kept on this device." } else { s.import.note }), 13.0, REGULAR, muted(s))
                 pill(s, mut v, "go", "Import", width - 40.0, .StartImport)
@@ -387,7 +376,7 @@ pub fn party_id(key: str) -> ui.Id { ui.key("root").child("party").child("card")
 
 priv fn party_field(s: State, mut v: ui.View<Msg>, key: str, hint: str, text: str, send: |move str| -> Msg) {
     let hint = s.tr(hint)
-    let style = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
+    let style = v.style(ui.Style { pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)), ..well(s) })
     v.field(key, hint, text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style }) { move text => send(move text) }
 }
 
@@ -445,8 +434,8 @@ priv fn party_body(s: State, mut v: ui.View<Msg>, inner: f32) {
     words(mut v, "care", s.tr(if r.note.is_empty() { "The server sees the name, the songs and this device's address. Everybody in a party needs the same one." } else { r.note }), 13.0, REGULAR, muted(s))
 }
 
-/// A capsule with a word in it.
-priv fn pill(s: State, mut v: ui.View<Msg>, key: str, label: str, w: f32, move msg: Msg) { any_pill(s, mut v, key, label, w, false, move msg) }
+/// A key with a word on it.
+priv fn pill(s: State, mut v: ui.View<Msg>, key: str, label: str, w: f32, move msg: Msg) { any_pill(s, mut v, key, label, w, false, .None, move msg) }
 /// Other languages need more room for a short word.
 priv fn pill_wide(s: State, mut v: ui.View<Msg>, label: str, w: f32) -> f32 { std.num.max(w, std.num.min(v.measure_text(s.tr(label), ui.Font.sized(15.0, SEMIBOLD)) + 28.0, 200.0)) }
 /// What a card is called, on two lines where one is too short for it, and the button that closes it.
@@ -464,18 +453,11 @@ priv fn card_head(s: State, mut v: ui.View<Msg>, title: str, close: str, width: 
     }
 }
 /// The one a page is there for.
-priv fn main_pill(s: State, mut v: ui.View<Msg>, key: str, label: str, w: f32, move msg: Msg) { any_pill(s, mut v, key, label, w, true, move msg) }
-priv fn any_pill(s: State, mut v: ui.View<Msg>, key: str, label: str, w: f32, main: bool, move msg: Msg) {
-    let w = if w < 200.0 { pill_wide(s, mut v, label, w) } else { w }
-    let label = s.tr(label)
-    let font = ui.Font.sized(15.0, SEMIBOLD)
-    let plain = ui.Style { corners: .Capsule, bg: .Some(white(s, if main { 1.0 } else { 0.14 })), hover_bg: .Some(white(s, if main { 0.88 } else { 0.20 })), pressed_bg: .Some(white(s, if main { 0.76 } else { 0.26 })) }
-    let style = v.style(if main { edged_green(s, plain) } else { edged(s, plain) })
-    v.row(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style }) { mut v =>
-        v.on_click(move msg)
-        v.describe_label(label)
-        words(mut v, "text", label, 15.0, SEMIBOLD, if main { black(s) } else { white(s, 1.0) })
-    }
+priv fn main_pill(s: State, mut v: ui.View<Msg>, key: str, label: str, w: f32, move msg: Msg) { any_pill(s, mut v, key, label, w, true, .None, move msg) }
+priv fn any_pill(s: State, mut v: ui.View<Msg>, key: str, label: str, w: f32, main: bool, glyph: Option<Icon>, move msg: Msg) {
+    let w = if w < 160.0 { pill_wide(s, mut v, label, w) } else { w }
+    let text = s.tr(label)
+    lone(s, mut v, key, label, Key { w, h: if w < 200.0 { 44.0 } else { 50.0 }, hot: main, dished: false }, msg) { mut v, k => written(s, mut v, k, text, 15.0, glyph) }
 }
 
 priv fn search(s: State, mut v: ui.View<Msg>, width: f32) {
@@ -485,7 +467,7 @@ priv fn search(s: State, mut v: ui.View<Msg>, width: f32) {
         bg: .Some(ui.Color.clear()), pad: sides(8.0, 11.0), font: ui.Font.sized(16.0, REGULAR)
         color: .Some(if s.query.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0))
     })
-    let box = v.style(ui.Style { bg: .Some(laid(s, if s.bright() { 0.05 } else { 0.13 })), radius: 12.0 })
+    let box = v.style(ui.Style { radius: 13.0, ..well(s) })
     v.col("box", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => v.row("field", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center, style: box, pad: ui.Insets { left: 12.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
         v.row("glyph", ui.Box { w: .Hug }) { mut v => icon(s, mut v, .Find, 0.55) }
         v.field("search", s.tr("Songs and artists"), s.query, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .Search { text } }
@@ -520,9 +502,9 @@ priv fn search(s: State, mut v: ui.View<Msg>, width: f32) {
 priv fn feed(s: State, mut v: ui.View<Msg>, width: f32, name: str) {
     // On a television the tabs right above say it.
     let home = s.tab == .Home && s.online.home.came.len() > 1
-    if !s.tv { v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, align: .Center, pad: if home { ends_with(.RowTune, 44.0, 0.0) } else { sides(GUTTER, 0.0) } }) { mut v =>
+    if !s.tv { v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
         title(s, mut v, name, width - 40.0 - if home { 44.0 } else { 0.0 })
-        if home { control(s, mut v, "arrange", "Arrange Home", .RowTune, 44.0, 0.65, .Pick { part: .Home }) }
+        if home { head_key(s, mut v, "arrange", "Arrange Home", .RowTune, .Pick { part: .Home }) }
     } }
     let p = s.page()
     v.scroll("list", ui.Box { h: .Fill }) { mut v =>
@@ -549,15 +531,15 @@ priv fn feed(s: State, mut v: ui.View<Msg>, width: f32, name: str) {
 priv fn opened(s: State, mut v: ui.View<Msg>, width: f32) {
     let p = s.page()
     v.key(.Escape, ui.Mods {}, .Leave)
-    v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 4.0, align: .Center, pad: back_pad(if s.has_menu() { .Some(.More) } else { .None }) }) { mut v =>
-        control(s, mut v, "leave", "Back", .Leave, 44.0, 1.0, .Leave)
+    v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 12.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+        head_key(s, mut v, "leave", "Back", .Leave, .Leave)
         v.row("title", ui.Box { align: .Center }) { mut v =>
             // A page with a front says it there, until that is out of sight.
             if s.fronted() && !s.glow.past { return }
-            one_line(mut v, "text", p.title, if s.fronted() { 18.0 } else { 24.0 }, BOLD, white(s, 1.0), width - 72.0 - if s.has_menu() { 44.0 } else { 0.0 })
+            one_line(mut v, "text", p.title, if s.fronted() { 18.0 } else { 24.0 }, BOLD, white(s, 1.0), width - 2.0 * GUTTER - HEAD - 12.0 - if s.has_menu() { HEAD + 12.0 } else { 0.0 })
             v.describe_heading()
         }
-        if s.has_menu() { control(s, mut v, "more", if s.editable() { "Change this playlist" } else { "More" }, .More, 44.0, 0.92, .ListMenu) }
+        if s.has_menu() { head_key(s, mut v, "more", if s.editable() { "Change this playlist" } else { "More" }, .More, .ListMenu) }
     }
     v.scroll("page${s.online.opened.len()}", ui.Box { h: .Fill }) { mut v =>
         if s.history_days() is .Some(days) { if s.adds() { total_spans(s, mut v) }; spans(s, mut v, days, p.note) }
@@ -576,21 +558,15 @@ priv fn lead(s: State, mut v: ui.View<Msg>, p: Page) {
     v.row("lead", ui.Box { h: .Fixed { pt: 64.0 }, gap: 8.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
         // Of a long one the rest is still to come.
         v.row("count", ui.Box {}) { mut v => if !p.growing() { words(mut v, "text", s.tr(many_songs(n)), 14.0, REGULAR, white(s, 0.72)) } }
-        if n > 1 { control(s, mut v, "shuffle", "Shuffle", .Shuffle, 44.0, 0.92, .PlayPage { shuffled: true }) }
-        play_disc(s, mut v, "Play", .PlayPage { shuffled: false })
+        let many: f32 = if n > 1 { 2.0 } else { 1.0 }
+        block(s, mut v, "acts", many * 62.0, HEAD + 4.0) { mut v, whole =>
+            let k = Key { w: whole / many, h: HEAD + 4.0 }
+            if n > 1 { icon_key(s, mut v, "shuffle", "Shuffle", .Shuffle, Key { place: -1.0, ..k }, .PlayPage { shuffled: true }) }
+            play_key(s, mut v, "Play", Key { place: if n > 1 { 1.0 } else { 2.0 }, ..k }, .PlayPage { shuffled: false })
+        }
     }
 }
 priv fn many_songs(n: u64) -> str { if n == 1 { "1 song" } else { "$n songs" } }
-
-/// The white button that plays all of a page.
-priv fn play_disc(s: State, mut v: ui.View<Msg>, label: str, move msg: Msg) {
-    let disc = v.style(edged_green(s, ui.Style { corners: .Circle, bg: .Some(white(s, 1.0)), hover_bg: .Some(white(s, 0.88)), pressed_bg: .Some(white(s, 0.76)) }))
-    v.row("play", ui.Box { w: .Fixed { pt: 48.0 }, h: .Fixed { pt: 48.0 }, align: .Center, justify: .Center, style: disc }) { mut v =>
-        v.on_click(move msg)
-        v.describe_label(s.tr(label))
-        icon(s, mut v, .RoundPlay, 1.0)
-    }
-}
 
 /// `SectionHeader`, large.
 priv fn section(s: State, mut v: ui.View<Msg>, key: str, text: str) {
@@ -704,15 +680,18 @@ priv const TRACKS: u64 = 4
 /// A shelf's name, and the buttons that move it along `step` at a time when not all of it is on show.
 priv fn shelf_heading(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.Shelf, along: u64, step: u64, longer: bool, width: f32) {
     let more = longer && along + step < shelf.items.len()
-    v.row("head", ui.Box { h: .Fixed { pt: 46.0 }, align: .Center, pad: ui.Insets { left: GUTTER, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+    v.row("head", ui.Box { h: .Fixed { pt: if !s.tv && longer { 58.0 } else { 46.0 } }, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
         v.row("title", ui.Box { align: .Center }) { mut v =>
-            one_line(mut v, "text", s.tr(shelf.title), 20.0, SEMIBOLD, white(s, 1.0), width - GUTTER - 100.0)
+            one_line(mut v, "text", s.tr(shelf.title), 20.0, SEMIBOLD, white(s, 1.0), width - 2.0 * GUTTER - 100.0)
             v.describe_heading()
         }
         // A remote goes along the entries themselves: `turning`.
         if !s.tv && longer {
-            control(s, mut v, "before", "Earlier in ${shelf.title}", .Before, 40.0, if along > 0 { 0.92 } else { 0.25 }, .Along { shelf: i, to: if along > step { along - step } else { 0 } })
-            control(s, mut v, "after", "More of ${shelf.title}", .Chevron, 40.0, if more { 0.92 } else { 0.25 }, .Along { shelf: i, to: if more { along + step } else { along } })
+            block(s, mut v, "acts", 88.0, 42.0) { mut v, whole =>
+                let k = Key { w: whole / 2.0, h: 42.0 }
+                block_key(s, mut v, "before", "Earlier in ${shelf.title}", Key { place: -1.0, ..k }, .Along { shelf: i, to: if along > step { along - step } else { 0 } }) { mut v => signed_with(s, mut v, .Before, k, if along > 0 { 0.92 } else { 0.25 }) }
+                block_key(s, mut v, "after", "More of ${shelf.title}", Key { place: 1.0, ..k }, .Along { shelf: i, to: if more { along + step } else { along } }) { mut v => signed_with(s, mut v, .Chevron, k, if more { 0.92 } else { 0.25 }) }
+            }
         }
     }
 }
@@ -876,71 +855,74 @@ priv fn fall(s: State, mut v: ui.View<Msg>, full: f32) {
     }
 }
 
-/// The mini player and the tabs, `GlassNavBar`: two capsules floating at the bottom.
+/// The mini player and the tabs: two blocks of keys at the bottom.
 priv fn bars(s: State, mut v: ui.View<Msg>, full: f32) {
-    let width = std.num.min(full - 38.0, 440.0)
-    // On the overlay, so the frost can tell the bars from what is under them. The page stays in reach.
+    let width = bar_wide(full)
+    // On the overlay, over the drawers' own page. The page stays in reach.
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.col("bars", ui.Box { h: .Fill, gap: 8.0, align: .Center, justify: if s.tv { .Start } else { .End }, style: over }) { mut v =>
         if s.tv { gap(mut v, "lift", TV_EDGE) }
-        else if s.song() is .Some(song) { glass(s, mut v, 1, width, MINI, if s.lifted() { std.f32.clamp(s.slide.player.at * 5.0 - 4.0, 0.0, 1.0) } else { 1.0 }) { mut v => mini(s, mut v, song, width) } }
-        glass(s, mut v, 0, width, TAB_BAR, if s.lifted() { std.f32.clamp(s.slide.player.at * 2.5 - 1.5, 0.0, 1.0) } else { 1.0 }) { mut v =>
-            // The light under the tab on show goes over to the next one.
-            let each = (width - 8.0) / TABS.len.to_f32()
-            let lit = v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.14)) })
-            let over = v.style(ui.Style { blocks_input: false })
-            v.row("lit", ui.Box { h: .Fill, style: over, pad: ui.Insets { left: 4.0 + each * s.slide.tab.at, top: 4.0, right: 0.0, bottom: 4.0, specified: true } }) { mut v => v.rect("light", ui.Box { w: .Fixed { pt: each }, h: .Fill, style: lit }) }
-            v.row("row", ui.Box { h: .Fill, pad: ui.Insets.all(4.0) }) { mut v =>
-                for t in TABS {
+        else if s.song() is .Some(song) { bar(mut v, 1, width, MINI, if s.lifted() { std.f32.clamp(s.slide.player.at * 5.0 - 4.0, 0.0, 1.0) } else { 1.0 }) { mut v => mini(s, mut v, song, width) } }
+        bar(mut v, 0, width, TAB_BAR, if s.lifted() { std.f32.clamp(s.slide.player.at * 2.5 - 1.5, 0.0, 1.0) } else { 1.0 }) { mut v =>
+            block(s, mut v, "row", width, TAB_BAR) { mut v, whole =>
+                for i in 0..TABS.len {
+                    let t = TABS[i]
                     let on = s.tab == t.0 || ((s.tab == .Equalizer || s.tab == .Settings) && t.0 == .Library)
-                    let pill = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(white(s, 0.0)), hover_bg: .Some(white(s, if on { 0.0 } else { 0.06 })) }))
-                    v.col(t.2, ui.Box { h: .Fill, gap: 1.0, align: .Center, justify: .Center, style: pill }) { mut v =>
-                        v.on_click(.Show { tab: t.0 })
-                        v.describe_label(s.tr(t.2))
-                        icon(s, mut v, t.1, 1.0)
-                        words(mut v, "label", s.tr(t.2), 10.0, MEDIUM, white(s, 1.0))
+                    // They go down and up again one after the other on the way to the next one.
+                    let down = std.f32.clamp(1.0 - std.f32.abs(s.slide.tab.at - i.to_f32()), 0.0, 1.0)
+                    let k = Key { place: place_of(i, TABS.len), w: whole / TABS.len.to_f32(), h: TAB_BAR, outer: 16.0, down, on: .Some(on), dished: false }
+                    let f = face_of(s, k)
+                    block_key(s, mut v, t.2, t.2, k, .Show { tab: t.0 }) { mut v =>
+                        v.col("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 1.0, align: .Center, justify: .Center }) { mut v =>
+                            icon(s, mut v, t.1, if on { 1.0 } else { 0.7 })
+                            words(mut v, "label", s.tr(t.2), 10.0, MEDIUM, white(s, if on { 1.0 } else { 0.78 }))
+                        }
                     }
                 }
             }
         }
         if s.tv { if s.song() is .Some(song) {
             gap(mut v, "between", v.height() - 2.0 * TV_EDGE - TAB_BAR - MINI - 24.0)
-            glass(s, mut v, 1, width, MINI, if s.lifted() { std.f32.clamp(s.slide.player.at * 5.0 - 4.0, 0.0, 1.0) } else { 1.0 }) { mut v => mini(s, mut v, song, width) }
+            bar(mut v, 1, width, MINI, if s.lifted() { std.f32.clamp(s.slide.player.at * 5.0 - 4.0, 0.0, 1.0) } else { 1.0 }) { mut v => mini(s, mut v, song, width) }
         } } else { gap(mut v, "lift", 15.0 + s.under) }
     }
 }
 
+/// The song on a wide key that opens the player, and the two that are needed most.
 priv fn mini(s: State, mut v: ui.View<Msg>, song: u64, width: f32) {
-    v.row("row", ui.Box { h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets { left: 4.0, top: 4.0, right: 8.0, bottom: 4.0, specified: true } }) { mut v =>
-        let edge = v.style(edged(s, ui.Style { corners: .Capsule }))
-        v.row("open", ui.Box { h: .Fill, gap: 10.0, align: .Center, style: edge, pad: sides(10.0, 0.0) }) { mut v =>
-            v.on_click(.Expand)
-            v.describe_label(s.tr("Open the player"))
-            let high = v.height(); grabbed(s, mut v, .Mini, high - 15.0 - s.under - TAB_BAR - 8.0 - MINI)
-            art(s, mut v, s.gallery.stage.thumb, 34.0, 6.0)
-            let room = width - 14.0 - 34.0 - 20.0 - 96.0
-            v.col("text", ui.Box { gap: 0.0 }) { mut v =>
-                one_line(mut v, "title", s.songs[song].title, 13.0, SEMIBOLD, white(s, 1.0), room)
-                one_line(mut v, "artist", s.songs[song].artist, 12.0, REGULAR, white(s, 0.7), room)
+    let rest = std.f32.clamp(s.slide.pause.at, 0.0, 1.0)
+    block(s, mut v, "row", width, MINI) { mut v, whole =>
+        let k = Key { w: MINI, h: MINI, outer: 16.0 }
+        let high = v.height()
+        let open = Key { place: -1.0, w: whole - 2.0 * MINI, dished: false, grabs: .Some(high - 15.0 - s.under - TAB_BAR - 8.0 - MINI), ..k }
+        let f = face_of(s, open)
+        block_key(s, mut v, "open", "Open the player", open, .Expand) { mut v =>
+            v.row("song", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 10.0, align: .Center, pad: sides(8.0, 0.0) }) { mut v =>
+                art(s, mut v, s.gallery.stage.thumb, 34.0, 6.0)
+                let room = f.w - 34.0 - 10.0 - 16.0 - 4.0
+                v.col("text", ui.Box { gap: 0.0 }) { mut v =>
+                    one_line(mut v, "title", s.songs[song].title, 13.0, SEMIBOLD, white(s, 1.0), room)
+                    one_line(mut v, "artist", s.songs[song].artist, 12.0, REGULAR, white(s, 0.7), room)
+                }
             }
+            played(s, mut v, f)
         }
-        control(s, mut v, "toggle", if s.now.playing { "Pause" } else { "Play" }, if s.now.playing { .MiniPause } else { .MiniPlay }, 40.0, 1.0, .Toggle)
-        control(s, mut v, "next", "Next song", .MiniNext, 40.0, 1.0, .Next)
+        let g = face_of(s, k)
+        block_key(s, mut v, "toggle", if s.now.playing { "Pause" } else { "Play" }, Key { place: 0.0, down: 1.0 - rest, hot: true, ..k }, .Toggle) { mut v => v.canvas_static("glyph", g) { mut c => pause_bars(mut c, g.w, g.h, rest, ui.Color.srgb(255, 255, 255, 1.0)) } }
+        let on = if s.queue.next_at(true) is .Some(_) { 0.94 } else { 0.42 }
+        block_key(s, mut v, "next", "Next song", Key { place: 1.0, ..k }, .Next) { mut v => v.canvas_static("glyph", g) { mut c => skips(mut c, g.w, g.h, true, grey(s, on)) } }
     }
-    played(s, mut v, width)
 }
-/// How far the song is, along the bottom of the bar and as long as its round ends let it be.
-priv fn played(s: State, mut v: ui.View<Msg>, width: f32) {
+/// How far the song is, along the foot of its key: a line with a red end.
+priv fn played(s: State, mut v: ui.View<Msg>, f: ui.Size) {
     if s.now.duration <= 0.0 { return }
-    let long = width - MINI
     let done = std.num.clamp((s.now.position / s.now.duration).to_f32(), 0.0, 1.0)
-    let still = v.style(ui.Style { blocks_input: false })
-    v.col("heard", ui.Box { h: .Fill, justify: .End, align: .Center, style: still }) { mut v =>
-        let line = v.style(ui.Style { radius: 1.0, bg: .Some(white(s, 0.16)) })
-        v.row("line", ui.Box { w: .Fixed { pt: long }, h: .Fixed { pt: 2.0 }, style: line }) { mut v =>
-            v.rect("done", ui.Box { w: .Fixed { pt: std.f32.max(long * done, 2.0) }, h: .Fill, style: v.style(ui.Style { radius: 1.0, bg: .Some(white(s, 0.9)) }) })
-        }
-        gap(mut v, "lift", 1.0)
+    v.canvas_static("heard", f) { mut c =>
+        let (from, to, y) = (14.0f32, f.w - 14.0, f.h - 3.5)
+        let at = from + (to - from) * done
+        capsule(mut c, from, to, y, 2.0, white(s, 0.14))
+        capsule(mut c, from, std.f32.max(at, from + 0.05), y, 2.0, white(s, 0.8))
+        capsule(mut c, at, at + 0.05, y, 4.0, ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0))
     }
 }
 
@@ -1189,17 +1171,16 @@ priv fn worn(name: str) -> bool {
 priv fn sheet_row(s: State, mut v: ui.View<Msg>, i: u64, glyph: Icon, name: str, detail: str, on: bool, move msg: Msg) {
     let detail = s.tr(detail)
     let name = if glyph == .RowPerson { name.clone() } else { s.tr(name) }
-    let row = v.style(ui.Style { radius: 16.0, bg: .Some(white(s, if on { 0.10 } else { 0.05 })), hover_bg: .Some(white(s, 0.12)), pressed_bg: .Some(white(s, 0.16)) })
-    v.row_ix(i, ui.Box { h: .Fixed { pt: 64.0 }, gap: 13.0, align: .Center, style: row, pad: sides(14.0, 12.0) }) { mut v =>
-        v.on_click(move msg)
-        v.describe_label(s.tr("$name $detail"))
-        let disc = v.style(ui.Style { corners: .Circle, bg: .Some(white(s, if on { 0.16 } else { 0.08 })) })
-        v.row("disc", ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center, style: disc }) { mut v => icon(s, mut v, glyph, if on { 1.0 } else { 0.7 }) }
-        v.col("text", ui.Box { gap: 1.0 }) { mut v =>
-            one_line(mut v, "name", name, 16.0, if on { SEMIBOLD } else { REGULAR }, white(s, if on { 1.0 } else { 0.85 }), 240.0)
-            if !detail.is_empty() { words(mut v, "detail", detail, 12.0, MEDIUM, white(s, 0.84)) }
+    let k = Key { w: std.f32.min(v.width(), 640.0) - 40.0, h: 58.0, dished: false, on: if on { .Some(true) } else { .None }, down: if on { 1.0 } else { 0.0 } }
+    lone(s, mut v, "way$i", s.tr("$name $detail"), k, msg) { mut v, k =>
+        let f = face_of(s, k)
+        v.row("line", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 14.0, align: .Center, pad: sides(16.0, 0.0) }) { mut v =>
+            v.row("glyph", ui.Box { w: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, glyph, if on { 1.0 } else { 0.78 }) }
+            v.col("text", ui.Box { gap: 1.0 }) { mut v =>
+                one_line(mut v, "name", name, 16.0, if on { SEMIBOLD } else { MEDIUM }, white(s, if on { 1.0 } else { 0.9 }), f.w - 80.0)
+                if !detail.is_empty() { one_line(mut v, "detail", detail, 12.0, MEDIUM, white(s, 0.7), f.w - 80.0) }
+            }
         }
-        if on { icon(s, mut v, .Check, 1.0) }
     }
 }
 
@@ -1348,19 +1329,12 @@ priv fn sung(s: State, mut v: ui.View<Msg>, line: bitchord.lyrics.Line, ms: u64,
     }
 }
 
-/// `ThinSlider`: no knob, white over a fainter white. Drag it, or step it with the arrow keys.
-priv fn slider(s: State, mut v: ui.View<Msg>, key: str, label: str, value: f32, width: f32, height: f32, thick: f32, send: |f32| -> Msg) {
+/// A groove with a bead. Drag it, or step it with the arrow keys.
+priv fn slider(s: State, mut v: ui.View<Msg>, key: str, label: str, value: f32, width: f32, height: f32, send: |f32| -> Msg) {
     let at = std.f32.clamp(value, 0.0, 1.0)
-    let clip = v.style(ui.Style { corners: .Capsule, clip_children: true, bg: .Some(white(s, 0.26)) })
     v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height } }) { mut v =>
         grip(s, mut v, label, at, true, true, send(at), send)
-        v.col("middle", ui.Box { h: .Fill, justify: .Center }) { mut v =>
-            v.row("track", ui.Box { h: .Fixed { pt: thick }, style: clip }) { mut v =>
-                // The volume is mostly full: as bright as the song's own bar it would draw the eye away from that.
-                let ink = v.style(ui.Style { bg: .Some(white(s, if key == "level" { 0.6 } else { 0.90 })) })
-                v.rect("done", ui.Box { w: .Fixed { pt: width * at }, h: .Fill, style: ink })
-            }
-        }
+        groove(s, mut v, width, height, at, false)
     }
 }
 
@@ -1398,12 +1372,12 @@ priv fn footer(s: State, mut v: ui.View<Msg>, key: str, text: str) {
 }
 
 priv fn equalizer(s: State, mut v: ui.View<Msg>, width: f32) {
-    v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 4.0, align: .Center, pad: back_pad(.None) }) { mut v =>
-        control(s, mut v, "leave", "Back to the settings", .Leave, 44.0, 1.0, .Show { tab: .Settings })
-        title(s, mut v, "Equalizer", width - 70.0)
+    v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 12.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+        head_key(s, mut v, "leave", "Back to the settings", .Leave, .Show { tab: .Settings })
+        title(s, mut v, "Equalizer", width - 2.0 * GUTTER - HEAD - 12.0)
     }
     let inner = width - 2.0 * GUTTER
-    let card = ui.Style { radius: 14.0, bg: .Some(raised(s)), clip_children: true }
+    let card = plate(s)
     let inset = sides(GUTTER, 0.0)
     v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
         v.col("switches", ui.Box { pad: inset }) { mut v =>
@@ -1456,29 +1430,18 @@ priv fn fader(s: State, mut v: ui.View<Msg>, band: u64, width: f32) {
     let db = s.bands[band]
     let label = if hz >= 1000.0 { "${tenths(hz / 1000.0)}k" } else { "${hz.to_u64()}" }
     v.col_ix(band, ui.Box { w: .Fixed { pt: width }, gap: 8.0, align: .Center }) { mut v =>
-        words(mut v, "db", s.tr("${if db > 0.0 { "+" } else { "" }}${tenths(db)}"), 11.0, MEDIUM, if s.steer.band == .Some(band) { ui.Color.srgb(255, 214, 10, 1.0) } else if db == 0.0 { muted(s) } else { white(s, 1.0) })
+        words(mut v, "db", s.tr("${if db > 0.0 { "+" } else { "" }}${tenths(db)}"), 11.0, MEDIUM, if s.steer.band == .Some(band) { ui.Color.srgb(255, 92, 100, 1.0) } else if db == 0.0 { muted(s) } else { white(s, 1.0) })
         let at = (db + range) / (2.0 * range)
         v.stack("fader", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fixed { pt: FADER } }) { mut v =>
             // A remote needs the same arrows to get past the bands, so there a press takes hold of one.
             let held = s.steer.band == .Some(band)
             grip(s, mut v, "$label hertz", at, false, !s.tv || held, if s.tv { .Hold { band } } else { .Band { band, db } }) { to => .Band { band, db: std.f32.round((to * 2.0 - 1.0) * range * 2.0) / 2.0 } }
-            v.canvas_static("bar", ui.Size { w: 34.0, h: FADER }) { mut c =>
-                let travel = FADER - 20.0
-                let knob = 10.0 + travel * (1.0 - at)
-                stroke(mut c, 10.0, FADER - 10.0, 5.0, outline(s))
-                stroke(mut c, FADER / 2.0, knob, 5.0, white(s, 1.0))
-                stroke(mut c, knob, knob + 0.05, 20.0, black(s))
-            }
+            middle_groove(s, mut v, 34.0, FADER, at, true)
         }
         words(mut v, "hz", label, 11.0, MEDIUM, muted(s))
     }
 }
 priv const FADER: f32 = 150.0
-
-priv fn stroke(mut c: ui.canvas.Ctx, from: f32, to: f32, width: f32, color: ui.Color) {
-    if std.f32.abs(to - from) < 0.01 { return }
-    c.line(ui.canvas.Pt.new(17.0, from), ui.canvas.Pt.new(17.0, to), ui.canvas.StrokeStyle { width, ink: color, caps: ui.CAP_ROUND })
-}
 
 /// "2.5", or "6" when there is nothing after the point.
 priv fn tenths(x: f32) -> str {
@@ -1499,10 +1462,6 @@ priv fn switch_line(s: State, mut v: ui.View<Msg>, key: str, label: str, glyph: 
         v.describe_switch(on)
         v.row("glyph", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, glyph, 1.0) }
         v.row("label", ui.Box { pad: sides(0.0, 7.0) }) { mut v => words(mut v, "text", label, 16.0, REGULAR, white(s, 1.0)) }
-        let track = v.style(ui.Style { corners: .Capsule, bg: .Some(if on { ui.Color.srgb(48, 209, 88, 1.0) } else { muted(s).with_alpha(0.36) }), pad: ui.Insets.all(2.0) })
-        v.row("track", ui.Box { w: .Fixed { pt: 51.0 }, h: .Fixed { pt: 31.0 }, justify: if on { .End } else { .Start }, style: track }) { mut v =>
-            let knob = v.style(ui.Style { corners: .Circle, bg: .Some(ui.Color.srgb(255, 255, 255, 1.0)) })
-            v.rect("knob", ui.Box { w: .Fixed { pt: 27.0 }, h: .Fixed { pt: 27.0 }, style: knob })
-        }
+        flick(s, mut v, on)
     }
 }

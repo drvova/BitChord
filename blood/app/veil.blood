@@ -11,7 +11,7 @@ priv fn secret_field(s: State, mut v: ui.View<Msg>, i: u64, hint: str, text: str
     let wide = width - button - 8.0
     v.row_ix(i, ui.Box { h: .Fixed { pt: 44.0 }, gap: 8.0, align: .Center }) { mut v =>
         v.stack("secret", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 44.0 } }) { mut v =>
-            let look = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font, color: .Some(if text.is_empty() { muted(s) } else if veiled { ui.Color.clear() } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
+            let look = v.style(ui.Style { pad: sides(12.0, 0.0), font, color: .Some(if text.is_empty() { muted(s) } else if veiled { ui.Color.clear() } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)), ..well(s) })
             v.field("text", s.tr(hint), text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: look }) { move text => if i == 0 { .MenuName { text } } else { .MenuMore { at: i, text } } }
             if veiled {
                 let cell = v.measure_text("0000000000", font) / 10.0

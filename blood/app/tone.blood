@@ -73,11 +73,8 @@ priv fn signed(x: i64) -> str { if x > 0 { "+$x" } else { "$x" } }
 /// The choice between the three ways to set it.
 priv fn tone_ways(s: State, mut v: ui.View<Msg>, inner: f32) {
     gap(mut v, "above ways", 12.0)
-    v.row("ways", ui.Box { h: .Fixed { pt: 44.0 }, pad: sides(GUTTER, 4.0) }) { mut v =>
-        half(s, mut v, "dynamic", "Dynamic", inner / 3.0, !s.tone.own && s.tone.pad, .Tone { to: .Pad { on: true } })
-        half(s, mut v, "manual", "Manual", inner / 3.0, !s.tone.own && !s.tone.pad, .Tone { to: .Pad { on: false } })
-        half(s, mut v, "own", "Parametric", inner / 3.0, s.tone.own, .Tone { to: .Own })
-    }
+    let at = if s.tone.own { 2 } else if s.tone.pad { 0 } else { 1 }
+    v.col("ways", ui.Box { pad: sides(GUTTER, 4.0) }) { mut v => choices(s, mut v, "keys", inner, 46.0, ["Dynamic", "Manual", "Parametric"], at) { i => .Tone { to: if i == 2 { .Own } else { .Pad { on: i == 0 } } } } }
 }
 
 priv fn tone_pad(s: State, mut v: ui.View<Msg>, inner: f32, card: ui.Style) {
@@ -106,7 +103,7 @@ priv fn tone_slider(s: State, mut v: ui.View<Msg>, key: str, label: str, at: i64
     let most = bitchord.eq.TONE_STEPS.to_f32()
     v.col(key, ui.Box { h: .Fixed { pt: 44.0 }, pad: sides(GUTTER, 6.0) }) { mut v =>
         // One press of an arrow is a whole step.
-        slider(s, mut v, "slider", label, (at.to_f32() + most) / (2.0 * most), inner - 2.0 * GUTTER, 32.0, 8.0) { to =>
+        slider(s, mut v, "slider", label, (at.to_f32() + most) / (2.0 * most), inner - 2.0 * GUTTER, 32.0) { to =>
             let step = std.f32.round((to * 2.0 - 1.0) * most).to_i64()
             let was = (at.to_f32() + most) / (2.0 * most)
             send(if step == at && to > was + 0.001 { at + 1 } else if step == at && to < was - 0.001 { at - 1 } else { step })
@@ -156,8 +153,8 @@ priv fn pad(s: State, mut v: ui.View<Msg>, width: f32) {
             }
             let px = PUCK + wide * (x + most).to_f32() / steps
             let py = PUCK + tall * (most - y).to_f32() / steps
-            blob(mut c, px, py + 1.5, 2.0 * PUCK + 4.0, ui.Color.srgb(0, 0, 0, 0.16))
-            blob(mut c, px, py, 2.0 * PUCK, ui.Color.srgb(255, 255, 255, 1.0))
+            blob(mut c, px, py + 1.5, 2.0 * PUCK + 3.0, ui.Color.srgb(0, 0, 0, 0.3))
+            bead(s, mut c, px, py, 2.0 * PUCK, true)
         }
     }
 }
@@ -182,19 +179,10 @@ priv fn balance(s: State, mut v: ui.View<Msg>, inner: f32, card: ui.Style) {
                 // An arrow leaves the middle, which holds on to a finger.
                 .Tone { to: .Lean { to: if s.tone.lean == 0 && next == 4 { 5 } else if s.tone.lean == 0 && next == -4 { -5 } else { next } } }
             }
-            v.canvas_static("bar", ui.Size { w: wide, h: 34.0 }) { mut c =>
-                let knob = 10.0 + (wide - 20.0) * at
-                level_line(mut c, 10.0, wide - 10.0, 5.0, outline(s))
-                level_line(mut c, wide / 2.0, knob, 5.0, white(s, 1.0))
-                level_line(mut c, knob, knob + 0.05, 20.0, black(s))
-            }
+            middle_groove(s, mut v, wide, 36.0, at, false)
         }
     } }
     footer(s, mut v, "balance footer", "Shifts the sound towards one ear by quietening the other.")
-}
-priv fn level_line(mut c: ui.canvas.Ctx, from: f32, to: f32, width: f32, color: ui.Color) {
-    if std.f32.abs(to - from) < 0.01 { return }
-    c.line(ui.canvas.Pt.new(from, 17.0), ui.canvas.Pt.new(to, 17.0), ui.canvas.StrokeStyle { width, ink: color, caps: ui.CAP_ROUND })
 }
 
 test "app: the tone pad and the balance are heard, kept, and stay on their dots" {

@@ -318,8 +318,7 @@ priv fn tile_row(s: State, mut v: ui.View<Msg>, i: u64, face_: Face, label: str,
                 faces(s, mut v, pictures, 52.0, 8.0)
             }
             .Icon { glyph } => {
-                let tile = v.style(ui.Style { radius: 8.0, bg: .Some(laid(s, if s.bright() { 0.06 } else { 0.13 })) })
-                v.row("glyph", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: tile }) { mut v => icon(s, mut v, glyph, 0.92) }
+                tile_face(s, mut v, 52.0, glyph)
             }
             .Star => {
                 if s.panel_of.star.is_none() {

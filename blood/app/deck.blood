@@ -93,7 +93,7 @@ priv fn dish(mut v: ui.View<Msg>, w: f32, h: f32, radius: f32, dark: f32, light:
 
 /// A key of a block. `place` is -1 for the leftmost, 1 for the rightmost, 0 between and 2 for one alone; `down` is how far it
 /// is pushed in, 0 to 1; `on` is for one that stays in, which then has a light on.
-priv struct Key { place: f32 = 2.0, w: f32, h: f32, lip: f32 = 4.0, outer: f32 = 13.0, down: f32 = 0.0, hot: bool = false, on: Option<bool> = Option.None }
+priv struct Key { place: f32 = 2.0, w: f32, h: f32, lip: f32 = 4.0, outer: f32 = 13.0, down: f32 = 0.0, hot: bool = false, on: Option<bool> = Option.None, dished: bool = true, grabs: Option<f32> = Option.None }
 
 /// What a key leaves free round itself, more where a focus is to be seen.
 priv fn free(s: State) -> f32 { if s.handset && !s.tv { 1.0 } else { 3.0 } }
@@ -124,11 +124,12 @@ priv fn block_key(s: State, mut v: ui.View<Msg>, name: str, label: str, k: Key, 
         v.on_click(move msg)
         v.describe_label(s.tr(label))
         if k.on is .Some(on) { v.describe_switch(on) }
+        if k.grabs is .Some(span) { grabbed(s, mut v, .Mini, span) }
         let wall = v.style(ui.Style { bg: .Some(side), radii: .Some(radii), radius: inner })
         v.col("under", ui.Box { pad: set_in(free, sink) }) { mut v => v.col("wall", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh + k.lip - sink }, style: wall }) { mut _v => } }
         let face = v.style(ui.Style { bg: .Some(top), gradient: .Some(ui.Gradient { from: top, to: foot, vertical: true, rim_alpha: if pale { 0.0 } else { 0.1 } }), border_w: 0.5, radii: .Some(radii), radius: inner })
         v.col("over", ui.Box { pad: set_in(free, sink) }) { mut v => v.stack("face", ui.Box { w: .Fixed { pt: fw }, h: .Fixed { pt: fh }, style: face }) { mut v =>
-            dish(mut v, fw, fh, std.f32.min(fw, fh) * 0.40, if pale { 0.13 } else if k.hot { 0.34 } else { 0.6 }, if pale { 0.8 } else if k.hot { 0.07 } else { 0.035 })
+            if k.dished { dish(mut v, fw, fh, std.f32.min(fw, fh) * 0.40, if pale { 0.13 } else if k.hot { 0.34 } else { 0.6 }, if pale { 0.8 } else if k.hot { 0.07 } else { 0.035 }) }
             body(mut v)
             // The light of one that is on, in its upper corner.
             if k.on == .Some(true) { v.canvas_static("lamp", ui.Size { w: fw, h: fh }) { mut c => capsule(mut c, fw - 10.0, fw - 9.95, 10.0, 5.0, ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0)) } }
@@ -317,14 +318,14 @@ priv fn wide_deck(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height: f
 /// The player, in its place or on its way between that and the bar it comes out of.
 priv fn risen(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height: f32) {
     let k = std.f32.clamp(s.slide.player.at, 0.0, 1.0)
-    let bar = std.num.min(full - 38.0, 440.0)
+    let bar = bar_wide(full)
     let below = 15.0 + s.under + TAB_BAR + 8.0
     let x = (full - bar) / 2.0 * k
     let y = (height - below - MINI) * k
     let w = full - 2.0 * x
     let h = height - y - below * k
     // The corners are the bar's at first, then the screen's, and none when it fills that.
-    let radius = between(44.0, MINI / 2.0, k) * std.f32.min(k * 14.0, 1.0)
+    let radius = between(44.0, 15.0, k) * std.f32.min(k * 14.0, 1.0)
     let ground = black(s)
     let card = v.style(ui.Style { radius, clip_children: true, bg: .Some(ground), opacity: std.f32.min((1.0 - k) * 5.0, 1.0), border: .Some(white(s, if k > 0.0 { 0.16 } else { 0.0 })), border_w: 0.5 })
     v.col("lift", ui.Box { w: .Fixed { pt: full }, h: .Fixed { pt: height }, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>

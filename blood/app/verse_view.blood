@@ -28,22 +28,8 @@ priv fn pick_lines(s: State, mut v: ui.View<Msg>, width: f32) {
 }
 
 /// Two choices beside each other, one of them on.
-priv fn either(s: State, mut v: ui.View<Msg>, key: str, width: f32, names: [str; 2], first: bool, move one: Msg, move other: Msg) {
-    let track = v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.08)) })
-    v.row(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 36.0 }, align: .Center, style: track, pad: sides(3.0, 3.0) }) { mut v =>
-        half(s, mut v, "a", names[0], (width - 6.0) / 2.0, first, move one)
-        half(s, mut v, "b", names[1], (width - 6.0) / 2.0, !first, move other)
-    }
-}
-priv fn half(s: State, mut v: ui.View<Msg>, key: str, name: str, width: f32, on: bool, move msg: Msg) {
-    let name = s.tr(name)
-    let look = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(white(s, if on { 0.20 } else { 0.0 })) }))
-    v.row(key, ui.Box { w: .Fixed { pt: width }, h: .Fill, align: .Center, justify: .Center, style: look }) { mut v =>
-        v.on_click(move msg)
-        v.describe_label(name)
-        v.describe_switch(on)
-        words(mut v, "name", name, 14.0, SEMIBOLD, white(s, if on { 1.0 } else { 0.6 }))
-    }
+priv fn either(s: State, mut v: ui.View<Msg>, key: str, width: f32, names: [str; 2], first: bool, one: Msg, other: Msg) {
+    choices(s, mut v, key, width, 44.0, [names[0].clone(), names[1].clone()], if first { 0 } else { 1 }) { i => if i == 0 { one.clone() } else { other.clone() } }
 }
 
 /// `LyricsShareSheet`.

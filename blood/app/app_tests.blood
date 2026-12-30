@@ -303,23 +303,6 @@ test "app: online pages draw in every state, with cards that stay on the page" {
     }
 }
 
-test "app: the glass over a page takes the colours under it, softly, and not its own" {
-    let g = bitchord.app.State.new("/nowhere", "").gallery
-    let fb = ui.engine.FrameBuffers.new()
-    let red = ui.Color.srgb(255, 0, 0, 1.0)
-    let green = ui.Color.srgb(0, 255, 0, 1.0)
-    fb.quads.push(ui.engine.quad(ui.Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 }, ui.Rect.zero(), ui.engine.QUAD_RECT, 0, 0.0, 0.0, red, ui.Color.clear(), 0.0, 0.0, 0.0, 1.0))
-    fb.quads.push(ui.engine.quad(ui.Rect { x: 0.0, y: 0.0, w: 400.0, h: 100.0 }, ui.Rect.zero(), ui.engine.QUAD_RECT, ui.engine.QUAD_OVERLAY, 0.0, 0.0, green, ui.Color.clear(), 0.0, 0.0, 0.0, 1.0))
-    let p = bitchord.app.frosted(fb, g, ui.Rect { x: 20.0, y: 20.0, w: 160.0, h: 40.0 }, false, .None)
-    assert p.w == 40 && p.h == 10 && p.pixels.len() == 1600
-    let row = 5 * 40 * 4
-    // Red on the left, the tint alone on the right, and in between on the edge at x = 100.
-    assert p.pixels[row] > 140 && p.pixels[row + 1] < 20
-    assert p.pixels[row + 39 * 4] < 20
-    let edge = p.pixels[row + 20 * 4]
-    assert edge > 40 && edge < 140
-}
-
 /// `testdata/tone.webm`, six seconds of 1 kHz, with a hole in it that puts its end in a second part.
 priv fn long_tone() -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
     let b = std.sys.Fs.read("audio/testdata/tone.webm")?

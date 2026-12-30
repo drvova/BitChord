@@ -255,7 +255,7 @@ priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
         let box = v.style(s.arriving(ui.Style { bg: .Some(raised(s)), radius: 24.0 }))
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
             card_head(s, mut v, if fresh { "New playlist" } else { "Rename playlist" }, "Cancel", width - 40.0, .CloseMenu)
-            let field = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
+            let field = v.style(ui.Style { pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if s.menu.text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)), ..well(s) })
             v.field("text", s.tr("Name"), s.menu.text, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: field }) { move text => .MenuName { text } }
             if !fresh { pill(s, mut v, "go", "Rename", width - 40.0, .RenameList); return }
             let places = mix_places(s)
@@ -303,7 +303,7 @@ priv fn form_sheet(s: State, mut v: ui.View<Msg>, full: f32, form: Form) {
             for i in 0..form.hints.len() {
                 let text = s.menu.field(i)
                 if form.secret == .Some(i) { secret_field(s, mut v, i, form.hints[i], text, width - 40.0); continue }
-                let look = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })
+                let look = v.style(ui.Style { pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)), ..well(s) })
                 let spec = ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: look }
                 match i {
                     0 => v.field(FIELDS[0], s.tr(form.hints[0]), text, spec) { move text => .MenuName { text } }

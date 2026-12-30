@@ -352,7 +352,6 @@ pub struct State {
     glide: Glide = Glide {}
     sleeve: Sleeve = Sleeve {}
     glow: Glow = Glow {}
-    priv panes: [Pane; 2] = [Pane {}, Pane {}]
     pub open: bool = false
     pub panel: Panel = .Cover
     pub gallery: Gallery = Gallery {}

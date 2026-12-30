@@ -332,7 +332,7 @@ priv fn shape_slider(s: State, mut v: ui.View<Msg>, key: str, label: str, value:
             v.row("label", ui.Box {}) { mut v => words(mut v, "text", s.tr(label), 15.0, REGULAR, white(s, 1.0)) }
             words(mut v, "value", value, 15.0, MEDIUM, muted(s))
         }
-        slider(s, mut v, "slider", label, at, inner - 2.0 * GUTTER, 32.0, 8.0, send)
+        slider(s, mut v, "slider", label, at, inner - 2.0 * GUTTER, 32.0, send)
     }
 }
 
@@ -367,14 +367,11 @@ priv fn shape_chips(s: State, mut v: ui.View<Msg>, inner: f32) {
                 for i in r * per..std.num.min((r + 1) * per, all) {
                     let plus = i == x.now.bands.len()
                     let on = !plus && i == x.at
-                    let look = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(white(s, if on { 0.9 } else { 0.12 })), hover_bg: .Some(white(s, if on { 0.9 } else { 0.18 })) }))
-                    v.row_ix(i, ui.Box { w: .Fixed { pt: 44.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style: look }) { mut v =>
-                        v.on_click(.Shape { to: if plus { .Add } else { .Choose { at: i } } })
-                        v.describe_label(if plus { s.tr("Add a filter") } else { s.tr("Filter ${i + 1}") })
-                        if plus { icon(s, mut v, .Add, 1.0) } else {
-                            v.describe_switch(on)
-                            words(mut v, "n", "${i + 1}", 15.0, SEMIBOLD, if on { black(s) } else { white(s, if x.now.bands[i].on { 1.0 } else { 0.4 }) })
-                        }
+                    let k = Key { w: 44.0, h: 44.0, dished: false, on: if plus { .None } else { .Some(on) }, down: if on { 1.0 } else { 0.0 } }
+                    block_key(s, mut v, "chip$i", if plus { "Add a filter" } else { "Filter ${i + 1}" }, k, .Shape { to: if plus { .Add } else { .Choose { at: i } } }) { mut v =>
+                        if plus { signed_with(s, mut v, .Add, k, 1.0); return }
+                        let f = face_of(s, k)
+                        v.row("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, align: .Center, justify: .Center }) { mut v => words(mut v, "n", "${i + 1}", 15.0, SEMIBOLD, white(s, if x.now.bands[i].on { 1.0 } else { 0.4 })) }
                     }
                 }
             }
@@ -433,8 +430,8 @@ priv fn shape_graph(s: State, mut v: ui.View<Msg>, width: f32) {
                 let px = EDGE + wide * std.f32.clamp(bitchord.parametric.place(b.hz), 0.0, 1.0)
                 let py = EDGE + tall * (1.0 - db_place(b))
                 let chosen = i == x.at
-                if chosen { blob(mut c, px, py, 26.0, ui.Color.srgb(255, 214, 10, 0.30)) }
-                blob(mut c, px, py, 14.0, if chosen { ui.Color.srgb(255, 214, 10, 1.0) } else { white(s, if b.on { 0.75 } else { 0.35 }) })
+                if chosen { blob(mut c, px, py, 26.0, ui.Color.srgb(235, 34, 48, 0.32)) }
+                blob(mut c, px, py, 14.0, if chosen { ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0) } else { white(s, if b.on { 0.75 } else { 0.35 }) })
             }
         }
         for m in [(100.0f32, "100"), (1000.0, "1k"), (10000.0, "10k")] {

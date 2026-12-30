@@ -1,0 +1,120 @@
+/// What the whole app is made of: keys to press, in blocks; grooves to slide in; wells to write in; and plates that the
+/// rest is on. The keys and the grooves themselves are in `deck.blood`. Lists stay flat, so that covers stand out.
+namespace bitchord.app
+
+/// A plate that rows are on.
+priv fn plate(s: State) -> ui.Style {
+    let (from, to) = if s.bright() { (ui.Color.srgb(249, 249, 251, 1.0), ui.Color.srgb(240, 240, 244, 1.0)) } else { (ui.Color.srgb(33, 33, 35, 1.0), ui.Color.srgb(25, 25, 27, 1.0)) }
+    ui.Style { radius: 16.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: if s.bright() { 0.0 } else { 0.08 } }), border: .Some(white(s, if s.bright() { 0.10 } else { 0.07 })), border_w: 0.5, clip_children: true }
+}
+
+/// A well to write in: dark under its upper edge.
+priv fn well(s: State) -> ui.Style {
+    let (from, to) = if s.bright() { (ui.Color.srgb(222, 222, 228, 1.0), ui.Color.srgb(233, 233, 238, 1.0)) } else { (ui.Color.srgb(10, 10, 11, 1.0), ui.Color.srgb(19, 19, 21, 1.0)) }
+    ui.Style { radius: 11.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: 0.0 }), border: .Some(if s.bright() { ui.Color.srgb(0, 0, 0, 0.07) } else { ui.Color.srgb(255, 255, 255, 0.07) }), border_w: 0.5 }
+}
+
+/// A key by itself, `w` wide where everything else ends.
+priv fn lone(s: State, mut v: ui.View<Msg>, name: str, label: str, k: Key, msg: Msg, body: |mut ui.View<Msg>, Key| -> ()) {
+    block(s, mut v, name, k.w, k.h) { mut v, whole =>
+        let k = Key { w: whole, ..k }
+        block_key(s, mut v, "key", label, k, msg.clone()) { mut v => body(mut v, k) }
+    }
+}
+/// How wide and high the face of a key is.
+priv fn face_of(s: State, k: Key) -> ui.Size { ui.Size { w: k.w - 2.0 * free(s), h: k.h - 2.0 * free(s) - k.lip } }
+
+/// The square key at the head of a page.
+priv const HEAD: f32 = 46.0
+priv fn head_key(s: State, mut v: ui.View<Msg>, name: str, label: str, i: Icon, move msg: Msg) {
+    lone(s, mut v, name, label, Key { w: HEAD, h: HEAD }, msg) { mut v, k => signed_with(s, mut v, i, k, 0.86) }
+}
+priv fn signed_with(s: State, mut v: ui.View<Msg>, i: Icon, k: Key, lit: f32) {
+    let f = face_of(s, k)
+    v.row("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, i, lit) }
+}
+
+/// The red key that plays all of something.
+priv fn play_key(s: State, mut v: ui.View<Msg>, label: str, k: Key, move msg: Msg) {
+    let f = face_of(s, k)
+    block_key(s, mut v, "play", label, Key { hot: true, ..k }, move msg) { mut v => v.canvas_static("glyph", f) { mut c => pause_bars(mut c, f.w, f.h, 1.0, ui.Color.srgb(255, 255, 255, 1.0)) } }
+}
+
+/// A word on a key, as much of it as there is room for, with an icon before it or none.
+priv fn written(s: State, mut v: ui.View<Msg>, k: Key, label: str, size: f32, glyph: Option<Icon>) {
+    let f = face_of(s, k)
+    let ink = if k.hot { ui.Color.srgb(255, 255, 255, 1.0) } else { white(s, if k.on == .Some(false) { 0.72 } else { 1.0 }) }
+    v.row("sign", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
+        let room = f.w - 14.0
+        if glyph is .Some(i) { if i.pt() <= 24.0 { icon(s, mut v, i, 0.9); room -= 32.0 } }
+        let wide = v.measure_text(label, ui.Font.sized(size, SEMIBOLD))
+        one_line(mut v, "text", label, if wide > room { std.f32.max(size * room / wide - 0.2, 10.0) } else { size }, SEMIBOLD, ink, room)
+    }
+}
+/// A few that exclude each other, of which one stays in. Their words are all as large as the longest allows.
+priv fn choices(s: State, mut v: ui.View<Msg>, name: str, width: f32, high: f32, labels: Vec<str>, at: u64, send: |u64| -> Msg) {
+    let n = labels.len()
+    let room = face_of(s, Key { w: width / n.to_f32(), h: high }).w - 16.0
+    let size: f32 = 14.0
+    for l in labels { let wide = v.measure_text(s.tr(l), ui.Font.sized(14.0, SEMIBOLD)); if wide > room { size = std.f32.min(size, std.f32.max(14.0 * room / wide - 0.2, 10.0)) } }
+    block(s, mut v, name, width, high) { mut v, whole =>
+        for i in 0..n {
+            let k = Key { dished: false, ..kept(Key { w: whole / n.to_f32(), h: high }, place_of(i, n), i == at) }
+            let text = s.tr(labels[i])
+            block_key(s, mut v, labels[i], labels[i], k, send(i)) { mut v => written(s, mut v, k, text, size, .None) }
+        }
+    }
+}
+/// Where in a block of `n` the key number `i` is.
+priv fn place_of(i: u64, n: u64) -> f32 { if n == 1 { 2.0 } else if i == 0 { -1.0 } else if i + 1 == n { 1.0 } else { 0.0 } }
+
+/// A switch: a metal cap in a slot, and the slot is red where the cap has left it.
+priv fn flick(s: State, mut v: ui.View<Msg>, on: bool) {
+    let day = s.bright()
+    let (from, to) = if on { (ui.Color.srgb(168, 14, 26, 1.0), ui.Color.srgb(226, 32, 46, 1.0)) } else if day { (ui.Color.srgb(196, 196, 203, 1.0), ui.Color.srgb(220, 220, 226, 1.0)) } else { (ui.Color.srgb(6, 6, 7, 1.0), ui.Color.srgb(17, 17, 19, 1.0)) }
+    let slot = v.style(ui.Style { radius: 9.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: 0.0 }), border: .Some(ui.Color.srgb(255, 255, 255, if day { 0.0 } else { 0.10 })), border_w: 0.5, pad: ui.Insets.all(3.0) })
+    v.row("track", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 30.0 }, justify: if on { .End } else { .Start }, style: slot }) { mut v =>
+        let (top, foot) = if day { (ui.Color.srgb(255, 255, 255, 1.0), ui.Color.srgb(236, 236, 240, 1.0)) } else if on { (ui.Color.srgb(240, 240, 243, 1.0), ui.Color.srgb(196, 196, 202, 1.0)) } else { (ui.Color.srgb(158, 158, 164, 1.0), ui.Color.srgb(116, 116, 122, 1.0)) }
+        let cap = v.style(ui.Style { radius: 6.5, bg: .Some(top), gradient: .Some(ui.Gradient { from: top, to: foot, vertical: true, rim_alpha: 0.2 }), shadow_blur: 4.0, shadow_dy: 1.0, shadow_alpha: 0.35 })
+        v.row("knob", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center, style: cap }) { mut v =>
+            v.rect("notch", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: 10.0 }, style: v.style(ui.Style { radius: 1.0, bg: .Some(ui.Color.srgb(0, 0, 0, 0.32)) }) })
+        }
+    }
+}
+
+/// The look of a key's face, for the tile before a row that is pressed as a whole.
+priv fn tile_face(s: State, mut v: ui.View<Msg>, side: f32, glyph: Icon) {
+    let day = s.bright()
+    let (from, to) = if day { (ui.Color.srgb(252, 252, 253, 1.0), ui.Color.srgb(230, 230, 235, 1.0)) } else { (ui.Color.srgb(42, 42, 44, 1.0), ui.Color.srgb(28, 28, 30, 1.0)) }
+    let look = v.style(ui.Style { radius: 9.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: if day { 0.0 } else { 0.1 } }), border: .Some(white(s, if day { 0.10 } else { 0.05 })), border_w: 0.5 })
+    v.stack("glyph", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, style: look }) { mut v =>
+        dish(mut v, side, side, side * 0.38, if day { 0.13 } else { 0.6 }, if day { 0.8 } else { 0.035 })
+        v.row("sign", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, align: .Center, justify: .Center }) { mut v => icon(s, mut v, glyph, 0.92) }
+    }
+}
+
+/// A groove that stands upright, or lies, with a line from its middle to the bead.
+priv fn middle_groove(s: State, mut v: ui.View<Msg>, w: f32, h: f32, at: f32, up: bool) {
+    v.canvas_static("groove", ui.Size { w, h }) { mut c =>
+        let day = s.bright()
+        let long = if up { h } else { w }
+        let half = GROOVE / 2.0
+        let to = half + (long - GROOVE) * if up { 1.0 - at } else { at }
+        lie(mut c, w, h, up, half, long - half, if up { 0.0 } else { 1.0 }, GROOVE, if day { ui.Color.srgb(255, 255, 255, 1.0) } else { ui.Color.srgb(255, 255, 255, 0.055) })
+        lie(mut c, w, h, up, half, long - half, 0.0, GROOVE, if day { ui.Color.srgb(206, 206, 212, 1.0) } else { ui.Color.srgb(8, 8, 9, 1.0) })
+        lie(mut c, w, h, up, half + if up { 0.75 } else { 0.0 }, long - half + if up { 0.75 } else { 0.0 }, if up { 0.0 } else { 0.75 }, GROOVE - 1.5, if day { ui.Color.srgb(226, 226, 231, 1.0) } else { ui.Color.srgb(17, 17, 19, 1.0) })
+        if std.f32.abs(to - long / 2.0) > 9.0 { lie(mut c, w, h, up, long / 2.0, if to > long / 2.0 { to - 9.0 } else { to + 9.0 }, 0.0, 3.0, white(s, 0.75)) }
+        let (x, y) = if up { (w / 2.0, to) } else { (to, h / 2.0) }
+        bead(s, mut c, x, y, GROOVE + 5.0, false)
+    }
+}
+priv fn lie(mut c: ui.canvas.Ctx, w: f32, h: f32, up: bool, from: f32, to: f32, off: f32, width: f32, ink: ui.Color) {
+    let (a, b) = if up { (ui.canvas.Pt.new(w / 2.0 + off, from), ui.canvas.Pt.new(w / 2.0 + off, to)) } else { (ui.canvas.Pt.new(from, h / 2.0 + off), ui.canvas.Pt.new(to, h / 2.0 + off)) }
+    c.line(a, b, ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND })
+}
+/// Red, or of metal.
+priv fn bead(s: State, mut c: ui.canvas.Ctx, x: f32, y: f32, size: f32, red: bool) {
+    let day = s.bright()
+    capsule(mut c, x, x + 0.05, y, size, if red { ui.Color.srgb(176, 16, 28, 1.0) } else if day { ui.Color.srgb(58, 58, 62, 1.0) } else { ui.Color.srgb(150, 150, 154, 1.0) })
+    capsule(mut c, x, x + 0.05, y - 0.75, size - 2.0, if red { ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0) } else if day { ui.Color.srgb(84, 84, 88, 1.0) } else { ui.Color.srgb(226, 226, 230, 1.0) })
+}

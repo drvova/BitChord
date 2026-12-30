@@ -58,7 +58,7 @@ priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
     let out: Vec<(str, Vec<bitchord.app.Msg>)> = [
         ("home", [.Show { tab: .Home }]), ("explore", [.Show { tab: .Explore }]), ("radio", [.Show { tab: .Radio }])
         ("library", [.Show { tab: .Library }]), ("search", [.Show { tab: .Search }]), ("search-found", [.Show { tab: .Search }, .Search { text: "over" }])
-        ("settings", [.Show { tab: .Settings }]), ("equalizer", [.Show { tab: .Equalizer }])
+        ("settings", [.Show { tab: .Settings }]), ("equalizer", [.Show { tab: .Equalizer }]), ("equalizer-manual", [.Tone { to: .Pad { on: false } }, .Show { tab: .Equalizer }]), ("equalizer-own", [.Tone { to: .Own }, .Shape { to: .Add }, .Shape { to: .Add }, .Show { tab: .Equalizer }])
         ("player", [.Expand]), ("player-waits", [.Expand, .Toggle]), ("player-colours", [.Wear { cloth: .Colours }, .Expand]), ("player-lyrics", [.Expand, .Turn { panel: .Lyrics }]), ("player-queue", [.Expand, .Turn { panel: .Queue }])
         ("list", [.Show { tab: .Library }, .OpenList { at: 0 }])
         ("list-menu", [.Show { tab: .Library }, .OpenList { at: 0 }, .ListMenu])

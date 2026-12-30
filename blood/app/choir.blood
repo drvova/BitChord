@@ -198,7 +198,7 @@ priv fn part_row(s: State, mut v: ui.View<Msg>, part: u64, width: f32) {
             v.describe_switch(at > 0)
             one_line(mut v, "text", s.tr(name), 16.0, REGULAR, white(s, if at > 0 { 1.0 } else { 0.5 }), 104.0)
         }
-        slider(s, mut v, "level", name, at.to_f32() / 100.0, width - 2.0 * GUTTER - 106.0 - 20.0 - 40.0, 32.0, 6.0) { to => .Choir { to: .Level { part, to: std.f32.round(to * 100.0).to_i64() } } }
+        slider(s, mut v, "level", name, at.to_f32() / 100.0, width - 2.0 * GUTTER - 106.0 - 20.0 - 40.0, 32.0) { to => .Choir { to: .Level { part, to: std.f32.round(to * 100.0).to_i64() } } }
         words(mut v, "at", "$at%", 13.0, MEDIUM, muted(s))
     }
 }

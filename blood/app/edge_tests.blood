@@ -16,9 +16,10 @@ test "app: whatever ends a row ends on the margin" {
     s.shown = [0, 1]
     let scene = drawn(s, (390.0, 844.0))
     let list = column.child("list")
-    let .Some(disc) = scene.rect_of(column.child("head").child("play")) else { assert false; return }
+    let .Some(disc) = scene.rect_of(column.child("head").child("acts")) else { assert false; return }
     assert on_edge(disc.x + disc.w)
-    assert on_edge(ink(scene, list.child("own").child("sort"), .Sort))
+    let .Some(sorts) = scene.rect_of(list.child("own").child("acts")) else { assert false; return }
+    assert on_edge(sorts.x + sorts.w)
     assert on_edge(ink(scene, list.index(0).child("more").child("dots"), .More)) && on_edge(ink(scene, list.index(1).child("more").child("dots"), .More))
     assert on_edge(ink(scene, list.child("party").index(0).child("icon"), .Chevron))
     // A finger's width each, inside the screen.
@@ -30,11 +31,12 @@ test "app: whatever ends a row ends on the margin" {
     p.handset = true
     let scene = drawn(p, (390.0, 844.0))
     let page = column.child("page1")
-    assert on_edge(ink(scene, column.child("head").child("more"), .More)) && on_edge(ink(scene, page.index(0).index(0).child("more").child("dots"), .More))
-    let .Some(disc) = scene.rect_of(page.child("fore").child("front").child("lead").child("play")) else { assert false; return }
+    let .Some(more) = scene.rect_of(column.child("head").child("more")) else { assert false; return }
+    assert on_edge(more.x + more.w) && on_edge(ink(scene, page.index(0).index(0).child("more").child("dots"), .More))
+    let .Some(disc) = scene.rect_of(page.child("fore").child("front").child("lead").child("acts")) else { assert false; return }
     assert on_edge(disc.x + disc.w)
     let .Some(back) = scene.rect_of(column.child("head").child("leave")) else { assert false; return }
-    assert std.f32.abs(back.x + (back.w - bitchord.app.Icon.Leave.pt()) / 2.0 + bitchord.app.Icon.Leave.bare() - 16.0) < 0.6
+    assert std.f32.abs(back.x - 16.0) < 0.6
 }
 
 test "app: a playlist is played from its top, or shuffled" {
@@ -82,4 +84,29 @@ priv fn brought(dir: str) needs { std.sys.Fs, bitchord.audio.Player, bitchord.ne
     // The menu makes way for the sheet.
     send(mut s, .Import { on: true })
     assert !s.menu.on && s.import.sheet
+}
+
+test "app: the keys a remote starts on are where it looks for them, and what stays in is flush with the page" {
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.tv = true
+    let .Some(song) = bitchord.library.song("A - One.mp3") else { assert false; return }
+    s.shown = [0]
+    s.songs.push(song.clone())
+    s.queue.replace([0], 0, 1)
+    let scene = drawn(s, (960.0, 540.0))
+    for tab in [bitchord.app.Tab.Home, .Explore, .Radio, .Library, .Search] { assert scene.rect_of(bitchord.app.tab_id(tab)) is .Some(_) }
+    s.open = true
+    assert drawn(s, (960.0, 540.0)).rect_of(bitchord.app.toggle_id()) is .Some(_)
+
+    s.tv = false
+    s.open = false
+    s.handset = true
+    s.tab = .Equalizer
+    for wide in [320.0f32, 390.0] {
+        let page = drawn(s, (wide, 844.0))
+        for bar in ["tabs", "mini"] {
+            let .Some(r) = page.rect_of(ui.key("root").child("bars").child(bar)) else { assert false; return }
+            assert r.x == 16.0 && r.x + r.w == wide - 16.0
+        }
+    }
 }

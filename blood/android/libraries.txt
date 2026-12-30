@@ -6,3 +6,4 @@ c6ed7236b1b3ce0296b508a5c0a09108fd52d83559d35cad2639505cd04ab255 com/google/andr
 57e8d93260d18d5b9007c9eed3c64ad159de90c8609ebfc74a347cbd514535a4 androidx/versionedparcelable/versionedparcelable/1.1.1/versionedparcelable-1.1.1.aar
 9c8d117b5c2bc120a1cdfeb857e05b495b16c36013570372a708f7827e3ac9f9 androidx/collection/collection/1.0.0/collection-1.0.0.jar
 60b10b5ef5769b79570172e015b8159405c92f034ba88b9391a977589c9deb4e androidx/annotation/annotation-jvm/1.6.0/annotation-jvm-1.6.0.jar
+81a199ee87c6d3d59fb35f7dbec71b3f1d507128611099b6ac3a4b1c5a0bf1f9 androidx/media/media/1.7.0/media-1.7.0.aar

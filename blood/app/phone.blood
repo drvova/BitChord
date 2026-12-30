@@ -63,10 +63,10 @@ pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { b
 
 /// What the shell can ask for while the app is out of sight, from a notification or a headset.
 @derive(Copy, Eq, Show)
-pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 }, Hush, Shuffle, Repeat, Jump { at: u64 }, Metered { on: bool }, Like }
+pub enum Order { None, Play, Pause, Next, Back, Seek { to: f64 }, Hush, Shuffle, Repeat, Jump { at: u64 }, Metered { on: bool }, Like, Radio }
 /// The number a shell knows it by. `value` is the seconds to seek to, or the place in the queue to jump to.
 pub fn order(number: u32, value: f64) -> Order {
-    match number { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: value }, 6 => .Hush, 7 => .Shuffle, 8 => .Repeat, 9 => if value >= 0.0 { .Jump { at: value.to_u64() } } else { .None }, 10 => .Metered { on: value > 0.0 }, 11 => .Like, _ => .None }
+    match number { 1 => .Play, 2 => .Pause, 3 => .Next, 4 => .Back, 5 => .Seek { to: value }, 6 => .Hush, 7 => .Shuffle, 8 => .Repeat, 9 => if value >= 0.0 { .Jump { at: value.to_u64() } } else { .None }, 10 => .Metered { on: value > 0.0 }, 11 => .Like, 12 => .Radio, _ => .None }
 }
 
 /// Goes on with the music while nothing is drawn: the shell calls it a few times a second then, since
@@ -88,6 +88,7 @@ pub fn Phone.beat(mut p: Phone, order: Order) needs { bitchord.audio.Player, bit
         .Repeat => .Repeat
         .Jump { at } => .Jump { at }
         .Like => if p.state.song() is .Some(song) { .Like { song } } else { .Tick }
+        .Radio => if p.state.song() is .Some(song) { .SongRadio { song } } else { .Tick }
         .None | .Metered { .. } => .Tick
     }
     let _ = update(mut p.state, move msg)
@@ -142,6 +143,9 @@ pub fn Phone.watch(mut p: Phone, news: str) -> str needs { bitchord.audio.Player
 /// The cover of the song at `at` in the queue, after a byte that says there is one (2), none (1) or none yet (0).
 pub fn Phone.row_cover(mut p: Phone, at: u64) -> Vec<u8> needs { bitchord.net.Net, std.sys.Fs } {
     let (coming, bytes) = p.state.row_cover(at)
+    covered(coming, bytes)
+}
+fn covered(coming: bool, bytes: Vec<u8>) -> Vec<u8> {
     let out: Vec<u8> = [if coming { 0u8 } else if bytes.len() == 0 { 1u8 } else { 2u8 }]
     out.append_cloned(bytes)
     out

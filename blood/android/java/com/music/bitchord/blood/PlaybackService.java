@@ -59,6 +59,9 @@ public final class PlaybackService extends Service {
     /** What the system was last told of the position, and when. */
     private int toldBits = -1;
     private long told, toldAt;
+    /** The queue as the session has it, the playing song's place in it, and what it was read for, and when. */
+    private String line = "", lineOf = "";
+    private long place = -1, lined;
 
     static void start(Context c) {
         if (starting) return;
@@ -79,6 +82,9 @@ public final class PlaybackService extends Service {
         @Override public void onReceive(Context c, Intent i) { order(MainActivity.HUSH, 0); }
     };
 
+    /** The listener paused it, so the end of a call is no reason to go on. */
+    static void stays() { if (on != null) on.resume = false; }
+
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public void onCreate() {
@@ -86,17 +92,7 @@ public final class PlaybackService extends Service {
         starting = false;
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW));
-        session = new MediaSession(this, "BitChord");
-        session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { order(MainActivity.PLAY, 0); }
-            @Override public void onPause() { resume = false; order(MainActivity.PAUSE, 0); }
-            @Override public void onStop() { resume = false; order(MainActivity.PAUSE, 0); }
-            @Override public void onSkipToNext() { order(MainActivity.NEXT, 0); }
-            @Override public void onSkipToPrevious() { order(MainActivity.BACK, 0); }
-            @Override public void onSeekTo(long ms) { order(MainActivity.SEEK, ms / 1000.0); }
-        });
-        session.setSessionActivity(open());
-        session.setActive(true);
+        session = Controls.hold(this);
         audio = getSystemService(AudioManager.class);
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(new AudioAttributes.Builder()
@@ -124,7 +120,7 @@ public final class PlaybackService extends Service {
         starting = false;
         hold(false, false);
         audio.abandonAudioFocusRequest(focus);
-        session.release();
+        Controls.letGo();
         stopForeground(STOP_FOREGROUND_REMOVE);
     }
 
@@ -215,15 +211,46 @@ public final class PlaybackService extends Service {
     private void tell(MainActivity.Card card, long now) {
         boolean runs = card.playing() && !card.loading();
         long expected = told + (runs ? (long) ((now - toldAt) * card.speed()) : 0);
+        line(card, now);
         if (card.bits == toldBits && (card.live() || Math.abs(card.position - expected) < 1500)) return;
         toldBits = card.bits;
         told = card.position;
         toldAt = now;
         long can = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
             | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | (card.live() ? 0 : PlaybackState.ACTION_SEEK_TO);
-        session.setPlaybackState(new PlaybackState.Builder().setActions(can)
+        can |= PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH | PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM;
+        PlaybackState.Builder state = new PlaybackState.Builder().setActions(can).setActiveQueueItemId(place)
+            .addCustomAction(Controls.LIKE, card.liked() ? "Unlike" : "Like", card.liked() ? R.drawable.ic_notification_star_filled : R.drawable.ic_notification_star);
+        // The watch has only the queue it was given.
+        if (!card.onWatch()) state.addCustomAction(Controls.SHUFFLE, "Shuffle", card.shuffled() ? R.drawable.ic_auto_shuffle_on : R.drawable.ic_notification_shuffle_off)
+            .addCustomAction(Controls.REPEAT, "Repeat", card.repeatsSong() ? R.drawable.ic_car_repeat_one : card.repeats() ? R.drawable.ic_car_repeat_on : R.drawable.ic_car_repeat)
+            .addCustomAction(Controls.RADIO, "Start radio", R.drawable.ic_car_radio);
+        session.setPlaybackState(state
             .setState(!card.playing() ? PlaybackState.STATE_PAUSED : card.loading() ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_PLAYING,
                 card.live() ? PlaybackState.PLAYBACK_POSITION_UNKNOWN : card.position, card.speed()).build());
+    }
+
+    /** The queue, for a car to show and to jump in. */
+    private void line(MainActivity.Card card, long now) {
+        String about = card.title + card.bits;
+        // It costs a little, and what is added at its end can wait.
+        if (about.equals(lineOf) && now - lined < 5000) return;
+        lineOf = about;
+        lined = now;
+        byte[] raw = MainActivity.queue();
+        String text = raw == null ? "" : new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+        if (text.equals(line)) return;
+        line = text;
+        String[] rows = text.split("\n", -1);
+        place = text.isEmpty() ? -1 : Long.parseLong(rows[0]);
+        java.util.List<MediaSession.QueueItem> all = new java.util.ArrayList<>();
+        for (int i = 1; i < rows.length; i++) {
+            String[] x = rows[i].split("\t", -1);
+            if (x.length == 3) all.add(new MediaSession.QueueItem(new android.media.MediaDescription.Builder().setMediaId(x[0]).setTitle(x[1]).setSubtitle(x[2]).build(), Long.parseLong(x[0])));
+        }
+        session.setQueue(all);
+        // So that the place in it is told as well.
+        toldBits = -1;
     }
 
     /** At most 640 pixels a side: it crosses to another process. */

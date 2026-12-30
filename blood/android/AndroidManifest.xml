@@ -44,6 +44,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- "Play so and so on BitChord", said to the phone: Arrival.java. -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- Arrival.java. From Android 12 on the listener has to allow web links in the system's settings: only the owner of a site can do it for them. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -113,6 +118,21 @@
             android:name=".PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <!-- Android Auto: which app may ask is looked at in CarService.java. -->
+        <service
+            android:name=".CarService"
+            android:exported="true"
+            android:icon="@drawable/ic_notification_logo"
+            android:label="BitChord">
+            <intent-filter><action android:name="android.media.browse.MediaBrowserService" /></intent-filter>
+        </service>
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <meta-data android:name="androidx.car.app.TintableAttributionIcon" android:resource="@drawable/ic_notification_logo" />
+        <!-- The covers of its rows, each under a name that only the car was told. -->
+        <provider
+            android:name=".CarCover"
+            android:authorities="com.music.bitchord.blood.car"
+            android:exported="true" />
         <service
             android:name=".DownloadService"
             android:exported="false"

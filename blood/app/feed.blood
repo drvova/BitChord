@@ -264,6 +264,14 @@ fn play_online(mut s: State, item: bitchord.catalog.Item) needs { bitchord.audio
     }
     if beside.len() == 0 { beside = addon_neighbours(s, item) }
     if beside.len() == 0 { beside = [item.clone()] }
+    if !line_up(mut s, beside, item) { return }
+    // The rest of a long playlist joins the queue as it comes.
+    s.online.source = if s.page().growing() { s.page().browse.clone() } else { "" }
+    s.online.queued = beside.len()
+    start(mut s)
+}
+/// Makes `beside` the queue, at `item`. False, and says so, when none of it can be played.
+fn line_up(mut s: State, beside: Vec<bitchord.catalog.Item>, item: bitchord.catalog.Item) -> bool needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
     let queue: Vec<u64> = []
     let at: u64 = 0
     for x in beside {
@@ -271,13 +279,11 @@ fn play_online(mut s: State, item: bitchord.catalog.Item) needs { bitchord.audio
         if x == item { at = queue.len() }
         queue.push(song)
     }
-    if queue.len() == 0 { s.problem = .Some("That file isn't in the music folder any more"); return }
+    if queue.len() == 0 { s.problem = .Some("That file isn't in the music folder any more"); return false }
     forget_ahead(mut s)
-    // The rest of a long playlist joins the queue as it comes.
-    s.online.source = if s.page().growing() { s.page().browse.clone() } else { "" }
-    s.online.queued = beside.len()
+    s.online.source = ""
     s.queue.replace(queue, at, s.seed)
-    start(mut s)
+    true
 }
 
 /// Adds what has come of the playlist that is playing to the queue.

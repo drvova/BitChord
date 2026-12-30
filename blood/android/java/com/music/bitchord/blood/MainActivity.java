@@ -13,7 +13,7 @@ import android.view.View;
  */
 public final class MainActivity extends NativeActivity {
     // `Order` in app/phone.blood.
-    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5, HUSH = 6, SHUFFLE = 7, REPEAT = 8, JUMP = 9, METERED = 10, LIKE = 11;
+    static final int NONE = 0, PLAY = 1, PAUSE = 2, NEXT = 3, BACK = 4, SEEK = 5, HUSH = 6, SHUFFLE = 7, REPEAT = 8, JUMP = 9, METERED = 10, LIKE = 11, RADIO = 12;
 
     // In bridge.c. All of them belong on the main thread, like everything in the app.
     static native void beat(int order, double value);
@@ -25,6 +25,9 @@ public final class MainActivity extends NativeActivity {
     static native byte[] watch(byte[] news);
     static native byte[] source(long id);
     static native byte[] cover(int at);
+    /** See CarService and CarCover. */
+    static native byte[] car(byte[] ask);
+    static native byte[] carCover(byte[] key);
     /** See DownloadService. */
     static native byte[] work(int news);
     /** See Discord. */
@@ -58,6 +61,8 @@ public final class MainActivity extends NativeActivity {
         Wrist.open(this);
         Watch.open(this);
         Arrival.take(this, getIntent());
+        // The app itself opens with its window, a moment later.
+        handler.postDelayed(CarService::changed, 1500);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -86,6 +91,7 @@ public final class MainActivity extends NativeActivity {
         handler.removeCallbacks(look);
         Wrist.close(this);
         if (on == this) on = null;
+        CarService.changed();
         stopService(new Intent(this, PlaybackService.class));
         stopService(new Intent(this, DownloadService.class));
         Discord.close();
@@ -130,6 +136,12 @@ public final class MainActivity extends NativeActivity {
         // On screen but asleep, the window needs a nudge to show it.
         if (!away && hasWindowFocus()) poke();
         look();
+    }
+
+    /** Goes on with what a car waits for, on the screen or off it. */
+    void stir() {
+        look();
+        if (!away && hasWindowFocus()) poke();
     }
 
     /** The app was told that the network is a metered one. */

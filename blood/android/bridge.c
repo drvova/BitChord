@@ -33,6 +33,8 @@ extern uint64_t bitchord_android_watch(uint64_t handle, const uint8_t *news, siz
 extern uint64_t bitchord_android_source(uint64_t handle, uint64_t id, uint8_t *out, size_t len);
 extern uint64_t bitchord_android_cover(uint64_t handle, uint64_t at, uint8_t *out, size_t len);
 extern uint64_t bitchord_android_work(uint64_t handle, uint32_t news, uint8_t *out, size_t len);
+extern uint64_t bitchord_android_car(uint64_t handle, const uint8_t *ask, size_t ask_len, uint8_t *out, size_t len);
+extern uint64_t bitchord_android_car_cover(uint64_t handle, const uint8_t *key, size_t key_len, uint8_t *out, size_t len);
 extern uint64_t bitchord_android_discord(uint64_t handle, uint32_t news, int64_t now, uint8_t *out, size_t len);
 
 uint64_t bitchord_opened(const uint8_t *snapshot, size_t len) { return app = blood_android_open(snapshot, len); }
@@ -64,17 +66,21 @@ static uint64_t ask_watch(uint64_t h, uint8_t *b, size_t n) { return bitchord_an
 static uint64_t ask_source(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_source(h, what, b, n); }
 static uint64_t ask_cover(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_cover(h, what, b, n); }
 static uint64_t ask_work(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_work(h, (uint32_t)what, b, n); }
-static jbyteArray watch(JNIEnv *env, jclass c, jbyteArray said) {
-    (void)c;
+static uint64_t ask_car(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_car(h, news, news_len, b, n); }
+static uint64_t ask_car_cover(uint64_t h, uint8_t *b, size_t n) { return bitchord_android_car_cover(h, news, news_len, b, n); }
+static jbyteArray tell(JNIEnv *env, jbyteArray said, uint64_t (*to)(uint64_t, uint8_t *, size_t), size_t room) {
     jbyte *b = said ? (*env)->GetByteArrayElements(env, said, NULL) : NULL;
     if (!b) return NULL;
     news = (const uint8_t *)b;
     news_len = (size_t)(*env)->GetArrayLength(env, said);
-    jbyteArray out = fetch(env, ask_watch, 256 << 10);
+    jbyteArray out = fetch(env, to, room);
     news_len = 0;
     (*env)->ReleaseByteArrayElements(env, said, b, JNI_ABORT);
     return out;
 }
+static jbyteArray watch(JNIEnv *env, jclass c, jbyteArray said) { (void)c; return tell(env, said, ask_watch, 256 << 10); }
+static jbyteArray car(JNIEnv *env, jclass c, jbyteArray ask) { (void)c; return tell(env, ask, ask_car, 1 << 20); }
+static jbyteArray car_cover(JNIEnv *env, jclass c, jbyteArray key) { (void)c; return tell(env, key, ask_car_cover, 8 << 20); }
 static jbyteArray source(JNIEnv *env, jclass c, jlong id) { (void)c; what = (uint64_t)id; return fetch(env, ask_source, 16 << 10); }
 static jbyteArray cover(JNIEnv *env, jclass c, jint at) { (void)c; what = (uint64_t)(uint32_t)at; return fetch(env, ask_cover, 8 << 20); }
 // Nothing to do is an empty answer, and none at all is for an app that isn't open yet.
@@ -196,7 +202,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     const JNINativeMethod ways[] = {
         {"beat", "(ID)V", (void *)beat}, {"card", "()[B", (void *)card}, {"queue", "()[B", (void *)queue}, {"picture", "()[B", (void *)picture},
         {"poke", "()V", (void *)poke}, {"watch", "([B)[B", (void *)watch}, {"source", "(J)[B", (void *)source}, {"cover", "(I)[B", (void *)cover},
-        {"work", "(I)[B", (void *)work}, {"discord", "(IJ)[B", (void *)discord},
+        {"work", "(I)[B", (void *)work}, {"discord", "(IJ)[B", (void *)discord}, {"car", "([B)[B", (void *)car}, {"carCover", "([B)[B", (void *)car_cover},
         {"pull", "(Ljava/nio/ByteBuffer;II)V", (void *)dac_pull}, {"lost", "()V", (void *)dac_lost},
         {"filmWanted", "(I)I", (void *)film_wanted}, {"filmEnd", "(IZ)V", (void *)film_end},
         {"filmPicture", "(ILjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;[IJ)Z", (void *)film_picture},

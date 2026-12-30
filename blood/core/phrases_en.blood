@@ -92,6 +92,31 @@ Can't write to the music folder
 There is no {} in the music folder
 That backup can't be read
 Restored
+Home
+Lately
+Liked Songs
+Library
+Moods & genres
+Downloads
+All songs
+kept|{}
+1 song
+{} songs
+No playlists yet
+mix|{}
+Shuffle
+song|{}|{}|{}|{}
+Can't reach YouTube Music
+Nothing here yet
+find|
+find|{}
+page|{}|{}
+kept|
+page|
+say|
+mix|
+song|
+Nothing was found for that
 Intro
 Minutes
 Top artists
@@ -259,10 +284,8 @@ Code
 Open the page
 Added to Liked Music
 Removed from Liked Music
-Liked Songs
 Added to Liked Songs
 Removed from Liked Songs
-Can't reach YouTube Music
 It's playing now
 Song will play next
 Added to the queue
@@ -315,7 +338,6 @@ ListenBrainz doesn't know that token
 Connected to ListenBrainz as {}
 ListenBrainz doesn't take the token any more
 Most played
-Lately
 Your listening
 1 play
 {} plays
@@ -348,6 +370,7 @@ It goes from YouTube Music too, everywhere.
 Sleep timer
 Playback speed
 Songs keep their pitch
+Language
 Translate lyrics
 Lyrics you look at go to Google Translate for it
 Forget what you listened to?
@@ -359,6 +382,7 @@ Crossfade
 While Automix is off
 Which one is yours?
 The address is under the code on the watch
+System
 Turn it on
 Leave it off
 Forget it all
@@ -442,8 +466,6 @@ This is the newest version
 No proxy
 Everything goes through the proxy
 {} songs so far
-1 song
-{} songs
 Write it as smb://server/share/folder
 The server doesn't answer, or doesn't let you in
 Found {} on the server
@@ -536,7 +558,6 @@ Saved in Pictures, under BitChord
 That picture couldn't be {}
 The songs, artists and days that made it
 Your Replay starts here
-Nothing here yet
 Listen a little more and BitChord will turn your history into a Replay.
 Turn on "Remember what I play" in the settings, and BitChord will turn it into a Replay.
 Play the story
@@ -613,8 +634,6 @@ Image
 Story
 Card
 Show BitChord on it
-Library
-Home
 Explore
 Radio
 Look for songs again
@@ -715,7 +734,6 @@ Play on your watch's speaker or headphones
 Looking for speakers on your network
 Off for the DAC
 Playback settings
-Shuffle
 Repeat
 Repeating the queue
 Repeating this song
@@ -782,6 +800,7 @@ A live broadcast plays on the phone
 The watch doesn't answer
 The watch can't play {}
 BitChord can't open that
+say|{}
 The watch is out of reach
 Can't play there
 "#

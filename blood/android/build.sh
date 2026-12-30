@@ -21,6 +21,9 @@ kotlin=../app/src/main/res
 for what in pill compact pill_preview compact_preview; do cp "$kotlin/layout/widget_media_$what.xml" "$out/res/layout/"; done
 cp "$kotlin/xml/widget_media_pill.xml" "$kotlin/xml/widget_media_square.xml" "$out/res/xml/"
 cp "$kotlin"/drawable/ic_widget_*.xml "$kotlin"/drawable/widget_*.xml "$kotlin/drawable/ic_notification_logo.xml" "$out/res/drawable/"
+# The car's pictures, and what says that the app has something for one.
+cp "$kotlin"/drawable/ic_auto_tab_*.xml "$kotlin"/drawable/ic_auto_row_*.xml "$kotlin"/drawable/ic_auto_shuffle_*.xml "$kotlin"/drawable/ic_notification_shuffle*.xml "$kotlin"/drawable/ic_notification_star*.xml android/car/*.xml "$out/res/drawable/"
+cp "$kotlin/xml/automotive_app_desc.xml" "$out/res/xml/"
 cp "$kotlin/font/sf_pro_display_semibold.otf" "$out/res/font/"
 cp ../tv/src/main/res/drawable-xhdpi/tv_banner.png "$out/res/drawable-xhdpi/"
 

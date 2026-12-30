@@ -1,0 +1,254 @@
+/// The music as a car shows it: at most four tabs of lists that are browsed there and played here. What a list is
+/// called says where it comes from, so nothing has to be kept of what the car has been shown.
+namespace bitchord.app
+
+struct Car {
+    /// Pages of YouTube Music that were opened in the car, the newest last. Those on the phone's screen stay as they are.
+    pages: Vec<Page> = []
+    /// What the listener asked for by voice, until something is found.
+    priv wish: Wish = .None
+}
+@derive(Eq)
+priv enum Wish { None, Anything, Words { text: str } }
+
+fn Car.busy(c: Car) -> bool {
+    if c.wish != .None { return true }
+    for p in c.pages { if p.load == .Waiting || p.growing() { return true } }
+    false
+}
+
+/// Pages kept at a time, and rows of a list that are shown: more is too much to send, and nobody scrolls that far at the wheel.
+priv const CAR_PAGES: u64 = 8
+priv const CAR_ROWS: u64 = 300
+priv const LATELY: u64 = 50
+
+/// Answers a car: the rows of the list `id`, a line each after an "ok", or "wait" while they are on their way. `first` is for
+/// a list that was just opened, which asks again for what failed before.
+///
+/// A row is what it is (`f` leads on, `g` leads to covers, `s` is a song, `m` plays the list shuffled, `n` only says something), its
+/// id, its name, the line under that, what its cover is asked for by, and its heading, with tabs between them.
+fn car_rows(mut s: State, id: str, first: bool) -> str needs { std.sys.Fs } {
+    let out = "ok"
+    if id == "root" {
+        row(mut out, "f", "home", s.tr("Home"), "", "", "")
+        row(mut out, "f", "lately", s.tr("Lately"), "", "", "")
+        row(mut out, "f", "liked", s.tr("Liked Songs"), "", "", "")
+        row(mut out, "f", "library", s.tr("Library"), "", "", "")
+        return out
+    }
+    if id == "library" {
+        row(mut out, "g", "lists", s.tr("Playlists"), "", "", "")
+        row(mut out, "f", "moods", s.tr("Moods & genres"), "", "", "")
+        row(mut out, "f", "saved", s.tr("Downloads"), "", "", "")
+        row(mut out, "f", "all", s.tr("All songs"), "", "", "")
+        return out
+    }
+    if id == "lists" {
+        ask_for_mine(mut s)
+        if s.mine_coming() { return "wait" }
+        for l in s.lists { if l.key != LIKED { row(mut out, "f", "kept|${l.key}", l.name, s.tr(if l.items.len() == 1 { "1 song" } else { "${l.items.len()} songs" }), if l.items.len() > 0 { cover_key(l.items[0]) } else { "" }, "") } }
+        for x in s.mine() { row(mut out, "f", page_id(x), x.title, x.subtitle, cover_key(x), "") }
+        if out == "ok" { row(mut out, "n", "none", s.tr("No playlists yet"), "", "", "") }
+        return out
+    }
+    let (load, shelves) = car_shelves(mut s, id, first)
+    if load == .Waiting || load == .Unasked { return "wait" }
+    let left = CAR_ROWS
+    let mixed = false
+    for i in 0..shelves.len() {
+        let shelf = shelves[i]
+        if !mixed && whole(id) && shelf.items.len() > 1 && is_song(shelf.items[0]) { mixed = true; row(mut out, "m", "mix|$id", s.tr("Shuffle"), "", "", "") }
+        for at in 0..shelf.items.len() {
+            if left == 0 { return out }
+            left -= 1
+            let x = shelf.items[at]
+            if is_song(x) { row(mut out, "s", "song|$at|$i|${mark(x)}|$id", x.title, x.subtitle, cover_key(x), shelf.title) }
+            else { row(mut out, "g", page_id(x), x.title, x.subtitle, cover_key(x), shelf.title) }
+        }
+    }
+    if out == "ok" { row(mut out, "n", "none", s.tr(if load == .Failed { "Can't reach YouTube Music" } else { "Nothing here yet" }), "", "", "") }
+    out
+}
+priv fn row(mut out: str, kind: str, id: str, title: str, line: str, art: str, group: str) { out.push("\n$kind\t${cell(id)}\t${cell(title)}\t${cell(line)}\t${cell(art)}\t${cell(group)}") }
+/// A list of songs that belong together, which can be played in any order.
+priv fn whole(id: str) -> bool { id != "home" && id != "lately" && !id.starts_with("find|") }
+/// What a page is asked for again by. An artist of the history has none, and is looked for.
+priv fn page_id(x: bitchord.catalog.Item) -> str { if x.browse.starts_with(ARTIST) || x.browse.is_empty() { "find|${x.title}" } else { "page|${x.browse}|${x.params}" } }
+/// What tells a song from the others of its list, should that have changed meanwhile.
+priv fn mark(x: bitchord.catalog.Item) -> str { if x.video.is_empty() { bitchord.lastfm.md5(x.browse) } else { x.video.clone() } }
+priv fn cover_key(x: bitchord.catalog.Item) -> str { if !x.art.is_empty() { bitchord.catalog.small(x.art) } else if x.browse.starts_with(FILE) { x.browse.clone() } else { "" } }
+
+/// The list `id` itself.
+priv fn car_shelves(mut s: State, id: str, first: bool) -> (Load, Vec<bitchord.catalog.Shelf>) needs { std.sys.Fs } {
+    if id == "home" {
+        ask_for_home(mut s)
+        if first { again(mut s.online.home) }
+        let saved = saved_rows(s)
+        // Without a network the first tab still plays.
+        if s.online.home.load == .Failed && saved.len() > 0 { return (.Ready, [bitchord.catalog.Shelf { title: s.tr("Downloads"), list: true, items: saved }]) }
+        return (s.online.home.load, s.online.home.shelves.clone())
+    }
+    if id == "moods" { ask_for_moods(mut s); if first { again(mut s.online.moods) }; return (s.online.moods.load, s.online.moods.shelves.clone()) }
+    if id == "lately" { return (.Ready, one_shelf(lately_rows(s))) }
+    if id == "saved" { return (.Ready, one_shelf(saved_rows(s))) }
+    if id == "all" {
+        let all: Vec<bitchord.catalog.Item> = []
+        for song in library_of(s, "") { all.push(row_of(s, song)) }
+        return (.Ready, one_shelf(all))
+    }
+    if id == "liked" && !s.who.on() || id.starts_with("kept|") {
+        let key = if id == "liked" { LIKED.clone() } else { after(id, 1) }
+        for l in s.lists { if l.key == key { return (.Ready, one_shelf(l.items.clone())) } }
+        return (.Ready, [])
+    }
+    let want = if id == "liked" { Page { browse: HEARTS.clone(), load: .Waiting } }
+        else if id.starts_with("page|") { let rest = after(id, 1); let at = rest.find("|") ?? rest.len(); Page { browse: rest[0..at].clone(), params: after(rest, 1), load: .Waiting } }
+        else if id.starts_with("find|") { Page { query: after(id, 1).trim().clone(), load: .Waiting } } else { return (.Failed, []) }
+    if want.browse.is_empty() && want.query.is_empty() { return (.Failed, []) }
+    let at = car_page(mut s, move want)
+    if first { again(mut s.car.pages[at]) }
+    (s.car.pages[at].load, s.car.pages[at].shelves.clone())
+}
+priv fn one_shelf(move items: Vec<bitchord.catalog.Item>) -> Vec<bitchord.catalog.Shelf> { if items.len() == 0 { [] } else { [bitchord.catalog.Shelf { list: true, items: move items }] } }
+/// What follows the `n`th bar in `id`.
+priv fn after(id: str, n: u64) -> str {
+    let rest = id.clone()
+    for _ in 0..n { let at = rest.find("|") ?? rest.len(); rest = if at < rest.len() { rest[at + 1..rest.len()].clone() } else { "" } }
+    rest
+}
+/// Where the page is among those of the car, asked for if it isn't there.
+priv fn car_page(mut s: State, move want: Page) -> u64 {
+    for i in 0..s.car.pages.len() { let p = s.car.pages[i]; if p.browse == want.browse && p.params == want.params && p.query == want.query { return i } }
+    if s.car.pages.len() >= CAR_PAGES { forget(mut s.online.dropped, s.car.pages[0]); s.car.pages = s.car.pages.slice(1, s.car.pages.len()).clone() }
+    s.car.pages.push(move want)
+    s.car.pages.len() - 1
+}
+/// The downloads, which play without a network.
+priv fn saved_rows(s: State) -> Vec<bitchord.catalog.Item> {
+    let out: Vec<bitchord.catalog.Item> = []
+    for song in library_of(s, "") { if !s.songs[song].from.is_empty() { out.push(row_of(s, song)) } }
+    out
+}
+/// What was heard last, each song once.
+priv fn lately_rows(s: State) -> Vec<bitchord.catalog.Item> {
+    let out: Vec<bitchord.catalog.Item> = []
+    let i = s.history.plays.len()
+    while i > 0 && out.len() < LATELY {
+        i -= 1
+        let x = listed(s.history.plays[i], s.history.plays[i].artist)
+        let known = false
+        for y in out { if same_song(x, y) { known = true } }
+        if !known { out.push(x) }
+    }
+    out
+}
+
+/// Plays the row `id` of a list, or what was asked for by voice.
+fn car_play(mut s: State, id: str) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    s.car.wish = .None
+    if id.starts_with("say|") { grant(mut s, after(id, 1).trim().clone()); return }
+    let mix = id.starts_with("mix|")
+    if !mix && !id.starts_with("song|") { return }
+    let list = if mix { after(id, 1) } else { after(id, 4) }
+    let parts: Vec<str> = []
+    for x in id.split("|") { parts.push(x.clone()) }
+    if !mix && parts.len() < 5 { return }
+    let (_, shelves) = car_shelves(mut s, list, false)
+    let shelf: u64 = 0
+    if mix { while shelf < shelves.len() && (shelves[shelf].items.len() == 0 || !is_song(shelves[shelf].items[0])) { shelf += 1 } }
+    else { shelf = std.num.parse_u64(parts[2]) ?? 0 }
+    if shelf >= shelves.len() { return }
+    let all = shelves[shelf].items
+    if all.len() == 0 { return }
+    let at = if mix { s.seed * 7919 % all.len() } else { std.num.parse_u64(parts[1]) ?? 0 }
+    // The list may have changed since it was shown.
+    if !mix && (at >= all.len() || mark(all[at]) != parts[3]) {
+        at = 0
+        while at < all.len() && mark(all[at]) != parts[3] { at += 1 }
+        if at == all.len() { return }
+    }
+    if !line_up(mut s, all, all[at]) { return }
+    if mix && !s.queue.shuffled { s.queue.toggle_shuffle(s.seed) }
+    if shelf + 1 == shelves.len() { follow_car(mut s, list, all.len()) }
+    start(mut s)
+}
+/// The rest of a long list joins the queue as it comes, as it does for one on the screen.
+priv fn follow_car(mut s: State, list: str, n: u64) {
+    let browse = if list == "liked" { HEARTS.clone() } else if list.starts_with("page|") { let rest = after(list, 1); rest[0..rest.find("|") ?? rest.len()].clone() } else { return }
+    for i in 0..s.car.pages.len() {
+        if s.car.pages[i].browse != browse || !s.car.pages[i].growing() || s.car.pages[i].taller { continue }
+        s.online.behind = std.mem.replace(mut s.car.pages[i], Page {})
+        s.online.source = browse
+        s.online.queued = n
+        return
+    }
+}
+
+/// "Play so and so": a playlist of that name, or what YouTube Music finds first, or without it the library's songs. Without a name anything will do.
+priv fn grant(mut s: State, text: str) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    if text.is_empty() {
+        if s.song() is .Some(_) { if !s.now.playing { bitchord.audio.Player.play(true); s.now = bitchord.audio.now() }; return }
+        if library_of(s, "").len() > 0 { let all = one_shelf(library_rows(s, "")); let _ = line_up(mut s, all[0].items, all[0].items[s.seed * 7919 % all[0].items.len()]); start(mut s); return }
+        ask_for_home(mut s)
+        again(mut s.online.home)
+        s.car.wish = .Anything
+        return
+    }
+    for i in 0..s.lists.len() { if s.lists[i].name.lower() == text.lower() && s.lists[i].items.len() > 0 { let all = s.lists[i].items.clone(); if line_up(mut s, all, all[0]) { start(mut s) }; return } }
+    for x in s.mine() { if x.title.lower() == text.lower() { let _ = car_page(mut s, Page { browse: x.browse.clone(), load: .Waiting }); s.car.wish = .Words { text: x.browse.clone() }; return } }
+    let at = car_page(mut s, Page { query: text.replace("|", " "), load: .Waiting })
+    again(mut s.car.pages[at])
+    s.car.wish = .Words { text: text.replace("|", " ") }
+}
+priv fn library_rows(s: State, query: str) -> Vec<bitchord.catalog.Item> {
+    let out: Vec<bitchord.catalog.Item> = []
+    for song in library_of(s, query) { out.push(row_of(s, song)) }
+    out
+}
+
+/// Goes on with what the car waits for.
+fn tend_car(mut s: State, who: bitchord.account.Session) needs { bitchord.audio.Player, bitchord.net.Net, std.sys.Fs } {
+    for p in mut s.car.pages { turn(mut p, who) }
+    if s.car.wish == .None { return }
+    let load: Load = .Failed
+    let shelves: Vec<bitchord.catalog.Shelf> = []
+    let text = ""
+    match s.car.wish.clone() {
+        .Words { text: words } => { text = words; for p in s.car.pages { if p.query == text || p.browse == text { load = p.load; shelves = p.shelves.clone() } } }
+        _ => { load = s.online.home.load; shelves = s.online.home.shelves.clone() }
+    }
+    if load == .Waiting { return }
+    s.car.wish = .None
+    for shelf in shelves { for x in shelf.items {
+        if !is_song(x) { continue }
+        // One song that was asked for by its name is followed by others like it, and a list by its own.
+        let alone = !text.is_empty() && !text.starts_with("VL") && s.radio
+        let all: Vec<bitchord.catalog.Item> = if alone { [x.clone()] } else { shelf.items.clone() }
+        if line_up(mut s, all, x) { start(mut s); return }
+    } }
+    let own = library_rows(s, text)
+    if own.len() > 0 && line_up(mut s, own, own[0]) { start(mut s); return }
+    s.problem = .Some(if load == .Failed { "Can't reach YouTube Music" } else { "Nothing was found for that" })
+}
+
+/// Answers what the car's side of the shell asks, a word and what it is about: "open" and "list" for `car_rows`, and "play". "" is the
+/// answer of an app that isn't open yet.
+pub fn Phone.car(mut p: Phone, ask: str) -> str needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    if !p.opened { return "" }
+    let at = ask.find("\t") ?? ask.len()
+    let verb = ask[0..at].clone()
+    let id = if at < ask.len() { ask[at + 1..ask.len()].clone() } else { "" }
+    let said = "ok"
+    if verb == "play" { let _ = update(mut p.state, .Car { id }); p.state.ticking = p.due } else { said = car_rows(mut p.state, id, verb == "open") }
+    // The surface's next tick goes on with it, or the shell's if nothing is drawn.
+    if (verb == "play" || said == "wait") && !p.due && p.inbox.len() == 0 { p.inbox.push(.Tick) }
+    said
+}
+
+/// The cover a row named, after a byte that says there is one (2), none (1) or none yet (0).
+pub fn Phone.car_cover(mut p: Phone, key: str) -> Vec<u8> needs { bitchord.net.Net, std.sys.Fs } {
+    let (coming, bytes) = if key.starts_with(FILE) {
+        match p.state.file_of(bitchord.catalog.Item { browse: key.clone() }) { .Some(song) => p.state.cover_of(song), .None => (false, Vec.new<u8>()) }
+    } else { p.state.small_cover(key) }
+    covered(coming, bytes)
+}

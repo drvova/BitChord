@@ -148,6 +148,23 @@ pub fn work(handle: u64, news: u32, mut out: [u8]) -> u64 {
     give(std.bytes.of_str(left), mut out)
 }
 
+/// What a car asks and what it plays: `Phone.car`. How long the answer is, or 0 while the app isn't open yet.
+@export("bitchord_android_car")
+pub fn car(handle: u64, ask: [u8], mut out: [u8]) -> u64 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let said = provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket } { app.phone.car(std.text.from_utf8_slice(ask) ?? "") } }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    give(std.bytes.of_str(said), mut out)
+}
+/// The cover of one of its rows: `Phone.car_cover`.
+@export("bitchord_android_car_cover")
+pub fn car_cover(handle: u64, key: [u8], mut out: [u8]) -> u64 {
+    let .Some(app) = std.hot.try_box_take<App>(handle) else { return 0 }
+    let got = provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket } { app.phone.car_cover(std.text.from_utf8_slice(key) ?? "") } }
+    let _ = std.hot.try_box_put<App>(handle, move app)
+    give(got, mut out)
+}
+
 /// What Discord is to show now: `Phone.discord`. How long it is.
 @export("bitchord_android_discord")
 pub fn discord(handle: u64, news: u32, now: i64, mut out: [u8]) -> u64 {

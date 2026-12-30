@@ -401,6 +401,8 @@ fn State.news(mut s: State, line: str, now: i64) needs { bitchord.audio.Player, 
         "install" => install_news(mut s, at)
         // Opened from another app. An address has no tabs in it.
         "open" => if at.len() > 1 && !welcome(mut s, at[1]) { s.say("BitChord can't open that") }
+        // "Play so and so on BitChord", said to the phone.
+        "say" => car_play(mut s, "say|${if at.len() > 1 { at[1] } else { "" }}")
         "start" => to_wrist(mut s)
         "back" => from_wrist(mut s, number_at(at, 1) == 1)
         "lost" => if s.wrist.on { watch_lost(mut s, "The watch is out of reach") }
@@ -455,14 +457,21 @@ priv fn choose(mut s: State, id: i32) needs { bitchord.audio.Player } {
 /// Whether the shell is to keep asking for the cover of the song at `at` in the queue, and the cover, still encoded.
 pub fn State.row_cover(mut s: State, at: u64) -> (bool, Vec<u8>) needs { bitchord.net.Net, std.sys.Fs } {
     if at >= s.queue.order.len() { return (false, []) }
-    let song = s.songs[s.queue.order[at]].clone()
+    s.cover_of(s.queue.order[at])
+}
+/// The same for any song.
+fn State.cover_of(mut s: State, at: u64) -> (bool, Vec<u8>) needs { bitchord.net.Net, std.sys.Fs } {
+    let song = s.songs[at].clone()
     if song.art.is_empty() { return (false, if here(song.path) { bitchord.cover.find(song.path) ?? [] } else { [] }) }
-    let url = bitchord.catalog.small(song.art)
+    s.small_cover(bitchord.catalog.small(song.art))
+}
+/// And for a picture's address.
+fn State.small_cover(mut s: State, url: str) -> (bool, Vec<u8>) needs { bitchord.net.Net, std.sys.Fs } {
     let i: u64 = 0
     while i < s.wrist.thumbs.len() && s.wrist.thumbs[i].url != url { i += 1 }
     if i == s.wrist.thumbs.len() {
         if i >= THUMBS { if s.wrist.thumbs[0].request != 0 { s.online.dropped.push(s.wrist.thumbs[0].request) }; s.wrist.thumbs = s.wrist.thumbs.slice(1, i).clone(); i -= 1 }
-        s.wrist.thumbs.push(Thumb { url })
+        s.wrist.thumbs.push(Thumb { url: url.clone() })
     }
     if s.wrist.thumbs[i].over { return (false, s.wrist.thumbs[i].bytes.clone()) }
     if s.wrist.thumbs[i].request == 0 { s.wrist.thumbs[i].request = ask_picture(s, s.wrist.thumbs[i].url); return (true, []) }

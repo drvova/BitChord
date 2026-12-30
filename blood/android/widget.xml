@@ -22,4 +22,6 @@
     <dimen name="widget_button_pill">38dp</dimen>
     <dimen name="widget_pill_height">78dp</dimen>
     <dimen name="widget_pill_art">64dp</dimen>
+    <!-- In the pictures of a car's rows. -->
+    <color name="bitchord_red">#FFFA233B</color>
 </resources>

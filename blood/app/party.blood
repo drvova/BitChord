@@ -182,6 +182,7 @@ priv fn permitted(mut s: State, msg: Msg) -> bool needs { bitchord.audio.Player 
     let (said, moved) = match msg {
         .Play { .. } | .PlayAll { .. } | .Jump { .. } | .Next | .Toggle => (true, false)
         .Follow { item } => (!item.video.is_empty(), false)
+        .Car { .. } => (true, false)
         .Back => (true, true)
         .Seek { .. } => (false, true)
         .Shuffle | .Radio => { if !s.room.locked() { s.room.listed = true; return true }; (true, false) }

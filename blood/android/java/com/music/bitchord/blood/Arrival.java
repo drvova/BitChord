@@ -25,7 +25,9 @@ final class Arrival {
         String action = intent.getAction();
         Uri at = intent.getData();
         CharSequence said = action.equals(Intent.ACTION_SEND) ? intent.getCharSequenceExtra(Intent.EXTRA_TEXT) : null;
+        String play = action.equals(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) ? String.valueOf(intent.getStringExtra(android.app.SearchManager.QUERY)) : null;
         intent.setAction(Intent.ACTION_MAIN);
+        if (play != null) Wrist.hear("say\t" + (play.equals("null") ? "" : play.replaceAll("\\s+", " ")));
         if (said != null) open(said.toString());
         if (!action.equals(Intent.ACTION_VIEW) || at == null || at.getScheme() == null) return;
         switch (at.getScheme()) {

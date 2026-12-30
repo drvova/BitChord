@@ -1,0 +1,102 @@
+/// The lists a car shows, and what it plays from them.
+namespace bitchord.app_tests
+
+/// A home page, a playlist of a hundred songs with more behind it, and a search.
+layer OnTheRoad(): bitchord.net.Net {
+    fn start(url: str, body: str, _who: str) -> u32 {
+        if url.contains("cover") { return 6 }
+        if body.contains("FEmusic_home") { return 1 }
+        if body.contains("continuation") { return 5 }
+        if body.contains("VLroad") { return 2 }
+        if body.contains("\"query\":\"drops") { return 3 }
+        if body.contains("\"query\":\"nowhere") { return 4 }
+        9
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let song = "{\"musicResponsiveListItemRenderer\":{\"playlistItemData\":{\"videoId\":\"ID\"},\"thumbnail\":{\"thumbnails\":[{\"url\":\"https://i.ytimg.com/cover-ID\",\"width\":120}]},\"flexColumns\":[{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"NAME\"}]}}},{\"musicResponsiveListItemFlexColumnRenderer\":{\"text\":{\"runs\":[{\"text\":\"Ann\"}]}}}]}}"
+        .Back { body: std.bytes.of_str(match id {
+            1 => "{\"contents\":[{\"musicShelfRenderer\":{\"title\":{\"runs\":[{\"text\":\"Quick picks\"}]},\"contents\":[${song.replace("ID", "aaaaaaaaaaa").replace("NAME", "One")},${song.replace("ID", "bbbbbbbbbbb").replace("NAME", "Two")}]}},{\"musicCarouselShelfRenderer\":{\"header\":{\"musicCarouselShelfBasicHeaderRenderer\":{\"title\":{\"runs\":[{\"text\":\"For the road\"}]}}},\"contents\":[{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"Night\\tdrive\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VLroad\"}}}}]}}]}"
+            2 => "{\"musicPlaylistShelfRenderer\":{\"contents\":[${song.replace("ID", "ccccccccccc").replace("NAME", "Three")},${song.replace("ID", "ddddddddddd").replace("NAME", "Four")}],\"continuations\":[{\"nextContinuationData\":{\"continuation\":\"more\"}}]}}"
+            3 => "{\"contents\":[{\"musicShelfRenderer\":{\"title\":{\"runs\":[{\"text\":\"Songs\"}]},\"contents\":[${song.replace("ID", "eeeeeeeeeee").replace("NAME", "Drops")},${song.replace("ID", "fffffffffff").replace("NAME", "Drops again")}]}}]}"
+            4 => "{\"contents\":[]}"
+            5 => "{\"continuationContents\":{\"musicPlaylistShelfContinuation\":{\"contents\":[${song.replace("ID", "ggggggggggg").replace("NAME", "Five")}]}}}"
+            6 => return .Back { body: [7, 8] }
+            _ => return .Failed
+        }) }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+
+/// The rows of a list, each as its kind, name and heading.
+priv fn read_rows(said: str) -> str {
+    let out = ""
+    for line in said.split("\n") { let x = line.split("\t"); if x.len() > 5 { out.push("${x[0]} ${x[2]}${if x[5].is_empty() { "" } else { " (${x[5]})" }}; ") } }
+    out
+}
+priv fn id_at(said: str, n: u64) -> str { let all: Vec<str> = []; for line in said.split("\n") { all.push(line.clone()) }; if n < all.len() { all[n].split("\t")[1].clone() } else { "" } }
+
+test "app: a car browses, and plays what is picked or asked for there" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-car")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        for name in ["A - Here.wav", "B - There [dQw4w9WgXcQ].wav"] { std.sys.Fs.write(std.path.join(at, name), silence(5))? }
+        provide { bitchord.audio.Player, Alone, OnTheRoad() } {
+            assert bitchord.audio.Player.open(false) == 1
+            let p = bitchord.app.Phone.new(at, "")
+            assert p.car("open\troot") == ""
+            p.opened = true
+            send(mut p.state, .Rescan)
+            assert read_rows(p.car("open\troot")) == "f Home; f Lately; f Liked Songs; f Library; "
+            assert read_rows(p.car("open\tlibrary")) == "g Playlists; f Moods & genres; f Downloads; f All songs; "
+            assert read_rows(p.car("open\tlately")) == "n Nothing here yet; "
+            assert read_rows(p.car("open\tall")) == "m Shuffle; s Here; s There; "
+
+            // A page takes a moment, and what the phone shows stays as it is.
+            assert p.car("open\thome") == "wait"
+            ticks(mut p.state, 4)
+            let home = p.car("list\thome")
+            assert read_rows(home) == "s One (Quick picks); s Two (Quick picks); g Night drive (For the road); "
+            let road = id_at(home, 3)
+            assert p.car("open\t$road") == "wait"
+            ticks(mut p.state, 1)
+            let _ = p.car("list\t$road")
+            assert p.state.online.opened.len() == 0
+
+            // A song brings those beside it, and the rest of its list as it comes.
+            let _ = p.car("play\t${id_at(home, 2)}")
+            assert title(p.state) == "Two" && p.state.queue.order.len() == 2
+            for _ in 0..30 { if p.car("list\t$road") == "wait" { ticks(mut p.state, 1) } }
+            let list = p.car("list\t$road")
+            assert read_rows(list).starts_with("m Shuffle; s Three; s Four; ")
+            let _ = p.car("play\t${id_at(list, 3)}")
+            assert title(p.state) == "Four"
+            ticks(mut p.state, 20)
+            assert p.state.queue.order.len() == 3
+
+            // An id of a list that is gone does nothing, and neither does nonsense.
+            for bad in ["song|0|0|zzz|kept|gone", "song|9|9|x|all", "song", "mix|none", "mix|", "x", ""] { let _ = p.car("play\t$bad"); assert title(p.state) == "Four" }
+            assert read_rows(p.car("open\tpage|")) == "n Can't reach YouTube Music; "
+
+            // Shuffled, it is all of them.
+            let _ = p.car("play\tmix|all")
+            assert p.state.queue.order.len() == 2 && p.state.queue.shuffled
+
+            // Said, and found on YouTube Music; what isn't there may be in the library.
+            p.state.radio = false
+            let _ = p.car("play\tsay|drops")
+            ticks(mut p.state, 4)
+            assert title(p.state) == "Drops" && p.state.queue.order.len() == 2
+            p.state.news("say\tnowhere", 0)
+            ticks(mut p.state, 4)
+            assert title(p.state) == "Drops" && p.state.problem == .Some("Nothing was found for that")
+
+            // Covers, of a song that has one and of a file that has none.
+            assert p.car_cover("https://i.ytimg.com/cover-x")[0] == 0
+            assert p.car_cover("https://i.ytimg.com/cover-x") == [2u8, 7, 8]
+            assert p.car_cover("file:A - Here.wav") == [1u8]
+            assert p.car_cover("file:../../etc/passwd") == [1u8]
+        }
+    }
+}

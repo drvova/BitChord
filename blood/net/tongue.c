@@ -1,4 +1,8 @@
 // The language that the system is set to, like "de-AT" or "zh_TW.UTF-8". On Android `bridge.c` asks for it.
+#if defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__) && !defined(__OBJC__)
+// On iOS this is compiled with the host: see ios/net.m.
+typedef int bc_net_tongue_is_in_the_host;
+#else
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -44,3 +48,4 @@ uint64_t bc_net_tongue(uint8_t *out, size_t len) {
     if (n) memcpy(out, x, n);
     return n;
 }
+#endif

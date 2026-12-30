@@ -128,6 +128,8 @@ pub enum Msg {
     Addon { to: AddonAct }
     /// The watch app on a watch that hasn't got it: `watch_install.blood`.
     InstallWatch { to: InstallAsk }
+    /// A row that was picked in the car, or what was said there: `car.blood`.
+    Car { id: str }
     /// Black on white, or white on black.
     Theme
     /// Has the lyrics translated, or not, with "".
@@ -211,6 +213,7 @@ pub struct State {
     pub query: str = ""
     pub tab: Tab = .Home
     pub online: Online = Online {}
+    car: Car = Car {}
     /// The playlists kept on this device.
     pub lists: Vec<List> = []
     pub import: Import = Import {}
@@ -421,6 +424,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             let who = s.who.clone()
             s.online.poll(who)
             follow_source(mut s)
+            tend_car(mut s, who)
             tend_room(mut s)
             tend_edits(mut s)
             tend_tags(mut s)
@@ -478,6 +482,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             if !s.songs[song].video.is_empty() && !bitchord.net.Net.open(bitchord.catalog.link(s.songs[song].video)) { s.problem = .Some("No app here opens it") }
         }
         .Leave => s.online.back()
+        .Car { id } => car_play(mut s, id)
         .Nothing => ()
         .SignIn => sign_in(mut s)
         .SignOut => sign_out(mut s)
@@ -660,7 +665,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
 
 /// Whether a `Tick` has to be sent.
 priv fn wake(mut s: State) -> bool {
-    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.arrival.busy() || s.drive.busy() || s.fitting.busy() || s.addons.busy(s.query) || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0 || film_due(s) || s.sleeve.request != 0) && !s.ticking
+    let wake = (s.now.playing || s.exact.busy() || s.loading || s.live.busy() || s.poster.request != 0 || s.online.busy() || s.car.busy() || s.import.busy() || s.room.busy() || s.signing == .Away || s.signing == .Asking || s.saving.feed.on() || s.to_save.len() > 0 || s.edits.busy() || s.history.busy() || s.report.busy(s.now.playing) || s.fm.busy() || s.server.busy() || s.cast.busy() || s.wrist.busy() || s.arrival.busy() || s.drive.busy() || s.fitting.busy() || s.addons.busy(s.query) || s.fresh.request != 0 || s.fresh.wanted || s.meanings.busy() || s.tagged < s.songs.len() || s.toast_left > 0 || film_due(s) || s.sleeve.request != 0) && !s.ticking
     if wake { s.ticking = true }
     wake
 }
@@ -697,10 +702,13 @@ priv fn show(mut s: State, tab: Tab) {
 
 /// Asks for the page of the tab on show, the first time.
 fn ask_for_tab(mut s: State) {
-    if s.tab == .Home && s.online.home.load == .Unasked { s.online.home = Page { browse: "FEmusic_home", more: ["FEmusic_new_releases", "FEmusic_explore"], load: .Waiting } }
-    if s.tab == .Explore && s.online.moods.load == .Unasked { s.online.moods = Page { browse: "FEmusic_moods_and_genres", load: .Waiting } }
+    if s.tab == .Home { ask_for_home(mut s) }
+    if s.tab == .Explore { ask_for_moods(mut s) }
     if s.tab == .Radio && s.who.on() && s.online.radio.load == .Unasked { s.online.radio = Page { browse: "FEmusic_mixed_for_you", load: .Waiting } }
 }
+
+fn ask_for_home(mut s: State) { if s.online.home.load == .Unasked { s.online.home = Page { browse: "FEmusic_home", more: ["FEmusic_new_releases", "FEmusic_explore"], load: .Waiting } } }
+fn ask_for_moods(mut s: State) { if s.online.moods.load == .Unasked { s.online.moods = Page { browse: "FEmusic_moods_and_genres", load: .Waiting } } }
 
 priv fn along(mut s: State, shelf: u64, to: u64) {
     let n = s.online.opened.len()
@@ -876,11 +884,16 @@ priv fn read_lyrics(mut s: State) needs { std.sys.Fs } {
 }
 
 fn filter(mut s: State) {
+    let shown = library_of(s, s.query)
+    s.shown = shown
+}
+/// The library's songs that match `query`, in their order.
+fn library_of(s: State, query: str) -> Vec<u64> {
     let shown: Vec<u64> = []
-    for i in 0..s.songs.len() { if s.songs[i].video.is_empty() && !of_addon(s.songs[i].far) && bitchord.library.matches(s.songs[i], s.query) { shown.push(i) } }
+    for i in 0..s.songs.len() { if s.songs[i].video.is_empty() && !of_addon(s.songs[i].far) && bitchord.library.matches(s.songs[i], query) { shown.push(i) } }
     let songs = s.songs
     shown.sort_by_key(|i| "${songs[i].artist}\n${songs[i].title}")
-    s.shown = shown
+    shown
 }
 
 /// Reads the music folder again. The queue holds places in the old list, so it starts over.

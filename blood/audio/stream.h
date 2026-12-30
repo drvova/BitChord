@@ -74,7 +74,7 @@ enum {
     EBML = 0x1A45DFA3, SEGMENT = 0x18538067, INFO = 0x1549A966, SCALE = 0x2AD7B1, DURATION = 0x4489,
     TRACKS = 0x1654AE6B, TRACK = 0xAE, CODEC = 0x86, CODEC_PRIVATE = 0x63A2,
     CUES = 0x1C53BB6B, CUE = 0xBB, CUE_TIME = 0xB3, CUE_PLACES = 0xB7, CUE_PLACE = 0xF1,
-    CLUSTER = 0x1F43B675, CLUSTER_TIME = 0xE7, GROUP = 0xA0, BLOCK = 0xA1, SIMPLE_BLOCK = 0xA3,
+    CLUSTER = 0x1F43B675, CLUSTER_TIME = 0xE7, BLOCK_GROUP = 0xA0, BLOCK = 0xA1, SIMPLE_BLOCK = 0xA3,
 };
 
 // Reads what the elements inside [at, end) say about the whole song.
@@ -174,7 +174,7 @@ static int stream_step(Stream *s) {
         Element e;
         int r = read_element(s, s->at, &e);
         if (r != GOT) return r;
-        if (e.id == CLUSTER || e.id == GROUP || e.id == SEGMENT) { s->at = e.body; continue; }
+        if (e.id == CLUSTER || e.id == BLOCK_GROUP || e.id == SEGMENT) { s->at = e.body; continue; }
         if (e.endless) return OVER;
         size_t n = (size_t)e.len;
         if (e.id == CLUSTER_TIME && n <= 8) {

@@ -1,0 +1,63 @@
+/// Finds the speakers of `home.py`, plays a tone on each, makes it louder and stops, all with what the app uses for it.
+/// `home.py` then says whether it was heard. Named "Attic" (a Chromecast) and "Den" (a DLNA speaker).
+namespace bitchord.checks.cast
+
+/// Sends an order and waits: the answer, or nothing when it failed.
+priv fn order(url: str, body: str, action: str) -> Option<str> needs { bitchord.net.Net, std.sys.Clock } {
+    let id = bitchord.net.Net.start(url, body, bitchord.net.speaker(action))
+    if id == 0 { return .None }
+    for _ in 0..2000 {
+        match bitchord.net.Net.check(id) {
+            .Waiting => std.time.sleep(std.time.millis(20))
+            .Failed => return .None
+            .Back { body } => return .Some((std.text.from_utf8_slice(body) ?? "").clone())
+        }
+    }
+    .None
+}
+priv fn give(o: bitchord.speaker.Order, what: str) -> bool needs { bitchord.net.Net, std.sys.Clock, std.sys.Stdio } {
+    let ok = order(o.to, o.body, o.action) is .Some(_)
+    std.sys.Stdio.eprintln("$what: ${if ok { "ok" } else { "FAILED" }}")
+    ok
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads } {
+        let good = true
+        let found = bitchord.speaker.read(order("", "", "") ?? "")
+        for s in found { std.sys.Stdio.eprintln("found ${s.name} at ${s.transport}") }
+        let _ = bitchord.audio.Player.open(false)
+        for name in ["Attic", "Den"] {
+            let one: Option<bitchord.speaker.Speaker> = .None
+            for s in found { if s.name == name { one = .Some(s.clone()) } }
+            let .Some(s) = one else { std.sys.Stdio.eprintln("$name wasn't found"); good = false; continue }
+            if bitchord.audio.load(false, std.os.args()[0], 0.0) is .None { std.sys.Stdio.eprintln("no song"); return 1 }
+            bitchord.audio.Player.play(true)
+            let room = std.Vec.filled<u8>(256, 0)
+            let n = bitchord.audio.Player.cast_start(bitchord.speaker.ip(s.transport), mut room)
+            if n == 0 { std.sys.Stdio.eprintln("$name can't be reached"); good = false; continue }
+            let url = (std.text.from_utf8_slice(room[0..n.to_u64()]) ?? "").clone()
+            let cast = bitchord.chromecast.is(s)
+            // Nothing pulls at the player here but this.
+            let sound = std.Vec.filled<f32>(4800 * 2, 0.0)
+            let loads: Vec<bitchord.speaker.Order> = if cast { [bitchord.chromecast.load(s, url)] } else { [bitchord.speaker.load(s, url), bitchord.speaker.play(s)] }
+            for o in loads { if !give(o, "$name plays") { good = false } }
+            for _ in 0..30 { bitchord.audio.Player.render(mut sound); std.time.sleep(std.time.millis(50)) }
+            let listens = bitchord.audio.Player.cast_listeners()
+            std.sys.Stdio.eprintln("$name listens: $listens")
+            if listens != 1 { good = false }
+            if !give(if cast { bitchord.chromecast.set_volume(s, 70) } else { bitchord.speaker.set_volume(s, 70) }, "$name louder") { good = false }
+            std.time.sleep(std.time.millis(300))
+            if cast {
+                // Playing, at seventy.
+                let sum = order(s.transport, "0", "Watch") ?? ""
+                std.sys.Stdio.eprintln("$name says $sum")
+                if sum != "582" { good = false }
+            }
+            bitchord.audio.Player.cast_stop()
+            if !give(if cast { bitchord.chromecast.stop(s) } else { bitchord.speaker.stop(s) }, "$name stops") { good = false }
+            std.time.sleep(std.time.millis(500))
+        }
+        if good { 0 } else { 1 }
+    } }
+}

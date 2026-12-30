@@ -17,6 +17,6 @@ Package {
         }
         macos: Link { frameworks: ["CoreFoundation", "CoreAudio", "AudioToolbox"] }
         linux: Link { libs: ["m", "dl", "pthread"] }
-        windows: Link { libs: ["ole32", "user32", "avrt", "cfgmgr32"] }
+        windows: Link { libs: ["ole32", "user32", "avrt", "cfgmgr32", "ws2_32", "bcrypt"] }
     }
 }

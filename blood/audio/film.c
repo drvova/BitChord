@@ -1,25 +1,17 @@
-// The moving covers' decoder: Android's own through java/, and on a Linux or a Mac desktop the `ffmpeg` program where it is
-// installed. BitChord doesn't bring one, so without it, and on Windows, the covers stand still.
+// The moving covers' decoder: Android's own through java/, Windows' in `film_windows.h`, and on a Linux or a Mac desktop the `ffmpeg`
+// program where it is installed. BitChord doesn't bring one, so without it the covers stand still.
 #if defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__) && !defined(__OBJC__)
 // iOS has it in `ios/film.m`.
 typedef int bc_audio_in_film_m;
-#elif defined(_WIN32)
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
-bool bc_audio_film_can(void) { return false; }
-void bc_audio_film_close(void) {}
-bool bc_audio_film_open(const uint8_t *path, size_t len) { (void)path; (void)len; return false; }
-int32_t bc_audio_film_look(int64_t *wait) { *wait = 1000; return -1; }
-bool bc_audio_film_take(uint8_t *out, size_t len) { (void)out; (void)len; return false; }
-bool bc_audio_clip_open(uint32_t wide, uint32_t high) { (void)wide; (void)high; return false; }
-void bc_audio_clip_clock(int64_t song, int32_t pace) { (void)song; (void)pace; }
-bool bc_audio_clip_feed(const uint8_t *path, size_t len, int64_t from, int64_t to) { (void)path; (void)len; (void)from; (void)to; return false; }
 #else
+#ifndef _WIN32
 #define _GNU_SOURCE
+#endif
 #include "film.h"
 
-#ifdef __ANDROID__
+#ifdef _WIN32
+#include "film_windows.h"
+#elif defined(__ANDROID__)
 // In android/bridge.c: starts `Film.java`, whose thread calls the ones under it.
 extern bool bitchord_film(uint32_t id, const char *path);
 static bool film_can(void) { return true; }
@@ -168,9 +160,9 @@ static void reel_start(uint32_t id, const char *look, Reel *r) {
 }
 static void *clip_thread(void *p) {
     Roll *me = p;
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     uint32_t wide = film.want_wide, high = film.want_high;
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
     char look[96];
     snprintf(look, sizeof look, "scale=%u:%u,fps=24", wide, high);
     size_t need = (size_t)wide * high * 4, have = 0;
@@ -205,13 +197,11 @@ static bool film_start(uint32_t id, const char *path) {
     if (!film_can()) return false;
     Roll *me = malloc(sizeof *me);
     if (me) *me = (Roll){id, strdup(path)};
-    pthread_t thread;
-    if (!me || !me->path || pthread_create(&thread, NULL, *path ? film_thread : clip_thread, me) != 0) {
+    if (!me || !me->path || !sys_thread(*path ? film_thread : clip_thread, me, 0)) {
         if (me) free(me->path);
         free(me);
         return false;
     }
-    pthread_detach(thread);
     return true;
 }
 #endif

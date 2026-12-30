@@ -1,21 +1,8 @@
 // What is heard, for a speaker on the network: an endless WAV that it fetches from here. The output goes on, silent,
 // because it keeps the time. The speaker asks with a key in the address that nobody else at home knows.
-#if !defined(_WIN32)
-#include <arpa/inet.h>
-#include <errno.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <poll.h>
-#include <pthread.h>
+#include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <time.h>
-#include <unistd.h>
-#ifndef MSG_NOSIGNAL
-#define MSG_NOSIGNAL 0
-#endif
 
 // A speaker that connects gets the last two seconds at once, and has those in hand from then on. A Chromecast doesn't begin
 // with so little, or stops again to get more: it gets eight.
@@ -43,8 +30,8 @@ static void cast_take(float *out, uint32_t n) {
 
 static bool cast_send(int to, const void *b, size_t n) {
     for (const char *p = b; n;) {
-        ssize_t some = send(to, p, n, MSG_NOSIGNAL);
-        if (some < 0 && errno == EINTR) continue;
+        int64_t some = net_send(to, p, n);
+        if (some < 0 && net_broken()) continue;
         if (some <= 0) return false;
         p += some;
         n -= (size_t)some;
@@ -61,7 +48,7 @@ static void *cast_serve(void *arg) {
     size_t n = 0;
     ask[0] = 0;
     while (n < sizeof ask - 1 && !strstr(ask, "\r\n\r\n")) {
-        ssize_t some = recv(me.fd, ask + n, sizeof ask - 1 - n, 0);
+        int64_t some = net_recv(me.fd, ask + n, sizeof ask - 1 - n);
         if (some <= 0) break;
         n += (size_t)some;
         ask[n] = 0;
@@ -104,7 +91,7 @@ static void *cast_serve(void *arg) {
 done:
     atomic_fetch_sub(&cast.listeners, 1);
 end:
-    close(me.fd);
+    net_shut(me.fd);
     return NULL;
 }
 
@@ -113,27 +100,20 @@ static void *cast_wait(void *arg) {
     free(arg);
     int all = 0;
     while (atomic_load(&cast.on) && atomic_load(&cast.turn) == me.turn) {
-        struct pollfd p = { me.fd, POLLIN, 0 };
-        if (poll(&p, 1, 200) <= 0) continue;
-        int fd = accept(me.fd, NULL, NULL);
+        if (net_poll(me.fd, false, 200) <= 0) continue;
+        int fd = net_accept(me.fd);
         if (fd < 0) continue;
-        struct timeval wait = { 10, 0 };
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof wait);
-#ifdef SO_NOSIGPIPE
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &(int){ 1 }, sizeof(int));
-#endif
+        net_patience(fd, 10000);
         CastGuest *guest = malloc(sizeof *guest);
-        pthread_t t;
         // A speaker may look a few times before it plays; one that never stops asking gets nothing.
         if (guest && atomic_load(&cast.listeners) < CAST_MOST && ++all < 1000) {
             *guest = (CastGuest){ fd, me.turn };
-            if (!pthread_create(&t, NULL, cast_serve, guest)) { pthread_detach(t); continue; }
+            if (sys_thread(cast_serve, guest, 0)) continue;
         }
         free(guest);
-        close(fd);
+        net_shut(fd);
     }
-    close(me.fd);
+    net_shut(me.fd);
     return NULL;
 }
 
@@ -148,44 +128,31 @@ uint32_t bc_audio_cast_start(uint32_t ip, uint8_t *out, size_t cap) {
     // Which of this device's addresses the speaker sees: a socket to it knows, and sends nothing.
     struct sockaddr_in there = { .sin_family = AF_INET, .sin_port = htons(9), .sin_addr.s_addr = htonl(ip) }, here = { 0 };
     socklen_t len = sizeof here;
-    int probe = socket(AF_INET, SOCK_DGRAM, 0);
+    int probe = net_socket(SOCK_DGRAM);
     if (probe < 0) return 0;
     bool known = !connect(probe, (struct sockaddr *)&there, sizeof there) && !getsockname(probe, (struct sockaddr *)&here, &len);
-    close(probe);
+    net_shut(probe);
     uint8_t random[16];
-    FILE *f = known ? fopen("/dev/urandom", "rb") : NULL;
-    known = f && fread(random, 1, sizeof random, f) == sizeof random;
-    if (f) fclose(f);
-    int door = known ? socket(AF_INET, SOCK_STREAM, 0) : -1;
+    int door = known && sys_random(random, sizeof random) ? net_socket(SOCK_STREAM) : -1;
     if (door < 0) return 0;
     here.sin_port = 0;
     len = sizeof here;
     CastGuest *me = malloc(sizeof *me);
-    pthread_t t;
-    if (!me || bind(door, (struct sockaddr *)&here, sizeof here) || listen(door, 4) || getsockname(door, (struct sockaddr *)&here, &len)) { free(me); close(door); return 0; }
+    if (!me || bind(door, (struct sockaddr *)&here, sizeof here) || listen(door, 4) || getsockname(door, (struct sockaddr *)&here, &len)) { free(me); net_shut(door); return 0; }
     for (int i = 0; i < 16; i++) snprintf(cast.key + i * 2, 3, "%02x", random[i]);
     char name[INET_ADDRSTRLEN], url[128];
     inet_ntop(AF_INET, &here.sin_addr, name, sizeof name);
     int n = snprintf(url, sizeof url, "http://%s:%d/%s/bitchord.wav", name, ntohs(here.sin_port), cast.key);
-    if (n <= 0 || (size_t)n > cap) { free(me); close(door); return 0; }
+    if (n <= 0 || (size_t)n > cap) { free(me); net_shut(door); return 0; }
     memset(cast.ring, 0, sizeof cast.ring);
     // Two seconds of nothing to begin with.
     atomic_store(&cast.wrote, CAST_AHEAD);
     *me = (CastGuest){ door, atomic_load(&cast.turn) };
     atomic_store_explicit(&cast.on, true, memory_order_release);
-    if (pthread_create(&t, NULL, cast_wait, me)) { bc_audio_cast_stop(); free(me); close(door); return 0; }
-    pthread_detach(t);
+    if (!sys_thread(cast_wait, me, 0)) { bc_audio_cast_stop(); free(me); net_shut(door); return 0; }
     memcpy(out, url, (size_t)n);
     return (uint32_t)n;
 }
 
 // How many are listening.
 uint32_t bc_audio_cast_listeners(void) { return (uint32_t)atomic_load(&cast.listeners); }
-#else
-// It never is, and `exact.h` asks.
-static struct { _Atomic bool on; } cast;
-static void cast_take(float *out, uint32_t n) { (void)out; (void)n; }
-void bc_audio_cast_stop(void) {}
-uint32_t bc_audio_cast_start(uint32_t ip, uint8_t *out, size_t cap) { (void)ip; (void)out; (void)cap; return 0; }
-uint32_t bc_audio_cast_listeners(void) { return 0; }
-#endif

@@ -96,8 +96,8 @@ commit `18f11629`.
   Gonic 0.23; Jellyfin only against a stand-in written from its documentation.
 - Playing on a speaker of the network that speaks DLNA, from the player's output button. It fetches what would be heard
   here, so mixes, equalizer and online songs all go there, and its volume is the slider's. It is a few seconds behind:
-  so are pause and skip, and the lyrics run ahead of it. Not on Windows, and an iPhone finds none until Apple grants
-  the app multicast.
+  so are pause and skip, and the lyrics run ahead of it. Windows asks once whether BitChord may
+  be reached from the network, and needs a yes. An iPhone finds no speakers until Apple grants the app multicast.
 - Bit-perfect USB, off at first: a DAC on USB gets a song's own samples, from FLAC, WAV and Apple Lossless, and is opened at each song's
   rate and depth. Nothing touches them, so the equalizer, mixes, speed and BitChord's volume are off meanwhile, and there is
   a short silence where the rate changes. The settings say what is happening, and why when a song goes the usual way. MP3, AAC, Vorbis and
@@ -109,15 +109,15 @@ commit `18f11629`.
   - Windows, with WASAPI's exclusive mode, so other apps are silent on that DAC meanwhile. Windows has a switch against that for
     each DAC, and then the settings say so. `BITCHORD_DAC` can be a part of another output's name. The player's C code was built
     with MinGW and run in Wine, against made-up devices, and through Wine's own sound driver, compared as above. That driver has
-    no events in exclusive mode, so there the check made them. The app as a whole has never run on Windows.
+    no events in exclusive mode, so there the check made them. The app as a whole starts on Windows and its tests pass there, but nobody has used it there yet.
   - macOS, with hog mode: the DAC is BitChord's alone, at the song's rate, in whole numbers. Where it takes only floats from an app,
     those hold 24 bits exactly, and a song with more plays as usual. It gets its old format back after three seconds of pause, on
     quitting, and after a crash when BitChord starts again. This only ran against a stand-in for Apple's sound system, never on a Mac.
 - The same on a Chromecast, or a group of them, without Google's library: about eight seconds behind, because it
   wants that much in hand. Pausing it, setting its volume or closing it from elsewhere is noticed here. It shows
   "BitChord" and not the song's name or cover, and the sound goes there uncompressed. Its certificate can't be checked,
-  as each makes its own, so only addresses at home are called. Linux needs OpenSSL 3 or 1.1 for it. So far it has only
-  met a stand-in for a Chromecast, not a real one, and that on Linux. Android's TLS part met it outside of a phone, and
+  as each makes its own, so only addresses at home are called. Linux needs OpenSSL 3 or 1.1 for it, and Windows
+  has what it takes. So far it has only met a stand-in for a Chromecast, not a real one: `checks/cast/run.sh`. Android's TLS part met it outside of a phone, and
   what the Mac and iPhone have of their own hasn't run at all.
 - A proxy, HTTP or SOCKS5, with a login where it wants one. Everything goes through it or not at all, except Google's
   sign-in page on the phones, which is the system's browser, and speakers, file shares and a watch at home.
@@ -262,13 +262,14 @@ commit `18f11629`.
   while the music does, and stops when the player is closed. An album's page has its cover at the top, and there the film of a
   song on that album plays, with or without music, until the cover is scrolled away or something else opens. Only one runs at a
   time. The player's colours follow the film ten times a second, as in the Kotlin app. A switch turns it off, and another allows it on mobile data.
-  A desktop shows them only on Linux or a Mac with the `ffmpeg` program installed, and goes on while its window is
+  A desktop shows them on Windows, and on Linux or a Mac with the `ffmpeg` program installed, and goes on while its window is
   minimized; the few that are MPEG-TS stand still on an iPhone. Decoding on an Android phone and on an iPhone is written
   and compiles, or passes a syntax check, but has not been seen running there yet.
 - Music videos: when a song from YouTube Music is a video, its pictures play in place of the cover and keep the song's time, also after a
   seek or at another speed. A touch shows them on the whole screen. *Play the music video* in the playing song's menu looks for the video
   of a song that is only sound. Switches turn them off, allow them on mobile data, or have them fill the cover's place. The pictures have
-  up to 480 lines and there is no choice of quality. A desktop needs `ffmpeg` for them; Windows shows none. They were watched on Linux with a video of our
+  up to 480 lines and there is no choice of quality. Windows decodes them by itself, unless it is an "N" edition without Microsoft's Media
+  Feature Pack. A Mac and Linux need `ffmpeg`. They were watched on Linux with a video of our
   own; with YouTube's, and on a phone, nobody has yet.
 - *Song details* in a song's menu: album, day of release, plays on YouTube and who made it. *What you hear* shows what the sound goes through: the file's
   format, rate and bitrate, what the app changes, the output, and the first thing that keeps it from being bit-perfect. A switch puts the
@@ -403,6 +404,7 @@ Install Blood 0.0.26, the version `workspace.blood` names, and run these in this
 ```sh
 blood check && blood test
 blood lint   # exits 1 on its warnings, and there are a few
+checks/cast/run.sh    # finds and plays on a Chromecast and a DLNA speaker that aren't there; needs Python, openssl and a home network
 audio/checks/run.sh   # the ways to a DAC on a Mac and on Windows, against stand-ins; the second needs MinGW and Wine
 ```
 
@@ -416,8 +418,8 @@ target/desktop/bitchord ~/some/folder
 Blood's own TLS is new: it calls itself unaudited, speaks only TLS 1.3. `BITCHORD_RELAY` names
 an HTTP address to put in front of every request instead, for testing: `http://127.0.0.1:8099`.
 
-On GitHub, the *Blood desktop* workflow builds it for Windows and for Macs with an Apple chip, starts it there once without a window, and runs the
-tests. The apps are at the end of each run's page. A fork has to turn its workflows on once, under *Actions*.
+On GitHub, the *Blood desktop* workflow builds it for Windows and for Macs with an Apple chip, starts it there once without a window, runs the
+tests and casts to speakers that aren't there. The apps are at the end of each run's page. A fork has to turn its workflows on once, under *Actions*.
 
 `desktop/pack.sh target/desktop target/ship` makes it into `BitChord.app` on a Mac, and on Windows into a folder that also has Microsoft's
 runtime. Neither is signed, so both systems warn the first time.

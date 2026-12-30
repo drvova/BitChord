@@ -59,7 +59,7 @@ test "app: a music video's pictures are fetched as the song gets there, and a so
             send(mut s, .Tick)
             assert title(s) == "Harbour (Official Video)" && s.queue.order.len() == 1
             for _ in 0..10 { s.clip.drawn = 9; send(mut s, .Tick) }
-            // Without a decoder, as on Windows and without the ffmpeg program elsewhere, it is given up at once.
+            // Without a decoder, as without the ffmpeg program on Linux and a Mac, it is given up at once.
             if !bitchord.audio.Player.film_can() {
                 assert noted(dir, "asked") == "0-848 849-2241 " && s.clip.over && s.clip.kept.len() == 0 && !s.clip.rolls && s.now.playing
                 return

@@ -1,0 +1,11 @@
+/// Casting for real, to stand-ins on this computer: `run.sh`.
+Package {
+    name: "bitchord.checks.cast"
+    entry: "bitchord.checks.cast.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "bitchord.core" },
+        Dep { name: "bitchord.audio", allow_ffi: true },
+        Dep { name: "bitchord.net", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true },
+    ]
+}

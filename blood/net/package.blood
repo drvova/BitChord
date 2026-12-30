@@ -10,6 +10,6 @@ Package {
         common: Link { c_sources: ["worker.c", "chromecast.c", "tongue.c", "door.c", "choose.c"], c_flags: ["-std=c23", "-O2"] }
         linux: Link { libs: ["pthread", "dl"] }
         macos: Link { frameworks: ["CoreFoundation", "Security"] }
-        windows: Link { libs: ["shell32", "comdlg32"] }
+        windows: Link { libs: ["shell32", "comdlg32", "ws2_32", "secur32", "bcrypt"] }
     }
 }

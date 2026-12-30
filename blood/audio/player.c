@@ -10,10 +10,10 @@ typedef int bc_audio_in_player_m;
 #ifdef __linux__
 #define _GNU_SOURCE  // for what `onnx.h` asks of the system
 #endif
+#include "sys.h"
 #ifdef _WIN32
 // Windows deletes or renames a file that is open only if whoever opened it lets it: a song that plays may go too, as elsewhere.
 // So what miniaudio opens to read is opened here, or with that word added.
-#include <windows.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <io.h>
@@ -1141,6 +1141,8 @@ void bc_audio_hear_pretend(double bpm, double first, double voice) {
 
 // Renders without a device, for tests: `n` is samples, two to a frame.
 void bc_audio_render(float *out, size_t n) {
-    if (g.ready && !g.has_device) render(out, (uint32_t)(n / 2));
+    if (!g.ready || g.has_device) return;
+    render(out, (uint32_t)(n / 2));
+    cast_take(out, (uint32_t)(n / 2));
 }
 #endif

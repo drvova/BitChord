@@ -1,20 +1,19 @@
 // A short film without its sound, for the moving covers: a thread of the system's own decoder hands its pictures over
-// here, one at a time, and the window takes them when it gets round to it. Who decodes is in `film.c`, `Film.java` and `ios/film.m`.
+// here, one at a time, and the window takes them when it gets round to it. Who decodes is in `film.c`, `film_windows.h`, `Film.java` and `ios/film.m`.
 // Nothing is decoded that nobody looks at: when the window stops asking, hidden or paused, the thread waits.
 // A music video goes the same way, except that it comes in pieces, a file each, and keeps the song's time: `clip`.
 #pragma once
-#include <pthread.h>
+#include "sys.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 enum { FILM_SIDE = 768, FILM_UNSEEN_MS = 400, CLIP_PIECES = 8, CLIP_PATH = 1024, CLIP_LATE_MS = 120 };
 
 static struct {
-    pthread_mutex_t lock;
+    sys_lock lock;
     uint32_t id, last;  // the film that rolls, 0 for none, and the number given out last
     bool lost, fresh;
     uint8_t *front;     // `wide` by `high` pixels, RGBA
@@ -26,32 +25,26 @@ static struct {
     uint32_t pieces;
     int64_t song, since;  // the song was at `song` when it was `since`, and goes at `pace` hundredths
     int32_t pace;
-} film = {.lock = PTHREAD_MUTEX_INITIALIZER};
+} film = {.lock = SYS_LOCK_NEW};
 
-static int64_t film_now(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-static void film_sleep(int64_t ms) {
-    if (ms > 0) nanosleep(&(struct timespec){ms / 1000, ms % 1000 * 1000000}, NULL);
-}
+static int64_t film_now(void) { return sys_now(); }
+static void film_sleep(int64_t ms) { sys_sleep(ms); }
 
 // For the threads. 1 to go on, 0 to wait, and -1 when the film is over.
 static int film_wanted(uint32_t id) {
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     int want = film.id != id ? -1 : film_now() - film.looked < FILM_UNSEEN_MS;
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
     return want;
 }
 static void film_lose(uint32_t id) {
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     if (film.id == id) film.lost = true;
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
 }
 // Puts `*back` in front and gives the thread the old one to draw on. The next picture comes at `due`.
 static void film_show(uint32_t id, uint8_t **back, uint32_t wide, uint32_t high, int64_t due) {
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     if (film.id == id) {
         uint8_t *old = film.front;
         // Always as large as the largest, so they can change places.
@@ -62,7 +55,7 @@ static void film_show(uint32_t id, uint8_t **back, uint32_t wide, uint32_t high,
         film.fresh = true;
         film.due = due;
     }
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
     if (!*back) *back = malloc((size_t)FILM_SIDE * FILM_SIDE * 4);
 }
 
@@ -82,9 +75,9 @@ static inline size_t film_reach(uint32_t from, uint32_t count, uint32_t top, uin
 // The square in the middle, or the whole of a clip, made smaller when it is more than FILM_SIDE: false when it can't be.
 static bool film_fit(uint32_t id, const FilmYuv *in, uint8_t *out, uint32_t *wide, uint32_t *high) {
     uint32_t across = in->width & ~1u, down_all = in->height & ~1u;
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     bool clip = film.id == id && film.clip;
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
     if (!clip) across = down_all = across < down_all ? across : down_all;
     if (across < 16 || down_all < 16 || across > 8192 || down_all > 8192 || !out) return false;
     uint32_t most = across > down_all ? across : down_all, w = across, h = down_all;
@@ -145,7 +138,7 @@ static bool film_fit(uint32_t id, const FilmYuv *in, uint8_t *out, uint32_t *wid
 static int64_t clip_song(void) { return film.song + (film_now() - film.since) * film.pace / 100; }
 // For a clip's thread: the next piece to decode and where in the song it begins. 0 when none is here yet, and -1 when it is over.
 static int clip_next(uint32_t id, char path[CLIP_PATH], int64_t *from) {
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     int got = film.id == id ? 0 : -1;
     // One the song is past is no use, unless it is all there is.
     while (!got && film.pieces > 0) {
@@ -157,7 +150,7 @@ static int clip_next(uint32_t id, char path[CLIP_PATH], int64_t *from) {
         }
         memmove(film.piece, film.piece + 1, --film.pieces * sizeof film.piece[0]);
     }
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
     return got;
 }
 // And for a picture that belongs at `at`: waits until then. 1 to show it, 0 when it is too late for it, -1 when it is over.
@@ -166,10 +159,10 @@ static int clip_when(uint32_t id, int64_t at) {
         int want = film_wanted(id);
         if (want < 0) return -1;
         if (!want) { film_sleep(30); continue; }
-        pthread_mutex_lock(&film.lock);
+        sys_lock_take(&film.lock);
         int64_t left = at - clip_song();
         int32_t pace = film.pace;
-        pthread_mutex_unlock(&film.lock);
+        sys_lock_drop(&film.lock);
         if (left < -CLIP_LATE_MS) return 0;
         if (left <= 4) return 1;
         left = pace > 0 ? left * 100 / pace : 30;
@@ -183,24 +176,24 @@ static bool film_start(uint32_t id, const char *path);
 
 bool bc_audio_film_can(void) { return film_can(); }
 void bc_audio_film_close(void) {
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     film.id = 0;
     film.fresh = film.lost = false;
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
 }
 static bool film_begin(const uint8_t *path, size_t len, bool clip) {
     char *name = malloc(len + 1);
     if (!name) return false;
     memcpy(name, path, len);
     name[len] = 0;
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     if (++film.last == 0) film.last = 1;
     uint32_t id = film.id = film.last;
     film.fresh = film.lost = false;
     film.clip = clip;
     film.pieces = 0;
     film.looked = film.due = film_now();
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
     bool ok = strlen(name) == len && film_start(id, name);
     free(name);
     if (!ok) bc_audio_film_close();
@@ -211,23 +204,23 @@ bool bc_audio_film_open(const uint8_t *path, size_t len) { return film_begin(pat
 // Starts a music video of that size, whose pieces are still to come. `clip_clock` is to be told first where the song is.
 bool bc_audio_clip_open(uint32_t wide, uint32_t high) {
     if (wide < 16 || high < 16 || wide > FILM_SIDE || high > FILM_SIDE) return false;
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     film.want_wide = wide;
     film.want_high = high;
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
     return film_begin((const uint8_t *)"", 0, true);
 }
 void bc_audio_clip_clock(int64_t song, int32_t pace) {
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     film.song = song;
     film.since = film_now();
     film.pace = pace;
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
 }
 // The next piece, a file of its own, which goes from one millisecond of the song to another. False when there is no room yet.
 bool bc_audio_clip_feed(const uint8_t *path, size_t len, int64_t from, int64_t to) {
     if (len == 0 || len >= CLIP_PATH) return false;
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     bool ok = film.id && film.clip && film.pieces < CLIP_PIECES;
     if (ok) {
         uint32_t at = film.pieces++;
@@ -236,26 +229,26 @@ bool bc_audio_clip_feed(const uint8_t *path, size_t len, int64_t from, int64_t t
         film.piece[at].from = from;
         film.piece[at].to = to;
     }
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
     return ok;
 }
 // The width of a picture that wasn't taken yet and, 65536 times that, its height, 0 when there is none, or -1 when there won't be. `wait` is in how many
 // milliseconds to ask again.
 int32_t bc_audio_film_look(int64_t *wait) {
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     int64_t now = film_now(), left = film.due - now;
     film.looked = now;
     int32_t side = !film.id || film.lost ? -1 : film.fresh ? (int32_t)(film.high << 16 | film.wide) : 0;
     // One that is late is asked for often, but not for as long as it takes to start.
     *wait = left > 100 ? 100 : left > 1 ? left + 1 : left > -100 ? 4 : 30;
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
     return side;
 }
 bool bc_audio_film_take(uint8_t *out, size_t len) {
-    pthread_mutex_lock(&film.lock);
+    sys_lock_take(&film.lock);
     bool ok = film.id && film.fresh && film.front && len == (size_t)film.wide * film.high * 4;
     if (ok) memcpy(out, film.front, len);
     film.fresh = false;
-    pthread_mutex_unlock(&film.lock);
+    sys_lock_drop(&film.lock);
     return ok;
 }

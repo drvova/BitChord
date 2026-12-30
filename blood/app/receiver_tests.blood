@@ -42,10 +42,6 @@ test "app: plays on a Chromecast, follows its remote, and comes back when its pl
             ticks(mut s, 2)
             assert s.speakers() == [("Attic", false)] && s.about_speaker(0) == "Chromecast"
             send(mut s, .Cast { at: 0 })
-            if on_windows() {
-                assert s.about_speaker(0) == "Chromecast" && s.toast == "Can't reach Attic from here" && noted(at, "told") == "" && s.now.playing
-                return
-            }
             assert s.about_speaker(0) == "Connecting…"
             ticks(mut s, 4)
             assert noted(at, "told") == "Load " && noted(at, "url").starts_with("http://127.0.0.1:") && noted(at, "url").ends_with("/bitchord.wav?8")

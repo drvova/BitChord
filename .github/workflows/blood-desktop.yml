@@ -103,6 +103,14 @@ jobs:
           path: blood/target/seen/
           if-no-files-found: ignore
 
+      # A server comes without the decoder that every Windows for people has, but the "N" editions.
+      - name: Get Windows' decoder
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path "$env:SystemRoot\System32\mfplat.dll")) { Install-WindowsFeature Server-Media-Foundation | Format-List }
+          Get-Item "$env:SystemRoot\System32\mfplat.dll", "$env:SystemRoot\System32\mfreadwrite.dll", "$env:SystemRoot\System32\msmpeg2vdec.dll" | Format-Table Name, Length
+
       # After the app is up, so that one that fails doesn't keep it back.
       - name: Tests
         run: |
@@ -110,3 +118,7 @@ jobs:
           # The app's tests play the network with small files, hundreds of them, for which Windows takes its time.
           for part in bitchord.core bitchord.audio bitchord.app; do blood test $part --timeout 240 --slowest 8 || failed=1; done
           exit $failed
+
+      - name: Cast to speakers that aren't there
+        if: ${{ !cancelled() }}
+        run: sh checks/cast/run.sh

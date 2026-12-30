@@ -1,6 +1,6 @@
 # Keys, a film
 
-12 seconds, 9:16, 120 BPM: the keys of the player as real things, then the app itself. It is made with
+16 seconds, 9:16, 120 BPM: the keys of the player as real things, then the app itself. It is made with
 [Bloodshot](https://github.com/anomalyco/bloodshot), which has its own version of Blood, so it isn't part of this workspace.
 
 Copy `keys.blood` to `src/examples/flagship/` in a checkout of Bloodshot, and there:

@@ -249,8 +249,8 @@ priv fn kept_lists(s: State, mut v: ui.View<Msg>) {
         for i in 0..s.keeping.kept.all.len() {
             let x = s.keeping.kept.all[i]
             if x.browse.starts_with(LOCAL) || s.pinned(x.browse) { continue }
-            row_to(s, mut v, i, .Saved, x.name, .Follow { item: bitchord.catalog.Item { title: x.name.clone(), browse: x.browse.clone() } })
-            rule(s, mut v, i, GUTTER + 40.0)
+            tile_row(s, mut v, i, .Icon { glyph: .Saved }, x.name, "", .Follow { item: bitchord.catalog.Item { title: x.name.clone(), browse: x.browse.clone() } })
+            rule(s, mut v, i, GUTTER + 68.0)
         }
     }
     gap(mut v, "after kept", 14.0)

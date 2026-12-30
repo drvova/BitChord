@@ -2,7 +2,7 @@
 /// takes from a moving cover while it plays: `rememberArtworkMesh` in `ArtworkMeshBackdrop.kt`.
 namespace bitchord.app
 
-/// The large cover of the album on show.
+/// The large cover of the album or playlist on show.
 priv struct Sleeve {
     url: str = ""
     request: u32 = 0
@@ -10,9 +10,9 @@ priv struct Sleeve {
     picture: ui.ImageId = ui.ImageId { raw: 0 }
 }
 priv const SLEEVE_PX: u32 = 720
-/// `SLEEVE_FRACTION`, `SLEEVE_MAX_HEIGHT` and `SLEEVE_SHAPE`.
-priv const SLEEVE_WIDE: f32 = 0.76
-priv const SLEEVE_HIGH: f32 = 0.5
+/// How wide it is, of the page: room for the first songs under it. And `SLEEVE_SHAPE`.
+priv const SLEEVE_WIDE: f32 = 0.60
+priv const SLEEVE_HIGH: f32 = 0.34
 priv const SLEEVE_ROUND: f32 = 12.0
 /// What an album's address begins with.
 priv const ALBUM: str = "MPREb"
@@ -48,14 +48,14 @@ fn look_at_sleeve(mut s: State, scene: ui.Scene<Msg>) -> bool {
     if s.open || s.online.opened.len() == 0 { return false }
     let list = page_list(s)
     let .Some(at) = scene.rect_of(list) else { return false }
-    let .Some(r) = scene.rect_of(list.child("sleeve").child("frame")) else { return false }
+    let .Some(r) = scene.rect_of(list.child("fore").child("front").child(if at.w >= WIDE { "beside" } else { "over" }).child("frame")) else { return false }
     s.film.sleeve = r.h > 0.0 && r.y + r.h > at.y && r.y < at.y + at.h
     s.film.sleeve && !was
 }
 
 /// The large cover, over the small one from the card once it is here. True when it came.
 fn tend_sleeve(mut s: State, host: u64) -> bool needs { ui.WindowHost, bitchord.net.Net } {
-    let url = if !s.open && s.online.opened.len() > 0 && s.page().is_album() { bitchord.catalog.large(s.page().art) } else { "" }
+    let url = if s.open { "" } else { front_url(s) }
     if url != s.sleeve.url {
         // The player may only be over it for a while.
         if s.open && s.online.opened.len() > 0 { return false }
@@ -75,19 +75,27 @@ fn tend_sleeve(mut s: State, host: u64) -> bool needs { ui.WindowHost, bitchord.
     !s.sleeve.picture.is_none()
 }
 
-/// What an album's page begins with.
-priv fn sleeve(s: State, mut v: ui.View<Msg>, p: Page, width: f32, height: f32) {
-    let side = std.f32.min(width * SLEEVE_WIDE, height * SLEEVE_HIGH)
-    v.col("sleeve", ui.Box { gap: 14.0, align: .Center, pad: sides(GUTTER, 10.0) }) { mut v =>
-        let frame = v.style(ui.Style { radius: SLEEVE_ROUND, bg: .Some(grey(s, 0.14)), clip_children: true })
-        v.stack("frame", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, style: frame }) { mut v =>
-            let small = s.online.picture(p.art)
-            if small.is_none() && s.sleeve.picture.is_none() { v.col("bare", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => icon(s, mut v, .Note, 0.5) } }
-            let round = v.style(ui.Style { radius: SLEEVE_ROUND })
-            if !s.sleeve.picture.is_none() { v.image_styled("large", ui.Size { w: side, h: side }, s.sleeve.picture, round) } else if !small.is_none() { v.image_styled("small", ui.Size { w: side, h: side }, small, round) }
-            if s.film_now(false) is .Some((picture, much)) { v.image_styled("film", ui.Size { w: side, h: side }, picture, v.style(ui.Style { radius: SLEEVE_ROUND, opacity: much })) }
+/// The cover on a page's front: an album's, with its film, a playlist's own, or four of its songs'.
+priv fn sleeve(s: State, mut v: ui.View<Msg>, p: Page, side: f32) {
+    let frame = v.style(ui.Style { radius: SLEEVE_ROUND, bg: .Some(grey(s, 0.14)), clip_children: true, shadow_blur: 36.0, shadow_dy: 14.0, shadow_alpha: 0.34 })
+    v.stack("frame", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, style: frame }) { mut v =>
+        let round = v.style(ui.Style { radius: SLEEVE_ROUND })
+        let small = s.online.picture(p.art)
+        let cells: Vec<ui.ImageId> = []
+        if p.art.is_empty() && p.shelves.len() > 0 {
+            for i in faces_of(s, p.shelves[0].items) {
+                let x = p.shelves[0].items[i]
+                let own = ui.ImageId.none()
+                if s.file_of(x) is .Some(song) { for c in s.glow.cells { if c.song == song { own = c.picture } } }
+                cells.push(if own.is_none() { face(s, x) } else { own })
+            }
         }
-        if !p.line.is_empty() { one_line(mut v, "line", p.line, 16.0, REGULAR, muted(s), width - 2.0 * GUTTER) }
+        if !s.sleeve.picture.is_none() { v.image_styled("large", ui.Size { w: side, h: side }, s.sleeve.picture, round) }
+        else if !small.is_none() { v.image_styled("small", ui.Size { w: side, h: side }, small, round) }
+        else if cells.len() == 4 { v.col("four", ui.Box { h: .Fill }) { mut v => quarters(mut v, cells, side, SLEEVE_ROUND) } }
+        else if cells.len() > 0 && !cells[0].is_none() { v.image_styled("one", ui.Size { w: side, h: side }, cells[0], round) }
+        else { v.col("bare", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => icon(s, mut v, .Note, 0.5) } }
+        if s.film_now(false) is .Some((picture, much)) { v.image_styled("film", ui.Size { w: side, h: side }, picture, v.style(ui.Style { radius: SLEEVE_ROUND, opacity: much })) }
     }
 }
 

@@ -7,10 +7,18 @@
 /// `ui.lint_layout` found.
 namespace bitchord.look
 
-/// A network where nothing answers.
-layer Offline: bitchord.net.Net {
-    fn start(_url: str, _body: str, _who: str) -> u32 { 1 }
-    fn check(_id: u32) -> bitchord.net.Reply { .Failed }
+/// A network where nothing answers, except that the covers in `LOOK_COVERS` are there.
+layer Offline: bitchord.net.Net needs { std.sys.Fs, std.sys.Env } {
+    fn start(url: str, _body: str, _who: str) -> u32 {
+        for i in 0..SONGS.len { if url.ends_with("/$i/cover.jpg") { return (100 + i).to_u32() } }
+        1
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        if id < 100 { return .Failed }
+        let .Some(covers) = std.sys.Env.var("LOOK_COVERS") else { return .Failed }
+        let body = try { std.sys.Fs.read_regular_bounded("$covers/${id - 100}/cover.jpg", 24_000_000)? } catch { std.sys.IoError { .. } => return .Failed }
+        .Back { body: body.into_vec() }
+    }
     fn open(_url: str) -> bool { false }
     fn sign_in() -> bool { false }
 }
@@ -73,9 +81,9 @@ priv fn fresh(folder: str, tag: str, light: bool, phone: bool, tv: bool, covers:
     let items: Vec<bitchord.catalog.Item> = []
     for i in 0..SONGS.len {
         let (title, artist) = SONGS[i]
-        s.songs.push(bitchord.library.Song { path: "$covers/$i.mp3", title: title.clone(), artist: artist.clone() })
+        s.songs.push(bitchord.library.Song { path: "$covers/$i/song.mp3", title: title.clone(), artist: artist.clone() })
         s.shown.push(i)
-        items.push(bitchord.catalog.Item { title: title.clone(), subtitle: artist.clone(), video: "video$i" })
+        items.push(bitchord.catalog.Item { title: title.clone(), subtitle: artist.clone(), video: "video$i", art: if covers == "/nowhere" { "" } else { "$covers/$i/cover.jpg" } })
     }
     s.lists.push(bitchord.app.List { name: "Liked Songs", key: "liked", items: items.clone() })
     s.lists.push(bitchord.app.List { name: "A Playlist with a Name That Goes On and On", key: "k2", items: items.clone() })
@@ -163,6 +171,7 @@ priv fn walk() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Std
     let last = fresh(folder, args[1], light, phone, tv, covers)
     let only = std.sys.Env.var("LOOK_ONLY") ?? ""
     let sway = std.sys.Env.var("LOOK_SWAY") ?? ""
+    let down = std.sys.Env.var("LOOK_DOWN") ?? ""
     for (name, steps) in pages(tv) {
         if !only.is_empty() && !only.split(",").contains(name) { continue }
         let s = fresh(folder, args[1], light, phone, tv, covers)
@@ -173,7 +182,8 @@ priv fn walk() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Std
         scene.prefer(.Instant)
         // Until every picture is there, and the frost has seen what is under it.
         let calm: u64 = 0
-        for _ in 0..80u64 {
+        for turn in 0..80u64 {
+            if turn == 1 && !down.is_empty() { scene.input_with(mut s, .Wheel { x: w / 2.0, y: h / 2.0, dy: points(down), precise: true }, bitchord.app.draw) { mut _s, move _m, move cmds => move cmds } }
             let _ = bitchord.app.update(mut s, .Paint)
             let more = s.tend(host)
             scene.invalidate()

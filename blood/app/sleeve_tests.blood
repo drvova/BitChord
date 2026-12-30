@@ -24,8 +24,8 @@ test "app: an album's film is only looked for while its page and its cover are o
     scene.prefer(.Instant)
     shows(mut p, mut scene)
     let list = ui.key("root").child("page").child("column").child("page1")
-    let .Some(frame) = scene.rect_of(list.child("sleeve").child("frame")) else { assert false; return }
-    assert std.f32.abs(frame.w - 296.4) < 0.1 && frame.h == frame.w && std.f32.abs(frame.x + frame.w / 2.0 - 195.0) < 0.1
+    let .Some(frame) = scene.rect_of(list.child("fore").child("front").child("over").child("frame")) else { assert false; return }
+    assert std.f32.abs(frame.w - 234.0) < 0.1 && frame.h == frame.w && std.f32.abs(frame.x + frame.w / 2.0 - 195.0) < 0.1
     // It comes into sight once, and then there is something to look up.
     assert !bitchord.app.film_due(p.state) && bitchord.app.look_at_sleeve(mut p.state, scene) && !bitchord.app.look_at_sleeve(mut p.state, scene) && bitchord.app.film_due(p.state)
     // The switch, and a network that costs money, hold here too.

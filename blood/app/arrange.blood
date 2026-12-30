@@ -261,14 +261,18 @@ priv fn playlists(s: State, mut v: ui.View<Msg>) {
             for i in 0..s.lists.len() { if p.browse == "$LOCAL${s.lists[i].key}" { here = true; msg = .OpenList { at: i } } }
         }
         if !here { continue }
-        row_to(s, mut v, 1000 + row, .Pin, p.title, move msg)
-        rule(s, mut v, 1000 + row, GUTTER + 40.0)
+        let of: Vec<bitchord.catalog.Item> = []
+        for l in s.lists { if p.browse == "$LOCAL${l.key}" { of = l.items.clone() } }
+        let count = of.len()
+        tile_row(s, mut v, 1000 + row, if of.len() > 0 { .Covers { of } } else { .Icon { glyph: .Pin } }, p.title, if count > 0 { many_songs(count) } else { "" }, move msg)
+        rule(s, mut v, 1000 + row, GUTTER + 68.0)
         row += 1
     }
     for i in 0..s.lists.len() {
         if s.pinned("$LOCAL${s.lists[i].key}") { continue }
-        row_to(s, mut v, i, if s.lists[i].key == LIKED { .StarFill } else { .RowQueue }, s.lists[i].name, .OpenList { at: i })
-        rule(s, mut v, i, GUTTER + 40.0)
+        let l = s.lists[i]
+        tile_row(s, mut v, i, if l.key == LIKED { .Star } else if l.items.len() > 0 { .Covers { of: l.items.clone() } } else { .Icon { glyph: .RowQueue } }, l.name, many_songs(l.items.len()), .OpenList { at: i })
+        rule(s, mut v, i, GUTTER + 68.0)
     }
 }
 

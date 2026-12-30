@@ -31,7 +31,7 @@ test "app: whatever ends a row ends on the margin" {
     let scene = drawn(p, (390.0, 844.0))
     let page = column.child("page1")
     assert on_edge(ink(scene, column.child("head").child("more"), .More)) && on_edge(ink(scene, page.index(0).index(0).child("more").child("dots"), .More))
-    let .Some(disc) = scene.rect_of(page.child("lead").child("play")) else { assert false; return }
+    let .Some(disc) = scene.rect_of(page.child("fore").child("front").child("lead").child("play")) else { assert false; return }
     assert on_edge(disc.x + disc.w)
     let .Some(back) = scene.rect_of(column.child("head").child("leave")) else { assert false; return }
     assert std.f32.abs(back.x + (back.w - bitchord.app.Icon.Leave.pt()) / 2.0 + bitchord.app.Icon.Leave.bare() - 16.0) < 0.6

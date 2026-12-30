@@ -26,7 +26,7 @@ priv struct Cover { key: u64, thumb: ui.ImageId }
 /// Which colours are where in a picture, for the glass over it: `TASTE` by `TASTE` averages.
 priv const TASTE: u64 = 4
 @derive(Copy)
-priv struct Taste { raw: u32, colors: [[f32; 3]; 16] }
+priv struct Taste { raw: u32, colors: [[f32; 3]; 16], lead: [f32; 3] }
 
 /// The current song's cover and the colours around it.
 pub struct Stage {
@@ -40,6 +40,7 @@ pub struct Stage {
     pub front: ui.ImageId = ui.ImageId { raw: 0 }
     priv whole: Option<image.Image> = .None
     pub thumb: ui.ImageId = ui.ImageId { raw: 0 }
+    lead: [f32; 3] = [0.0; 3]
     /// The song's colours, for the whole player and for the right half of a wide one.
     pub field: ui.ImageId = ui.ImageId { raw: 0 }
     pub right: ui.ImageId = ui.ImageId { raw: 0 }
@@ -80,7 +81,7 @@ pub struct Gallery {
 /// Remembers the colours of an uploaded picture.
 fn Gallery.taste(mut g: Gallery, id: ui.ImageId, p: image.Image) {
     if id.is_none() || p.w < 4 || p.h < 4 { return }
-    let t = Taste { raw: id.raw, colors: [[0.0, 0.0, 0.0]; 16] }
+    let t = Taste { raw: id.raw, colors: [[0.0, 0.0, 0.0]; 16], lead: signature(p) }
     // Eight samples each way of each part are plenty.
     for i in 0..TASTE * TASTE {
         for n in 0..64 {
@@ -91,6 +92,8 @@ fn Gallery.taste(mut g: Gallery, id: ui.ImageId, p: image.Image) {
     }
     g.tastes.push(t)
 }
+/// The colour a picture is remembered by: `glow.blood`.
+fn Gallery.lead(g: Gallery, id: ui.ImageId) -> Option<[f32; 3]> { if g.tasted(id.raw) is .Some(t) && !id.is_none() { .Some(t.lead) } else { .None } }
 fn Gallery.tasted(g: Gallery, raw: u32) -> Option<Taste> {
     for t in g.tastes { if t.raw == raw { return .Some(t) } }
     .None
@@ -261,6 +264,7 @@ priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, clot
     let own: Option<image.Image> = if poster.len() > 0 { bitchord.cover.square(poster, HERO_PX) } else if !song.video.is_empty() { .None } else if bitchord.cover.find(song.path) is .Some(bytes) { bitchord.cover.square(bytes, HERO_PX) } else { .None }
     let covered = own is .Some(_)
     let hero = own ?? bitchord.cover.stand_in(seed % 12, 256)
+    let lead = signature(hero)
     let mesh = bitchord.cover.cloth(cloth, hero, seed, 0.0)
     let lights: [[f32; 3]; 4] = [[0.0; 3]; 4]
     if cloth == .Lights { lights = bitchord.cover.lights(hero) }
@@ -272,6 +276,7 @@ priv fn set_stage(song: bitchord.library.Song, poster: Vec<u8>, small: u32, clot
         hero: put(host, hero)
         whole: if covered { std.Option<image.Image>.Some(hero) } else { .None }
         thumb: put(host, thumb)
+        lead
         field: put(host, bitchord.cover.field(mesh, 0, bitchord.cover.MESH))
         right: put(host, bitchord.cover.field(mesh, bitchord.cover.MESH / 2, bitchord.cover.MESH))
         below: put(host, bitchord.cover.below_cover(mesh))

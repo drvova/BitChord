@@ -346,6 +346,7 @@ pub struct State {
     priv steer: Steer = Steer {}
     glide: Glide = Glide {}
     sleeve: Sleeve = Sleeve {}
+    glow: Glow = Glow {}
     priv panes: [Pane; 2] = [Pane {}, Pane {}]
     pub open: bool = false
     pub panel: Panel = .Cover
@@ -788,7 +789,7 @@ pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sy
     let art = tend_art(mut s, host) || tend_sleeve(mut s, host)
     // One decoder for both, and never both on show.
     let film = if clip_wanted(s) { roll_clip(mut s, host) } else { roll_film(mut s, host) }
-    let glide = s.gliding()
+    let glide = tend_glow(mut s, host) || s.gliding()
     // Their steps are the same whoever else has something to show.
     let lights = drift_lights(mut s, host)
     if lights && !film { s.film.nap = LIGHTS_MS }

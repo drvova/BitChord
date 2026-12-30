@@ -18,7 +18,8 @@ look/look.py keep /tmp/look/out /tmp/look/kept
 - `keep` keeps the English pictures as the ones that are right, and `diff` marks what has moved since, in `moved`. Compare pictures from
   the same machine: another driver draws letters a little differently.
 
-`LOOK_COVERS=/a/folder` with a `cover.jpg` in it gives the songs that cover, and `LOOK_SWAY=left` or `right` tilts the phone.
+`LOOK_COVERS=/a/folder` with folders `0` to `11` in it, each with a `cover.jpg`, gives each song a cover, and `LOOK_SWAY=left` or `right` tilts the phone.
+`LOOK_DOWN=260` scrolls each page that many points down first.
 `look crop PICTURE...` says which square of each the app shows, and `look depth FOLDER PICTURE...` writes what stands in front on each and
 what is behind it, to tune `app/crop.blood` and `app/depth.blood` by.
 

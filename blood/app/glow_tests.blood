@@ -1,0 +1,39 @@
+namespace bitchord.app_tests
+
+priv fn plate(ground: [u8; 3], spot: [u8; 3], across: u64) -> image.Image {
+    let px: Vec<u8> = []
+    for y in 0u64..64 { for x in 0u64..64 { let c = if x < across && y < across { spot } else { ground }; px.append_cloned([c[0], c[1], c[2], 255]) } }
+    image.Image { w: 64, h: 64, pixels: move px }
+}
+priv fn light(c: [f32; 3]) -> f32 { 0.2126 * std.f32.pow(c[0], 2.2) + 0.7152 * std.f32.pow(c[1], 2.2) + 0.0722 * std.f32.pow(c[2], 2.2) }
+
+test "app: a page takes the vivid colour of a cover, never brighter than white can be read on" {
+    // A little red on a lot of black, and on grey. Grey alone stays grey.
+    for ground in [[0u8, 0, 0], [120u8, 120, 120]] {
+        let c = bitchord.app.signature(plate(ground, [220, 30, 30], 12))
+        assert c[0] > 0.8 && c[1] < 0.2 && c[2] < 0.2
+    }
+    let grey = bitchord.app.signature(plate([120, 120, 120], [120, 120, 120], 0))
+    assert std.f32.abs(grey[0] - grey[2]) < 0.01 && grey[0] > 0.4
+    for c in [[1.0f32, 1.0, 0.0], [0.0f32, 0.0, 1.0], [1.0f32, 1.0, 1.0], [0.0f32, 0.0, 0.0], [0.2f32, 0.9, 0.4]] {
+        assert light(bitchord.app.dimmed(c, 0.07)) < 0.075
+    }
+}
+
+test "app: a playlist says its name on its front, and in the bar once that has gone under it" {
+    let s = album("VL1", "Playlist • Bo")
+    s.settings = "/nowhere"
+    assert s.fronted()
+    let p = bitchord.app.phone_with(move s)
+    let scene = ui.Scene.open<bitchord.app.Msg>(256, 390.0, 844.0)
+    scene.prefer(.Instant)
+    shows(mut p, mut scene)
+    let bar = ui.key("root").child("page").child("column").child("head").child("title").child("text")
+    assert !bitchord.app.look_at_name(mut p.state, scene) && scene.rect_of(bar) is .None
+    scene.input_with(mut p, .Wheel { x: 200.0, y: 400.0, dy: 500.0, precise: true }, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
+    shows(mut p, mut scene)
+    assert bitchord.app.look_at_name(mut p.state, scene) && !bitchord.app.look_at_name(mut p.state, scene)
+    scene.invalidate()
+    shows(mut p, mut scene)
+    assert scene.rect_of(bar) is .Some(_)
+}

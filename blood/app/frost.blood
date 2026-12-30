@@ -21,6 +21,8 @@ priv const MARGIN: u64 = 4
 priv const SATURATION: f32 = 1.5
 priv const TINT: f32 = 18.0 / 255.0
 priv const TINT_SHARE: f32 = 0.4
+/// How much of the song's colour its bar has.
+priv const INK_SHARE: f32 = 0.72
 /// The same on a white page: `Color(0xFFF7F7F9)`.
 priv const BRIGHT: f32 = 247.0 / 255.0
 priv const BRIGHT_SHARE: f32 = 0.6
@@ -87,8 +89,12 @@ priv fn smear(px: Vec<f32>, w: u64, h: u64, across: bool) -> Vec<f32> {
 }
 
 /// What is under `bar` in a frame, frosted and tinted: opaque pixels, `CELL` points each.
-pub fn frosted(fb: ui.engine.FrameBuffers, g: Gallery, bar: ui.Rect, bright: bool) -> image.Image {
-    let (tint, much) = if bright { (BRIGHT, BRIGHT_SHARE) } else { (TINT, TINT_SHARE) }
+/// `ink` colours the glass: the song's own colour, for the bar with the song on it.
+pub fn frosted(fb: ui.engine.FrameBuffers, g: Gallery, bar: ui.Rect, bright: bool, ink: Option<[f32; 3]>) -> image.Image {
+    let (plain, share) = if bright { (BRIGHT, BRIGHT_SHARE) } else { (TINT, TINT_SHARE) }
+    let tint: [f32; 3] = [plain; 3]
+    let much = share
+    if ink is .Some(c) { tint = if bright { washed(c, 0.34) } else { dimmed(c, 0.045) }; much = INK_SHARE }
     let w = std.f32.ceil(bar.w / CELL).to_u64()
     let h = std.f32.ceil(bar.h / CELL).to_u64()
     let kw = w + 2 * MARGIN
@@ -130,7 +136,7 @@ pub fn frosted(fb: ui.engine.FrameBuffers, g: Gallery, bar: ui.Rect, bright: boo
             let gray = px[at] * 0.213 + px[at + 1] * 0.715 + px[at + 2] * 0.072
             for i in 0..3 {
                 let vivid = std.f32.clamp(gray + (px[at + i] - gray) * SATURATION, 0.0, 1.0)
-                out.push(std.f32.round((vivid * (1.0 - much) + tint * much) * 255.0).to_u8())
+                out.push(std.f32.round((vivid * (1.0 - much) + tint[i] * much) * 255.0).to_u8())
             }
             out.push(255)
         }
@@ -145,7 +151,7 @@ priv fn frost(mut s: State, scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, ho
     for i in 0..2 {
         let .Some(r) = scene.rect_of(bar_id(i)) else { continue }
         if r.w < CELL || r.h < CELL { continue }
-        let p = frosted(fb, s.gallery, r, s.bright())
+        let p = frosted(fb, s.gallery, r, s.bright(), if i == 1 && !s.gallery.stage.thumb.is_none() { .Some(s.gallery.stage.lead) } else { .None })
         let print = fingerprint(p.pixels) ^ r.w.to_u64()
         let pane = s.panes[i]
         if pane.print == print && !pane.picture.is_none() { continue }
@@ -162,7 +168,8 @@ priv fn frost(mut s: State, scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, ho
 pub fn State.look(mut s: State, mut scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) -> bool needs { ui.WindowHost } {
     let moved = look(mut s, scene)
     let shown = look_at_sleeve(mut s, scene)
+    let named = look_at_name(mut s, scene)
     let stepped = s.follow(mut scene)
     let pushed = follow_finger(mut s, mut scene)
-    frost(mut s, scene, fb, host) || moved || stepped || pushed || shown
+    frost(mut s, scene, fb, host) || moved || stepped || pushed || shown || named
 }

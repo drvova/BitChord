@@ -1,0 +1,287 @@
+/// The colour a page takes from what is on it: a playlist from its cover, and the other pages from the song that plays.
+/// And the front of a playlist: a cover, or four of its songs' covers side by side, with its name under them.
+///
+/// The sizes come from measuring how other players build these pages. Their list pages start at about a third of full
+/// lightness and are the page's own colour after 480 points, with a cover of 0.57 of the width.
+namespace bitchord.app
+
+/// Hues a picture is sorted into to find the one it is remembered by.
+priv const HUES: u64 = 12
+/// How much light the top of a page has, as a share of white: a playlist's, and the other pages'. White reads on either
+/// at more than 7 to 1.
+priv const FRONT_LIGHT: f32 = 0.070
+priv const PAGE_LIGHT: f32 = 0.022
+/// How much of the colour a white page takes.
+priv const FRONT_SHARE: f32 = 0.30
+priv const PAGE_SHARE: f32 = 0.14
+/// How far down it reaches where nothing scrolls it away.
+priv const PAGE_GLOW: f32 = 300.0
+/// And from under the bar on a playlist, which is as far as its buttons.
+priv const FRONT_GLOW: f32 = 350.0
+/// Of what is left to the new colour, what one step takes.
+priv const EASE: f32 = 0.22
+
+/// The front of a playlist that has covers of the library's songs on it: they are kept larger than in a list.
+priv struct Cell { song: u64, picture: ui.ImageId = ui.ImageId { raw: 0 } }
+priv struct Glow {
+    /// As stored, 0 to 1. The page's own colour is no glow.
+    now: [f32; 3] = [0.0; 3]
+    bright: bool = false
+    key: str = ""
+    cells: Vec<Cell> = []
+    /// The name on the page has gone under the bar at the top, which says it now.
+    past: bool = false
+}
+
+/// The colour a picture is remembered by, as stored: the most vivid one there is enough of, or its average when it is grey.
+pub fn signature(p: image.Image) -> [f32; 3] {
+    if p.w == 0 || p.h == 0 { return [0.0; 3] }
+    let side: u64 = 32
+    let sums = Vec.filled<f32>(HUES * 4, 0.0)
+    let plain: [f32; 3] = [0.0; 3]
+    for y in 0..side { for x in 0..side {
+        let at = ((y * p.h.to_u64() / side) * p.w.to_u64() + x * p.w.to_u64() / side) * 4
+        let c: [f32; 3] = [p.pixels[at].to_f32() / 255.0, p.pixels[at + 1].to_f32() / 255.0, p.pixels[at + 2].to_f32() / 255.0]
+        for i in 0..3 { plain[i] += c[i] / (side * side).to_f32() }
+        let most = std.f32.max(c[0], std.f32.max(c[1], c[2]))
+        let chroma = most - std.f32.min(c[0], std.f32.min(c[1], c[2]))
+        if chroma < 0.06 { continue }
+        let h: f32 = if most == c[0] { (c[1] - c[2]) / chroma } else if most == c[1] { (c[2] - c[0]) / chroma + 2.0 } else { (c[0] - c[1]) / chroma + 4.0 }
+        let bin = (((h + 6.0) / 6.0 * HUES.to_f32() + 0.5).to_u64()) % HUES
+        let much = chroma * chroma
+        for i in 0..3 { sums[bin * 4 + i] += c[i] * much }
+        sums[bin * 4 + 3] += much
+    } }
+    let best: u64 = 0
+    for b in 1..HUES { if sums[b * 4 + 3] > sums[best * 4 + 3] { best = b } }
+    let much = sums[best * 4 + 3]
+    if much < 0.4 { return plain }
+    [sums[best * 4] / much, sums[best * 4 + 1] / much, sums[best * 4 + 2] / much]
+}
+
+/// The same hue with `light` of white's light, a little calmer. What has no colour stays grey.
+pub fn dimmed(c: [f32; 3], light: f32) -> [f32; 3] {
+    let lin: [f32; 3] = [luminous(c[0]), luminous(c[1]), luminous(c[2])]
+    let y = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    let out: [f32; 3] = [stored(light); 3]
+    if y < 0.0004 { return out }
+    for i in 0..3 { out[i] = stored(std.f32.min(lin[i] * light / y, 1.0) * 0.86 + light * 0.14) }
+    out
+}
+/// The same colour laid thinly on a white page.
+priv fn washed(c: [f32; 3], share: f32) -> [f32; 3] {
+    // A dark or a pale one is brought to where its hue shows.
+    let k = dimmed(c, 0.24)
+    [1.0 - share * (1.0 - k[0]), 1.0 - share * (1.0 - k[1]), 1.0 - share * (1.0 - k[2])]
+}
+priv fn tinted(c: [f32; 3]) -> ui.Color { ui.Color.srgb(std.f32.round(c[0] * 255.0).to_u8(), std.f32.round(c[1] * 255.0).to_u8(), std.f32.round(c[2] * 255.0).to_u8(), 1.0) }
+
+/// The page begins with a cover and its name: a playlist or an album, also while it is on its way.
+pub fn State.fronted(s: State) -> bool {
+    if s.online.opened.len() == 0 || s.replaying() || s.story.told() { return false }
+    let p = s.page()
+    p.is_album() || s.plays_whole() || (p.load == .Waiting && p.browse.starts_with("VL"))
+}
+
+/// Up to four songs of a list with different covers, by where they are in it.
+priv fn faces_of(s: State, items: Vec<bitchord.catalog.Item>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let seen: Vec<str> = []
+    for i in 0..std.num.min(items.len(), 24) {
+        let name = if s.file_of(items[i]) is .Some(song) && s.songs[song].art.is_empty() {
+            if song >= s.gallery.of_song.len() { continue }
+            "own ${s.gallery.of_song[song]}"
+        } else { items[i].art.clone() }
+        if name.is_empty() || has(seen, name) { continue }
+        seen.push(name)
+        out.push(i)
+        if out.len() == 4 { break }
+    }
+    // Two or three would leave a hole.
+    if out.len() < 4 { out.truncate(1) }
+    out
+}
+/// The small picture of a list's row.
+priv fn face(s: State, item: bitchord.catalog.Item) -> ui.ImageId { if s.file_of(item) is .Some(song) { s.thumb(song) } else { s.online.picture(item.art) } }
+
+/// The address of the one large picture on a page's front, if it has one from the network.
+fn front_url(s: State) -> str {
+    if !s.fronted() { return "" }
+    let p = s.page()
+    if !p.art.is_empty() { return bitchord.catalog.large(p.art) }
+    if p.shelves.len() == 0 { return "" }
+    let faces = faces_of(s, p.shelves[0].items)
+    if faces.len() != 1 { return "" }
+    let x = p.shelves[0].items[faces[0]]
+    if s.file_of(x) is .Some(song) && s.songs[song].art.is_empty() { "" } else { bitchord.catalog.large(x.art) }
+}
+
+/// What the library's playlists show: the pictures their rows need from the network.
+fn list_pictures(s: State, mut out: Vec<str>) {
+    if s.tab != .Library || s.online.opened.len() > 0 { return }
+    for l in s.lists { for i in faces_of(s, l.items) { let art = l.items[i].art; if out.len() < MAX_ART && !art.is_empty() && !has(out, art) { out.push(art.clone()) } } }
+}
+
+/// The colour the page is to have: none where there is nothing to take it from.
+priv fn aim(s: State) -> Option<[f32; 3]> {
+    if s.online.opened.len() > 0 {
+        let p = s.page()
+        if s.gallery.lead(s.online.picture(p.art)) is .Some(c) { return .Some(c) }
+        if s.fronted() && p.shelves.len() > 0 { for i in faces_of(s, p.shelves[0].items) { if s.gallery.lead(face(s, p.shelves[0].items[i])) is .Some(c) { return .Some(c) } } }
+    } else if s.tab == .Settings || s.tab == .Equalizer { return .None }
+    if s.song() is .Some(_) && !s.gallery.stage.thumb.is_none() { .Some(s.gallery.stage.lead) } else { .None }
+}
+
+/// Goes a step towards the page's colour, and loads what its front needs. True while there is more.
+fn tend_glow(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
+    if host == 0 || s.open { return false }
+    let front = s.fronted()
+    let bright = s.bright()
+    let ground: f32 = if bright { 1.0 } else { 0.0 }
+    let to = if aim(s) is .Some(c) { if bright { washed(c, if front { FRONT_SHARE } else { PAGE_SHARE }) } else { dimmed(c, if front { FRONT_LIGHT } else { PAGE_LIGHT }) } } else { [ground; 3] }
+    if s.glow.bright != bright { s.glow.bright = bright; s.glow.now = to }
+    let off: f32 = 0.0
+    for i in 0..3 { off = std.f32.max(off, std.f32.abs(to[i] - s.glow.now[i])) }
+    if off > 0.0 { for i in 0..3 { s.glow.now[i] = if off < 0.008 { to[i] } else { std.f32.lerp(s.glow.now[i], to[i], EASE) } } }
+    tend_cells(mut s, front, host) || off > 0.0
+}
+
+priv fn tend_cells(mut s: State, front: bool, host: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
+    let songs: Vec<u64> = []
+    if front && s.page().art.is_empty() && s.page().shelves.len() > 0 {
+        let items = s.page().shelves[0].items
+        for i in faces_of(s, items) { if s.file_of(items[i]) is .Some(song) && s.songs[song].art.is_empty() { songs.push(song) } }
+    }
+    let key = ""
+    for x in songs { key = "$key$x " }
+    if key != s.glow.key {
+        for c in s.glow.cells { s.gallery.release(c.picture) }
+        s.glow.cells = []
+        for x in songs { s.glow.cells.push(Cell { song: x }) }
+        s.glow.key = key
+    }
+    for i in 0..s.glow.cells.len() {
+        if !s.glow.cells[i].picture.is_none() { continue }
+        let song = s.songs[s.glow.cells[i].song]
+        let px: u32 = if songs.len() == 1 { SLEEVE_PX } else { SLEEVE_PX / 2 }
+        let own: Option<image.Image> = if bitchord.cover.find(song.path) is .Some(bytes) { bitchord.cover.square(bytes, px) } else { .None }
+        s.glow.cells[i].picture = put(host, own ?? bitchord.cover.stand_in(bitchord.mix.pair_hash(song.title, "") % 12, px))
+        return !s.glow.cells[i].picture.is_none()
+    }
+    false
+}
+
+/// Notes whether the name on the front has gone under the bar. True when that changed.
+fn look_at_name(mut s: State, scene: ui.Scene<Msg>) -> bool {
+    let was = s.glow.past
+    s.glow.past = false
+    if !s.open && s.fronted() {
+        let list = page_list(s)
+        if scene.rect_of(list) is .Some(at) && scene.rect_of(list.child("fore").child("front").child("name")) is .Some(r) { s.glow.past = r.y + r.h < at.y + 6.0 }
+    }
+    s.glow.past != was
+}
+
+priv fn glows(s: State) -> bool { let c = s.glow.now; let g: f32 = if s.bright() { 1.0 } else { 0.0 }; s.glow.bright == s.bright() && (c[0] != g || c[1] != g || c[2] != g) }
+/// From the page's colour at the top to nothing, evenly to the eye: Blood goes from one colour to the next by their light,
+/// which would stay bright for long and then end in an edge. So it goes in steps.
+priv fn falls(s: State, mut v: ui.View<Msg>, h: f32) {
+    if !glows(s) { return }
+    v.col("falls", ui.Box { h: .Fixed { pt: h } }) { mut v => for i in 0..GLOW_STEPS {
+        let style = v.style(ui.Style { bg: .Some(tinted(s.fading(i))), gradient: .Some(ui.Gradient { from: tinted(s.fading(i)), to: tinted(s.fading(i + 1)), vertical: true }) })
+        v.col_ix(i, ui.Box { h: .Fixed { pt: h / GLOW_STEPS.to_f32() }, style }) { mut v => () }
+    } }
+}
+priv const GLOW_STEPS: u64 = 10
+/// Its colour after `i` steps, slower towards the end.
+priv fn State.fading(s: State, i: u64) -> [f32; 3] {
+    let left = 1.0 - i.to_f32() / GLOW_STEPS.to_f32()
+    let k = left * (1.0 + left) / 2.0
+    let g: f32 = if s.bright() { 1.0 } else { 0.0 }
+    let c = s.glow.now
+    [g + (c[0] - g) * k, g + (c[1] - g) * k, g + (c[2] - g) * k]
+}
+
+/// The colour behind a page. On a playlist only what the bar at the top stands on: the rest goes away with the songs.
+priv fn glow(s: State, mut v: ui.View<Msg>, full: f32) {
+    if !glows(s) { return }
+    let front = s.fronted() && full <= PAGE_MAX
+    if front { v.rect("glow", ui.Box { h: .Fixed { pt: s.above + 64.0 }, style: v.style(ui.Style { bg: .Some(tinted(s.glow.now)) }) }) } else { falls(s, mut v, PAGE_GLOW + s.above) }
+}
+
+/// Four pictures side by side, or one.
+priv fn faces(s: State, mut v: ui.View<Msg>, pictures: Vec<ui.ImageId>, size: f32, radius: f32) {
+    if pictures.len() < 4 { art(s, mut v, if pictures.len() > 0 { pictures[0] } else { ui.ImageId.none() }, size, radius); return }
+    let tile = v.style(ui.Style { radius, bg: .Some(raised(s)), clip_children: true })
+    v.col("art", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: tile }) { mut v => quarters(mut v, pictures, size, radius) }
+}
+priv fn quarters(mut v: ui.View<Msg>, pictures: Vec<ui.ImageId>, size: f32, radius: f32) {
+    let half = size / 2.0
+    for y in 0u64..2 { v.row_ix(y, ui.Box { h: .Fixed { pt: half } }) { mut v => for x in 0u64..2 {
+        let r: f32 = radius
+        let round = v.style(ui.Style { radii: .Some(ui.CornerRadii { tl: if x + y == 0 { r } else { 0.0 }, tr: if x == 1 && y == 0 { r } else { 0.0 }, br: if x + y == 2 { r } else { 0.0 }, bl: if x == 0 && y == 1 { r } else { 0.0 } }) })
+        v.col_ix(x, ui.Box { w: .Fixed { pt: half }, h: .Fixed { pt: half } }) { mut v => if !pictures[y * 2 + x].is_none() { v.image_styled("cover", ui.Size { w: half, h: half }, pictures[y * 2 + x], round) } }
+    } } }
+}
+
+/// What a playlist or an album begins with: its cover, its name and who made it, and the ways to play it.
+priv fn foreword(s: State, mut v: ui.View<Msg>, p: Page, width: f32, height: f32) {
+    v.stack("fore", ui.Box {}) { mut v =>
+    if v.width() <= PAGE_MAX { falls(s, mut v, if width >= WIDE { beside_side(height) + 84.0 } else { std.f32.min(height, FRONT_GLOW) }) }
+    v.col("front", ui.Box {}) { mut v =>
+        if width >= WIDE {
+            let side = beside_side(height)
+            v.row("beside", ui.Box { gap: 24.0, align: .End, pad: sides(GUTTER, 10.0) }) { mut v =>
+                sleeve(s, mut v, p, side)
+                v.col("told", ui.Box {}) { mut v => told(s, mut v, p, width - side - 24.0 - 2.0 * GUTTER) }
+            }
+        } else {
+            v.col("over", ui.Box { align: .Center, pad: ui.Insets { left: 0.0, top: 6.0, right: 0.0, bottom: 18.0, specified: true } }) { mut v => sleeve(s, mut v, p, std.f32.min(width * SLEEVE_WIDE, height * SLEEVE_HIGH)) }
+        }
+        v.col("name", ui.Box { pad: sides(GUTTER, 0.0) }) { mut v => if width < WIDE { told(s, mut v, p, width - 2.0 * GUTTER) } }
+        if s.plays_whole() { lead(s, mut v, p) } else { gap(mut v, "rest", 14.0) }
+    } }
+}
+/// The cover's, where its name stands beside it.
+priv fn beside_side(height: f32) -> f32 { std.f32.min(220.0, height * 0.42) }
+priv fn told(s: State, mut v: ui.View<Msg>, p: Page, room: f32) {
+    v.col("said", ui.Box { gap: 4.0 }) { mut v =>
+        v.col("title", ui.Box {}) { mut v => words(mut v, "text", p.title, 28.0, BOLD, white(s, 1.0)); v.describe_heading() }
+        if !p.line.is_empty() { one_line(mut v, "line", p.line, 15.0, REGULAR, white(s, 0.72), room) }
+    }
+}
+
+/// The liked songs' own colour.
+priv const ROSE: [f32; 3] = [0.93, 0.22, 0.36]
+/// What stands before a row of the library.
+priv enum Face { Icon { glyph: Icon }, Covers { of: Vec<bitchord.catalog.Item> }, Star }
+/// A row of the library that leads somewhere, as tall as a song's and with a picture where it has one.
+priv fn tile_row(s: State, mut v: ui.View<Msg>, i: u64, face_: Face, label: str, detail: str, move msg: Msg) {
+    let label = s.tr(label)
+    let style = v.style(ui.Style { hover_bg: .Some(laid(s, 0.06)), pressed_bg: .Some(laid(s, if s.tv { 0.26 } else { 0.14 })) })
+    v.row_ix(i, ui.Box { h: .Fixed { pt: 60.0 }, gap: 14.0, align: .Center, style, pad: ends_on(.Chevron) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        match face_ {
+            .Covers { of } => {
+                let pictures: Vec<ui.ImageId> = []
+                for at in faces_of(s, of) { pictures.push(face(s, of[at])) }
+                faces(s, mut v, pictures, 52.0, 8.0)
+            }
+            .Icon { glyph } => {
+                let tile = v.style(ui.Style { radius: 8.0, bg: .Some(laid(s, if s.bright() { 0.06 } else { 0.13 })) })
+                v.row("glyph", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: tile }) { mut v => icon(s, mut v, glyph, 0.92) }
+            }
+            .Star => {
+                let tile = v.style(ui.Style { radius: 8.0, bg: .Some(tinted(if s.bright() { washed(ROSE, 0.36) } else { dimmed(ROSE, 0.13) })) })
+                v.row("glyph", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: tile }) { mut v => icon(s, mut v, .StarFill, 1.0) }
+            }
+        }
+        v.col("text", ui.Box { gap: 2.0 }) { mut v =>
+            if detail.is_empty() { words(mut v, "label", label, 16.0, MEDIUM, white(s, 1.0)); return }
+            one_line(mut v, "label", label, 16.0, MEDIUM, white(s, 1.0), std.f32.min(v.width(), PAGE_MAX) - 2.0 * GUTTER - 66.0 - 34.0)
+            words(mut v, "detail", s.tr(detail), 14.0, REGULAR, muted(s))
+        }
+        icon(s, mut v, .Chevron, 0.4)
+    }
+}

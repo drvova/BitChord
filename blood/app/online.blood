@@ -249,7 +249,7 @@ priv fn wanted(s: State) -> Vec<str> {
         return out
     }
     let p = s.page()
-    if p.is_album() && !p.art.is_empty() { out.push(p.art.clone()) }
+    if !p.art.is_empty() { out.push(p.art.clone()) }
     // From what is on screen down, and then what is above it.
     let n = p.shelves.len()
     for step in 0..n {
@@ -264,6 +264,7 @@ priv fn wanted(s: State) -> Vec<str> {
             if !art.is_empty() && !has(out, art) { out.push(art.clone()) }
         }
     }
+    list_pictures(s, mut out)
     addon_pictures(s, mut out)
     home_pictures(s, mut out)
     out

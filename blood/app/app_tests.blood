@@ -310,7 +310,7 @@ test "app: the glass over a page takes the colours under it, softly, and not its
     let green = ui.Color.srgb(0, 255, 0, 1.0)
     fb.quads.push(ui.engine.quad(ui.Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 }, ui.Rect.zero(), ui.engine.QUAD_RECT, 0, 0.0, 0.0, red, ui.Color.clear(), 0.0, 0.0, 0.0, 1.0))
     fb.quads.push(ui.engine.quad(ui.Rect { x: 0.0, y: 0.0, w: 400.0, h: 100.0 }, ui.Rect.zero(), ui.engine.QUAD_RECT, ui.engine.QUAD_OVERLAY, 0.0, 0.0, green, ui.Color.clear(), 0.0, 0.0, 0.0, 1.0))
-    let p = bitchord.app.frosted(fb, g, ui.Rect { x: 20.0, y: 20.0, w: 160.0, h: 40.0 }, false)
+    let p = bitchord.app.frosted(fb, g, ui.Rect { x: 20.0, y: 20.0, w: 160.0, h: 40.0 }, false, .None)
     assert p.w == 40 && p.h == 10 && p.pixels.len() == 1600
     let row = 5 * 40 * 4
     // Red on the left, the tint alone on the right, and in between on the edge at x = 100.

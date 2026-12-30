@@ -2,191 +2,177 @@
 namespace bitchord.phrases
 
 const ID: str = r#"
-
-
+Musik yang disukai
 Playlist
 Album
 Artis
 Langganan
-
-
-
-
-
-
-
-
-
-
-
+Podcast
+Itu bukan cookie dari YouTube Music yang sudah masuk
+YouTube Music tidak menerima login ini
+Tetap masuk sampai aplikasi ditutup
+sebuah addon
+Tidak bisa mencatatnya, jadi hanya bertahan sampai aplikasi ditutup
+{} sudah memakai alamat itu
+Sudah mencapai jumlah maksimum
+Memeriksa alamat itu…
+{} sudah dihapus. Unduhan tetap ada
+Tidak ada manifes di URL itu
 {} ditambahkan
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Jawaban addon tidak bisa dibaca
+server tidak mengirimnya
+addonnya sudah dihapus
+{} dinonaktifkan
+addon tidak memilikinya
+tautannya sudah kedaluwarsa. Cari lagi
+addon mengirim sesuatu yang berbeda setiap kali
+kiriman addon bukan lagu yang bisa diputar BitChord
+terlalu panjang
+addon terputus
+tidak ada ruang untuknya di perangkat ini
 Addon
-
-
+Addonnya sudah dihapus
+{} tidak mengizinkan unduhan
 Mengunduh
-
-
-
-
-
-
+Tidak dapat mengunduh {}: {}
+Tidak dapat mengunduh {}
+{} diunduh
+Tidak dapat menulis ke {}
+Tidak dapat diunduh
+{} tidak mengizinkannya
 Unduh
-
-
-
-
-Playing from {}
-
-
-
+Hentikan unduhan, di {}%
+Hapus unduhan
+Dari {}
+YouTube Music tidak memutarnya. Ini salinan dari {}
+Diputar dari {}
+Berasal dari {}
+Berasal dari {}, {}%
 ADDON
 Nonaktif
 Aktif
 Tambah addon
-
-
-
-
-
-
-
-
-
-
-
-
-
+Mix Dolby Atmos
+Arahkan BitChord ke server addon yang Anda kelola atau yang tautannya Anda terima. Server itu lalu dicari bersama YouTube Music, dan lagunya diputar serta diunduh dari sana.
+Pencarian Anda dikirim ke setiap addon yang aktif, dan lagunya berasal dari sana. Jika YouTube Music tidak mau memutar lagu, rekaman yang sama diminta dari addon, dimulai dari yang pertama. Alamatnya tidak masuk cadangan mana pun. Mix Dolby Atmos diputar sebagai stereo, tanpa suara dari atas.
+Di {}
+Di addon Anda
+Tampilkan semua temuan addon
+Tampilkan semua ({})
+Mencari…
+Tidak ada apa-apa
+Alamat server addon yang Anda kelola atau yang tautannya Anda terima. Pengelolanya melihat apa yang Anda cari dan putar di sana. BitChord tidak menyertakan dan tidak menyarankan satu pun.
 Tambahkan
-
-
+Ganti nama addon
+Hanya di sini. Kosongkan untuk memakai nama asli addon.
 Nama
 Ganti nama
-Quality
-
-
+Kualitas
+Hapus {}?
+Alamatnya dilupakan. Lagu yang diunduh tetap ada.
 Aktifkan
-
-
-
-
+Nonaktifkan
+Tidak diminta apa pun
+Naikkan
+Turunkan
 Hapus
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Biarkan
+datang dalam potongan yang tidak bisa disatukan BitChord
+Disematkan di atas perpustakaan
+Tidak disematkan lagi
+Menurut artis
+Apa adanya
+Judul, A ke Z
+Judul, Z ke A
+Terbaru dulu
+Urutan sebaliknya
+Tersembunyi
+Seperti di YouTube Music
+Diunduh begitu ada jaringan
+Diunduh begitu ada Wi-Fi
+BitChord backup.json
+Disimpan sebagai {}
+Tidak dapat menulis ke folder musik
+Tidak ada {} di folder musik
+Cadangan itu tidak bisa dibaca
+Dipulihkan
 Beranda
-
+Belakangan ini
 Lagu yang disukai
 Perpustakaan
-
+Suasana & genre
 Unduhan
-
-
-
+Semua lagu
+1 lagu
 {} lagu
-
-
+Belum ada playlist
 Acak
-
-
-
-
-
-
-
-
-
-
-
-
-
+Tidak dapat menjangkau YouTube Music
+Belum ada apa-apa di sini
+Tidak ada hasil untuk itu
+Intro
 Menit
 Artis teratas
 Lagu teratas
 Album teratas
-
-
-
-
+Genre
+Kebiasaan
+Ringkasan
+Hari tersibuk
 Jam
 Artis teratas
 Lagu teratas
-
-
-Anda menghabiskan
+Bulan
+Penemuan
+Kamu menghabiskan
 bersama musik.
-
-terus Anda dengarkan.
+terus kamu dengarkan.
 Secara keseluruhan,
-
 Kali ini,
-menyita perhatian Anda.
+menyita perhatianmu.
 Bersama-sama,
-Genre Anda
-membentuk selera musik Anda.
+genre kamu
+membentuk selera musikmu.
 Artis teratasmu
 Lagu teratasmu lainnya
-Album yang kamu tinggali
+Album yang lekat denganmu
 Minggu ini
+Sepanjang minggu,
+mengisi minggumu.
 Sepanjang waktu
-
+Selama ini,
+mengisi waktumu di sini.
+Sepanjang tahun,
+mengisi tahunmu.
+Sepanjang bulan,
+mengisi bulanmu.
+Kini,
 Replay
-Replay
-Anda sudah siap.
-
-
-Anda menjelajahi
-Album yang berbeda
-
-Saat Anda paling banyak mendengarkan
-
+sudah siap.
+, kebanyakan sekitar {}
+Itu {}{}.
+Kamu menjelajahi
+album berbeda
+Hari tersibukmu, {}
+Saat kamu paling sering mendengarkan
+dalam musik.
 Album teratas
 Genre teratas
-
+{} kamu di BitChord
 Mari lihat kembali apa yang kamu putar.
 Tahun ini kamu mendengarkan selama
-
+{},{} hari
 Itu sama dengan
 musik.
 Hari tersibukmu adalah
 {} menit musik dalam sehari
-
+Lagu {}: {}
 Kamu paling bersemangat sekitar
-Suaramu tahun ini
+Selera musikmu tahun ini
 Artis teratasmu tahun ini adalah…
-
-Dan lagu tahun inimu…
-
+{} menit bersama  ·  {}
+Dan lagumu tahun ini…
+Diputar {}
 Tahunmu, bulan demi bulan
 Tahun ini kamu menjelajahi
 {} kamu
@@ -197,919 +183,835 @@ ARTIS TERATAS
 ALBUM TERATAS
 GENRE TERATAS
 DIHITUNG DI PERANGKAT INI DENGAN BITCHORD
-
-
+Replay {}
+Replay · {}
 BitChord
-
-
-
-
-
-
+Tidak dapat menjangkau {} dari sini
+Volume
+tidak tersambung
+tidak menerimanya
+berhenti mendengarkan
+tidak datang mengambil suaranya
 Vokal
 Drum
 Bas
 Instrumen
-
-
-
-
-
+Model tidak berhasil diambil. Coba lagi nanti
+Tidak dapat menulis file itu
+Karaoke kini punya keempat bagian
+DAC menerima lagu apa adanya, jadi karaoke tidak bisa mengubahnya
+Karaoke tidak menjangkau jam tangan
 Karaoke tidak dapat membaca lagu ini
-
+Tidak ada model yang bisa mendengar ini, jadi bagian tengah mix yang dikecilkan
 Menyiapkan vokal
 Tutup
 Karaoke
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-No video version found for this song
-
-
-
-
-
-
+Kecilkan vokal
+Berhenti mengambil model, di {}%
+Perangkat ini terlalu lambat untuk memisahkan drum, bas, dan instrumen saat lagu diputar.
+Hapus model untuk drum, bas, dan instrumen (27 MB)
+Drum, bas, dan instrumen juga (27 MB)
+Kembali ke pemutar
+Tampilkan video utuh
+VIDEO MUSIK
+Tampilkan video musik
+Juga lewat data seluler
+Penuhi tempat sampul
+Jika lagu dari YouTube Music berupa video, gambarnya diputar menggantikan sampul. Menu lagu yang sedang diputar akan mencari videonya.
+Mencari video
+Versi video lagu ini tidak ditemukan
 Mono
 Stereo
-
-
-
+{} kanal
+{} · {}-bit
+{} · {} kbps
 Equalizer
-
-
-
-
-
-
+Suara spasial
+Kekerasan sama untuk semua lagu
+Kecepatan putar
+Volume di aplikasi
+Output memakai rate lain
+Sistem mencampurnya dengan suara lain
 Format
 Bitrate
-
-Sample Rate
-
-Channels
-
-
-
-
-Loudness
-
-
-
+{} kbps
+Laju sampel
+· {}-bit
+Kanal
+Output
+Di dalam aplikasi
+48 kHz · float 32-bit
+{} → 48 kHz · float 32-bit
+Kekerasan
+Setiap bit sampai ke DAC persis seperti di file
+Mengapa tidak bit-perfect
+Bit-perfect
 Album
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Default
-
-
+Dirilis
+Diputar di YouTube
+Mencari di YouTube Music…
+Aplikasi Discord tidak ada di ponsel ini.
+Discord tidak menerimanya. Akan dicoba lagi sebentar lagi.
+Discord tidak menerimanya. Buka aplikasi Discord dan pastikan Anda sudah masuk.
+Akun Discord Anda tidak tertaut lagi. Aktifkan ini untuk menautkannya lagi.
+Akun Discord Anda tidak ditautkan.
+Discord meminta Anda menautkan akun terlebih dahulu.
+Akun Discord Anda tertaut. Menonaktifkan ini akan melepas tautannya.
+Warna
+Sampul buram
+Cahaya melayang
+Warna sampul berlanjut di bawahnya
+Buram lembut dari sampul
+Empat cahaya dengan warnanya, yang bergerak saat lagu dimulai
+Bawaan
+Monokrom
 Kaca Cair
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Kaca Cair, gelap
+Kaca Cair, bening
+Kaca Cair, bening dan gelap
+Perak neon
+Sian neon
+Ungu neon
+Kaca Samsung
+Kaca Samsung, gelap
+Kaca Samsung, bening
+Kaca Samsung, bening dan gelap
+Perak neon Samsung
+Sian neon Samsung
+Ungu neon Samsung
+Kaca Pixel
+Kaca Pixel, gelap
+Kaca Pixel, bening
+Kaca Pixel, bening dan gelap
+Perak neon Pixel
+Sian neon Pixel
+Ungu neon Pixel
+PEMUTAR
+Latar belakang
+Format suara
+Durasi, bukan sisa waktu
+Sembunyikan baris lirik
+Sembunyikan volume
+Sembunyikan tempat memutar
+Sembunyikan gagang
+Sembunyikan jam dan baterai
+Biarkan layar menyala
+Warna sampul dipertahankan, juga di tema terang.
+1. Buat proyek untuk Anda sendiri
+Jenis apa saja. ID yang ditampilkan bukan yang dimaksud
+2. Aktifkan Google Drive API
+Di proyek itu
+3. Di sana, buat satu klien lagi
+Jenis: TVs and Limited Input devices
 Harian
 Mingguan
 Bulanan
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Tidak ada aplikasi di sini yang bisa membukanya
+Sebuah perangkat
+Google Drive masih sibuk dengan tugas terakhir
+Diputuskan di sini, tetapi Google tidak diberi tahu
+Terputus dari Google Drive
+Google tidak menerima persetujuan
+Google tidak memberikan kode. Coba lagi nanti
+Google tidak memberikan kunci tetap. Coba lagi
+Tidak dapat mencatat login
+Terhubung ke Google Drive
+Google tidak menjawab
+Google menerima penolakan
+Kode itu sudah terlalu lama. Coba lagi
+Google Drive meminta Anda masuk lagi
+Google Drive tidak menyimpan cadangan
+Perangkat lain melanjutkan cadangan perangkat ini, jadi kini perangkat ini punya sendiri
+Dicadangkan ke Google Drive
+Cadangan itu tidak diterima utuh. Coba lagi
+Dihapus. Pencadangan otomatis nonaktif
+Dihapus
+Cadangan lebih dari 5 MB, terlalu besar untuk Google Drive
+Tidak dapat mencatat cadangan mana milik perangkat ini
+Menghubungi Google
+Masuk lagi
+Memproses
 Belum pernah
-
-
-
-
+GOOGLE DRIVE
+Google Drive
+Berhenti menunggu Google
 Putuskan
-
-
+Cadangkan sekarang
+Otomatis
 Pulihkan
 Memulihkan…
-
-
-
-
-
-
-
-
-
-
-
-
+Perangkat Anda
+Buka {} di browser apa saja dan ketik {} di sana.
+Satu cadangan untuk tiap perangkat, di folder Drive Anda yang hanya dilihat aplikasi ini. Pencadangan berjalan sendiri selama aplikasi terbuka. Yang diputar tiap perangkat juga masuk ke sana, untuk Riwayat dengar Anda di semuanya.
+Sama seperti di atas, di folder Drive Anda yang hanya dilihat aplikasi ini. Google meminta ID klien untuk itu, yang bisa Anda buat gratis. Butuh beberapa menit, sekali saja.
+Di browser dengan akun Google Anda
+Cadangkan otomatis
+Selama aplikasi terbuka
+Cadangan di Google Drive
+Pilih satu untuk dipulihkan atau dihapus
+Pulihkan {}?
+Pengaturannya menggantikan milik Anda, sisanya ditambahkan
 Putuskan Google Drive?
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Song will play next
-Menambahkan ke antrean
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Cadangan di sana dibiarkan
+4. Ketik ID klien itu di sini
+Dan rahasianya. Simpan keduanya untuk perangkat lain
+Mencari di Google Drive…
+{}, perangkat ini
+Suka, playlist, dan riwayat ditambahkan ke milik Anda
+Hapus dari Google Drive
+Jangan lakukan apa pun
+Melupakan ID klien dan rahasia di sini
+Tetap terhubung
+ID dan rahasia klien berjenis "TVs and Limited Input devices". Keduanya tetap di perangkat ini, di file tersendiri. Namanya adalah yang dilihat perangkat Anda yang lain.
+ID klien
+Rahasia klien
+Nama untuk perangkat ini
+Lanjutkan
+Ketik ini di Google
+Buka {} di sini atau di perangkat lain, ketik kode di bawah dan setujui. Selanjutnya berjalan sendiri.
+Kode
+Buka halaman
+Ditambahkan ke Musik yang disukai
+Dihapus dari Musik yang disukai
+Ditambahkan ke Lagu yang disukai
+Dihapus dari Lagu yang disukai
+Sedang diputar sekarang
+Lagu akan diputar berikutnya
+Ditambahkan ke antrean
+Tidak dapat menulis playlist
+Sudah ada di {}
+Ditambahkan ke {}
+{} ada di YouTube Music
+{} dibuat
+{} dihapus
+{} sudah dihapus
+{} kHz
+{},{} kHz
+· bit-perfect
+{} · {} · {}-bit{}
+Mengirim lagu ke DAC USB apa adanya, dengan rate dan kedalaman aslinya. Equalizer, penyamaan volume, suara spasial, karaoke, kecepatan, lewati keheningan, crossfade, Automix, dan volume BitChord dinonaktifkan: DAC menerima musik pada volume penuh.
+Tidak ada DAC USB terpasang, jadi lagu diputar seperti biasa.
+Tidak bit-perfect: lagu ini tidak lossless, jadi suaranya dibulatkan ke bilangan bulat, sekali.
+Bit-perfect: {} bit lagu, diikuti nol.
+Bit-perfect.
+{} · {} · {}-bit. {} Pengaturan lainnya di sini, hingga kecepatan, tidak berpengaruh.
+Lagu dikirim ke {} apa adanya.
+Menunggu {} bebas.
+Sesuatu yang lain memakai {}, jadi lagu ini diputar seperti biasa.
+dengan {} bit
+{} tidak menerima {}{}, jadi lagu ini diputar seperti biasa.
+Yang ini siaran langsung, atau punya lebih dari dua kanal, jadi diputar seperti biasa.
+Suara dikirim ke speaker di jaringan Anda.
+Anda memilih output lain. {} ada di daftar output pada pemutar.
+Windows tidak mengizinkan aplikasi mana pun menguasai {}, jadi lagu ini diputar seperti biasa. Di pengaturan suara Windows, pada properti lanjutan DAC, izinkan aplikasi mengambil kendali eksklusif.
+{} tidak bisa dibuka, atau tidak tetap terbuka, jadi lagu ini diputar seperti biasa.
 DAC USB
-
-
-
-
-
-
-
-
-
-
+USB bit-perfect
+Atur volume di DAC
+Terlalu panjang untuk diputar
+ini siaran langsung
+Tidak dapat memutar yang ini
+YouTube menolak jaringan ini karena dianggap bot
+File itu tidak ada lagi di folder musik
+SAMPUL
 Sampul animasi
 Putar sampul animasi lewat data seluler
-
-
-
-
-
-
-
-
-
+Memutar video berulang yang dimiliki beberapa lagu sebagai ganti sampul diam, dari daftar yang dikelola secara manual. Penyedia video tersebut melihat saat video pertama kali diambil.
+Sampul diam saja di komputer ini. Sampul bergerak memerlukan Linux atau Mac dengan program ffmpeg terpasang.
+ListenBrainz tidak mengenal token itu
+Terhubung ke ListenBrainz sebagai {}
+ListenBrainz tidak menerima token itu lagi
+Paling sering diputar
+Riwayat dengar Anda
+1 diputar
 {} diputar
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#ffffff
+{} dari {} lagu ada di sini
+Memeriksa {}…
+Unduhan {} dihapus
+{} tidak diperbarui lagi
+{} punya {} lagu baru. Unduh lewat menunya.
+Semua isi {} ada di sini
+Mengunduh 1 lagu dari {}
+Mengunduh {} lagu dari {}
+YouTube Music tidak dapat dijangkau. Inilah lagu yang ada di perangkat ini.
+Hapus lagunya dari perangkat ini
+Simpan lagunya, tapi jangan tambah lagi
+Biarkan seperti ini
+Unduh yang belum ada
 Unduh semua
-
-
+Hapus unduhan
 Diunduh
-
-
 UNDUHAN
 Unduh lagu yang disukai
-
-
-
-
-
-
-
-
+Selalu perbarui playlist
+Setiap lagu yang Anda sukai mulai sekarang, dan semua yang sudah disukai. Playlist yang diunduh mendapat lagu yang ditambahkan sejak itu, tetapi lebih dari 50 sekaligus hanya jika Anda memintanya. Pemeriksaan dilakukan saat aplikasi dibuka dan setiap enam jam selama memutar, dan tidak pernah menghapus apa pun.
+Membuka lagu…
+Anda sudah berada di pesta
+BitChord tidak bisa memutar jenis file itu
+File itu tidak ada lagi di sana
+Keluar dari pesta untuk memutar file
 Tidak dapat membuka tautan itu
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Tidak ada cara untuk berbagi di sini
+Undangan sebagai kode QR
+dan {} lagi
+Tidak ditemukan di YouTube Music: {}{}
+Itu bukan tautan playlist Spotify
+Tidak dapat membuka playlist itu. Playlist harus publik, dan Anda harus online.
+Tidak dapat membaca playlist itu. Playlist harus publik.
+Spotify hanya memberikan {} lagu pertama
+Tidak dapat menjangkau YouTube Music. Coba lagi nanti.
+Mengimpor {} dari {} lagu ke {}{}
+Lainnya untuk {}
+Normal
+Nonaktif, lagu tersambung tanpa jeda
+{} detik
 Tambahkan ke playlist
-
-
-
+Hapus {}?
+Hanya ada di perangkat ini.
+Terhapus juga dari YouTube Music, di mana pun.
 Timer tidur
-
-
+Yang Anda dengar
+Dari file ke output
 Sumber lirik
-
-
-
-
-
-
+Ditanya dari atas sampai salah satu punya lagunya
+Pilih lirik
+Sedang diminta untuk lagu ini
+Waktu lirik
+Atur Beranda
+Ketuk baris untuk menyembunyikannya
 Urutkan
-
-
-
+Semua playlist dan album ditampilkan begini
+Di Perangkat Ini
+Nada lagu tetap
 Bahasa
-
+Latar pemutar
 Ikon aplikasi
-
+Layar utama mungkin perlu waktu sebentar
 Terjemahkan lirik
-
-
-
-
-
-
+Lirik yang Anda lihat dikirim ke Google Terjemahan untuk itu
+Lupakan yang sudah Anda dengarkan?
+Google Drive melupakannya nanti, ListenBrainz tidak
+ListenBrainz menyimpan yang sudah diterimanya.
+Aktifkan USB bit-perfect?
+Diputar pada volume penuh: kecilkan DAC dulu
 Crossfade
-
-
-
-
+Saat Automix nonaktif
+Sudah ada di server
+Yang mana milik Anda?
+Alamatnya ada di bawah kode pada jam tangan
 Sistem
-
-
-
-
-
-
+Aktifkan
+Biarkan nonaktif
+Lupakan semua
+{} menit lagi
+{} menit
+Akhir lagu ini
 Hapus
-
-
+Lepas sematan
+Sematkan ke perpustakaan
 Playlist baru
-
-
-
+Di perangkat ini
+YouTube Music
+Hapus dari lagu yang disukai
 Suka
 Putar berikutnya
 Tambahkan ke antrean
 Hapus dari antrean
 Hapus dari playlist ini
 Mulai radio
-
+Putar video musik
 Bagikan
-
-
-
-
+Salin tautan
+Detail lagu
+Naikkan {}
+Tanya {} lebih dulu
 Ganti nama playlist
 Batal
-
-
-
-
-
-
-
-
-
+Simpan di perangkat ini
+Buat
+Buat di YouTube Music
+ListenBrainz
+Salin token pengguna Anda dari listenbrainz.org/settings. Sejak itu, lagu yang Anda putar masuk ke daftar publik Anda di sana, termasuk file Anda sendiri.
+Token pengguna
+Hubungkan
+Last.fm
+Last.fm meminta kunci untuk setiap aplikasi. Buat satu gratis di last.fm/api/account/create, lalu setujui di browser. Lagu yang Anda putar masuk ke daftar publik Anda di sana.
 Kunci API
-
+Rahasia bersama
 Proksi
-
-
-
-
+Alamat
+Gunakan
+Musik di server
+Folder di server yang mendukung WebDAV, seperti Nextcloud dan kebanyakan drive jaringan. Lagunya masuk ke perpustakaan Anda, dan tiap lagu diambil ke sini sebelum diputar. Tanpa https hanya untuk server di rumah.
 Kata sandi
 Musik di folder berbagi
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Bermain
+Folder berbagi dari PC Windows atau drive jaringan di rumah. Lagunya masuk ke perpustakaan Anda, dan tiap lagu diambil ke sini sebelum diputar. Kosongkan nama untuk masuk sebagai tamu.
+DAC menerima lagu apa adanya
+semua orang di pesta berganti lagu bersamaan
+pencampuran nonaktif
+Dilupakan
+Terputus dari ListenBrainz
+Terputus dari {}
+Lagu dari server dikeluarkan dari perpustakaan
+Lagu dari folder berbagi dikeluarkan dari perpustakaan
+Musik berhenti setelah lagu ini
+Timer tidur nonaktif
+Tidak dapat memutar {}
+Timer tidur: selamat malam
+Itu bukan alamat server
+Kode berisi {} huruf dan angka
+Sibuk. Coba lagi.
+Tuan rumah mengeluarkan Anda dari pesta
+Pesta sudah berakhir
+Server pesta tidak dapat dijangkau
+Server pesta tidak dapat dijangkau. Mungkin sedang tidur: coba lagi semenit lagi.
+Pesta diputar dengan satu kecepatan
+Lagu tidak diulang di pesta
+Hanya tuan rumah yang mengendalikan musik
+Komputer
+Memutar
 Tidak ada di jaringan ini
 Memutar {}
 Terhubung
-
-
-
+BitChord di TV
+BitChord di ponsel
+di luar jangkauan
 Terhubung ke {}
-
-
+Lagu ini tidak bisa diputar di {}
 Diputar di sini, dari {}
-
-
-
-
-
-
-
-
+{} tidak ada di jaringan ini
+Putar sesuatu dulu
+Pesta diputar di perangkat ini
+Siaran langsung diputar di perangkat ini
+{} tidak bisa diputar di {}
+tidak menjawab
+Sambungkan dengan komputer?
+Pastikan {} juga menampilkan kode ini. Komputer tersambung di jaringan Anda dapat mengendalikan pemutaran di sini dan menyalin addon Anda.
 Sambungkan
 Nanti saja
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Connecting…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Nama perangkat ini
+Sebutannya di komputer Anda.
+Putar di sini lagi
+Putar di sana
+Tambahkan addonnya, {}
+Lupakan komputer ini
+BITCHORD DI KOMPUTER ANDA
+Terlihat oleh komputer Anda
+Putar di BitChord untuk desktop, atau jadikan satu sebagai remote bagi yang lain. Hanya komputer yang Anda sambungkan yang bisa mengendalikan perangkat ini.
+Di komputer, buka BitChord, Perangkat, Sambungkan ponsel, lalu terima kodenya di sini. Keduanya harus di jaringan yang sama.
+Tersambung lagi sendiri selama BitChord terbuka di sini. Musik dikirim ke sana lewat panel output.
+Chromecast
+Di jaringan Anda
+Menghubungkan…
+Diputar, tertinggal beberapa detik
+Setujui di browser
+Kunci berisi 32 huruf dan angka, begitu pula rahasianya
+{} tidak menerima persetujuan
+{} tidak menjawab
+{} tidak menerima kunci itu
+Terhubung ke {} sebagai {}
+{} menolak
+{} tidak mengizinkan aplikasi masuk lagi
+BitChord {} sudah rilis: lihat pengaturan
+GitHub tidak menjawab
+Ini versi terbaru
+Tanpa proksi
+Semuanya lewat proksi
+{} lagu sejauh ini
+Tulis sebagai smb://server/share/folder
+Server tidak menjawab, atau tidak mengizinkan Anda masuk
+Menemukan {} di server
 Setelah lagu ini
-
-
-
+Dalam 1 menit
+Dalam {} menit
+Musik berhenti dalam 1 menit
+Musik berhenti dalam {} menit
+Kembali ke perpustakaan
 Pengaturan
-
-
-
-
-
-
+SUARA
+Kekerasan memakai hasil ukur YouTube, atau tag ReplayGain pada file. Suara spasial untuk headphone. Karaoke mengecilkan vokal sampai aplikasi ditutup: mikrofon di samping lirik punya pilihan lainnya.
+ANTAR LAGU
 Automix
-
-
+Automix yang mengatur
 PEMUTARAN
-
+Kecepatan
 Lewati keheningan
-
-
-
-
-Saat Wi-Fi
-
-Saat data seluler
+Pesta diputar dengan satu kecepatan, beserta keheningannya.
+HEMAT DATA
+Di Wi-Fi
+Streaming lagu lebih kecil
+Di data seluler
 Unduh hanya lewat Wi-Fi
-
-
-
-
-
-
-
-
+Memakai sekitar sepertiga data, dan suaranya sedikit lebih redup. Berlaku untuk lagu yang mulai dari sekarang, dan untuk unduhan.
+TAMPILAN
+Tema terang
+Huruf lebih tebal
+Getar saat disentuh
 BERANDA
-
-LYRICS
-
-
-
-
-
-
-
-
-
-Connecting…
-
-
-
-
-
-
-
-
+LIRIK
+Terus cari lirik per kata
+Waktu
+Terjemahkan ke
+Tempat pertama yang punya lagunya yang dipakai. Tiap tempat yang ditanya menerima judul, artis, dan durasi. Terus mencari menemukan lebih banyak lagu yang menyala kata demi kata, dan menanyai lebih banyak tempat.
+YANG ANDA DENGARKAN
+Ingat yang saya putar
+Beri tahu YouTube Music juga
+Menghubungkan
+Libre.fm
+YouTube Music diberi tahu tentang lagu miliknya, sebagai Anda.
+Pilih lagi yang sudah terhubung untuk memutuskannya.
+Sisanya tetap di perangkat ini.
+Tetap di perangkat ini.
+MUSIK DI SERVER
 WebDAV
 SMB
-
-
-
-
+Cari lagu baru di sana
+Lagunya masuk ke perpustakaan Anda. Satu gigabyte terakhirnya tetap di perangkat ini. SMB dipakai Windows dan drive jaringan untuk berbagi folder.
 BITCHORD UNTUK WEAR OS
 Perbarui
-
-
-
-
-
-
-
-
-
-
-
-
-
-minggu
-
-
-
+CADANGAN
+Cadangkan ke folder musik
+Pulihkan dari sana
+Suka, playlist, riwayat, dan pengaturan, dalam satu file. Bukan lagu Anda, dan tidak ada yang membuat Anda masuk ke akun.
+JARINGAN DAN APLIKASI
+Cek pembaruan setiap hari
+Cek pembaruan
+Dapatkan BitChord {}
+Ini versi {}
+Minggu
+Bulan
+Tahun
 Single
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+ID klien berisi 32 huruf dan angka
+Impor sedang berjalan
+Disukai di Spotify
+Terputus dari Spotify
+Program lain memakai alamat tujuan kembali Spotify
+Halaman Spotify tidak dijawab
+Masuk ke Spotify dulu
+Spotify tidak memberikan kunci tetap. Coba lagi
+Terhubung ke Spotify
+Spotify meminta Anda masuk lagi
+Spotify tidak mengenal ID klien itu, atau URI pengalihannya belum ada
+Playlist Spotify
+Tidak ada lagu di dalamnya.
+Playlist Spotify Anda sendiri
+Menunggu halaman Spotify di browser
+Termasuk yang pribadi dan Lagu yang disukai. Perlu Spotify Premium
+Pilih satu untuk dibawa
+Putuskan Spotify?
+Playlist yang sudah dibawa tetap ada
 Spotify
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Buka halaman Spotify lagi
+Berhenti menunggu Spotify
+Masuk di Spotify
+Di browser
+1. Buat aplikasi di Spotify
+Gratis, sekali saja. Pilih Web API di sana
+2. Beri alamat dan salin ID-nya
+Keduanya ada di halaman berikutnya
+{}{} lagu
+Menghubungi Spotify…
+Melupakan ID klien dan login di sini
+Sudah dibawa. Ulangi untuk menggantinya
+Di developer.spotify.com/dashboard, buka pengaturan aplikasi Anda dan tambahkan baris bawah di sini ke Redirect URIs, persis huruf demi huruf. Lalu salin Client ID-nya ke baris atas. Rahasia tidak diperlukan.
+URI pengalihan
 Masuk
-
 Equalizer
 Pengaturan
-
 Anggota sejak {}
-
-
-
-
-
-Dengarkan sedikit lebih banyak dan BitChord akan mengubah riwayat Anda menjadi Replay.
-
-
-
+Disimpan ke foto Anda
+Disimpan di Gambar, dalam folder BitChord
+Gambar tidak dapat disimpan
+Gambar tidak dapat dibagikan
+Lagu, artis, dan hari yang membentuknya
+Replay kamu mulai di sini
+Dengarkan sedikit lagi dan BitChord akan mengubah riwayatmu menjadi Replay.
+Aktifkan "Ingat yang saya putar" di pengaturan, dan BitChord akan mengubahnya menjadi Replay.
+Putar cerita
+Putar lagunya
 Genre teratas
-
-
-Anda paling banyak mendengarkan sekitar {}
-
+Mencari genre artis Anda…
+Pola dengar
+Kamu paling sering mendengarkan sekitar {}
+Hari tersibukmu adalah {}, dengan {}
 Bagikan Replay saya
-
-
-
-
-
-
-
-
+Cari genre
+Dihitung di perangkat ini. Genre ditanyakan ke MusicBrainz, yang hanya diberi nama artis.
+{} menit didengarkan. Memutar cerita
+SEJAK {}
+menit didengarkan · {}
+Bagikan ini
+Bagikan kartu ini
+Membuat…
 Simpan
-
 LAYAR KUNCI
-
-
-
-
+Pemutar di atas layar kunci
+Izinkan di sistem
+Juga saat dijeda
+Jam besar
 Tombol senter dan BitChord
-
-
-
+Pemutar berada di atas layar kunci ponsel, yang PIN dan sidik jarinya tetap berlaku. Geser ke atas atau tekan Kembali untuk ke sana. Android meminta Anda mengizinkan BitChord tampil di atas aplikasi lain.
 DAFTAR
-
-
-Dynamic
+Dinamis
 Manual
-
-TONE
-Tilt
-Contour
-
-
-Broad
-Focused
-
-
-
-BALANCE
-
-
-
-Balance
-
-Shifts the sound towards one ear by quietening the other.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+NADA
+Kemiringan
+Kontur
+Kemiringan {}
+Kontur {}
+Lebar
+Fokus
+Nada: kemiringan {}, kontur {}
+KESEIMBANGAN
+Kiri
+Tengah
+Kanan
+Keseimbangan
+Menggeser suara ke satu telinga dengan mengecilkan yang lain.
+Tidak dapat menulis ke folder pengaturan
+Perangkat itu tidak ada lagi di Google Drive
+Riwayat dengar perangkat itu tidak bisa dibaca utuh
+Terlalu banyak file di Google Drive
+Perangkat lain mengambil tempat perangkat ini
+Perangkat lain mengambil tempat perangkat ini. Ini sekarang {}
+Perangkat ini berlanjut sebagai {}
+Perangkat ini tidak dihitung lagi
+Dihapus
+Dijumlahkan
+Google Drive Anda menerimanya per bulan.
+Belakangan ini di perangkat ini
+Perangkat ini
+Semua perangkat
+Menghapus
+Belum mutakhir
+1 bulan
+{} bulan
+Yang diputar di sana dijumlahkan di Riwayat dengar Anda
+Lanjutkan sebagai {}?
+Untuk saat perangkat ini mengambil tempatnya
+Data bulanannya keluar dari Google Drive
+Yang diputarnya hilang, dan tidak bisa dikembalikan
+Tidak dihitung
+Belum ada di Google Drive
+Belum mengirim apa pun
+Jumlahkan sekarang
+Terakhir: {}
+Hitung perangkat ini lagi
+Lanjutkan sebagai perangkat ini
+Saat ia diatur ulang, atau yang ini menggantikannya
+Dari Google Drive dan dari jumlahnya
+Lanjutkan sebagai itu
+Jika masih dipakai, yang itu mendapat nama baru
+Hapus
+Riwayat dengar Anda tetap di perangkat ini
+Jika masih dipakai, ia akan kembali
+Unggahan dihentikan
+Mengunggah ke server Anda
+Mengunggah {} lagu ke server Anda
+Sudah ada di server Anda
+{} diunggah, {} dilewati, {} gagal
 Simpan keduanya
 Timpa
 Lewati
-
-
-
-
-
-
-
-
-Lyrics
-
-
-
-
-
+Sama untuk yang lain
+Hentikan unggahan
+Unggah ke server Anda
+Hanya segitu teks yang muat di satu kartu
+Kartu itu tidak bisa dibuat
+Film itu tidak bisa dibuat
+BitChord {}.{}
+Gambar itu tidak bisa dibuat
+Lirik
+Video tidak dapat disimpan
+Video tidak dapat dibagikan
+Membuat… {}%
+Bagikan 1 baris
+Bagikan {} baris
+Pilih beberapa baris
 Bagikan lirik
 Video
 Gambar
-
-
-
+Cerita
+Kartu
+Tampilkan BitChord di sana
 Jelajahi
 Radio
-
-
-
-
-
-
+Cari lagu lagi
+Acak semuanya
+Putar semuanya
+Mengimpor{}
+Impor dari Spotify
 Dengar bersama
-
 Discord
-
-
-
-
-
+Tampilkan yang saya putar
+Belum ada lagu
+Unduh beberapa, atau taruh file MP3, FLAC, atau WAV di
 Sedang masuk…
 Masuk
 Keluar
 Masuk ke YouTube Music
-
-
-
-
-
-
-
-
-
-
-
-
+Tempel header Cookie di sini
+Ini membuat masuk ke akun Google Anda, jadi jangan berikan kepada siapa pun. BitChord menyimpannya di komputer ini dan hanya mengirimnya ke YouTube.
+Masuk di music.youtube.com lewat browser Anda.
+Tekan F12, pilih Network, dan muat ulang halaman.
+Pilih permintaan pertama dan salin nilai header Cookie-nya.
+Sembunyikan
+Membaca playlist
+Mencari {} dari {} lagu di YouTube Music
+Membaca lagu
+Berhenti
+Tempel tautan playlist di sini
+Playlist harus publik. Lagunya dicari di YouTube Music, dan playlist disimpan di perangkat ini.
 Impor
 Bergabung…
-
-
-
-
-
-
+Mulai atau ikuti pesta
+Pesta {}, {} mendengarkan
+Pesta {}, menghubungkan…
+Orang lain bergabung dengan kode ini
+Bagikan undangan
+Salin undangan
 Kamu
-
+Pergi
 Tuan rumah
-
-
-
-
-
-
+Hanya tuan rumah yang mengontrol
+Tuan rumah mengendalikan musik. Menjeda di sini hanya menjeda perangkat ini.
+Apa pun yang diputar, dijeda, atau dilewati siapa pun berlaku untuk semua. File di perangkat ini tetap di sini.
+Keluar
+Nama Anda, seperti dilihat orang lain
+Sebentar…
 Mulai pesta
-
-
+Atau ikuti satu
+Kode atau undangan
 Ikut
 Server
-
+Server melihat nama, lagu, dan alamat perangkat ini. Semua orang di pesta harus memakai server yang sama.
 Cari
-
-
-
-
-
-
+Lagu dan artis
+Di Perpustakaan Anda
+Tampilkan semua hasil di perpustakaan Anda
+Di YouTube Music
+Masuk untuk mix yang dibuat dari yang Anda putar
+Belum ada mix. Terus dengarkan, nanti akan muncul.
 Kembali
-
+Ubah playlist ini
 Lainnya
-Coba Lagi
-
-
-
+Coba lagi
+Sebelumnya di {}
+Lainnya dari {}
+Memuat
 Artis tidak dikenal
-
+Buka pemutar
 Jeda
 Putar
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Audio output
+Lagu berikutnya
+Berasal dari server Anda, {}%
+Siaran langsung di YouTube Music
+Diputar dari YouTube Music
+Diputar dari Perpustakaan
+Tutup pemutar
+Kembali ke sampul
+Hapus dari lagu yang disukai
+Sukai lagu ini
+Lainnya untuk lagu ini
+{}. Buka di YouTube Music
+Tampilkan lirik
+Posisi
+Langsung
+Lagu sebelumnya
+Output audio
 Antrean
-
-This phone
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-BANDS
-
-
-
-
+TV ini
+Ponsel ini
+Tidak ada output suara
+Output suara tidak ditemukan
+Lagu apa adanya
+Putar di speaker atau headphone jam tangan
+Mencari speaker di jaringan Anda
+Nonaktif untuk DAC
+Pengaturan pemutaran
+Ulangi
+Mengulang antrean
+Mengulang lagu ini
+Automix antar lagu
+Lagu serupa di akhir
+Lanjut Memutar
+Automix: {}
+Tidak ada lagi setelah lagu ini
+Putar {}
+Tidak ada lirik untuk lagu ini
+Kembali ke pengaturan
+BAND
+Tekan OK pada band, lalu naikkan atau turunkan. OK lagi untuk melepas.
+Seret band ke atas untuk menguatkan, atau ke bawah untuk memangkas.
 PRESET
-
-
-
-
-
+{} hertz
+Belum ada jam tangan yang menampilkan kode
+Ketik enam digit yang ditampilkan jam tangan
+BitChord tidak berhasil dipasang di jam tangan
+BitChord ada di jam tangan Anda
+Memasangkan
+Terpasang
 Memasangkan…
-
-Memasangkan…
-
-
+Memasang BitChord di jam tangan Anda… {}%
+Jam tangan Anda sedang membongkarnya…
 Terpasang. Anda dapat mematikan Debugging nirkabel lagi.
 Mencari jam tangan Anda di Wi-Fi…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Menemukan jam tangan di {}. Jika jam Anda menampilkan alamat itu, ketik kode enam digit di atasnya.
+Menemukan {} jam tangan. Selanjutnya Anda memilih milik Anda.
+Belum ada jam tangan ditemukan. Apakah di Wi-Fi yang sama dengan ponsel ini, dan menampilkan kodenya?
+Ponsel ini tidak tersambung Wi-Fi. Harus di Wi-Fi yang sama dengan jam tangan.
+Jam tangan tidak ditemukan. Harus di Wi-Fi yang sama dan menampilkan kodenya. Jaringan tamu sering memisahkan perangkat.
+Kode itu salah. Ketik yang ditampilkan jam tangan sekarang.
+Jam tangan berhenti menjawab, dan pemasangan kehabisan waktu. Biarkan layarnya menyala, dan coba lagi dengan kode yang tampil sekarang.
+Jam tangan tidak lagi menampilkan kode itu. Ketuk lagi Sambungkan perangkat baru di jam.
+Jam tangan ditemukan tetapi tidak dapat dijangkau. Masih di Wi-Fi yang sama? Beberapa jaringan memisahkan perangkat.
+Jam tangan menerima kode, tetapi lalu tidak ditemukan di Wi-Fi. Matikan lalu aktifkan Debugging nirkabel, dan sambungkan lagi.
+Jam tangan menerima kode, tetapi lalu tidak mengizinkan ponsel ini masuk. Matikan lalu aktifkan Debugging nirkabel, dan sambungkan lagi.
+Koneksi ke jam tangan terputus, dan tidak ada yang terpasang. Jaga tetap dekat dan menyala, lalu coba lagi.
+Jam tangan punya BitChord yang ditandatangani orang lain. Copot dulu dari jam tangan.
+Ruang di jam tangan tidak cukup. Hapus sesuatu di sana, lalu coba lagi.
+BitChord di jam tangan lebih baru daripada yang ada di sini.
+BitChord tidak berjalan di jam ini: Wear OS-nya terlalu lama, atau jenis prosesornya lain.
+Jam tangan tidak mengizinkannya. Lihat apakah ada pertanyaan di layarnya, lalu coba lagi.
+Itu bukan jam Wear OS, jadi tidak ada yang dipasang di sana.
+Aplikasi jam di BitChord ini rusak. Pasang ulang BitChord di ponsel.
+Dihentikan. Tidak ada lagi yang dikirim ke jam tangan.
+Jam tangan menolak tanpa menyebut alasan.
+Jam tangan menolak: {}.
+Gagal: jam tangan mengatakan sesuatu yang tak terduga. Coba lagi.
+Memasang BitChord di jam Wear OS lewat Wi-Fi, tanpa komputer. Jam menampilkan kode untuk itu.
 Pasang di jam tangan Anda
-
+Pasang di jam lain
 Kode pemasangan
-
+Cari lagi
 Pasang
 Selesai
 Jutaan lagu, streaming di BitChord
-
 Anda ingin dipanggil apa?
 Nama Anda
-
-
-Berikutnya
+Teman melihat ini saat kalian mendengarkan bersama. Bisa diubah nanti.
+Lanjut
 Hubungkan akun YouTube Anda
-
-
-
-
-
-
-
-
-
-
-
-
+Bawa perpustakaan, playlist, dan mix Anda. Semua yang lain tetap berfungsi tanpanya.
+Sesuai aslinya
+{} tidak punya lirik untuk lagu ini
+Tidak ditanya
+Meminta…
+Sedang ditampilkan
+Tidak ada untuk lagu ini
+Setengah detik lebih lambat
+Sepersepuluh lebih lambat
+Sepersepuluh lebih awal
+Setengah detik lebih awal
+Tidak ada
 Tidak ada jam tangan yang terhubung
-
-
-
-
-
-
-
-
+Pesta diputar di ponsel
+Siaran langsung diputar di ponsel
+Jam tangan tidak menjawab
+Jam tangan tidak bisa memutar {}
+BitChord tidak bisa membukanya
+Jam tangan di luar jangkauan
+Tidak bisa diputar di sana
 "#

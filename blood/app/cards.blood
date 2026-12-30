@@ -74,8 +74,8 @@ fn deal(c: Card, sum: bitchord.replay.Summary, looks: Looks, label: str, accent:
     match c {
         .Intro => intro(mut d, sum, looks)
         .Minutes => { d.kinetic([("You spent", false), (bitchord.replay.count(sum.ms / 60000, "minute", "minutes"), true), ("with music.", false)], 30.0, 120); habit_line(mut d, sum); collage(mut d, looks, 330.0) }
-        .Artists => { d.kinetic([("All ${over(label)},", false), (if sum.artists.len() > 0 { sum.artists[0].title.clone() } else { "" }, true), ("kept coming back.", false)], 30.0, 120); board(mut d, sum.artists, looks.artists, true) }
-        .Songs => { d.kinetic([("In total,", false), (bitchord.replay.count(sum.all_songs.to_i64(), "song", "songs"), true), ("filled your ${over(label)}.", false)], 30.0, 120); board(mut d, sum.songs, looks.songs, false) }
+        .Artists => { d.kinetic([(over(label).0, false), (if sum.artists.len() > 0 { sum.artists[0].title.clone() } else { "" }, true), ("kept coming back.", false)], 30.0, 120); board(mut d, sum.artists, looks.artists, true) }
+        .Songs => { d.kinetic([("In total,", false), (bitchord.replay.count(sum.all_songs.to_i64(), "song", "songs"), true), (over(label).1, false)], 30.0, 120); board(mut d, sum.songs, looks.songs, false) }
         .Albums => { d.kinetic([("This time,", false), (if sum.albums.len() > 0 { sum.albums[0].title.clone() } else { "" }, true), ("held your attention.", false)], 30.0, 120); board(mut d, sum.albums, looks.albums, false) }
         .Genres => { d.kinetic([("Together,", false), ("your genres", true), ("shaped your sound.", false)], 30.0, 120); genre_list(mut d, sum) }
         .Habits => habits(mut d, sum)
@@ -96,8 +96,11 @@ fn deal(c: Card, sum: bitchord.replay.Summary, looks: Looks, label: str, accent:
     }
     std.mem.replace(mut d.scene, Scene {})
 }
-/// "week", "month", "year", for a sentence.
-priv fn over(label: str) -> str { if label == "This week" { "week" } else if label == "All time" { "time here" } else if label.len() == 4 { "year" } else { "month" } }
+/// What is said of a week, a month, a year or all the time there was. Whole phrases, for the other languages.
+priv fn over(label: str) -> (str, str) {
+    if label == "This week" { ("All week,", "filled your week.") } else if label == "All time" { ("All time here,", "filled your time here.") }
+    else if label.len() == 4 { ("All year,", "filled your year.") } else { ("All month,", "filled your month.") }
+}
 
 // The story of any stretch of time.
 

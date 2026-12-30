@@ -3,7 +3,6 @@ namespace bitchord.phrases
 
 const EN: str = r#"
 Liked Music
-VLLM
 Playlists
 Albums
 Artists
@@ -30,9 +29,6 @@ the addon sends something else each time
 what the addon sends isn't a song that BitChord can play
 it is too long
 the addon broke off
-The
-This
-Nothing
 there is no room for it on this device
 Addons
 Its addon was removed
@@ -52,19 +48,15 @@ YouTube Music doesn't play it. This is {}'s copy
 Playing from {}
 Coming from {}
 Coming from {}, {}%
-addon heading
 ADDONS
 Off
 On
 Add an addon
 Dolby Atmos mixes
-addon footer
 Point BitChord at an addon server you host or were given a link to. It is then searched beside YouTube Music, and its songs play and download from there.
 What you search goes to each that is on, and their songs come from them. When YouTube Music won't play a song, they are asked for the same recording, the first one first. Their addresses are in no backup. A Dolby Atmos mix plays folded down to stereo, without the sounds overhead.
-addon head
 On {}
 On Your Addons
-addon finds
 Show everything the addons found
 Show all {}
 Looking…
@@ -111,23 +103,12 @@ Library
 Moods & genres
 Downloads
 All songs
-kept|{}
 1 song
 {} songs
 No playlists yet
-mix|{}
 Shuffle
-song|{}|{}|{}|{}
 Can't reach YouTube Music
 Nothing here yet
-find|
-find|{}
-page|{}|{}
-kept|
-page|
-say|
-mix|
-song|
 Nothing was found for that
 Intro
 Minutes
@@ -145,10 +126,8 @@ Months
 Discovery
 You spent
 with music.
-All {},
 kept coming back.
 In total,
-filled your {}.
 This time,
 held your attention.
 Together,
@@ -158,8 +137,15 @@ Your top artists
 The rest of your top songs
 Albums you lived in
 This week
+All week,
+filled your week.
 All time
-time here
+All time here,
+filled your time here.
+All year,
+filled your year.
+All month,
+filled your month.
 Your
 Replay
 is ready.
@@ -227,21 +213,13 @@ Delete the model for drums, bass and instruments (27 MB)
 Drums, bass and instruments too (27 MB)
 Back to the player
 Show the video in full
-videos heading
 MUSIC VIDEOS
 Show music videos
 Also on mobile data
 Fill the place of the cover
-videos footer
 When a song from YouTube Music is a video, its pictures play in place of the cover. The menu of the playing song looks for its video.
 Looking for the video
 No video version found for this song
-PIC
-APIC
-RIFF
-DSD
-FRM8
-fLaC
 Mono
 Stereo
 {} channels
@@ -287,49 +265,27 @@ A soft blur of the cover
 Four lights in its colours, that move when a song starts
 Default
 Monochrome
-GlassLight
 Liquid glass
-GlassDark
 Liquid glass, dark
-GlassClear
 Liquid glass, clear
-GlassClearDark
 Liquid glass, clear and dark
-NeonSilver
 Neon silver
-NeonCyan
 Neon cyan
-NeonViolet
 Neon violet
-SamsungGlass
 Samsung glass
-SamsungGlassDark
 Samsung glass, dark
-SamsungGlassClear
 Samsung glass, clear
-SamsungGlassClearDark
 Samsung glass, clear and dark
-SamsungNeonSilver
 Samsung neon silver
-SamsungNeonCyan
 Samsung neon cyan
-SamsungNeonViolet
 Samsung neon violet
-PixelGlass
 Pixel glass
-PixelGlassDark
 Pixel glass, dark
-PixelGlassClear
 Pixel glass, clear
-PixelGlassClearDark
 Pixel glass, clear and dark
-PixelNeonSilver
 Pixel neon silver
-PixelNeonCyan
 Pixel neon cyan
-PixelNeonViolet
 Pixel neon violet
-player heading
 PLAYER
 Background
 Sound format
@@ -340,7 +296,6 @@ Hide where it plays from
 Hide the handle
 Hide the clock and battery
 Keep the screen on
-player footer
 It keeps the colours of the cover, in the light theme too.
 1. Make a project for yourself
 Any type. The ID it shows isn't the one
@@ -377,7 +332,6 @@ Asking Google
 Sign in again
 Working
 Never
-drive heading
 GOOGLE DRIVE
 Google Drive
 Stop waiting for Google
@@ -390,7 +344,6 @@ Your devices
 Open {} in any browser and type {} there.
 One backup for each device, in a folder of your Drive that only this app sees. It backs up by itself while the app is open. What each device played goes there too, for Your listening on all of them.
 The same as above, in a folder of your Drive that only this app sees. Google wants a client ID for it, which you make for free. It takes a few minutes, once.
-drive footer
 In a browser with your Google account
 Back up by itself
 While the app is open
@@ -428,7 +381,6 @@ Added to the queue
 Can't write the playlist down
 Already in {}
 Added to {}
-VLSE
 {} is on YouTube Music
 Made {}
 Deleted {}
@@ -453,21 +405,17 @@ The sound goes to a speaker on your network.
 You chose another output. {} is on the player's list of them.
 Windows lets no app have {} to itself, so this song plays as usual. In the sound settings of Windows, in the DAC's advanced properties, allow apps to take exclusive control of it.
 {} couldn't be opened, or didn't stay open, so this song plays as usual.
-dac heading
 USB DAC
 Bit-perfect USB
-dac footer
 Set the volume on the DAC
 Too long to play
 it is a live broadcast
 Can't play this one
 YouTube turned this network away as a bot
 That file isn't in the music folder any more
-covers heading
 COVERS
 Animated cover art
 Play animated cover over cellular
-covers footer
 Plays the looping video a few songs have instead of a still sleeve, from a list that people keep by hand. Whoever hosts such a video sees when it is first fetched.
 Covers stand still on this computer. Moving ones take Linux or a Mac with the ffmpeg program installed.
 ListenBrainz doesn't know that token
@@ -493,14 +441,10 @@ Leave it as it is
 Download what is missing
 Download all
 Remove the download
-kept head
 Downloaded
-after kept
-keeping heading
 DOWNLOADS
 Download liked songs
 Keep playlists up to date
-keeping footer
 Every song you like from now on, and all you liked before. Playlists you downloaded get the songs added to them since, but more than 50 at a time only when you say so. It looks when the app opens and every six hours while it plays, and never removes anything.
 Opening the song…
 You are in a party already
@@ -611,7 +555,6 @@ Disconnected from ListenBrainz
 Disconnected from {}
 The server's songs are out of the library
 The share's songs are out of the library
-Music stops {}
 Music stops after this song
 Sleep timer is off
 Can't play {}
@@ -636,7 +579,6 @@ BitChord on a phone
 is out of reach
 Connected to {}
 This song can't play on {}
-"playing":true,"buffering":false
 Playing here, from {}
 {} isn't on this network
 Play something first
@@ -654,10 +596,8 @@ Play here again
 Play there
 Add its addon {}
 Forget this computer
-pc heading
 BITCHORD ON YOUR COMPUTER
 Visible to your computer
-pc footer
 Play on BitChord for desktop, or use one as the remote of the other. Only computers you pair can control this device.
 On your computer, open BitChord, Devices, Pair a phone, and accept the code here. Both have to be on the same network.
 It connects again by itself while BitChord is open here. The music goes there from the sheet with the outputs.
@@ -685,73 +625,55 @@ Found {} on the server
 After this song
 In 1 minute
 In {} minutes
+Music stops in 1 minute
+Music stops in {} minutes
 Back to the library
 Settings
-sound heading
 SOUND
-sound footer
 Loudness is what YouTube measured, or a file's ReplayGain tag. Spatial sound is for headphones. Karaoke turns the vocals down until the app closes: the mic beside the lyrics has the rest of it.
-between heading
 BETWEEN SONGS
 Automix
 Automix does it
-playback heading
 PLAYBACK
 Speed
 Skip silence
-playback footer
 A party plays at one speed, with its silences.
-data heading
 SAVE DATA
 On Wi-Fi
 Stream smaller songs
 On mobile data
 Download over Wi-Fi only
-data footer
 Uses about a third of the data, and sounds a little duller. It goes for songs that start from now on, and for downloads.
-look heading
 LOOK
 Light theme
 Heavier type
 Vibrate on touch
-home heading
 HOME
-lyrics heading
 LYRICS
 Look on for word by word
 Timing
 Translate to
-lyrics footer
 The first place that has the song is taken. Each one asked gets its title, artist and length. Looking on finds more songs that light up word by word, and asks more places.
-history heading
 WHAT YOU LISTEN TO
 Remember what I play
 Tell YouTube Music too
 Connecting
 Libre.fm
-history footer
 YouTube Music is told of its own songs, as you.
 Choose a connected one again to disconnect.
 The rest stays on this device.
 It stays on this device.
-server heading
 MUSIC ON A SERVER
 WebDAV
 SMB
 Look for new songs there
-server footer
 Its songs join your library. The last gigabyte of them stays on this device. SMB is what Windows and network drives share folders with.
-watch heading
 BITCHORD FOR WEAR OS
 Update
-watch footer
-backup heading
 BACKUP
 Back up to the music folder
 Restore from there
-backup footer
 Likes, playlists, history and settings, in one file. Not your songs, and nothing that signs you in.
-net heading
 NETWORK AND APP
 Look for updates every day
 Look for an update
@@ -760,7 +682,6 @@ This is {}
 Week
 Month
 Year
-MPREb
 Single
 A client ID has 32 letters and digits
 An import is under way already
@@ -797,14 +718,13 @@ Brought over. Again takes its place
 At developer.spotify.com/dashboard, open your app's settings and add the lower line here under Redirect URIs, letter for letter. Then copy its Client ID into the upper one. No secret is needed.
 Redirect URI
 sign in
-page {} {}
 equalizer
 settings
-tab {}{}
 Member since {}
 Saved to your photos
 Saved in Pictures, under BitChord
-That picture couldn't be {}
+That picture couldn't be saved
+That picture couldn't be shared
 The songs, artists and days that made it
 Your Replay starts here
 Listen a little more and BitChord will turn your history into a Replay.
@@ -826,22 +746,16 @@ Share this
 Share this card
 Making it…
 Save
-lock heading
 LOCK SCREEN
 Player over the lock screen
 Allow it in the system
 While paused too
 Large clock
 Flashlight and BitChord buttons
-lock footer
 The player stands over the phone's own lock screen, whose PIN and fingerprint stay as they are. Swipe up or press Back to get there. Android asks you to let BitChord draw over other apps for it.
-OggS
 LIST
-INFO
-above ways
 Dynamic
 Manual
-tone heading
 TONE
 Tilt
 Contour
@@ -849,15 +763,12 @@ Tilt {}
 Contour {}
 Broad
 Focused
-tone footer
 Tone: tilt {}, contour {}
-balance heading
 BALANCE
 Left
 Middle
 Right
 Balance
-balance footer
 Shifts the sound towards one ear by quietening the other.
 Can't write to the settings folder
 That device isn't in Google Drive any more
@@ -913,7 +824,8 @@ That film couldn't be made
 BitChord {}.{}
 That picture couldn't be made
 Lyrics
-That {} couldn't be {}
+That film couldn't be saved
+That film couldn't be shared
 Making it… {}%
 Share 1 line
 Share {} lines
@@ -931,13 +843,9 @@ Shuffle everything
 Play everything
 Importing{}
 Import from Spotify
-after lists
 Listen Together
-after party
 Discord
 Show what I play
-discord trouble
-after discord
 No songs yet
 Download some, or put MP3, FLAC or WAV files in
 Signing in…
@@ -1034,12 +942,9 @@ Nothing after this song
 Play {}
 No lyrics for this song
 Back to the settings
-bands heading
 BANDS
-bands footer
 Press OK on a band, then move it up or down. OK again lets go.
 Drag a band up to boost it, or down to cut it.
-presets heading
 PRESET
 {} hertz
 No watch shows a code yet
@@ -1084,11 +989,9 @@ Look again
 Install
 Done
 Millions of songs, stream on BitChord
-after title
 What should we call you?
 Your name
 Friends see this when you listen together. You can change it later.
-before go
 Next
 Connect your YouTube account
 Bring your library, playlists and mixes with you. Everything else works without it.
@@ -1109,7 +1012,6 @@ A live broadcast plays on the phone
 The watch doesn't answer
 The watch can't play {}
 BitChord can't open that
-say|{}
 The watch is out of reach
 Can't play there
 "#

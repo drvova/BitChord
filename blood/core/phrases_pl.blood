@@ -2,153 +2,132 @@
 namespace bitchord.phrases
 
 const PL: str = r#"
-
-
+Polubiona muzyka
 Playlisty
 Albumy
-Artyści
+Wykonawcy
 Subskrypcje
-
-
-
-
-
-
-
-
-
-
-
+Podcasty
+To nie jest ciasteczko zalogowanego YouTube Music
+YouTube Music nie przyjął tego logowania
+Zalogowano do zamknięcia aplikacji
+dodatek
+Nie da się tego zapisać, więc zostanie do zamknięcia aplikacji
+{} ma już ten adres
+Więcej być nie może
+Sprawdzanie adresu…
+Usunięto: {}. Pobrane utwory zostają
+Brak manifestu pod tym adresem URL
 Dodano {}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Nie można odczytać odpowiedzi dodatku
+serwer go nie wysyła
+jego dodatek usunięto
+dodatek {} jest wyłączony
+dodatek go nie ma
+jego link wygasł. Wyszukaj go ponownie
+dodatek za każdym razem wysyła coś innego
+to, co wysyła dodatek, nie jest utworem, który BitChord może odtworzyć
+jest za długi
+dodatek przerwał połączenie
+brak na niego miejsca na tym urządzeniu
 Dodatki
-
-
+Jego dodatek usunięto
+{} nie pozwala na pobieranie
 Pobieranie
-
-
-
-
-
-
+Nie można pobrać {}: {}
+Nie można pobrać {}
+Pobrano {}
+Nie można zapisać w {}
+Nie można pobrać
+{} na to nie pozwala
 Pobierz
-
-
-
-
-Playing from {}
-
-
-
+Zatrzymaj pobieranie, {}%
+Usuń pobrane
+Z: {}
+YouTube Music tego nie odtwarza. To kopia z {}
+Odtwarzanie z {}
+Źródło: {}
+Źródło: {}, {}%
 DODATKI
 Wyłączone
 Włączone
-Dodaj wtyczkę
-
-
-
-
-
-
-
-
-
-
-
-
-
+Dodaj dodatek
+Miksy Dolby Atmos
+Wskaż BitChord serwer dodatku, który prowadzisz lub do którego masz link. Będzie przeszukiwany obok YouTube Music, a jego utwory będą stamtąd odtwarzane i pobierane.
+To, czego szukasz, trafia do każdego włączonego dodatku i stamtąd są ich utwory. Gdy YouTube Music nie odtwarza utworu, są pytane o to samo nagranie, pierwszy na początku. Ich adresów nie ma w żadnej kopii zapasowej. Miks Dolby Atmos gra zmiksowany do stereo, bez dźwięków z góry.
+Na: {}
+W Twoich dodatkach
+Pokaż wszystko, co znalazły dodatki
+Pokaż wszystko ({})
+Szukam…
+Nic tu nie ma
+Adres serwera dodatku, który prowadzisz lub do którego masz link. Ten, kto go prowadzi, widzi, czego tam szukasz i słuchasz. BitChord nie ma żadnych i żadnych nie poleca.
 Dodaj
-
-
+Zmień nazwę dodatku
+Tylko tutaj. Zostaw puste, aby użyć nazwy dodatku.
 Nazwa
 Zmień nazwę
-Quality
-
-
+Jakość
+Usunąć {}?
+Adres zostanie zapomniany. Pobrane utwory zostają.
 Włącz
-
-
-
-
+Wyłącz
+Nie jest o nic pytany
+W górę
+W dół
 Usuń
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Zachowaj
+przychodzi w częściach, których BitChord nie potrafi złożyć
+Przypięto na górze biblioteki
+Już nieprzypięte
+Wg wykonawcy
+Jak przychodzą
+Tytuł, A–Z
+Tytuł, Z–A
+Od najnowszych
+W odwrotnej kolejności
+Ukryte
+Jak w YouTube Music
+Pobierze się, gdy będzie sieć
+Pobierze się, gdy będzie Wi-Fi
+BitChord backup.json
+Zapisano jako {}
+Nie można zapisać w folderze z muzyką
+W folderze z muzyką nie ma {}
+Nie można odczytać tej kopii zapasowej
+Przywrócono
 Główna
-
+Ostatnio
 Polubione utwory
 Biblioteka
-
+Nastroje i gatunki
 Pobrane
-
-
-
+Wszystkie utwory
+1 utwór
 {} utworów
-
-
+Nie ma jeszcze playlist
 Losowo
-
-
-
-
-
-
-
-
-
-
-
-
-
+Brak połączenia z YouTube Music
+Jeszcze nic tu nie ma
+Nic nie znaleziono
+Intro
 Minuty
-Topowi artyści
-Top piosenek
-Topowe albumy
-
-
-
-
+Top wykonawcy
+Top utwory
+Top albumy
+Gatunki
+Nawyki
+Podsumowanie
+Rekordowy dzień
 Zegar
-Najlepszy artysta
-Najlepsza piosenka
-
-
+Najlepszy wykonawca
+Najlepszy utwór
+Miesiące
+Odkrycia
 Spędziłeś
 przy muzyce.
-
 ciągle powracał.
 W sumie,
-
 Tym razem,
 przykuł twoją uwagę.
 Razem,
@@ -158,958 +137,881 @@ Twoi najlepsi wykonawcy
 Pozostałe Twoje najlepsze utwory
 Albumy, w których mieszkałeś
 W tym tygodniu
-Cały czas
-
+Przez cały tydzień
+Tak brzmiał twój tydzień.
+Cały okres
+Przez cały ten czas
+Tak brzmiał twój czas tutaj.
+Przez cały rok
+Tak brzmiał twój rok.
+Przez cały miesiąc
+Tak brzmiał twój miesiąc.
 Twój
 Replay
 jest gotowy.
-
-
+, najczęściej około {}
+To {}{}.
 Odkrywałeś
 Różne albumy
-
+Twój rekordowy dzień, {}
 Kiedy słuchasz najwięcej
-
+przy muzyce.
 Najlepszy album
 Najlepszy gatunek
-
+Twój {} w BitChord
 Spójrzmy wstecz na to, czego słuchałeś.
 W tym roku słuchałeś przez
-
+{},{} dnia
 To
 muzyki.
 Twój najbardziej muzyczny dzień to
 {} minut muzyki w jeden dzień
-
+Utwór ({}): {}
 Ożywiałeś się około
 Twoje brzmienie tego roku
 Twój najczęściej słuchany wykonawca tego roku to…
-
+Razem minut: {}  ·  {}
 A Twój utwór roku to…
-
+Odtworzono {}
 Twój rok, miesiąc po miesiącu
 W tym roku odkryłeś
 Twój {}
 Przesłuchane minuty
 PRZESŁUCHANE MINUTY
-TOP PIOSENEK
-TOPOWI ARTYŚCI
-TOPOWE ALBUMY
-TOPOWE GATUNKI
+TOP UTWORY
+TOP WYKONAWCY
+TOP ALBUMY
+TOP GATUNKI
 OBLICZONO NA TYM URZĄDZENIU Z BITCHORD
-
-
+Replay {}
+Replay · {}
 BitChord
-
-
-
-
-
-
+Stąd nie można połączyć się z {}
+Głośność
+nie łączy się
+tego nie przyjmuje
+przestał słuchać
+nie zgłosił się po dźwięk
 Wokal
 Perkusja
 Bas
 Instrumenty
-
-
-
-
-
+Model nie dotarł. Spróbuj później
+Nie udało się zapisać pliku
+Karaoke ma już wszystkie cztery partie
+DAC dostaje utwory bez zmian, więc karaoke nie może ich zmieniać
+Karaoke nie działa na zegarku
 Karaoke nie mogło odczytać tego utworu
-
+Żaden model tego nie słyszy, więc zamiast tego ściszany jest środek miksu
 Przygotowywanie wokalu
 Zamknij
 Karaoke
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-No video version found for this song
-
-
-
-
-
-
+Ścisz wokal
+Przerwij pobieranie modelu, {}%
+To urządzenie jest za wolne, by rozdzielać perkusję, bas i instrumenty w trakcie utworu.
+Usuń model perkusji, basu i instrumentów (27 MB)
+Także perkusja, bas i instrumenty (27 MB)
+Wróć do odtwarzacza
+Pokaż cały film
+TELEDYSKI
+Pokazuj teledyski
+Także przez dane komórkowe
+Wypełnij miejsce okładki
+Gdy utwór z YouTube Music jest filmem, jego obraz wyświetla się zamiast okładki. Menu odtwarzanego utworu szuka jego wideo.
+Szukanie wideo
+Nie znaleziono teledysku do tego utworu
 Mono
 Stereo
-
-
-
+Kanały: {}
+{} · {} bit
+{} · {} kbps
 Equalizer
-
-
-
-
-
-
+Dźwięk przestrzenny
+Równa głośność utworów
+Szybkość odtwarzania
+Głośność w aplikacji
+Wyjście ma inne próbkowanie
+System miesza to z innymi dźwiękami
 Format
-Bitrate
-
-Sample Rate
-
-Channels
-
-
-
-
-Loudness
-
-
-
+Przepływność
+{} kbps
+Próbkowanie
+· {} bit
+Kanały
+Wyjście
+W aplikacji
+48 kHz · 32 bit float
+{} → 48 kHz · 32 bit float
+Głośność
+Każdy bit dociera do DAC-a tak, jak jest w pliku
+Dlaczego nie jest bit-perfect
+Bit-perfect
 Album
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Wydano
+Odtworzenia w YouTube
+Szukanie w YouTube Music…
+Na tym telefonie nie ma aplikacji Discord.
+Discord tego nie przyjął. Wkrótce ponowimy próbę.
+Discord tego nie przyjął. Otwórz aplikację Discord i sprawdź, czy masz zalogowane konto.
+Twoje konto Discord nie jest już połączone. Włącz to, aby połączyć je ponownie.
+Nie połączono konta Discord.
+Discord prosi, aby najpierw połączyć konto.
+Konto Discord jest połączone. Wyłączenie go rozłączy.
+Kolory
+Rozmyta okładka
+Dryfujące światła
+Kolory okładki przechodzą niżej
+Miękkie rozmycie okładki
+Cztery światła w jej kolorach, poruszające się przy starcie utworu
 Domyślna
-
-
+Monochromatyczny
 Płynne szkło
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Płynne szkło, ciemne
+Płynne szkło, przezroczyste
+Płynne szkło, przezroczyste i ciemne
+Neonowe srebro
+Neonowy cyjan
+Neonowy fiolet
+Szkło Samsung
+Szkło Samsung, ciemne
+Szkło Samsung, przezroczyste
+Szkło Samsung, przezroczyste i ciemne
+Neonowe srebro Samsung
+Neonowy cyjan Samsung
+Neonowy fiolet Samsung
+Szkło Pixel
+Szkło Pixel, ciemne
+Szkło Pixel, przezroczyste
+Szkło Pixel, przezroczyste i ciemne
+Neonowe srebro Pixel
+Neonowy cyjan Pixel
+Neonowy fiolet Pixel
+ODTWARZACZ
+Tło
+Format dźwięku
+Długość zamiast pozostałego czasu
+Ukryj linijkę tekstu
+Ukryj głośność
+Ukryj źródło odtwarzania
+Ukryj uchwyt
+Ukryj zegar i baterię
+Nie wygaszaj ekranu
+Zachowuje kolory okładki, także w jasnym motywie.
+1. Utwórz własny projekt
+Dowolny typ. Pokazany identyfikator to nie ten
+2. Włącz Google Drive API
+W tym projekcie
+3. Utwórz tam jeszcze jednego klienta
+Typ: TVs and Limited Input devices
 Codziennie
-Tydzień
-Miesiąc
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Co tydzień
+Co miesiąc
+Żadna aplikacja tego nie otworzy
+Urządzenie
+Dysk Google wciąż kończy poprzednie zadanie
+Rozłączono tutaj, ale Google o tym nie wie
+Odłączono od Dysku Google
+Google nie dostał zgody
+Google nie podaje kodu. Spróbuj później
+Google nie dał trwałego klucza. Spróbuj ponownie
+Nie można zapisać logowania
+Połączono z Dyskiem Google
+Google nie odpowiada
+Google dostał odmowę
+Ten kod wygasł. Spróbuj ponownie
+Dysk Google wymaga ponownego logowania
+Dysk Google nie zachował kopii zapasowej
+Inne urządzenie przejęło kopię tego urządzenia, więc to ma teraz własną
+Zapisano kopię na Dysku Google
+Kopia nie dotarła w całości. Spróbuj ponownie
+Usunięto. Automatyczne kopie są wyłączone
+Usunięto
+Kopia ma ponad 5 MB, to za dużo dla Dysku Google
+Nie można zapisać, która kopia należy do tego urządzenia
+Pytanie Google
+Zaloguj ponownie
+Trwa praca
 Nigdy
-
-
-
-
+DYSK GOOGLE
+Dysk Google
+Przestań czekać na Google
 Rozłącz
-
-
-Przywracanie
+Utwórz kopię teraz
+Samoczynnie
+Przywróć
 Przywracanie…
-
-
-
-
-
-
-
-
-
-
-
-
+Twoje urządzenia
+Otwórz {} w dowolnej przeglądarce i wpisz tam {}.
+Po jednej kopii dla każdego urządzenia, w folderze Dysku widocznym tylko dla tej aplikacji. Tworzy się sama, gdy aplikacja jest otwarta. Trafia tam też to, czego słuchało każde urządzenie, do Twoich statystyk ze wszystkich.
+To samo co wyżej, w folderze Dysku widocznym tylko dla tej aplikacji. Google wymaga do tego identyfikatora klienta, który tworzysz za darmo. Zajmuje to kilka minut, tylko raz.
+W przeglądarce z Twoim kontem Google
+Automatyczne kopie
+Gdy aplikacja jest otwarta
+Kopie na Dysku Google
+Wybierz, by przywrócić lub usunąć
+Przywrócić {}?
+Jej ustawienia zastąpią Twoje, reszta zostanie dodana
 Odłączyć Dysk Google?
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Song will play next
+Tamtejsze kopie pozostaną bez zmian
+4. Wpisz tu identyfikator klienta
+I jego klucz tajny. Zachowaj oba dla innych urządzeń
+Szukanie na Dysku Google…
+{}, to urządzenie
+Polubienia, playlisty i historia zostaną dodane do Twoich
+Usuń z Dysku Google
+Nic nie rób
+Zapomina tu identyfikator i klucz tajny
+Nie rozłączaj
+Identyfikator i klucz tajny klienta typu „TVs and Limited Input devices”. Zostają na tym urządzeniu, w osobnym pliku. Nazwę widzą Twoje inne urządzenia.
+ID klienta
+Klucz tajny klienta
+Nazwa tego urządzenia
+Dalej
+Wpisz to w Google
+Otwórz {} tutaj lub na innym urządzeniu, wpisz poniższy kod i potwierdź. Reszta zrobi się sama.
+Kod
+Otwórz stronę
+Dodano do Polubionej muzyki
+Usunięto z Polubionej muzyki
+Dodano do Polubionych utworów
+Usunięto z Polubionych utworów
+Właśnie to gra
+Utwór zagra jako następny
 Dodano do kolejki
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Nie można zapisać playlisty
+Już jest w {}
+Dodano do {}
+{} jest w YouTube Music
+Utworzono {}
+Usunięto {}
+Już nie ma: {}
+{} kHz
+{},{} kHz
+· bit-perfect
+{} · {} · {} bit{}
+Wysyła utwory do DAC-a USB bez zmian, z ich próbkowaniem i głębią bitową. Wyłącza equalizer, wyrównanie głośności, dźwięk przestrzenny, karaoke, zmianę szybkości, pomijanie ciszy, przenikanie, Automix i głośność BitChord: DAC dostaje muzykę z pełną głośnością.
+Nie podłączono DAC-a USB, więc utwory grają jak zwykle.
+Nie bit-perfect: utwór nie jest bezstratny, więc dźwięk jest raz zaokrąglany do liczb całkowitych.
+Bit-perfect: bity utworu ({}), a po nich zera.
+Bit-perfect.
+{} · {} · {} bit. {} Pozostałe z tych ustawień, aż po szybkość, nie mają na to wpływu.
+Utwory trafiają bez zmian do {}.
+Czeka, aż {} się zwolni.
+Coś innego używa {}, więc utwór gra jak zwykle.
+z {} bitami
+{} nie obsługuje {}{}, więc utwór gra jak zwykle.
+Ten jest na żywo lub ma więcej niż dwa kanały, więc gra jak zwykle.
+Dźwięk trafia do głośnika w Twojej sieci.
+Wybrano inne wyjście. {} jest na liście wyjść odtwarzacza.
+Windows nie daje żadnej aplikacji wyłącznego dostępu do {}, więc utwór gra jak zwykle. W ustawieniach dźwięku Windows, we właściwościach zaawansowanych DAC-a, zezwól aplikacjom na wyłączną kontrolę.
+Nie udało się otworzyć {} lub utrzymać połączenia, więc utwór gra jak zwykle.
 DAC USB
-
-
-
-
-
-
-
-
-
-
+USB bit-perfect
+Ustaw głośność na DAC-u
+Za długie do odtworzenia
+to transmisja na żywo
+Nie można tego odtworzyć
+YouTube odrzucił tę sieć jako bota
+Tego pliku nie ma już w folderze z muzyką
+OKŁADKI
 Animowana okładka
 Odtwarzaj animowaną okładkę w sieci komórkowej
-
-
-
-
-
-
-
-
-
+Zamiast nieruchomej okładki odtwarza zapętlone wideo, które ma kilka utworów, z ręcznie prowadzonej listy. Ten, kto hostuje takie wideo, widzi, kiedy jest ono pierwszy raz pobierane.
+Na tym komputerze okładki są nieruchome. Ruchome wymagają Linuksa lub Maca z zainstalowanym programem ffmpeg.
+ListenBrainz nie zna tego tokenu
+Połączono z ListenBrainz jako {}
+ListenBrainz nie przyjmuje już tokenu
+Najczęściej grane
+Twoje słuchanie
+1 odtworzenie
 {} odtworzeń
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#ffffff
+Utwory na miejscu: {} z {}
+Przeglądanie {}…
+Usunięto pobrane z {}
+{} nie jest już aktualizowana
+{}: nowe utwory ({}). Pobierzesz je z menu.
+{}: wszystko pobrane
+Pobieranie 1 utworu z {}
+Pobieranie utworów ({}) z {}
+YouTube Music jest nieosiągalny. To utwory zapisane na tym urządzeniu.
+Usuń jej utwory z tego urządzenia
+Zachowaj utwory, ale nie dodawaj nowych
+Zostaw bez zmian
+Pobierz brakujące
 Pobierz wszystko
-
-
+Usuń pobrane
 Pobrane
-
-
 POBRANE
 Pobieraj polubione utwory
-
-
-
-
-
-
-
-
+Aktualizuj playlisty
+Każdy utwór polubiony od teraz i wszystkie wcześniejsze. Pobrane playlisty dostają dodane później utwory, ale więcej niż 50 naraz tylko za Twoją zgodą. Sprawdzanie przy otwarciu aplikacji i co sześć godzin podczas odtwarzania. Nic nie jest usuwane.
+Otwieranie utworu…
+Jesteś już na imprezie
+BitChord nie odtwarza takich plików
+Tego pliku już nie ma
+Opuść imprezę, aby odtworzyć plik
 Nie udało się otworzyć tego linku
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Nie można tu udostępniać
+Zaproszenie jako kod QR
+i jeszcze {}
+Nie znaleziono w YouTube Music: {}{}
+To nie jest link do playlisty Spotify
+Nie można otworzyć playlisty. Musi być publiczna, a Ty musisz być online.
+Nie można odczytać playlisty. Musi być publiczna.
+Spotify podał tylko pierwsze utwory: {}
+Brak połączenia z YouTube Music. Spróbuj później.
+Zaimportowano utwory: {} z {} do {}{}
+Więcej: {}
+Normalna
+Wył., utwory łączą się bez przerwy
+{} s
 Dodaj do playlisty
-
-
-
+Usunąć {}?
+Jest tylko na tym urządzeniu.
+Zniknie też z YouTube Music, wszędzie.
 Wyłącznik czasowy
-
-
+To, co słyszysz
+Od pliku do wyjścia
 Źródła tekstów
-
-
-
-
-
-
+Pytane od góry, aż któreś ma utwór
+Wybierz tekst
+Są pytane o ten utwór
+Synchronizacja tekstu
+Ułóż Główną
+Stuknij wiersz, by ukryć
 Sortuj
-
-
-
+Tak wyświetlane są wszystkie playlisty i albumy
+Na tym urządzeniu
+Utwory zachowują wysokość dźwięku
 Język
-
+Tło odtwarzacza
 Ikona aplikacji
-
+Ekran główny może potrzebować chwili
 Przetłumacz tekst
-
-
-
-
-
-
-Crossfade
-
-
-
-
+Przeglądane teksty trafiają w tym celu do Tłumacza Google
+Zapomnieć, czego słuchano?
+Dysk Google zapomni później, ListenBrainz nie
+ListenBrainz zachowuje to, co dostał.
+Włączyć USB bit-perfect?
+Gra z pełną głośnością: najpierw ścisz DAC
+Przenikanie
+Gdy Automix jest wyłączony
+Już jest na serwerze
+Który jest Twój?
+Adres jest pod kodem na zegarku
 System
-
-
-
-
-
-
+Włącz
+Nie włączaj
+Zapomnij wszystko
+Jeszcze {} min
+{} min
+Koniec tego utworu
 Usuń
-
-
+Odepnij
+Przypnij w bibliotece
 Nowa playlista
-
-
-
-Lubię
-Odtwarzaj dalej
+Na tym urządzeniu
+YouTube Music
+Usuń z polubionych
+Polub
+Odtwórz jako następny
 Dodaj do kolejki
 Usuń z kolejki
 Usuń z tej playlisty
 Uruchom radio
-
+Odtwórz teledysk
 Udostępnij
-
-
-
-
+Kopiuj link
+Szczegóły utworu
+{} w górę
+Pytaj {} wcześniej
 Zmień nazwę playlisty
 Anuluj
-
-
-
-
-
-
-
-
-
+Zachowaj na urządzeniu
+Utwórz
+Utwórz w YouTube Music
+ListenBrainz
+Skopiuj token użytkownika z listenbrainz.org/settings. Odtąd odtwarzane utwory, także Twoje pliki, trafiają tam na Twoją publiczną listę.
+Token użytkownika
+Połącz
+Last.fm
+Last.fm wymaga klucza dla każdej aplikacji. Utwórz go za darmo na last.fm/api/account/create, a potem potwierdź w przeglądarce. Odtwarzane utwory trafiają tam na Twoją publiczną listę.
 Klucz API
-
+Wspólny sekret
 Proxy
-
-
-
-
+Adres
+Użyj
+Muzyka na serwerze
+Folder na serwerze WebDAV, jak w Nextcloud i większości dysków sieciowych. Jego utwory trafiają do biblioteki, a każdy przed odtworzeniem jest pobierany. Bez https tylko dla serwera w domu.
 Hasło
 Muzyka w udziale sieciowym
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Folder udostępniony na komputerze z Windows lub dysku sieciowym w domu. Jego utwory trafiają do biblioteki, a każdy przed odtworzeniem jest pobierany. Zostaw nazwę pustą, aby wejść jako gość.
+DAC dostaje utwory bez zmian
+na imprezie wszyscy zmieniają utwory jednocześnie
+przenikanie jest wyłączone
+Zapomniano
+Odłączono od ListenBrainz
+Odłączono od {}
+Utwory z serwera usunięto z biblioteki
+Utwory z udziału usunięto z biblioteki
+Muzyka ucichnie po tym utworze
+Wyłącznik czasowy wyłączony
+Nie można odtworzyć {}
+Wyłącznik czasowy: dobranoc
+To nie jest adres serwera
+Liczba liter i cyfr w kodzie: {}
+Zajęte. Spróbuj ponownie.
+Gospodarz usunął Cię z imprezy
+Impreza się skończyła
+Serwer imprezy jest nieosiągalny
+Serwer imprezy jest nieosiągalny. Może śpi: spróbuj za minutę.
+Impreza gra w jednym tempie
+Na imprezie utwory się nie powtarzają
+Muzyką steruje tylko gospodarz
+Komputer
 Gra
 Poza tą siecią
-Odtwarza {}
+Odtwarzanie: {}
 Połączono
-
-
-
+BitChord na telewizorze
+BitChord na telefonie
+jest poza zasięgiem
 Połączono z {}
-
-
+Tego utworu nie można odtworzyć na {}
 Odtwarzanie tutaj, z {}
-
-
-
-
-
-
-
-
+{} nie jest w tej sieci
+Najpierw coś odtwórz
+Na tym urządzeniu gra impreza
+Na tym urządzeniu gra transmisja na żywo
+{} nie można odtworzyć na {}
+nie odpowiada
+Sparować z komputerem?
+Sprawdź, czy {} też pokazuje ten kod. Sparowane komputery w Twojej sieci mogą sterować tym, co tu gra, i kopiować Twoje dodatki.
 Sparuj
 Nie teraz
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Connecting…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Po tej piosence
-
-
-
+Nazwa tego urządzenia
+Jak nazywa się na komputerze.
+Graj znów tutaj
+Graj tam
+Dodaj jego dodatek {}
+Zapomnij ten komputer
+BITCHORD NA KOMPUTERZE
+Widoczne dla komputera
+Odtwarzaj w BitChord na komputerze lub używaj jednego jako pilota drugiego. Tym urządzeniem mogą sterować tylko sparowane komputery.
+Na komputerze otwórz BitChord, Urządzenia, Sparuj telefon i zaakceptuj tu kod. Oba muszą być w tej samej sieci.
+Łączy się ponownie samo, gdy BitChord jest tu otwarty. Muzykę wysyła się tam z listy wyjść.
+Chromecast
+W Twojej sieci
+Łączenie…
+Gra z kilkusekundowym opóźnieniem
+Potwierdź w przeglądarce
+Klucz ma 32 litery i cyfry, sekret tak samo
+{} nie dostał zgody
+{} nie odpowiada
+{} nie przyjmuje tego klucza
+Połączono z {} jako {}
+{} odmówił
+{} nie wpuszcza już aplikacji
+Jest BitChord {}: zobacz ustawienia
+GitHub nie odpowiada
+To najnowsza wersja
+Bez proxy
+Wszystko idzie przez proxy
+Utwory dotąd: {}
+Zapisz jako smb://server/share/folder
+Serwer nie odpowiada lub nie wpuszcza
+Znaleziono na serwerze: {}
+Po tym utworze
+Za 1 minutę
+Za {} min
+Muzyka zatrzyma się za 1 min
+Muzyka zatrzyma się za {} min
+Wróć do biblioteki
 Ustawienia
-
-
-
-
-
-
+DŹWIĘK
+Głośność to pomiar YouTube lub znacznik ReplayGain pliku. Dźwięk przestrzenny jest dla słuchawek. Karaoke ścisza wokal do zamknięcia aplikacji: resztę ma mikrofon obok tekstu.
+MIĘDZY UTWORAMI
 Automix
-
-
+Robi to Automix
 ODTWARZANIE
-
+Szybkość
 Pomiń ciszę
-
-
-
-
+Impreza gra w jednym tempie, razem z ciszą.
+OSZCZĘDZANIE DANYCH
 Na Wi-Fi
-
+Strumieniuj mniejsze pliki
 Na danych komórkowych
 Pobieraj tylko przez Wi-Fi
-
-
-
-
-
-
-
-
+Zużywa około jednej trzeciej danych i brzmi trochę głuszej. Dotyczy utworów włączanych od teraz i pobierania.
+WYGLĄD
+Jasny motyw
+Grubsza czcionka
+Wibracje przy dotyku
 GŁÓWNA
-
-LYRICS
-
-
-
-
-
-
-
-
-
-Connecting…
-
-
-
-
-
-
-
-
+TEKST
+Szukaj dalej tekstu słowo po słowie
+Synchronizacja
+Tłumacz na
+Brane jest pierwsze źródło, które ma utwór. Każde pytane dostaje tytuł, wykonawcę i długość. Dalsze szukanie znajduje więcej tekstów podświetlanych słowo po słowie i pyta więcej źródeł.
+CZEGO SŁUCHASZ
+Zapamiętuj, czego słucham
+Informuj też YouTube Music
+Łączenie…
+Libre.fm
+YouTube Music dowiaduje się o swoich utworach, jako Ty.
+Wybierz połączone ponownie, aby rozłączyć.
+Reszta zostaje na tym urządzeniu.
+Zostaje na tym urządzeniu.
+MUZYKA NA SERWERZE
 WebDAV
 SMB
-
-
-
-
+Szukaj tam nowych utworów
+Jego utwory trafiają do biblioteki. Ostatni gigabajt z nich zostaje na tym urządzeniu. SMB to sposób udostępniania folderów przez Windows i dyski sieciowe.
 BITCHORD NA WEAR OS
 Zaktualizuj
-
-
-
-
-
-
-
-
-
-
-
-
-
-tydzień
-
-
-
+KOPIA ZAPASOWA
+Zapisz kopię w folderze z muzyką
+Przywróć stamtąd
+Polubienia, playlisty, historia i ustawienia w jednym pliku. Bez utworów i bez niczego, co loguje.
+SIEĆ I APLIKACJA
+Sprawdzaj aktualizacje codziennie
+Sprawdź aktualizacje
+Pobierz BitChord {}
+To jest {}
+Tydzień
+Miesiąc
+Rok
 Singiel
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+ID klienta ma 32 litery i cyfry
+Import już trwa
+Polubione w Spotify
+Odłączono od Spotify
+Inny program zajmuje adres, na który wróciłby Spotify
+Strona Spotify nie doczekała się odpowiedzi
+Najpierw zaloguj się do Spotify
+Spotify nie dał trwałego klucza. Spróbuj ponownie
+Połączono ze Spotify
+Spotify wymaga ponownego logowania
+Spotify nie zna tego ID klienta albo brakuje w nim Redirect URI
+Playlista Spotify
+Nie ma w niej utworów.
+Twoje playlisty Spotify
+Czekanie na stronę Spotify w przeglądarce
+Także prywatne i Polubione utwory. Wymaga Spotify Premium
+Wybierz, którą przenieść
+Odłączyć Spotify?
+Przeniesione playlisty zostają
 Spotify
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Zaloguj
-
+Otwórz stronę Spotify ponownie
+Przestań czekać na Spotify
+Zaloguj się w Spotify
+W przeglądarce
+1. Utwórz aplikację w Spotify
+Za darmo, raz. Wybierz tam Web API
+2. Podaj jej adres i skopiuj jej ID
+Oba są na następnej stronie
+{}{} utworów
+Przeglądanie Spotify…
+Zapomina tu ID klienta i logowanie
+Przeniesiona. Ponowne ją zastąpi
+Na developer.spotify.com/dashboard otwórz ustawienia aplikacji i dodaj dolną linię stąd w Redirect URIs, znak po znaku. Potem skopiuj jej Client ID do górnej. Sekret nie jest potrzebny.
+Redirect URI
+Zaloguj się
 Equalizer
 Ustawienia
-
 Członek od {}
-
-
-
-
-
+Zapisano w Twoich zdjęciach
+Zapisano w Obrazach, w folderze BitChord
+Nie udało się zapisać obrazu
+Nie udało się udostępnić obrazu
+Utwory, wykonawcy i dni, które się na niego złożyły
+Tu zaczyna się Twój Replay
 Posłuchaj trochę więcej, a BitChord przekształci twoją historię w Replay.
-
-
-
-Topowe gatunki
-
-
+Włącz „Zapamiętuj, czego słucham” w ustawieniach, a BitChord zrobi z tego Replay.
+Odtwórz relację
+Odtwórz utwory
+Top gatunki
+Sprawdzanie gatunków Twoich wykonawców…
+Profil słuchania
 Słuchasz muzyki głównie około {}
-
+Twój rekordowy dzień to {}: {}
 Udostępnij mój Replay
-
-
-
-
-
-
-
-
+Sprawdź gatunki
+Zliczone na tym urządzeniu. O gatunki pytany jest MusicBrainz, który dostaje tylko nazwę wykonawcy.
+Przesłuchane minuty: {}. Odtwarza relację
+OD {}
+przesłuchane minuty · {}
+Udostępnij
+Udostępnij kartę
+Tworzenie…
 Zapisz
-
 EKRAN BLOKADY
-
-
-
-
+Odtwarzacz na ekranie blokady
+Zezwól w systemie
+Także po wstrzymaniu
+Duży zegar
 Przyciski latarki i BitChord
-
-
-
+Odtwarzacz stoi nad ekranem blokady telefonu, a jego PIN i odcisk palca działają jak dotąd. Przesuń w górę lub naciśnij Wstecz, by tam przejść. Android prosi o zgodę na wyświetlanie BitChord nad innymi aplikacjami.
 LISTA
-
-
-Dynamic
-Manual
-
-TONE
-Tilt
-Contour
-
-
-Broad
-Focused
-
-
-
-BALANCE
-
-
-
-Balance
-
-Shifts the sound towards one ear by quietening the other.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Dynamiczny
+Ręczny
+BARWA
+Nachylenie
+Kontur
+Nachylenie {}
+Kontur {}
+Szeroki
+Skupiony
+Barwa: nachylenie {}, kontur {}
+BALANS
+Lewo
+Środek
+Prawo
+Balans
+Przesuwa dźwięk ku jednemu uchu, ściszając drugie.
+Nie można zapisać w folderze ustawień
+Tego urządzenia nie ma już na Dysku Google
+Nie można w całości odczytać słuchania z tego urządzenia
+Na Dysku Google jest za dużo plików
+Inne urządzenie zajęło jego miejsce
+Inne urządzenie zajęło to miejsce. To teraz {}
+To urządzenie działa dalej jako {}
+To urządzenie nie jest już liczone
+Usunięto
+Zsumowano
+Twój Dysk Google dostaje to co miesiąc.
+Ostatnio na tym urządzeniu
+To urządzenie
+Wszystkie urządzenia
+Usuwanie
+Nieaktualne
+1 miesiąc
+Miesiące: {}
+To, czego słuchały, sumuje się w Twoim słuchaniu
+Kontynuować jako {}?
+Gdy to urządzenie zajmie jego miejsce
+Jego miesiące znikną z Dysku Google
+To, co odtworzyło, zniknie bezpowrotnie
+Nieliczone
+Jeszcze nie na Dysku Google
+Nic jeszcze nie wysłano
+Zsumuj teraz
+Ostatnio: {}
+Znów licz to urządzenie
+Kontynuuj jako to urządzenie
+Po jego resecie lub gdy to je zastępuje
+Z Dysku Google i z sumy
+Kontynuuj jako ono
+Jeśli wciąż działa, dostanie nową nazwę
+Usuń je
+Twoje słuchanie zostaje na tym urządzeniu
+Jeśli wciąż działa, wróci
+Wysyłanie zatrzymane
+Wysyłanie na Twój serwer
+Wysyłanie utworów ({}) na Twój serwer
+Jest na Twoim serwerze
+Wysłane: {}, pominięte: {}, błędy: {}
 Zachowaj obie
 Nadpisz
 Pomiń
-
-
-
-
-
-
-
-
-Lyrics
-
-
-
-
-
+To samo dla pozostałych
+Zatrzymaj wysyłanie
+Wyślij na serwer
+Więcej tekstu nie zmieści się na karcie
+Nie udało się utworzyć karty
+Nie udało się utworzyć filmu
+BitChord {}.{}
+Nie udało się utworzyć obrazu
+Tekst
+Nie udało się zapisać filmu
+Nie udało się udostępnić filmu
+Tworzenie… {}%
+Udostępnij 1 wers
+Udostępnij wersy: {}
+Wybierz wersy
 Udostępnij tekst
 Wideo
 Obraz
-
-
-
+Relacja
+Karta
+Pokaż na niej BitChord
 Odkrywaj
 Radio
-
-
-
-
-
-
+Szukaj utworów ponownie
+Wszystko losowo
+Odtwórz wszystko
+Importowanie{}
+Importuj ze Spotify
 Słuchajcie razem
-
 Discord
-
-
-
-
-
+Pokazuj, czego słucham
+Nie ma jeszcze utworów
+Pobierz jakieś albo umieść pliki MP3, FLAC lub WAV w
 Logowanie…
-Zaloguj
+Zaloguj się
 Wyloguj
 Zaloguj się do YouTube Music
-
-
-
-
-
-
-
-
-
-
-
-
+Wklej tu nagłówek Cookie
+Loguje on do Twojego konta Google, więc nie dawaj go nikomu. BitChord trzyma go na tym komputerze i wysyła tylko do YouTube.
+Zaloguj się na music.youtube.com w przeglądarce.
+Naciśnij F12, wybierz Sieć i odśwież stronę.
+Wybierz pierwsze żądanie i skopiuj wartość jego nagłówka Cookie.
+Ukryj
+Odczytywanie playlisty
+Wyszukiwanie {} z {} utworów w YouTube Music
+Odczytywanie utworów
+Zatrzymaj
+Wklej tu link do playlisty
+Playlista musi być publiczna. Jej utwory są wyszukiwane w YouTube Music, a playlista zostaje na tym urządzeniu.
 Importuj
 Dołączanie…
-
-
-
-
-
-
+Rozpocznij imprezę lub dołącz
+Impreza {}, słuchacze: {}
+Impreza {}, łączenie…
+Inni dołączają tym kodem
+Udostępnij zaproszenie
+Kopiuj zaproszenie
 Ty
-
+Nieobecny
 Gospodarz
-
-
-
-
-
-
+Steruje tylko gospodarz
+Muzyką steruje gospodarz. Pauza tutaj wstrzymuje tylko to urządzenie.
+Cokolwiek ktoś włączy, wstrzyma lub pominie, dzieje się u wszystkich. Pliki z tego urządzenia zostają na nim.
+Wyjdź
+Twoje imię widoczne dla innych
+Chwileczkę…
 Rozpocznij imprezę
-
-
+Albo dołącz
+Kod lub zaproszenie
 Dołącz
 Serwer
-
+Serwer widzi imię, utwory i adres tego urządzenia. Wszyscy na imprezie muszą mieć ten sam.
 Szukaj
-
-
-
-
-
-
-Cofnij
-
+Utwory i wykonawcy
+W Twojej bibliotece
+Pokaż wszystkie trafienia w bibliotece
+W YouTube Music
+Zaloguj się, by dostać miksy z tego, czego słuchasz
+Nie ma jeszcze miksów. Słuchaj dalej, a się pojawią.
+Wstecz
+Zmień playlistę
 Więcej
 Spróbuj ponownie
-
-
-
-Nieznany artysta
-
+Wcześniej w {}
+Więcej z {}
+Wczytywanie
+Nieznany wykonawca
+Otwórz odtwarzacz
 Wstrzymaj
 Odtwórz
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Audio output
+Następny utwór
+Z Twojego serwera, {}%
+Na żywo w YouTube Music
+Odtwarzanie z YouTube Music
+Odtwarzanie z Biblioteki
+Zamknij odtwarzacz
+Wróć do okładki
+Usuń z polubionych
+Polub utwór
+Więcej o utworze
+{}. Otwórz w YouTube Music
+Pokaż tekst
+Pozycja
+Na żywo
+Poprzedni utwór
+Wyjście dźwięku
 Kolejka
-
-This phone
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-BANDS
-
-
-
-
-PRESET
-
-
-
-
-
+Ten telewizor
+Ten telefon
+Brak wyjścia dźwięku
+Nie znaleziono wyjścia dźwięku
+Utwory bez zmian
+Odtwarzaj na głośniku lub słuchawkach zegarka
+Szukanie głośników w sieci
+Wył. z powodu DAC-a
+Ustawienia odtwarzania
+Powtarzaj
+Powtarzanie kolejki
+Powtarzanie utworu
+Automix między utworami
+Podobne utwory na końcu
+Graj dalej
+Automix: {}
+Po tym utworze nic nie ma
+Odtwórz {}
+Brak tekstu dla tego utworu
+Wróć do ustawień
+PASMA
+Naciśnij OK na paśmie i przesuń je w górę lub w dół. Ponowne OK puszcza.
+Przeciągnij pasmo w górę, by wzmocnić, lub w dół, by osłabić.
+USTAWIENIE
+{} Hz
+Żaden zegarek nie pokazuje jeszcze kodu
+Wpisz sześć cyfr z zegarka
+BitChord nie trafił na zegarek
+BitChord jest na zegarku
 Parowanie…
-
+Zainstalowano
 Parowanie…
-
-
+Instalowanie BitChord na zegarku… {}%
+Zegarek rozpakowuje…
 Zainstalowano. Możesz ponownie wyłączyć debugowanie bezprzewodowe.
 Szukanie zegarka w sieci Wi-Fi…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Znaleziono zegarek pod {}. Jeśli Twój pokazuje ten adres, wpisz sześciocyfrowy kod znad niego.
+Znalezione zegarki: {}. Zaraz wybierzesz swój.
+Nie znaleziono jeszcze zegarka. Czy jest w tej samej sieci Wi-Fi co telefon i pokazuje kod?
+Ten telefon nie jest w Wi-Fi. Musi być w tej samej sieci co zegarek.
+Nie znaleziono zegarka. Musi być w tej samej sieci Wi-Fi i pokazywać kod. Sieci dla gości często izolują urządzenia.
+Błędny kod. Wpisz ten, który zegarek pokazuje teraz.
+Zegarek przestał odpowiadać i upłynął czas parowania. Nie wygaszaj ekranu i spróbuj ponownie z obecnym kodem.
+Zegarek nie pokazuje już tego kodu. Stuknij na nim ponownie „Sparuj nowe urządzenie”.
+Znaleziono zegarek, ale nie można się z nim połączyć. Czy nadal jest w tej samej sieci Wi-Fi? Niektóre sieci izolują urządzenia.
+Zegarek przyjął kod, ale potem nie znaleziono go w Wi-Fi. Wyłącz i włącz na nim debugowanie bezprzewodowe i sparuj ponownie.
+Zegarek przyjął kod, ale potem nie wpuścił telefonu. Wyłącz i włącz na nim debugowanie bezprzewodowe i sparuj ponownie.
+Połączenie z zegarkiem zostało przerwane i nic nie zainstalowano. Trzymaj go blisko i wybudzony i spróbuj ponownie.
+Na zegarku jest BitChord podpisany przez kogoś innego. Najpierw odinstaluj go na zegarku.
+Za mało miejsca na zegarku. Usuń coś z niego i spróbuj ponownie.
+Zegarek ma nowszy BitChord niż ten tutaj.
+BitChord nie działa na tym zegarku: ma za stary Wear OS lub inny rodzaj procesora.
+Zegarek na to nie pozwala. Sprawdź, czy na ekranie jest pytanie, i spróbuj ponownie.
+To nie jest zegarek z Wear OS, więc nic nie zainstalowano.
+Aplikacja na zegarek w tym BitChord jest uszkodzona. Zainstaluj BitChord na telefonie ponownie.
+Zatrzymano. Nic więcej nie trafia na zegarek.
+Zegarek odmówił bez podania powodu.
+Zegarek odmówił: {}.
+Nie udało się: zegarek odpowiedział coś nieoczekiwanego. Spróbuj ponownie.
+Instaluje BitChord na zegarku z Wear OS przez Wi-Fi, bez komputera. Zegarek pokazuje do tego kod.
 Zainstaluj na zegarku
-
+Zainstaluj na innym zegarku
 Kod parowania
-
+Szukaj ponownie
 Zainstaluj
 Gotowe
 Miliony utworów w streamingu w BitChord
-
 Jak mamy się do ciebie zwracać?
 Twoje imię
-
-
+Znajomi widzą je, gdy słuchacie razem. Możesz je później zmienić.
 Dalej
 Połącz swoje konto YouTube
-
-
-
-
-
-
-
-
-
-
-
-
+Przenieś bibliotekę, playlisty i miksy. Reszta działa bez tego.
+Jak zapisano
+{} nie ma tekstu dla tego utworu
+Nie pytano
+Pytanie…
+Teraz wyświetlany
+Nie ma tekstu dla tego utworu
+Pół sekundy później
+0,1 s później
+0,1 s wcześniej
+Pół sekundy wcześniej
+Brak
 Brak połączonego zegarka
-
-
-
-
-
-
-
-
+Na telefonie gra impreza
+Na telefonie gra transmisja na żywo
+Zegarek nie odpowiada
+Zegarek nie może odtworzyć {}
+BitChord nie może tego otworzyć
+Zegarek jest poza zasięgiem
+Tam nie da się odtworzyć
 "#

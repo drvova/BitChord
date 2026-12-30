@@ -2,191 +2,177 @@
 namespace bitchord.phrases
 
 const VI: str = r#"
-
-
+Nhạc đã thích
 Danh sách phát
 Album
 Nghệ sĩ
 Đã đăng ký
-
-
-
-
-
-
-
-
-
-
-
+Podcast
+Đây không phải cookie của phiên YouTube Music đã đăng nhập
+YouTube Music không chấp nhận lần đăng nhập này
+Đã đăng nhập cho đến khi đóng ứng dụng
+một addon
+Không lưu lại được, nên chỉ giữ đến khi đóng ứng dụng
+{} đã dùng địa chỉ đó
+Đã đạt số lượng tối đa
+Đang kiểm tra địa chỉ đó…
+Đã gỡ {}. Nội dung đã tải vẫn còn
+Không có manifest tại URL đó
 Đã thêm {}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Không đọc được phản hồi của addon
+máy chủ không gửi bài này
+addon của bài này đã bị xóa
+{} đang tắt
+addon không có bài này
+liên kết đã hết hạn. Hãy tìm lại bài này
+addon mỗi lần lại gửi một nội dung khác
+thứ addon gửi không phải bài hát mà BitChord phát được
+bài quá dài
+addon bị ngắt giữa chừng
+thiết bị này không còn chỗ chứa
 Addon
-
-
+Addon của bài này đã bị xóa
+{} không cho phép tải xuống
 Đang tải xuống
-
-
-
-
-
-
+Không thể tải xuống {}: {}
+Không thể tải xuống {}
+Đã tải xuống {}
+Không thể ghi vào {}
+Không thể tải xuống
+{} không cho phép
 Tải xuống
-
-
-
-
-Playing from {}
-
-
-
+Dừng tải xuống, đang ở {}%
+Xóa bản tải xuống
+Từ {}
+YouTube Music không phát bài này. Đây là bản của {}
+Đang phát từ {}
+Lấy từ {}
+Lấy từ {}, {}%
 ADDON
 Tắt
 Bật
-Thêm tiện ích mở rộng
-
-
-
-
-
-
-
-
-
-
-
-
-
+Thêm addon
+Bản phối Dolby Atmos
+Trỏ BitChord đến một máy chủ addon do bạn tự chạy hoặc được gửi liên kết. Máy chủ đó sẽ được tìm cùng với YouTube Music, và bài hát của nó được phát và tải từ đó.
+Nội dung bạn tìm được gửi đến từng addon đang bật, và bài hát của chúng đến từ chính chúng. Khi YouTube Music không phát được một bài, BitChord hỏi các addon đúng bản thu đó, addon đầu tiên trước. Địa chỉ của chúng không nằm trong bản sao lưu nào. Bản phối Dolby Atmos được phát gộp xuống stereo, không có âm thanh trên cao.
+Trên {}
+Trên các addon của bạn
+Hiện mọi thứ addon tìm được
+Hiện tất cả {}
+Đang tìm…
+Không có gì ở đây
+Địa chỉ của máy chủ addon do bạn tự chạy hoặc được gửi liên kết. Người vận hành sẽ thấy bạn tìm và phát gì trên đó. BitChord không kèm sẵn và không gợi ý addon nào.
 Thêm
-
-
+Đổi tên addon
+Chỉ đổi ở đây. Để trống để dùng tên của chính addon.
 Tên
 Đổi tên
-Quality
-
-
+Chất lượng
+Xóa {}?
+Địa chỉ sẽ bị quên. Bài hát đã tải vẫn còn.
 Bật
-
-
-
-
+Tắt
+Sẽ không được hỏi gì cả
+Chuyển lên
+Chuyển xuống
 Xóa
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Giữ lại
+bài đến theo từng mảnh mà BitChord không ghép được
+Đã ghim lên đầu thư viện
+Đã bỏ ghim
+Theo nghệ sĩ
+Theo thứ tự gốc
+Tên, A đến Z
+Tên, Z đến A
+Mới nhất trước
+Đảo thứ tự
+Đã ẩn
+Theo thứ tự của YouTube Music
+Sẽ tải khi có mạng
+Sẽ tải khi có Wi-Fi
+BitChord backup.json
+Đã lưu thành {}
+Không thể ghi vào thư mục nhạc
+Không có {} trong thư mục nhạc
+Không đọc được bản sao lưu đó
+Đã khôi phục
 Trang chủ
-
+Gần đây
 Bài hát đã thích
 Thư viện
-
+Tâm trạng và thể loại
 Tải xuống
-
-
-
+Tất cả bài hát
+1 bài hát
 {} bài hát
-
-
+Chưa có danh sách phát
 Trộn bài
-
-
-
-
-
-
-
-
-
-
-
-
-
+Không kết nối được YouTube Music
+Chưa có gì ở đây
+Không tìm thấy gì cho nội dung đó
+Mở đầu
 Phút
 Nghệ sĩ hàng đầu
 Bài hát hàng đầu
 Album hàng đầu
-
-
-
-
+Thể loại
+Thói quen
+Tổng kết
+Ngày đỉnh điểm
 Đồng hồ
 Nghệ sĩ hàng đầu
 Bài hát hàng đầu
-
-
+Các tháng
+Khám phá
 Bạn đã dành
 cho âm nhạc.
-
 liên tục quay trở lại.
 Tổng cộng,
-
 Lần này,
 đã thu hút sự chú ý của bạn.
 Cùng nhau,
-Thể loại của bạn
+thể loại của bạn
 đã định hình gu âm nhạc của bạn.
 Nghệ sĩ hàng đầu của bạn
 Các bài hát hàng đầu còn lại
 Những album bạn đắm chìm
 Tuần này
-Tất cả thời gian
-
+Suốt cả tuần,
+đã lấp đầy tuần của bạn.
+Từ trước đến nay
+Suốt thời gian qua,
+đã lấp đầy thời gian của bạn ở đây.
+Suốt cả năm,
+đã lấp đầy năm của bạn.
+Suốt cả tháng,
+đã lấp đầy tháng của bạn.
 Bản tóm tắt
 Replay
 đã sẵn sàng.
-
-
+, chủ yếu vào khoảng {}
+Tức là {}{}.
 Bạn đã khám phá
-Album khác nhau
-
+album khác nhau
+Ngày nghe nhiều nhất của bạn, {}
 Thời điểm bạn nghe nhiều nhất
-
+cùng âm nhạc.
 Album hàng đầu
 Thể loại hàng đầu
-
+{} của bạn trong BitChord
 Cùng nhìn lại những gì bạn đã nghe.
 Năm nay bạn đã nghe nhạc trong
-
+{},{} ngày
 Tức là
 âm nhạc.
 Ngày nghe nhiều nhất của bạn là
 {} phút nghe nhạc trong một ngày
-
+Bài hát của {}: {}
 Bạn sôi nổi nhất vào khoảng
-Âm thanh của bạn năm nay
+Gu âm nhạc của bạn năm nay
 Nghệ sĩ hàng đầu của bạn năm nay là…
-
-Và bài hát của năm của bạn…
-
+tổng cộng {} phút  ·  {}
+Và bài hát của bạn trong năm…
+Đã phát {}
 Năm của bạn, từng tháng một
 Năm nay bạn đã khám phá
 {} của bạn
@@ -197,919 +183,835 @@ NGHỆ SĨ HÀNG ĐẦU
 ALBUM HÀNG ĐẦU
 THỂ LOẠI HÀNG ĐẦU
 ĐƯỢC THỐNG KÊ TRÊN THIẾT BỊ NÀY BẰNG BITCHORD
-
-
+Replay {}
+Replay · {}
 BitChord
-
-
-
-
-
-
+Không kết nối được {} từ đây
+Âm lượng
+không kết nối được
+không nhận
+đã ngừng nghe
+không đến lấy âm thanh
 Giọng hát
 Trống
 Bass
 Nhạc cụ
-
-
-
-
-
+Không tải được mô hình. Hãy thử lại sau
+Không ghi được tệp đó
+Karaoke giờ đã có đủ bốn phần
+DAC nhận bài hát nguyên bản, nên karaoke không thể thay đổi
+Karaoke không áp dụng cho đồng hồ
 Karaoke không thể đọc bài hát này
-
+Không mô hình nào nghe được bài này, nên phần ở giữa bản phối được giảm nhỏ thay thế
 Đang chuẩn bị giọng hát
 Đóng
 Karaoke
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-No video version found for this song
-
-
-
-
-
-
+Giảm giọng hát
+Dừng tải mô hình, đang ở {}%
+Thiết bị này quá chậm để tách trống, bass và nhạc cụ trong khi phát bài hát.
+Xóa mô hình trống, bass và nhạc cụ (27 MB)
+Cả trống, bass và nhạc cụ (27 MB)
+Về trình phát
+Hiện toàn bộ khung video
+VIDEO ÂM NHẠC
+Hiện video âm nhạc
+Cả khi dùng dữ liệu di động
+Lấp đầy khung ảnh bìa
+Khi bài hát từ YouTube Music là video, hình của video được phát thay cho ảnh bìa. Menu của bài đang phát sẽ tìm video của bài đó.
+Đang tìm video
+Không tìm thấy bản video cho bài này
 Mono
 Stereo
-
-
-
+{} kênh
+{} · {}-bit
+{} · {} kbps
 Bộ chỉnh âm
-
-
-
-
-
-
-Format
-Bitrate
-
-Sample Rate
-
-Channels
-
-
-
-
-Loudness
-
-
-
+Âm thanh không gian
+Cân bằng âm lượng mọi bài
+Tốc độ phát
+Âm lượng trong ứng dụng
+Đầu ra dùng tần số khác
+Hệ thống trộn với âm thanh khác
+Định dạng
+Tốc độ bit
+{} kbps
+Tần số lấy mẫu
+· {}-bit
+Kênh
+Đầu ra
+Trong ứng dụng
+48 kHz · 32-bit float
+{} → 48 kHz · 32-bit float
+Âm lượng chuẩn
+Mọi bit đến DAC đúng như trong tệp
+Vì sao không bit-perfect
+Bit-perfect
 Album
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Phát hành
+Lượt phát trên YouTube
+Đang tìm trên YouTube Music…
+Điện thoại này chưa có ứng dụng Discord.
+Discord không nhận. Sẽ sớm gửi lại.
+Discord không nhận. Mở ứng dụng Discord và kiểm tra xem bạn đã đăng nhập chưa.
+Tài khoản Discord của bạn không còn được liên kết. Bật mục này để liên kết lại.
+Tài khoản Discord của bạn chưa được liên kết.
+Discord yêu cầu bạn liên kết tài khoản trước.
+Tài khoản Discord của bạn đã liên kết. Tắt mục này sẽ hủy liên kết.
+Màu sắc
+Ảnh bìa làm mờ
+Ánh sáng trôi
+Màu của ảnh bìa lan tiếp xuống bên dưới
+Ảnh bìa được làm mờ nhẹ
+Bốn đốm sáng theo màu bìa, chuyển động khi bài hát bắt đầu
 Mặc định
-
-
-Kính lỏng (Liquid Glass)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Đơn sắc
+Kính lỏng
+Kính lỏng, tối
+Kính lỏng, trong suốt
+Kính lỏng, trong suốt và tối
+Bạc neon
+Xanh lơ neon
+Tím neon
+Kính Samsung
+Kính Samsung, tối
+Kính Samsung, trong suốt
+Kính Samsung, trong suốt và tối
+Bạc neon Samsung
+Xanh lơ neon Samsung
+Tím neon Samsung
+Kính Pixel
+Kính Pixel, tối
+Kính Pixel, trong suốt
+Kính Pixel, trong suốt và tối
+Bạc neon Pixel
+Xanh lơ neon Pixel
+Tím neon Pixel
+TRÌNH PHÁT
+Nền
+Định dạng âm thanh
+Thời lượng thay vì thời gian còn lại
+Ẩn dòng lời bài hát
+Ẩn thanh âm lượng
+Ẩn nguồn đang phát
+Ẩn tay kéo
+Ẩn đồng hồ và pin
+Giữ màn hình sáng
+Giữ màu của ảnh bìa, kể cả ở giao diện sáng.
+1. Tạo một dự án cho riêng bạn
+Loại nào cũng được. ID hiển thị ở đó không phải ID cần dùng
+2. Bật Google Drive API
+Trong dự án đó
+3. Tại đó, tạo thêm một ứng dụng khách
+Loại: TVs and Limited Input devices
 Hằng ngày
-Tuần
-Tháng
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Hằng tuần
+Hằng tháng
+Không ứng dụng nào ở đây mở được
+Một thiết bị
+Google Drive vẫn đang bận với việc trước
+Đã ngắt kết nối ở đây, nhưng chưa báo được cho Google
+Đã ngắt kết nối Google Drive
+Google không nhận được sự đồng ý
+Google không cấp mã. Hãy thử lại sau
+Google không cấp khóa lâu dài. Hãy thử lại
+Không lưu được thông tin đăng nhập
+Đã kết nối Google Drive
+Google không phản hồi
+Google nhận được lời từ chối
+Mã đó đã quá hạn. Hãy thử lại
+Google Drive yêu cầu bạn đăng nhập lại
+Google Drive không giữ được bản sao lưu
+Một thiết bị khác đã dùng tiếp bản sao lưu của máy này, nên máy này giờ có bản riêng
+Đã sao lưu lên Google Drive
+Bản sao lưu tải về không đầy đủ. Hãy thử lại
+Đã xóa. Tự động sao lưu đang tắt
+Đã xóa
+Bản sao lưu lớn hơn 5 MB, quá lớn cho Google Drive
+Không ghi lại được bản sao lưu nào là của thiết bị này
+Đang hỏi Google
+Đăng nhập lại
+Đang xử lý
 Chưa bao giờ
-
-
-
-
+GOOGLE DRIVE
+Google Drive
+Ngừng chờ Google
 Ngắt kết nối
-
-
+Sao lưu ngay
+Tự động
 Khôi phục
-Đang khôi phục…
-
-
-
-
-
-
-
-
-
-
-
-
+Đang khôi phục
+Thiết bị của bạn
+Mở {} trong trình duyệt bất kỳ và nhập {} tại đó.
+Mỗi thiết bị một bản sao lưu, trong một thư mục trên Drive của bạn mà chỉ ứng dụng này thấy. Ứng dụng tự sao lưu khi đang mở. Những gì mỗi thiết bị đã phát cũng được gửi lên đó, để mục Lượt nghe của bạn gộp tất cả.
+Giống như trên, trong một thư mục trên Drive của bạn mà chỉ ứng dụng này thấy. Google yêu cầu một ID ứng dụng khách, bạn tự tạo miễn phí. Mất vài phút, chỉ một lần.
+Trong trình duyệt có tài khoản Google của bạn
+Tự động sao lưu
+Khi ứng dụng đang mở
+Bản sao lưu trên Google Drive
+Chọn một bản để khôi phục hoặc xóa
+Khôi phục {}?
+Cài đặt trong đó sẽ thay cho của bạn, phần còn lại được thêm vào
 Ngắt kết nối Google Drive?
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Song will play next
-Added to the queue
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Các bản sao lưu trên đó được giữ nguyên
+4. Nhập ID của ứng dụng khách đó vào đây
+Và mã bí mật của nó. Giữ cả hai để dùng cho thiết bị khác
+Đang tìm trên Google Drive…
+{}, thiết bị này
+Lượt thích, danh sách phát và lịch sử được thêm vào của bạn
+Xóa khỏi Google Drive
+Không làm gì
+Quên ID và mã bí mật tại đây
+Vẫn kết nối
+ID và mã bí mật của ứng dụng khách loại "TVs and Limited Input devices". Chúng nằm trên thiết bị này, trong một tệp riêng. Tên là thứ các thiết bị khác của bạn nhìn thấy.
+ID ứng dụng khách
+Mã bí mật
+Tên cho thiết bị này
+Tiếp tục
+Nhập mã này tại Google
+Mở {} ở đây hoặc trên thiết bị khác, nhập mã bên dưới rồi đồng ý. Sau đó mọi việc tự tiếp tục.
+Mã
+Mở trang
+Đã thêm vào Nhạc đã thích
+Đã xóa khỏi Nhạc đã thích
+Đã thêm vào Bài hát đã thích
+Đã xóa khỏi Bài hát đã thích
+Bài này đang phát rồi
+Bài này sẽ phát tiếp theo
+Đã thêm vào hàng đợi
+Không lưu được danh sách phát
+Đã có trong {}
+Đã thêm vào {}
+{} đang ở trên YouTube Music
+Đã tạo {}
+Đã xóa {}
+{} không còn nữa
+{} kHz
+{},{} kHz
+· bit-perfect
+{} · {} · {}-bit{}
+Gửi bài hát nguyên bản đến DAC USB, đúng tần số và độ sâu bit của bài. Chế độ này tắt bộ chỉnh âm, cân bằng âm lượng, âm thanh không gian, karaoke, tốc độ, bỏ qua đoạn im lặng, crossfade, Automix và âm lượng của BitChord: DAC nhận nhạc ở âm lượng tối đa.
+Chưa cắm DAC USB, nên bài hát phát như bình thường.
+Không bit-perfect: bài này không phải lossless, nên âm thanh được làm tròn thành số nguyên một lần.
+Bit-perfect: {} bit của bài hát, theo sau là các số không.
+Bit-perfect.
+{} · {} · {}-bit. {} Các cài đặt còn lại ở đây, kể cả tốc độ, không tác động gì.
+Bài hát được gửi nguyên bản đến {}.
+Đang chờ {} được giải phóng.
+Có thứ khác đang dùng {}, nên bài này phát như bình thường.
+ở {} bit
+{} không nhận {}{}, nên bài này phát như bình thường.
+Bài này là phát trực tiếp, hoặc có hơn hai kênh, nên phát như bình thường.
+Âm thanh đang đến một loa trong mạng của bạn.
+Bạn đã chọn đầu ra khác. {} có trong danh sách đầu ra của trình phát.
+Windows không cho ứng dụng nào dùng riêng {}, nên bài này phát như bình thường. Trong cài đặt âm thanh của Windows, ở thuộc tính nâng cao của DAC, hãy cho phép ứng dụng chiếm quyền điều khiển độc quyền.
+Không mở được {}, hoặc không giữ mở được, nên bài này phát như bình thường.
 DAC USB
-
-
-
-
-
-
-
-
-
-
+USB bit-perfect
+Chỉnh âm lượng trên DAC
+Quá dài để phát
+đây là chương trình phát trực tiếp
+Không phát được bài này
+YouTube từ chối mạng này vì coi là bot
+Tệp đó không còn trong thư mục nhạc
+ẢNH BÌA
 Ảnh bìa động
 Phát ảnh bìa động qua dữ liệu di động
-
-
-
-
-
-
-
-
-
+Phát video lặp mà một số bài có thay cho ảnh bìa tĩnh, lấy từ danh sách được soạn thủ công. Nơi lưu trữ video đó sẽ biết khi video được tải lần đầu.
+Ảnh bìa đứng yên trên máy tính này. Ảnh bìa động cần Linux hoặc Mac đã cài chương trình ffmpeg.
+ListenBrainz không nhận ra mã thông báo đó
+Đã kết nối ListenBrainz với tên {}
+ListenBrainz không còn nhận mã thông báo này
+Nghe nhiều nhất
+Lượt nghe của bạn
+1 lượt phát
 {} lượt phát
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#ffffff
+{}/{} bài hát đã có ở đây
+Đang xem {}…
+Đã xóa bản tải xuống của {}
+{} không còn được tự cập nhật
+{} có {} bài mới. Tải về từ menu của mục này.
+{} đã có đủ ở đây
+Đang tải 1 bài hát của {}
+Đang tải {} bài hát của {}
+Không kết nối được YouTube Music. Đây là những bài có trên thiết bị này.
+Xóa các bài này khỏi thiết bị
+Giữ bài hát, nhưng không thêm nữa
+Giữ nguyên
+Tải các bài còn thiếu
 Tải xuống tất cả
-
-
+Xóa bản tải xuống
 Đã tải
-
-
 TẢI XUỐNG
 Tải xuống bài hát đã thích
-
-
-
-
-
-
-
-
+Tự cập nhật danh sách phát
+Mọi bài bạn thích từ giờ, và tất cả bài đã thích trước đây. Danh sách phát đã tải sẽ nhận thêm các bài được bổ sung sau đó, nhưng hơn 50 bài một lần thì chỉ khi bạn đồng ý. Ứng dụng kiểm tra khi mở và mỗi sáu giờ trong lúc phát, và không bao giờ xóa gì.
+Đang mở bài hát…
+Bạn đang ở trong một bữa tiệc rồi
+BitChord không phát được loại tệp đó
+Tệp đó không còn ở đó nữa
+Rời bữa tiệc để phát tệp
 Không thể mở liên kết đó
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Không thể chia sẻ từ đây
+Lời mời dạng mã QR
+và {} mục khác
+Không tìm thấy trên YouTube Music: {}{}
+Đó không phải liên kết danh sách phát Spotify
+Không mở được danh sách phát đó. Danh sách phải công khai và bạn phải đang trực tuyến.
+Không đọc được danh sách phát đó. Danh sách phải công khai.
+Spotify chỉ trả về {} bài đầu tiên
+Không kết nối được YouTube Music. Hãy thử lại sau.
+Đã nhập {}/{} bài hát vào {}{}
+Thêm tùy chọn cho {}
+Bình thường
+Tắt, các bài nối liền không có khoảng nghỉ
+{} giây
 Thêm vào danh sách phát
-
-
-
+Xóa {}?
+Mục này chỉ có trên thiết bị này.
+Mục này cũng bị xóa khỏi YouTube Music, ở mọi nơi.
 Hẹn giờ tắt
-
-
+Những gì bạn nghe
+Từ tệp đến đầu ra
 Nguồn lời bài hát
-
-
-
-
-
-
+Hỏi lần lượt từ trên xuống đến khi có nguồn có bài
+Chọn lời bài hát
+Được hỏi cho bài này
+Đồng bộ lời
+Sắp xếp Trang chủ
+Chạm vào một hàng để ẩn
 Sắp xếp
-
-
-
+Mọi danh sách phát và album đều hiển thị như vậy
+Trên thiết bị này
+Bài hát giữ nguyên cao độ
 Ngôn ngữ
-
+Nền của trình phát
 Biểu tượng ứng dụng
-
-Translate lyrics
-
-
-
-
-
-
-Chuyển bài mượt (Crossfade)
-
-
-
-
+Màn hình chính có thể mất một lúc
+Dịch lời bài hát
+Lời bài hát bạn xem sẽ được gửi đến Google Dịch để dịch
+Quên những gì bạn đã nghe?
+Google Drive sẽ quên sau, ListenBrainz thì không
+ListenBrainz giữ lại những gì đã được gửi.
+Bật USB bit-perfect?
+Nhạc phát ở âm lượng tối đa: hãy vặn nhỏ DAC trước
+Crossfade
+Khi Automix đang tắt
+Đã có trên máy chủ
+Cái nào là của bạn?
+Địa chỉ nằm dưới mã trên đồng hồ
 Hệ thống
-
-
-
-
-
-
+Bật
+Để tắt
+Quên hết
+thêm {} phút
+{} phút
+Hết bài này
 Xóa
-
-
+Bỏ ghim
+Ghim vào thư viện
 Danh sách phát mới
-
-
-
+Trên thiết bị này
+YouTube Music
+Xóa khỏi bài hát đã thích
 Thích
 Phát tiếp theo
 Thêm vào hàng đợi
 Xóa khỏi hàng đợi
 Xóa khỏi danh sách phát này
 Phát radio
-
+Phát video âm nhạc
 Chia sẻ
-
-
-
-
+Sao chép liên kết
+Chi tiết bài hát
+Chuyển {} lên
+Hỏi {} sớm hơn
 Đổi tên danh sách phát
 Hủy
-
-
-
-
-
-
-
-
-
+Giữ trên thiết bị này
+Tạo
+Tạo trên YouTube Music
+ListenBrainz
+Sao chép mã thông báo người dùng từ listenbrainz.org/settings. Từ đó, bài bạn phát sẽ được đưa vào danh sách công khai của bạn ở đó, kể cả tệp của riêng bạn.
+Mã thông báo người dùng
+Kết nối
+Last.fm
+Last.fm yêu cầu khóa cho mỗi ứng dụng. Tạo miễn phí tại last.fm/api/account/create, rồi đồng ý trong trình duyệt. Bài bạn phát sẽ được đưa vào danh sách công khai của bạn ở đó.
 Khóa API
-
+Shared secret
 Proxy
-
-
-
-
+Địa chỉ
+Dùng
+Nhạc trên máy chủ
+Một thư mục trên máy chủ hỗ trợ WebDAV, như Nextcloud và hầu hết ổ đĩa mạng. Bài hát trong đó gia nhập thư viện của bạn, và mỗi bài được tải về đây trước khi phát. Chỉ máy chủ tại nhà mới không cần https.
 Mật khẩu
 Nhạc trên thư mục chia sẻ
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Thư mục chia sẻ của máy tính Windows hoặc ổ đĩa mạng ở nhà. Bài hát trong đó gia nhập thư viện của bạn, và mỗi bài được tải về đây trước khi phát. Để trống tên để vào với tư cách khách.
+DAC nhận bài hát nguyên bản
+mọi người trong bữa tiệc chuyển bài cùng lúc
+hòa trộn đang tắt
+Đã quên
+Đã ngắt kết nối ListenBrainz
+Đã ngắt kết nối {}
+Bài hát của máy chủ đã được đưa khỏi thư viện
+Bài hát của thư mục chia sẻ đã được đưa khỏi thư viện
+Nhạc sẽ dừng sau bài này
+Đã tắt hẹn giờ
+Không phát được {}
+Hẹn giờ tắt: chúc ngủ ngon
+Đó không phải địa chỉ máy chủ
+Mã gồm {} chữ cái và chữ số
+Đang bận. Hãy thử lại.
+Chủ phòng đã mời bạn ra khỏi bữa tiệc
+Bữa tiệc đã kết thúc
+Không kết nối được máy chủ tiệc
+Không kết nối được máy chủ tiệc. Có thể máy chủ đang ngủ: hãy thử lại sau một phút.
+Bữa tiệc phát ở một tốc độ
+Bài hát không lặp lại trong bữa tiệc
+Chỉ chủ phòng điều khiển nhạc
+Máy tính
 Đang phát
 Không có trong mạng này
 Đang phát {}
 Đã kết nối
-
-
-
+BitChord trên TV
+BitChord trên điện thoại
+nằm ngoài tầm kết nối
 Đã kết nối với {}
-
-
+Bài này không phát được trên {}
 Đang phát tại đây, từ {}
-
-
-
-
-
-
-
-
+{} không có trong mạng này
+Hãy phát gì đó trước
+Bữa tiệc phát trên thiết bị này
+Chương trình trực tiếp phát trên thiết bị này
+{} không phát được trên {}
+không phản hồi
+Ghép đôi với máy tính?
+Kiểm tra xem {} cũng hiện mã này. Máy tính đã ghép đôi trong mạng có thể điều khiển nội dung phát ở đây và sao chép addon của bạn.
 Ghép đôi
 Để sau
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Connecting…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Tên cho thiết bị này
+Tên hiển thị trên máy tính của bạn.
+Phát lại ở đây
+Phát ở đó
+Thêm addon {} của máy đó
+Quên máy tính này
+BITCHORD TRÊN MÁY TÍNH
+Hiển thị với máy tính của bạn
+Phát trên BitChord cho máy tính, hoặc dùng máy này điều khiển máy kia. Chỉ máy tính bạn đã ghép đôi mới điều khiển được thiết bị này.
+Trên máy tính, mở BitChord, chọn Devices, Pair a phone, rồi chấp nhận mã ở đây. Cả hai phải cùng một mạng.
+Tự kết nối lại khi BitChord đang mở ở đây. Chuyển nhạc sang đó từ bảng đầu ra.
+Chromecast
+Trong mạng của bạn
+Đang kết nối…
+Đang phát, chậm vài giây
+Đồng ý trong trình duyệt
+Khóa có 32 chữ cái và chữ số, mã bí mật cũng vậy
+{} không nhận được sự đồng ý
+{} không phản hồi
+{} không nhận khóa đó
+Đã kết nối {} với tên {}
+{} đã từ chối
+{} không còn cho ứng dụng truy cập
+Đã có BitChord {}: xem trong cài đặt
+GitHub không phản hồi
+Đây là phiên bản mới nhất
+Không dùng proxy
+Mọi thứ đi qua proxy
+Đã được {} bài
+Viết theo dạng smb://server/share/folder
+Máy chủ không phản hồi hoặc không cho bạn vào
+Tìm thấy {} trên máy chủ
 Sau bài hát này
-
-
-
+Sau 1 phút
+Sau {} phút
+Nhạc sẽ dừng sau 1 phút
+Nhạc sẽ dừng sau {} phút
+Về thư viện
 Cài đặt
-
-
-
-
-
-
+ÂM THANH
+Âm lượng chuẩn là giá trị YouTube đo được, hoặc thẻ ReplayGain của tệp. Âm thanh không gian dành cho tai nghe. Karaoke giảm giọng hát cho đến khi đóng ứng dụng: các tùy chọn khác ở biểu tượng micro cạnh lời bài hát.
+GIỮA CÁC BÀI
 Automix
-
-
+Automix đảm nhận
 PHÁT NHẠC
-
+Tốc độ
 Bỏ qua đoạn im lặng
-
-
-
-
+Bữa tiệc phát ở một tốc độ, giữ cả đoạn im lặng.
+TIẾT KIỆM DỮ LIỆU
 Khi dùng Wi-Fi
-
+Phát bài dung lượng nhỏ hơn
 Khi dùng dữ liệu di động
 Chỉ tải xuống qua Wi-Fi
-
-
-
-
-
-
-
-
+Dùng khoảng một phần ba dữ liệu, âm thanh hơi đục hơn. Áp dụng cho các bài bắt đầu từ bây giờ và khi tải xuống.
+GIAO DIỆN
+Giao diện sáng
+Chữ đậm hơn
+Rung khi chạm
 TRANG CHỦ
-
-LYRICS
-
-
-
-
-
-
-
-
-
-Connecting…
-
-
-
-
-
-
-
-
+LỜI BÀI HÁT
+Tìm tiếp bản theo từng từ
+Đồng bộ
+Dịch sang
+Lấy nguồn đầu tiên có bài hát. Mỗi nguồn được hỏi sẽ nhận tên bài, nghệ sĩ và thời lượng. Tìm tiếp sẽ có thêm bài sáng từng từ, và hỏi nhiều nguồn hơn.
+NỘI DUNG BẠN NGHE
+Ghi nhớ nhạc tôi phát
+Báo cả cho YouTube Music
+Đang kết nối
+Libre.fm
+YouTube Music được báo về các bài của chính nó, dưới tên bạn.
+Chọn lại mục đã kết nối để ngắt kết nối.
+Phần còn lại nằm trên thiết bị này.
+Dữ liệu nằm trên thiết bị này.
+NHẠC TRÊN MÁY CHỦ
 WebDAV
 SMB
-
-
-
-
+Tìm bài mới trên đó
+Bài hát trên đó gia nhập thư viện của bạn. Một gigabyte gần nhất được giữ trên thiết bị này. SMB là cách Windows và ổ đĩa mạng chia sẻ thư mục.
 BITCHORD CHO WEAR OS
 Cập nhật
-
-
-
-
-
-
-
-
-
-
-
-
-
-tuần
-
-
-
+SAO LƯU
+Sao lưu vào thư mục nhạc
+Khôi phục từ đó
+Lượt thích, danh sách phát, lịch sử và cài đặt, trong một tệp. Không gồm bài hát và không có gì dùng để đăng nhập.
+MẠNG VÀ ỨNG DỤNG
+Kiểm tra cập nhật hằng ngày
+Kiểm tra cập nhật
+Tải BitChord {}
+Đây là {}
+Tuần
+Tháng
+Năm
 Đĩa đơn
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+ID ứng dụng khách gồm 32 chữ cái và chữ số
+Đang có một lượt nhập khác
+Đã thích trên Spotify
+Đã ngắt kết nối Spotify
+Một chương trình khác đang giữ địa chỉ mà Spotify sẽ quay về
+Trang của Spotify không được phản hồi
+Hãy đăng nhập Spotify trước
+Spotify không cấp khóa lâu dài. Hãy thử lại
+Đã kết nối Spotify
+Spotify yêu cầu bạn đăng nhập lại
+Spotify không nhận ra ID ứng dụng khách đó, hoặc nó thiếu redirect URI
+Danh sách phát Spotify
+Không có bài hát nào trong đó.
+Danh sách phát Spotify của chính bạn
+Đang chờ trang Spotify trong trình duyệt
+Cả danh sách riêng tư và Bài hát đã thích. Cần Spotify Premium
+Chọn một danh sách để chuyển sang
+Ngắt kết nối Spotify?
+Danh sách phát đã chuyển sang vẫn còn
 Spotify
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Đăng nhập
-
-Bộ chỉnh âm
-Cài đặt
-
+Mở lại trang Spotify
+Ngừng chờ Spotify
+Đăng nhập tại Spotify
+Trong trình duyệt
+1. Tạo một ứng dụng tại Spotify
+Miễn phí, chỉ một lần. Chọn Web API tại đó
+2. Cho nó một địa chỉ và sao chép ID
+Cả hai ở trang tiếp theo
+{}{} bài hát
+Đang xem Spotify…
+Quên ID ứng dụng khách và đăng nhập tại đây
+Đã chuyển sang. Chuyển lại sẽ thay bản cũ
+Tại developer.spotify.com/dashboard, mở cài đặt ứng dụng của bạn và thêm dòng dưới ở đây vào Redirect URIs, đúng từng ký tự. Sau đó sao chép Client ID vào dòng trên. Không cần mã bí mật.
+Redirect URI
+đăng nhập
+bộ chỉnh âm
+cài đặt
 Thành viên từ {}
-
-
-
-
-
+Đã lưu vào ảnh của bạn
+Đã lưu trong Pictures, mục BitChord
+Không thể lưu hình ảnh
+Không thể chia sẻ hình ảnh
+Những bài hát, nghệ sĩ và ngày làm nên nó
+Replay của bạn bắt đầu từ đây
 Hãy nghe thêm một chút và BitChord sẽ biến lịch sử nghe của bạn thành bản tóm tắt Replay.
-
-
-
+Bật "Ghi nhớ nhạc tôi phát" trong cài đặt, và BitChord sẽ biến nó thành Replay.
+Phát câu chuyện
+Phát các bài hát
 Thể loại hàng đầu
-
-
+Đang tra thể loại của các nghệ sĩ bạn nghe…
+Nhịp nghe nhạc
 Bạn nghe nhiều nhất vào khoảng {}
-
+Ngày đỉnh điểm của bạn là {}, với {}
 Chia sẻ Replay của tôi
-
-
-
-
-
-
-
-
+Tra thể loại
+Được thống kê trên thiết bị này. Thể loại được hỏi từ MusicBrainz, nơi chỉ được cho biết tên nghệ sĩ.
+Đã nghe {} phút. Phát câu chuyện
+TỪ {}
+phút đã nghe · {}
+Chia sẻ
+Chia sẻ thẻ này
+Đang tạo…
 Lưu
-
 MÀN HÌNH KHÓA
-
-
-
-
+Trình phát trên màn hình khóa
+Cho phép trong hệ thống
+Cả khi tạm dừng
+Đồng hồ lớn
 Nút đèn pin và BitChord
-
-
-
+Trình phát hiện đè lên màn hình khóa của điện thoại, còn mã PIN và vân tay vẫn như cũ. Vuốt lên hoặc nhấn Quay lại để vào đó. Để làm vậy, Android yêu cầu bạn cho phép BitChord hiển thị trên ứng dụng khác.
 DANH SÁCH
-
-
-Dynamic
-Manual
-
-TONE
-Tilt
+Động
+Thủ công
+ÂM SẮC
+Độ nghiêng
 Contour
-
-
-Broad
-Focused
-
-
-
-BALANCE
-
-
-
-Balance
-
-Shifts the sound towards one ear by quietening the other.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Độ nghiêng {}
+Contour {}
+Rộng
+Hẹp
+Âm sắc: độ nghiêng {}, contour {}
+CÂN BẰNG
+Trái
+Giữa
+Phải
+Cân bằng
+Dồn âm thanh về một bên tai bằng cách giảm nhỏ bên kia.
+Không thể ghi vào thư mục cài đặt
+Thiết bị đó không còn trên Google Drive
+Không đọc được đầy đủ lượt nghe của thiết bị đó
+Có quá nhiều tệp trên Google Drive
+Một thiết bị khác đã thay chỗ máy này
+Một thiết bị khác đã thay chỗ máy này. Máy này giờ là {}
+Thiết bị này tiếp tục với tên {}
+Thiết bị này không còn được tính
+Đã xóa
+Đã cộng gộp
+Google Drive của bạn nhận dữ liệu theo từng tháng.
+Gần đây trên thiết bị này
+Thiết bị này
+Mọi thiết bị
+Đang xóa
+Chưa cập nhật
+1 tháng
+{} tháng
+Những gì chúng đã phát được cộng vào Lượt nghe của bạn
+Tiếp tục với tên {}?
+Dùng khi thiết bị này thay chỗ máy đó
+Dữ liệu các tháng của máy đó bị xóa khỏi Google Drive
+Những gì máy đó đã phát sẽ mất và không lấy lại được
+Không được tính
+Chưa có trên Google Drive
+Chưa gửi gì
+Cộng gộp ngay
+Lần cuối: {}
+Tính lại thiết bị này
+Tiếp tục là thiết bị này
+Khi máy đó được đặt lại, hoặc máy này thay thế nó
+Khỏi Google Drive và khỏi tổng
+Tiếp tục là máy đó
+Nếu máy đó vẫn đang dùng, nó sẽ có tên mới
+Xóa máy này
+Lượt nghe của bạn nằm trên thiết bị này
+Nếu máy đó vẫn đang dùng, nó sẽ xuất hiện lại
+Đã dừng tải lên
+Đang tải lên máy chủ của bạn
+Đang tải {} bài hát lên máy chủ của bạn
+Đã có trên máy chủ của bạn
+{} đã tải lên, {} bỏ qua, {} lỗi
 Giữ cả hai
 Ghi đè
 Bỏ qua
-
-
-
-
-
-
-
-
-Lyrics
-
-
-
-
-
+Làm tương tự cho các mục còn lại
+Dừng tải lên
+Tải lên máy chủ của bạn
+Một thẻ chỉ chứa được chừng đó chữ
+Không tạo được thẻ đó
+Không tạo được đoạn phim đó
+BitChord {}.{}
+Không tạo được ảnh đó
+Lời bài hát
+Không thể lưu video
+Không thể chia sẻ video
+Đang tạo… {}%
+Chia sẻ 1 dòng
+Chia sẻ {} dòng
+Chọn vài dòng
 Chia sẻ lời bài hát
 Video
 Hình ảnh
-
-
-
+Tin
+Thẻ
+Hiện BitChord trên đó
 Khám phá
 Radio
-
-
-
-
-
-
+Tìm lại bài hát
+Trộn tất cả
+Phát tất cả
+Đang nhập{}
+Nhập từ Spotify
 Nghe cùng nhau
-
 Discord
-
-
-
-
-
+Hiện nhạc tôi phát
+Chưa có bài hát nào
+Tải vài bài, hoặc đặt tệp MP3, FLAC hay WAV vào
 Đang đăng nhập…
 Đăng nhập
 Đăng xuất
 Đăng nhập vào YouTube Music
-
-
-
-
-
-
-
-
-
-
-
-
+Dán tiêu đề Cookie vào đây
+Nó đăng nhập vào tài khoản Google của bạn, nên đừng đưa cho ai. BitChord giữ nó trên máy tính này và chỉ gửi đến YouTube.
+Đăng nhập tại music.youtube.com trong trình duyệt.
+Nhấn F12, chọn Network rồi tải lại trang.
+Chọn yêu cầu đầu tiên và sao chép giá trị tiêu đề Cookie của nó.
+Ẩn
+Đang đọc danh sách phát
+Đang tìm {}/{} bài hát trên YouTube Music
+Đang đọc bài hát
+Dừng
+Dán liên kết danh sách phát vào đây
+Danh sách phát phải công khai. Các bài được tìm trên YouTube Music, và danh sách được giữ trên thiết bị này.
 Nhập
 Đang tham gia…
-
-
-
-
-
-
+Bắt đầu hoặc tham gia tiệc
+Tiệc {}, {} người đang nghe
+Tiệc {}, đang kết nối…
+Người khác tham gia bằng mã này
+Chia sẻ lời mời
+Sao chép lời mời
 Bạn
-
+Vắng mặt
 Chủ phòng
-
-
-
-
-
-
-Bắt đầu một bữa tiệc
-
-
-Join
+Chỉ chủ phòng điều khiển
+Chủ phòng điều khiển nhạc. Tạm dừng ở đây chỉ dừng trên thiết bị này.
+Ai phát, tạm dừng hay bỏ qua gì thì áp dụng cho tất cả. Tệp trên thiết bị này vẫn nằm trên máy.
+Rời
+Tên của bạn, như người khác thấy
+Chờ một chút…
+Bắt đầu tiệc
+Hoặc tham gia tiệc
+Mã hoặc lời mời
+Tham gia
 Máy chủ
-
+Máy chủ thấy tên, bài hát và địa chỉ của thiết bị này. Mọi người trong bữa tiệc cần dùng chung một máy chủ.
 Tìm kiếm
-
-
-
-
-
-
+Bài hát và nghệ sĩ
+Trong thư viện của bạn
+Hiện mọi kết quả trong thư viện
+Trên YouTube Music
+Đăng nhập để có tuyển tập tạo từ nhạc bạn phát
+Chưa có tuyển tập nào. Cứ nghe tiếp rồi sẽ có.
 Quay lại
-
+Đổi danh sách phát này
 Thêm
 Thử lại
-
-
-
+Trước đó trong {}
+Thêm từ {}
+Đang tải
 Nghệ sĩ không xác định
-
+Mở trình phát
 Tạm dừng
 Phát
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Audio output
+Bài tiếp theo
+Đang lấy từ máy chủ của bạn, {}%
+Trực tiếp trên YouTube Music
+Đang phát từ YouTube Music
+Đang phát từ Thư viện
+Đóng trình phát
+Về ảnh bìa
+Xóa khỏi bài hát bạn thích
+Thích bài này
+Thêm tùy chọn cho bài này
+{}. Mở trong YouTube Music
+Hiện lời bài hát
+Vị trí
+Trực tiếp
+Bài trước
+Đầu ra âm thanh
 Hàng đợi
-
-This phone
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-BANDS
-
-
-
-
-PRESET
-
-
-
-
-
-Đang ghép nối…
-
-Đang ghép nối…
-
-
+TV này
+Điện thoại này
+Không có đầu ra âm thanh
+Không tìm thấy đầu ra âm thanh
+Bài hát nguyên bản
+Phát trên loa hoặc tai nghe của đồng hồ
+Đang tìm loa trong mạng của bạn
+Tắt cho DAC
+Cài đặt phát
+Lặp lại
+Đang lặp lại hàng đợi
+Đang lặp lại bài này
+Automix giữa các bài
+Bài tương tự khi hết
+Tiếp tục phát
+Automix: {}
+Không còn gì sau bài này
+Phát {}
+Bài này không có lời
+Về cài đặt
+DẢI TẦN
+Nhấn OK trên một dải, rồi chỉnh lên hoặc xuống. Nhấn OK lần nữa để thả.
+Kéo một dải lên để tăng, xuống để giảm.
+CÀI SẴN
+{} héc
+Chưa có đồng hồ nào hiện mã
+Nhập sáu chữ số đồng hồ đang hiện
+BitChord không vào được đồng hồ
+BitChord đã có trên đồng hồ của bạn
+Đang ghép đôi
+Đã cài đặt
+Đang ghép đôi…
+Đang cài BitChord vào đồng hồ… {}%
+Đồng hồ đang giải nén…
 Đã cài đặt. Bạn có thể tắt lại Gỡ lỗi không dây.
 Đang tìm đồng hồ của bạn trên Wi-Fi…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Tìm thấy đồng hồ tại {}. Nếu đồng hồ của bạn hiện địa chỉ đó, hãy nhập mã sáu chữ số ở phía trên.
+Tìm thấy {} đồng hồ. Bước sau bạn sẽ chọn cái của mình.
+Chưa tìm thấy đồng hồ. Nó có cùng Wi-Fi với điện thoại này và có đang hiện mã không?
+Điện thoại này không dùng Wi-Fi. Nó phải cùng mạng với đồng hồ.
+Không tìm thấy đồng hồ. Nó phải cùng Wi-Fi và đang hiện mã. Mạng khách thường tách các thiết bị với nhau.
+Mã đó không đúng. Hãy nhập mã đồng hồ đang hiện.
+Đồng hồ ngừng phản hồi và ghép đôi đã hết thời gian. Giữ màn hình đồng hồ sáng và thử lại với mã đang hiện.
+Đồng hồ không còn hiện mã đó. Chạm lại Pair new device trên đồng hồ.
+Đã tìm thấy đồng hồ nhưng không kết nối được. Nó còn cùng Wi-Fi không? Một số mạng tách các thiết bị với nhau.
+Đồng hồ đã nhận mã, nhưng sau đó không thấy trên Wi-Fi. Tắt rồi bật lại Gỡ lỗi không dây và ghép đôi lại.
+Đồng hồ đã nhận mã, nhưng sau đó không cho điện thoại này vào. Tắt rồi bật lại Gỡ lỗi không dây và ghép đôi lại.
+Kết nối với đồng hồ bị ngắt và chưa cài được gì. Để đồng hồ ở gần, đang thức, rồi thử lại.
+Đồng hồ có bản BitChord do người khác ký. Hãy gỡ bản đó trên đồng hồ trước.
+Đồng hồ không đủ dung lượng. Xóa bớt trên đó rồi thử lại.
+Đồng hồ có bản BitChord mới hơn bản trong đây.
+BitChord không chạy trên đồng hồ này: Wear OS quá cũ, hoặc dùng loại bộ xử lý khác.
+Đồng hồ không cho phép. Xem câu hỏi trên màn hình đồng hồ rồi thử lại.
+Đó không phải đồng hồ Wear OS, nên không cài gì lên đó.
+Ứng dụng đồng hồ trong bản BitChord này bị hỏng. Hãy cài lại BitChord trên điện thoại.
+Đã dừng. Không gửi gì thêm đến đồng hồ.
+Đồng hồ từ chối mà không nêu lý do.
+Đồng hồ từ chối: {}.
+Không thành công: đồng hồ phản hồi bất thường. Hãy thử lại.
+Cài BitChord lên đồng hồ Wear OS qua Wi-Fi, không cần máy tính. Đồng hồ sẽ hiện một mã cho việc này.
 Cài đặt trên đồng hồ của bạn
-
-Mã ghép nối
-
+Cài lên đồng hồ khác
+Mã ghép đôi
+Tìm lại
 Cài đặt
 Xong
 Hàng triệu bài hát, phát trực tuyến trên BitChord
-
 Chúng tôi nên gọi bạn là gì?
 Tên của bạn
-
-
+Bạn bè thấy tên này khi nghe cùng nhau. Bạn có thể đổi sau.
 Tiếp theo
 Kết nối tài khoản YouTube của bạn
-
-
-
-
-
-
-
-
-
-
-
-
+Mang theo thư viện, danh sách phát và tuyển tập của bạn. Mọi thứ khác vẫn dùng được khi bỏ qua.
+Nguyên văn
+{} không có lời cho bài này
+Chưa hỏi
+Đang hỏi…
+Đang hiển thị
+Không có cho bài này
+Chậm nửa giây
+Chậm 0,1 giây
+Sớm 0,1 giây
+Sớm nửa giây
+Không có
 Chưa kết nối đồng hồ nào
-
-
-
-
-
-
-
-
+Bữa tiệc phát trên điện thoại
+Chương trình trực tiếp phát trên điện thoại
+Đồng hồ không phản hồi
+Đồng hồ không phát được {}
+BitChord không mở được mục đó
+Đồng hồ nằm ngoài tầm kết nối
+Không phát được ở đó
 "#

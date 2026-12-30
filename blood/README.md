@@ -44,7 +44,7 @@ still the full one, and nothing here changes it.
 - On Android, the music in the car: Home, what you heard lately, liked songs and the library with its playlists, moods and downloads, with
   covers, a search, the queue, and buttons to like, shuffle, repeat and start a radio. "Play so and so" works there and on the phone.
 - On Android, two widgets for the home screen, which are the Kotlin app's own layouts, and a tile among the quick settings.
-- In the Kotlin app's 20 languages: the system's, or another one under *Settings*, *Look*. So far that is what the Kotlin app has words for, about a quarter; the rest is in English. YouTube Music is asked in it too. `core/phrases_*.blood` have the texts,
+- In the Kotlin app's 20 languages: the system's, or another one under *Settings*, *Look*. Every phrase is there in each. They were translated by machine: nobody who speaks them has read them through yet. YouTube Music is asked in it too. `core/phrases_*.blood` have the texts,
   one on a line in every language, and a test counts the lines.
 - A sleep timer, in the menu of the playing song: after some minutes, with a fade, or when the song is over.
 - Smaller streams to save data, set apart for Wi-Fi and mobile data on the phones.
@@ -259,7 +259,7 @@ still the full one, and nothing here changes it.
 
 - Handing a link to a desktop app that is open already: it starts a second one.
 - A page that runs from right to left: Hebrew and Persian are read that way, but the buttons stay where they are. On Linux, Blood also sets a whole line in one
-  direction, so Latin words and numbers inside a Hebrew line come out backwards. Notifications, widgets, the tile and the watch are in English.
+  direction, which would garble Hebrew with numbers, Latin words or a second line. The app says those in English there; names of songs aren't spared. Notifications, widgets, the tile and the watch are in English.
 - In a car, playing before you opened the app on the phone: the car says so. Nor starting a party there and showing its code. It was built against
   what Google documents and tested without a car: nobody has seen it in one yet.
 - In Replay's story: playing a piece of each song, and the taps that the Kotlin app lets you feel. In its shared pictures, Arabic, Hebrew

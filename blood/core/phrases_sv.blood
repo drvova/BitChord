@@ -2,1114 +2,1016 @@
 namespace bitchord.phrases
 
 const SV: str = r#"
-
-
+Gillad musik
 Spellistor
 Album
 Artister
 Prenumerationer
-
-
-
-
-
-
-
-
-
-
-
+Poddar
+Det där är inte kakan för ett inloggat YouTube Music
+YouTube Music godtog inte inloggningen
+Inloggad tills appen stängs
+ett tillägg
+Kan inte sparas, så det gäller tills appen stängs
+{} har redan den adressen
+Fler än så går inte
+Kontrollerar adressen…
+{} är borta. Det nedladdade finns kvar
+Inget manifest på den URL:en
 Lade till {}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Tilläggets svar kan inte läsas
+servern skickar den inte
+dess tillägg togs bort
+{} är avstängt
+tillägget har den inte
+länken har gått ut. Sök efter den igen
+tillägget skickar något annat varje gång
+det tillägget skickar är inte en låt som BitChord kan spela
+den är för lång
+tillägget bröt av
+det finns inte plats för den på enheten
 Tillägg
-
-
+Dess tillägg togs bort
+{} tillåter inte nedladdningar
 Laddar ner
-
-
-
-
-
-
+Kan inte ladda ner {}: {}
+Kan inte ladda ner {}
+Laddade ner {}
+Kan inte skriva till {}
+Kan inte laddas ner
+{} tillåter det inte
 Ladda ner
-
-
+Stoppa nedladdning, vid {} %
+Ta bort nedladdning
 Från {}
-
+YouTube Music spelar den inte. Det här är kopian från {}
 Spelar från {}
-
-
-
+Kommer från {}
+Kommer från {}, {} %
 TILLÄGG
 Av
 På
 Lägg till ett tillägg
-
-
-
-
-
-
-
-
-
-
-
-
-
+Dolby Atmos-mixar
+Rikta BitChord mot en tilläggsserver som du driver eller har fått en länk till. Den genomsöks då vid sidan av YouTube Music, och dess låtar spelas och laddas ner därifrån.
+Det du söker går till alla som är på, och deras låtar kommer därifrån. När YouTube Music inte spelar en låt tillfrågas de om samma inspelning, den första först. Adresserna finns inte i någon säkerhetskopia. En Dolby Atmos-mix mixas ner till stereo, utan ljuden ovanifrån.
+På {}
+I dina tillägg
+Visa allt tilläggen hittade
+Visa alla {}
+Letar…
+Inget här
+Adressen till en tilläggsserver som du driver eller har fått en länk till. Den som driver den ser vad du söker och spelar där. BitChord har inga med och föreslår inga.
 Lägg till
-
-
+Byt namn på tillägg
+Bara här. Lämna tomt för tilläggets eget namn.
 Namn
 Byt namn
 Kvalitet
-
-
+Ta bort {}?
+Adressen glöms bort. Nedladdade låtar finns kvar.
 Slå på
-
-
-
-
+Stäng av
+Tillfrågas inte om något
+Flytta upp
+Flytta ner
 Ta bort
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Hemma
-
+Behåll
+den kommer i delar som BitChord inte kan sätta ihop
+Fäst högst upp i biblioteket
+Inte fäst längre
+Efter artist
+Som de kommer
+Titel, A till Ö
+Titel, Ö till A
+Nyast först
+Omvänd ordning
+Dold
+Som i YouTube Music
+Laddas ner när det finns ett nätverk
+Laddas ner när det finns Wi-Fi
+BitChord backup.json
+Sparad som {}
+Kan inte skriva till musikmappen
+Det finns ingen {} i musikmappen
+Säkerhetskopian kan inte läsas
+Återställd
+Hem
+På sistone
 Gillade låtar
 Bibliotek
-
+Stämningar och genrer
 Nedladdningar
-
-
-
+Alla låtar
+1 låt
 {} låtar
-
-
+Inga spellistor än
 Blanda
-
-
-
-
-
-
-
-
-
-
-
-
-
+Kan inte nå YouTube Music
+Inget här än
+Inget hittades för det
+Intro
 Minuter
 Toppartister
 Topplåtar
 Toppalbum
-
-
-
-
+Genrer
+Vanor
+Sammanfattning
+Största dagen
 Klocka
 Toppartist
 Topplåt
-
-
+Månader
+Upptäckter
 Du tillbringade
 med musik.
-
 kom tillbaka gång på gång.
-Totalt
-
-Den här gången
+Totalt:
+Den här gången:
 höll din uppmärksamhet.
-Tillsammans
+Tillsammans:
 Dina genrer
 formade ditt sound.
 Dina toppartister
 Resten av dina topplåtar
 Album du levde i
 Den här veckan
-All tid
-
+Hela veckan,
+fyllde din vecka.
+Genom tiderna
+Hela tiden här,
+fyllde din tid här.
+Hela året,
+fyllde ditt år.
+Hela månaden,
+fyllde din månad.
 Din
 Replay
 är klar.
-
-
+, mest runt {}
+Det är {}{}.
 Du utforskade
 Olika album
-
+Din största dag, {}
 När du lyssnar mest
-
+i musik.
 Toppalbum
 Toppgenre
-
+Din {} i BitChord
 Låt oss se tillbaka på vad du har spelat.
 I år lyssnade du i
-
+{},{} dagar
 Det är
 musik.
 Din största dag var
 {} minuter musik på en dag
-
+Låten för {}: {}
 Du vaknade till liv runt
 Ditt sound i år
 Din toppartist i år var…
-
-Och din årets låt…
-
+{} minuter ihop  ·  {}
+Och din låt för året…
+Spelad {}
 Ditt år, månad för månad
 I år utforskade du
 Ditt {}
-Minuter lyssnade
-MINUTER LYSSNADE
+Lyssnade minuter
+LYSSNADE MINUTER
 TOPPLÅTAR
 TOPPARTISTER
 TOPPALBUM
 TOPPGENRER
 RÄKNAT PÅ DEN HÄR ENHETEN MED BITCHORD
-
-
+Replay {}
+Replay · {}
 BitChord
-
-
-
-
-
-
+Kan inte nå {} härifrån
+Volym
+kunde inte ansluta
+tar inte emot det
+slutade lyssna
+kom aldrig och hämtade ljudet
 Sång
 Trummor
 Bas
 Instrument
-
-
-
-
-
+Modellen kom inte. Försök igen senare
+Kunde inte skriva filen
+Karaoke har alla fyra delarna nu
+DAC:en får låtarna som de är, så karaoke kan inte ändra dem
+Karaoke når inte klockan
 Karaoke kunde inte läsa den här låten
-
+Ingen modell kan höra den här, så mitten av mixen dämpas i stället
 Förbereder sången
 Stäng
 Karaoke
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Sänk sången
+Sluta hämta modellen, vid {} %
+Enheten är för långsam för att skilja trummor, bas och instrument åt medan en låt spelas.
+Radera modellen för trummor, bas och instrument (27 MB)
+Trummor, bas och instrument också (27 MB)
+Tillbaka till spelaren
+Visa hela videon
+MUSIKVIDEOR
+Visa musikvideor
+Även på mobildata
+Fyll omslagets plats
+När en låt från YouTube Music är en video spelas bilden i stället för omslaget. Menyn för låten som spelas letar efter dess video.
+Letar efter videon
 Ingen videoversion hittades för den här låten
-
-
-
-
-
-
 Mono
 Stereo
-
-
-
+{} kanaler
+{} · {} bitar
+{} · {} kbps
 Equalizer
-
-
-
-
-
-
+Rumsligt ljud
+Samma ljudstyrka för alla låtar
+Uppspelningshastighet
+Volymen i appen
+Utgången har en annan frekvens
+Systemet blandar in andra ljud
 Format
 Bithastighet
-
+{} kbps
 Samplingshastighet
-
+· {} bitar
 Kanaler
-
-
-
-
-Loudness
-
-
-
+Utgång
+I appen
+48 kHz · 32 bitar flyttal
+{} → 48 kHz · 32 bitar flyttal
+Ljudstyrka
+Varje bit når DAC:en precis som den är i filen
+Därför är det inte bit-perfekt
+Bit-perfekt
 Album
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Utgiven
+Spelningar på YouTube
+Söker på YouTube Music…
+Discord-appen finns inte på den här telefonen.
+Discord tog inte emot det. Ett nytt försök görs snart.
+Discord tog inte emot det. Öppna Discord-appen och se till att du är inloggad.
+Ditt Discord-konto är inte länkat längre. Slå på det här för att länka det igen.
+Ditt Discord-konto länkades inte.
+Discord ber dig länka ditt konto först.
+Ditt Discord-konto är länkat. Stänger du av det här tas länken bort.
+Färger
+Suddigt omslag
+Drivande ljus
+Omslagets egna färger fortsätter nedanför
+En mjuk oskärpa av omslaget
+Fyra ljus i dess färger, som rör sig när en låt börjar
 Standard
-Monochrome
-
-Liquid Glass
-
-
-
-
-
-
-
-Neon Silver
-
-Neon Cyan
-
-Neon Violet
-
-Samsung Glass
-
-
-
-
-
-
-
-Samsung Neon Silver
-
-Samsung Neon Cyan
-
-Samsung Neon Violet
-
-Pixel Glass
-
-
-
-
-
-
-
-Pixel Neon Silver
-
-Pixel Neon Cyan
-
-Pixel Neon Violet
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Monokrom
+Flytande glas
+Flytande glas, mörkt
+Flytande glas, klart
+Flytande glas, klart och mörkt
+Neonsilver
+Neoncyan
+Neonviolett
+Samsung-glas
+Samsung-glas, mörkt
+Samsung-glas, klart
+Samsung-glas, klart och mörkt
+Samsung neonsilver
+Samsung neoncyan
+Samsung neonviolett
+Pixel-glas
+Pixel-glas, mörkt
+Pixel-glas, klart
+Pixel-glas, klart och mörkt
+Pixel neonsilver
+Pixel neoncyan
+Pixel neonviolett
+SPELAREN
+Bakgrund
+Ljudformat
+Längd i stället för tid kvar
+Dölj textraden
+Dölj volymen
+Dölj varifrån det spelas
+Dölj handtaget
+Dölj klocka och batteri
+Håll skärmen tänd
+Behåller omslagets färger, även i ljust tema.
+1. Skapa ett eget projekt
+Valfri typ. ID:t som visas är inte det rätta
+2. Aktivera Google Drive API
+I det projektet
+3. Skapa en klient till där
+Typ: TVs and Limited Input devices
 Dagligen
 Veckovis
 Månadsvis
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Ingen app här kan öppna det
+En enhet
+Google Drive håller fortfarande på med det förra
+Frånkopplad här, men Google fick inte veta det
+Frånkopplad från Google Drive
+Google fick inget ja
+Google ger ingen kod. Försök igen senare
+Google gav ingen varaktig nyckel. Försök igen
+Inloggningen kan inte sparas
+Ansluten till Google Drive
+Google svarar inte
+Google fick ett nej
+Koden är för gammal. Försök igen
+Google Drive vill att du loggar in igen
+Google Drive sparade inte säkerhetskopian
+En annan enhet har tagit över den här enhetens säkerhetskopia, så den har nu en egen
+Säkerhetskopierad till Google Drive
+Säkerhetskopian kom inte fram hel. Försök igen
+Raderad. Automatisk säkerhetskopiering är av
+Raderad
+Säkerhetskopian är över 5 MB, för stor för Google Drive
+Kan inte spara vilken säkerhetskopia som är enhetens
+Frågar Google
+Logga in igen
+Arbetar
 Aldrig
-
-
-
-
+GOOGLE DRIVE
+Google Drive
+Sluta vänta på Google
 Koppla från
-
-
+Säkerhetskopiera nu
+Av sig själv
 Återställ
 Återställer…
-
-
-
-
-
-
-
-
-
-
-
-
+Dina enheter
+Öppna {} i valfri webbläsare och skriv {} där.
+En säkerhetskopia per enhet, i en mapp i din Drive som bara den här appen ser. Den säkerhetskopierar av sig själv medan appen är öppen. Det varje enhet har spelat hamnar också där, för Ditt lyssnande på alla.
+Samma som ovan, i en mapp i din Drive som bara den här appen ser. Google kräver ett klient-ID för det, som du skapar gratis. Det tar några minuter, en gång.
+I en webbläsare med ditt Google-konto
+Säkerhetskopiera automatiskt
+Medan appen är öppen
+Säkerhetskopior i Google Drive
+Välj en att återställa eller radera
+Återställa {}?
+Dess inställningar ersätter dina, resten läggs till
 Koppla från Google Drive?
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Säkerhetskopiorna där lämnas orörda
+4. Skriv klientens ID här
+Och dess hemlighet. Spara båda för andra enheter
+Letar i Google Drive…
+{}, den här enheten
+Gillningar, spellistor och historik läggs till dina
+Radera från Google Drive
+Gör ingenting
+Glömmer klient-ID och hemlighet här
+Förbli ansluten
+ID och hemlighet för klienten av typen ”TVs and Limited Input devices”. De stannar på den här enheten, i en egen fil. Namnet är det dina andra enheter ser.
+Klient-ID
+Klienthemlighet
+Ett namn på enheten
+Fortsätt
+Skriv detta hos Google
+Öppna {} här eller på en annan enhet, skriv koden nedan och godkänn. Sedan går det vidare av sig självt.
+Kod
+Öppna sidan
+Tillagd i Gillad musik
+Borttagen från Gillad musik
+Tillagd i Gillade låtar
+Borttagen från Gillade låtar
+Den spelas nu
 Låten spelas härnäst
 Lade till i kön
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Spellistan kan inte sparas
+Finns redan i {}
+Tillagd i {}
+{} finns på YouTube Music
+Skapade {}
+Raderade {}
+{} är borta
+{} kHz
+{},{} kHz
+· bit-perfekt
+{} · {} · {} bitar{}
+Skickar låtar till en USB-DAC som de är, med egen frekvens och bitdjup. Stänger av equalizern, jämn ljudstyrka, rumsligt ljud, karaoke, hastighet, överhoppning av tystnad, övertoningar, Automix och BitChords volym: DAC:en får musiken på full volym.
+Ingen USB-DAC är ansluten, så låtar spelas som vanligt.
+Inte bit-perfekt: låten är inte förlustfri, så ljudet avrundas till heltal, en gång.
+Bit-perfekt: låtens {} bitar, och nollor efter dem.
+Bit-perfekt.
+{} · {} · {} bitar. {} Resten av inställningarna, ända ner till hastigheten, påverkar inte.
+Låtar skickas till {} som de är.
+Väntar på att {} ska bli ledig.
+Något annat använder {}, så låten spelas som vanligt.
+med {} bitar
+{} klarar inte {}{}, så låten spelas som vanligt.
+Den här är live eller har fler än två kanaler, så den spelas som vanligt.
+Ljudet går till en högtalare i ditt nätverk.
+Du har valt en annan utgång. {} finns i spelarens lista över dem.
+Windows ger ingen app ensam tillgång till {}, så låten spelas som vanligt. Tillåt exklusiv kontroll i DAC:ens avancerade egenskaper i Windows ljudinställningar.
+{} kunde inte öppnas eller förblev inte öppen, så låten spelas som vanligt.
 USB-DAC
-
-
-
-
-
-
-
-
-
-
+Bit-perfekt USB
+Ställ in volymen på DAC:en
+För lång att spela
+det är en direktsändning
+Kan inte spela den här
+YouTube avvisade nätverket som en bot
+Filen finns inte i musikmappen längre
+OMSLAG
 Animerat omslag
 Spela animerat omslag över mobilnät
-
-
-
-
-
-
-
-
-
+Spelar den loopande video som några få låtar har i stället för ett stilla omslag, från en lista som folk sköter för hand. Den som lagrar videon ser när den hämtas första gången.
+Omslagen står stilla på den här datorn. Rörliga kräver Linux eller en Mac med programmet ffmpeg installerat.
+ListenBrainz känner inte till den token
+Ansluten till ListenBrainz som {}
+ListenBrainz godtar inte token längre
+Mest spelat
+Ditt lyssnande
+1 spelning
 {} uppspelningar
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#ffffff
+{} av {} låtar finns här
+Går igenom {}…
+Tog bort nedladdningarna för {}
+{} hålls inte uppdaterad längre
+{} har {} nya låtar. Ladda ner dem från menyn.
+Hela {} finns här
+Laddar ner 1 låt från {}
+Laddar ner {} låtar från {}
+YouTube Music kan inte nås. Det här är låtarna som finns på enheten.
+Ta bort låtarna från enheten
+Behåll låtarna men lägg inte till fler
+Låt den vara
+Ladda ner det som saknas
 Ladda ner alla
-
-
+Ta bort nedladdningen
 Nedladdad
-
-
 NEDLADDNINGAR
 Ladda ner gillade låtar
-
-
-
-
-
-
-
-
+Håll spellistor uppdaterade
+Varje låt du gillar från och med nu och alla du gillat förut. Nedladdade spellistor får nytillagda låtar, men fler än 50 åt gången bara när du säger till. Det kollas när appen öppnas och var sjätte timme under uppspelning, och inget tas någonsin bort.
+Öppnar låten…
+Du är redan på en fest
+BitChord kan inte spela den filtypen
+Filen finns inte längre
+Lämna festen för att spela en fil
 Kunde inte öppna den länken
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Det går inte att dela här
+Inbjudan som QR-kod
+och {} till
+Hittades inte på YouTube Music: {}{}
+Det där är inte en länk till en Spotify-spellista
+Kan inte öppna spellistan. Den måste vara offentlig och du måste vara online.
+Kan inte läsa spellistan. Den måste vara offentlig.
+Spotify gav bara de första {} låtarna
+Kan inte nå YouTube Music. Försök igen senare.
+Importerade {} av {} låtar till {}{}
+Mer för {}
+Normal
+Av, låtar följer utan paus
+{} sekunder
 Lägg till i spellista
-
-
-
+Radera {}?
+Den finns bara på den här enheten.
+Den tas även bort från YouTube Music, överallt.
 Sömntimer
-
-
+Det du hör
+Från filen till utgången
 Textkällor
-
-
-
-
-
-
+Frågas uppifrån tills en har låten
+Välj text
+De tillfrågas om den här låten
+Textens timing
+Ordna Hem
+Tryck på en rad för att dölja
 Sortera
-
-
-
+Alla spellistor och album visas så
+På den här enheten
+Låtarna behåller tonhöjden
 Språk
-
+Spelarens bakgrund
 Appikon
-
+Hemskärmen kan dröja en stund
 Översätt låttext
-
-
-
-
-
-
+Texter du tittar på skickas till Google Översätt för det
+Glömma vad du lyssnat på?
+Google Drive glömmer det senare, ListenBrainz inte
+ListenBrainz behåller det den har fått veta.
+Slå på bit-perfekt USB?
+Spelar på full volym: sänk DAC:en först
 Övertoning
-
-
-
-
+Medan Automix är av
+Finns redan på servern
+Vilken är din?
+Adressen står under koden på klockan
 System
-
-
-
-
-
-
+Slå på
+Låt vara av
+Glöm allt
+{} minuter till
+{} minuter
+Slutet av låten
 Radera
-
-
+Lossa
+Fäst i biblioteket
 Ny spellista
-
-
-
+På den här enheten
+YouTube Music
+Ta bort från gillade låtar
 Gilla
 Spela nästa
 Lägg till i kö
 Ta bort från kön
 Ta bort från den här spellistan
 Starta radio
-
+Spela musikvideon
 Dela
-
-
-
-
+Kopiera länk
+Låtinfo
+Flytta upp {}
+Fråga {} tidigare
 Byt namn på spellista
 Avbryt
-
-
-
-
-
-
-
-
-
+Behåll på enheten
+Skapa
+Skapa på YouTube Music
+ListenBrainz
+Kopiera din användartoken från listenbrainz.org/settings. Sedan hamnar låtarna du spelar i din offentliga lista där, även dina egna filer.
+Användartoken
+Anslut
+Last.fm
+Last.fm kräver en nyckel för varje app. Skapa en gratis på last.fm/api/account/create och godkänn sedan i webbläsaren. Låtarna du spelar hamnar i din offentliga lista där.
 API-nyckel
-
+Delad hemlighet
 Proxy
-
-
-
-
+Adress
+Använd
+Musik på en server
+En mapp på en server med WebDAV, som Nextcloud och de flesta nätverksenheter. Låtarna läggs i ditt bibliotek, och var och en hämtas hit innan den spelas. Utan https bara för en server hemma.
 Lösenord
 Musik på en fildelning
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+En delad mapp på en Windows-dator eller en nätverksenhet hemma. Låtarna läggs i ditt bibliotek, och var och en hämtas hit innan den spelas. Lämna namnet tomt för gäståtkomst.
+en DAC får låtarna som de är
+på en fest byter alla låt samtidigt
+övertoning är av
+Glömt
+Frånkopplad från ListenBrainz
+Frånkopplad från {}
+Serverns låtar är borta ur biblioteket
+Delningens låtar är borta ur biblioteket
+Musiken stoppar efter den här låten
+Sömntimern är av
+Kan inte spela {}
+Sömntimer: god natt
+Det där är ingen serveradress
+En kod har {} bokstäver och siffror
+Upptagen. Försök igen.
+Värden tog bort dig från festen
+Festen är slut
+Festservern kan inte nås
+Festservern kan inte nås. Den kanske sover: försök igen om en minut.
+En fest spelar i en och samma hastighet
+Låtar upprepas inte på en fest
+Bara värden styr musiken
+Datorn
 Spelar
 Inte i det här nätverket
 Spelar {}
 Ansluten
-
-
-
+BitChord på en tv
+BitChord på en telefon
+går inte att nå
 Ansluten till {}
-
-
+Låten kan inte spelas på {}
 Spelas här, från {}
-
-
-
-
-
-
-
-
+{} finns inte i det här nätverket
+Spela något först
+En fest spelas på den här enheten
+En direktsändning spelas på den här enheten
+{} kan inte spelas på {}
+svarar inte
+Parkoppla med en dator?
+Kontrollera att {} visar samma kod. Parkopplade datorer i nätverket kan styra det som spelas här och kopiera dina tillägg.
 Parkoppla
 Inte nu
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Namn på enheten
+Vad den heter på din dator.
+Spela här igen
+Spela där
+Lägg till tillägget {}
+Glöm datorn
+BITCHORD PÅ DIN DATOR
+Synlig för din dator
+Spela på BitChord för datorn, eller använd den ena som fjärrkontroll för den andra. Bara datorer du parkopplar kan styra den här enheten.
+Öppna BitChord på datorn, Enheter, Parkoppla en telefon, och godkänn koden här. Båda måste vara i samma nätverk.
+Den ansluter igen av sig själv medan BitChord är öppen här. Musiken skickas dit från listan med utgångar.
+Chromecast
+I ditt nätverk
 Ansluter…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Spelar, några sekunder efter
+Godkänn i webbläsaren
+En nyckel har 32 bokstäver och siffror, en hemlighet likaså
+{} fick inget ja
+{} svarar inte
+{} godtar inte nyckeln
+Ansluten till {} som {}
+{} sa nej
+{} släpper inte in appen längre
+BitChord {} är ute: se inställningarna
+GitHub svarar inte
+Det här är den senaste versionen
+Ingen proxy
+Allt går via proxyn
+{} låtar hittills
+Skriv som smb://server/share/folder
+Servern svarar inte eller släpper inte in dig
+Hittade {} på servern
 Efter den här låten
-
-
-
+Om 1 minut
+Om {} minuter
+Musiken stannar om 1 minut
+Musiken stannar om {} minuter
+Tillbaka till biblioteket
 Inställningar
-
-
-
-
-
-
-AutoMix
-
-
+LJUD
+Ljudstyrkan är den YouTube mätt upp eller filens ReplayGain-tagg. Rumsligt ljud är för hörlurar. Karaoke sänker sången tills appen stängs: mikrofonen bredvid låttexten har resten.
+MELLAN LÅTAR
+Automix
+Automix sköter det
 UPPSPELNING
-
+Hastighet
 Hoppa över tystnad
-
-
-
-
+En fest spelar i en hastighet, med tystnaderna kvar.
+SPARA DATA
 På Wi-Fi
-
+Strömma mindre låtar
 På mobildata
 Ladda ner endast via Wi-Fi
-
-
-
-
-
-
-
-
-HEMMA
-
+Drar ungefär en tredjedel så mycket data och låter lite mattare. Gäller låtar som startas från nu, och nedladdningar.
+UTSEENDE
+Ljust tema
+Kraftigare text
+Vibrera vid tryck
+HEM
 LÅTTEXT
-
-
-
-
-
-
-
-
-
+Sök vidare efter ord för ord
+Timing
+Översätt till
+Den första källan som har låten används. Varje tillfrågad får titel, artist och längd. Att söka vidare hittar fler låtar som lyser upp ord för ord, och frågar fler källor.
+DET DU LYSSNAR PÅ
+Kom ihåg vad jag spelar
+Meddela även YouTube Music
 Ansluter…
-
-
-
-
-
-
-
-
+Libre.fm
+YouTube Music får veta om sina egna låtar, som du.
+Välj en ansluten igen för att koppla från.
+Resten stannar på den här enheten.
+Stannar på den här enheten.
+MUSIK PÅ EN SERVER
 WebDAV
 SMB
-
-
-
-
+Sök efter nya låtar där
+Låtarna läggs i ditt bibliotek. Den senaste gigabyten av dem sparas på enheten. SMB är det som Windows och nätverksenheter delar mappar med.
 BITCHORD FÖR WEAR OS
 Uppdatera
-
-
-
-
-
-
-
-
-
-
-
-
-
-vecka
-
-
-
+SÄKERHETSKOPIA
+Säkerhetskopiera till musikmappen
+Återställ därifrån
+Gillningar, spellistor, historik och inställningar i en fil. Inte dina låtar, och inget som loggar in dig.
+NÄTVERK OCH APP
+Sök uppdateringar varje dag
+Sök efter uppdatering
+Hämta BitChord {}
+Det här är {}
+Vecka
+Månad
+År
 Singel
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Ett klient-ID har 32 bokstäver och siffror
+En import pågår redan
+Gillade på Spotify
+Frånkopplad från Spotify
+Ett annat program har adressen som Spotify skulle återvända till
+Spotifys sida besvarades inte
+Logga in på Spotify först
+Spotify gav ingen varaktig nyckel. Försök igen
+Ansluten till Spotify
+Spotify vill att du loggar in igen
+Spotify känner inte till klient-ID:t, eller så saknar det omdirigerings-URI:n
+Spotify-spellista
+Den innehåller inga låtar.
+Dina egna Spotify-spellistor
+Väntar på Spotifys sida i webbläsaren
+Även privata och Gillade låtar. Kräver Spotify Premium
+Välj en att föra över
+Koppla från Spotify?
+Spellistor du fört över finns kvar
 Spotify
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Öppna Spotifys sida igen
+Sluta vänta på Spotify
+Logga in hos Spotify
+I webbläsaren
+1. Skapa en app hos Spotify
+Gratis, en gång. Välj Web API där
+2. Ge den en adress och kopiera dess ID
+Båda finns på nästa sida
+{}{} låtar
+Letar på Spotify…
+Glömmer klient-ID och inloggningen här
+Överförd. En ny överföring ersätter den
+Öppna appens inställningar på developer.spotify.com/dashboard och lägg till den nedre raden här under Redirect URIs, tecken för tecken. Kopiera sedan dess Client ID till den övre. Ingen hemlighet behövs.
+Omdirigerings-URI
 Logga in
-
 Equalizer
 Inställningar
-
 Medlem sedan {}
-
-
-
-
-
+Sparad bland dina bilder
+Sparad i Bilder, under BitChord
+Bilden kunde inte sparas
+Bilden kunde inte delas
+Låtarna, artisterna och dagarna bakom den
+Din Replay börjar här
 Lyssna lite mer så förvandlar BitChord din historik till en Replay.
-
-
-
+Slå på ”Kom ihåg vad jag spelar” i inställningarna så gör BitChord en Replay av det.
+Spela berättelsen
+Spela låtarna
 Toppgenrer
-
-
+Letar upp dina artisters genrer…
+Lyssnarprofil
 Du lyssnar mest runt {}
-
+Din största dag var {}, med {}
 Dela min Replay
-
-
-
-
-
-
-
-
+Slå upp genrer
+Räknat på den här enheten. Genrer hämtas från MusicBrainz, som bara får veta artistens namn.
+{} minuter lyssnade. Spelar berättelsen
+SEDAN {}
+lyssnade minuter · {}
+Dela detta
+Dela kortet
+Skapar…
 Spara
-
 LÅSSKÄRM
-
-
-
-
+Spelare över låsskärmen
+Tillåt i systemet
+Även när den är pausad
+Stor klocka
 Knappar för ficklampa och BitChord
-
-
-
+Spelaren ligger över telefonens egen låsskärm, vars PIN-kod och fingeravtryck gäller som förut. Svep uppåt eller tryck Tillbaka för att komma dit. Android ber dig låta BitChord visas över andra appar.
 LISTA
-
-
 Dynamisk
 Manuell
-
 TON
 Lutning
 Kontur
-
-
+Lutning {}
+Kontur {}
 Bred
 Fokuserad
-
-
-
+Ton: lutning {}, kontur {}
 BALANS
-
-
-
+Vänster
+Mitten
+Höger
 Balans
-
 Flyttar ljudet mot ett öra genom att dämpa det andra.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Kan inte skriva till inställningsmappen
+Enheten finns inte i Google Drive längre
+Enhetens lyssnande kan inte läsas helt
+Det finns för många filer i Google Drive
+En annan enhet har tagit dess plats
+En annan enhet har tagit den här platsen. Den här är nu {}
+Enheten fortsätter som {}
+Enheten räknas inte längre
+Borttagen
+Sammanräknat
+Din Google Drive får det månadsvis.
+På sistone på den här enheten
+Den här enheten
+Alla enheter
+Tar bort
+Inte uppdaterad
+1 månad
+{} månader
+Det de spelat räknas ihop i Ditt lyssnande
+Fortsätta som {}?
+För när enheten tar dess plats
+Dess månader tas bort från Google Drive
+Det den spelat försvinner och kan inte fås tillbaka
+Räknas inte
+Inte i Google Drive än
+Inget skickat än
+Räkna ihop nu
+Senast: {}
+Räkna enheten igen
+Fortsätt som den här enheten
+När den återställts eller den här ersätter den
+Från Google Drive och från summan
+Fortsätt som den
+Om den fortfarande används får den ett nytt namn
+Ta bort den
+Ditt lyssnande stannar på enheten
+Om den fortfarande används kommer den tillbaka
+Uppladdningen stoppad
+Laddar upp till din server
+Laddar upp {} låtar till din server
+Den finns på din server
+{} uppladdade, {} överhoppade, {} misslyckades
 Behåll båda
 Skriv över
 Hoppa över
-
-
-
-
-
-
-
-
+Samma för de andra
+Stoppa uppladdningen
+Ladda upp till din server
+Mer text ryms inte på ett kort
+Kortet kunde inte skapas
+Filmen kunde inte skapas
+BitChord {}.{}
+Bilden kunde inte skapas
 Låttext
-
-
-
-
-
+Videon kunde inte sparas
+Videon kunde inte delas
+Skapar… {} %
+Dela 1 rad
+Dela {} rader
+Välj några rader
 Dela text
 Video
 Bild
-
-
-
+Story
+Kort
+Visa BitChord på det
 Utforska
 Radio
-
-
-
-
-
-
+Sök efter låtar igen
+Blanda allt
+Spela allt
+Importerar{}
+Importera från Spotify
 Lyssna tillsammans
-
 Discord
-
-
-
-
-
+Visa vad jag spelar
+Inga låtar än
+Ladda ner några eller lägg MP3-, FLAC- eller WAV-filer i
 Loggar in…
 Logga in
 Logga ut
 Logga in på YouTube Music
-
-
-
-
-
-
-
-
-
-
-
-
+Klistra in Cookie-huvudet här
+Den loggar in på ditt Google-konto, så ge den inte till någon. BitChord sparar den på datorn och skickar den bara till YouTube.
+Logga in på music.youtube.com i webbläsaren.
+Tryck F12, välj Nätverk och ladda om sidan.
+Välj den första förfrågan och kopiera värdet i dess Cookie-huvud.
+Dölj
+Läser spellistan
+Söker {} av {} låtar på YouTube Music
+Läser låtarna
+Stoppa
+Klistra in en spellistelänk här
+Spellistan måste vara offentlig. Låtarna söks upp på YouTube Music och spellistan sparas på enheten.
 Importera
 Går med…
-
-
-
-
-
-
+Starta eller gå med i en fest
+Fest {}, {} lyssnar
+Fest {}, ansluter…
+Andra går med med den här koden
+Dela inbjudan
+Kopiera inbjudan
 Du
-
+Borta
 Värd
-
-
-
-
-
-
+Bara värden styr
+Värden styr musiken. Pausar du här pausas bara den här enheten.
+Vad någon än spelar, pausar eller hoppar över händer för alla. Filer på enheten stannar på den.
+Lämna
+Ditt namn, som andra ser det
+Ett ögonblick…
 Starta en fest
-
-
+Eller gå med i en
+Kod eller inbjudan
 Gå med
 Server
-
+Servern ser namnet, låtarna och enhetens adress. Alla på en fest behöver samma server.
 Sök
-
-
-
-
-
-
+Låtar och artister
+I ditt bibliotek
+Visa alla träffar i ditt bibliotek
+På YouTube Music
+Logga in för mixar av det du spelar
+Inga mixar än. Fortsätt lyssna så kommer de.
 Tillbaka
-
+Ändra spellistan
 Mer
 Försök igen
-
-
-
+Tidigare i {}
+Mer av {}
+Laddar
 Okänd artist
-
+Öppna spelaren
 Pausa
 Spela
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Nästa låt
+Kommer från din server, {} %
+Live på YouTube Music
+Spelas från YouTube Music
+Spelas från Bibliotek
+Stäng spelaren
+Tillbaka till omslaget
+Ta bort från dina gillade låtar
+Gilla låten
+Mer för låten
+{}. Öppna i YouTube Music
+Visa låttexten
+Position
+Live
+Föregående låt
 Ljudutgång
 Kö
-
+Den här tv:n
 Den här telefonen
-
-
-
+Ingen ljudutgång
+Ingen ljudutgång hittades
+Låtar som de är
 Spela upp i klockans högtalare eller hörlurar
-
-
-
+Letar efter högtalare i nätverket
+Av för DAC:en
+Uppspelningsinställningar
 Upprepa
-
-
-
-
+Upprepar kön
+Upprepar låten
+Automix mellan låtar
+Liknande låtar i slutet
 Fortsätt spela
-
-
-
-
-
-
+Automix: {}
+Inget efter den här låten
+Spela {}
+Ingen text för den här låten
+Tillbaka till inställningarna
 BAND
-
-
-
-
+Tryck OK på ett band och flytta det upp eller ner. OK igen släpper.
+Dra ett band uppåt för att höja, eller nedåt för att sänka.
 FÖRINSTÄLLNING
-
-
-
-
-
+{} hertz
+Ingen klocka visar någon kod än
+Skriv de sex siffrorna som klockan visar
+BitChord kom inte in på klockan
+BitChord finns på din klocka
 Parkopplar…
-
+Installerad
 Parkopplar…
-
-
+Installerar BitChord på din klocka… {} %
+Klockan packar upp den…
 Installerad. Du kan stänga av Trådlös felsökning igen.
 Letar efter din klocka på Wi-Fi…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Hittade en klocka på {}. Om din visar den adressen, skriv den sexsiffriga koden ovanför.
+Hittade {} klockor. Du väljer din härnäst.
+Ingen klocka hittad än. Är den på samma Wi-Fi som telefonen och visar sin kod?
+Telefonen är inte på Wi-Fi. Den måste vara på samma som klockan.
+Ingen klocka hittades. Den måste vara på samma Wi-Fi och visa sin kod. Gästnätverk håller ofta enheter åtskilda.
+Koden var fel. Skriv den som klockan visar nu.
+Klockan slutade svara och parkopplingen gick ut. Håll skärmen tänd och försök igen med koden den visar nu.
+Klockan visar inte längre den koden. Tryck på Parkoppla ny enhet på den igen.
+Klockan hittades men kan inte nås. Är den kvar på samma Wi-Fi? Vissa nätverk håller enheter åtskilda.
+Klockan tog koden men hittades sedan inte på Wi-Fi. Stäng av och slå på Trådlös felsökning på den och parkoppla igen.
+Klockan tog koden men släppte sedan inte in telefonen. Stäng av och slå på Trådlös felsökning på den och parkoppla igen.
+Anslutningen till klockan bröts och inget installerades. Håll den nära och vaken och försök igen.
+Klockan har en BitChord som någon annan signerat. Avinstallera den på klockan först.
+Det finns inte plats nog på klockan. Ta bort något där och försök igen.
+Klockan har en nyare BitChord än den som finns här.
+BitChord går inte att köra på klockan: dess Wear OS är för gammalt eller så har den en annan sorts processor.
+Klockan tillåter det inte. Titta efter en fråga på skärmen och försök igen.
+Det där är ingen Wear OS-klocka, så inget installerades.
+Klockappen i den här BitChord är skadad. Installera BitChord på telefonen igen.
+Stoppat. Inget skickas till klockan längre.
+Klockan nekade utan att säga varför.
+Klockan nekade: {}.
+Det gick inte: klockan sa något oväntat. Försök igen.
+Lägger in BitChord på en Wear OS-klocka via Wi-Fi, utan dator. Klockan visar en kod för det.
 Installera på din klocka
-
+Installera på en annan klocka
 Parkopplingskod
-
+Leta igen
 Installera
 Klar
 Miljontals låtar, streama på BitChord
-
 Vad ska vi kalla dig?
 Ditt namn
-
-
+Vänner ser det när ni lyssnar tillsammans. Du kan ändra det senare.
 Nästa
 Anslut ditt YouTube-konto
-
-
-
-
-
-
-
-
-
-
-
-
+Ta med ditt bibliotek, dina spellistor och mixar. Allt annat funkar utan.
+Som skriven
+{} har ingen text för den här låten
+Inte tillfrågad
+Frågar…
+Visas nu
+Har ingen för den här låten
+En halv sekund senare
+En tiondel senare
+En tiondel tidigare
+En halv sekund tidigare
+Ingen
 Ingen klocka ansluten
-
-
-
-
-
-
-
-
+En fest spelas på telefonen
+En direktsändning spelas på telefonen
+Klockan svarar inte
+Klockan kan inte spela {}
+BitChord kan inte öppna det
+Klockan går inte att nå
+Kan inte spela där
 "#

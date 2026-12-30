@@ -2,153 +2,132 @@
 namespace bitchord.phrases
 
 const DE: str = r#"
-
-
+Gemochte Musik
 Playlists
 Alben
 Künstler
 Abos
-
-
-
-
-
-
-
-
-
-
-
+Podcasts
+Das ist nicht das Cookie eines angemeldeten YouTube Music
+YouTube Music hat diese Anmeldung nicht akzeptiert
+Angemeldet, bis die App geschlossen wird
+ein Add-on
+Kann nicht gespeichert werden und gilt nur, bis die App geschlossen wird
+{} hat diese Adresse schon
+Mehr können es nicht sein
+Adresse wird geprüft…
+{} ist weg. Heruntergeladenes bleibt
+Kein Manifest unter dieser URL
 {} hinzugefügt
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Addons
-
-
+Die Antwort des Add-ons ist nicht lesbar
+der Server sendet ihn nicht
+sein Add-on wurde entfernt
+{} ist ausgeschaltet
+das Add-on hat ihn nicht
+sein Link ist abgelaufen. Suche ihn erneut
+das Add-on sendet jedes Mal etwas anderes
+was das Add-on sendet, ist kein Song, den BitChord abspielen kann
+er ist zu lang
+das Add-on hat abgebrochen
+auf diesem Gerät ist kein Platz dafür
+Add-ons
+Sein Add-on wurde entfernt
+{} erlaubt keine Downloads
 Wird heruntergeladen
-
-
-
-
-
-
+{} kann nicht geladen werden: {}
+{} kann nicht geladen werden
+{} heruntergeladen
+Schreiben in {} nicht möglich
+Kein Download möglich
+{} erlaubt das nicht
 Herunterladen
-
-
-
-
-Playing from {}
-
-
-
-ADDONS
+Download stoppen, bei {} %
+Download entfernen
+Von {}
+YouTube Music spielt ihn nicht. Dies ist die Kopie von {}
+Wiedergabe von {}
+Kommt von {}
+Kommt von {}, {} %
+ADD-ONS
 Aus
 An
 Add-on hinzufügen
-
-
-
-
-
-
-
-
-
-
-
-
-
+Dolby Atmos-Mixe
+Verbinde BitChord mit einem Add-on-Server, den du betreibst oder dessen Link du bekommen hast. Er wird dann neben YouTube Music durchsucht, und seine Songs werden von dort gespielt und geladen.
+Deine Suche geht an jedes aktive Add-on, und deren Songs kommen von dort. Wenn YouTube Music einen Song nicht spielt, wird bei ihnen nach derselben Aufnahme gefragt, beim ersten zuerst. Ihre Adressen sind in keinem Backup. Ein Dolby Atmos-Mix wird auf Stereo heruntergemischt, ohne den Klang von oben.
+Auf {}
+Von deinen Add-ons
+Alle Treffer der Add-ons zeigen
+Alle {} zeigen
+Suche läuft…
+Nichts da
+Die Adresse eines Add-on-Servers, den du betreibst oder dessen Link du bekommen hast. Wer ihn betreibt, sieht, was du dort suchst und hörst. BitChord liefert keinen mit und empfiehlt keinen.
 Hinzufügen
-
-
+Add-on umbenennen
+Nur hier. Leer lassen für den eigenen Namen des Add-ons.
 Name
 Umbenennen
-Quality
-
-
+Qualität
+{} entfernen?
+Die Adresse wird vergessen. Geladene Songs bleiben.
 Einschalten
-
-
-
-
+Ausschalten
+Wird dann nicht mehr abgefragt
+Nach oben
+Nach unten
 Entfernen
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Behalten
+er kommt in Teilen, die BitChord nicht zusammensetzen kann
+Oben in der Bibliothek angeheftet
+Nicht mehr angeheftet
+Nach Künstler
+Wie geliefert
+Titel, A bis Z
+Titel, Z bis A
+Neueste zuerst
+Umgekehrt
+Ausgeblendet
+Wie bei YouTube Music
+Lädt, sobald es ein Netzwerk gibt
+Lädt, sobald WLAN da ist
+BitChord backup.json
+Gespeichert als {}
+Schreiben in den Musikordner nicht möglich
+Im Musikordner gibt es kein {}
+Dieses Backup ist nicht lesbar
+Wiederhergestellt
 Start
-
+Kürzlich
 Lieblingssongs
 Bibliothek
-
+Stimmungen & Genres
 Downloads
-
-
-
+Alle Songs
+1 Titel
 {} Titel
-
-
+Noch keine Playlists
 Zufallswiedergabe
-
-
-
-
-
-
-
-
-
-
-
-
-
+YouTube Music nicht erreichbar
+Noch nichts hier
+Dazu wurde nichts gefunden
+Intro
 Minuten
 Meistgehörte Künstler
 Meistgehörte Songs
 Meistgehörte Alben
-
-
-
-
+Genres
+Gewohnheiten
+Überblick
+Stärkster Tag
 Uhr
 Top-Künstler
 Top-Song
-
-
+Monate
+Entdeckungen
 Du hast
 mit Musik verbracht.
-
-zurück.
+lief immer wieder.
 Insgesamt füllten
-
 Diesmal hat
 deine Aufmerksamkeit gefesselt.
 Zusammen prägten
@@ -158,35 +137,42 @@ Deine Top-Künstler
 Deine weiteren Top-Songs
 Alben, in denen du gelebt hast
 Diese Woche
+Die ganze Woche,
+haben deine Woche gefüllt.
 Gesamt
-
+Die ganze Zeit hier,
+haben deine Zeit hier gefüllt.
+Das ganze Jahr,
+haben dein Jahr gefüllt.
+Den ganzen Monat,
+haben deinen Monat gefüllt.
 Dein
 Replay
 ist bereit.
-
-
-Du hast
+, meist gegen {}
+Das sind {}{}.
+Entdeckt hast du
 Verschiedene Alben
-
+Dein größter Tag, {}
 Wann du am meisten hörst
-
+mit Musik.
 Top-Album
 Top-Genre
-
+Dein {} in BitChord
 Schauen wir zurück auf das, was du gehört hast.
 Dieses Jahr hast du Musik gehört für
-
+{},{} Tage
 Das sind
 Musik.
 Dein größter Tag war
 {} Minuten Musik an einem Tag
-
+Song für {}: {}
 Am aktivsten warst du gegen
 Dein Sound in diesem Jahr
 Dein Top-Künstler in diesem Jahr war…
-
+{} Minuten zusammen  ·  {}
 Und dein Song des Jahres…
-
+{} gespielt
 Dein Jahr, Monat für Monat
 Dieses Jahr hast du entdeckt
 Dein {}
@@ -197,919 +183,835 @@ MEISTGEHÖRTE KÜNSTLER
 MEISTGEHÖRTE ALBEN
 MEISTGEHÖRTE GENRES
 AUF DIESEM GERÄT MIT BITCHORD GEZÄHLT
-
-
+Replay {}
+Replay · {}
 BitChord
-
-
-
-
-
-
+{} ist von hier nicht erreichbar
+Lautstärke
+hat sich nicht verbunden
+nimmt das nicht an
+hört nicht mehr zu
+hat den Ton nicht abgeholt
 Gesang
 Schlagzeug
 Bass
 Instrumente
-
-
-
-
-
+Das Modell kam nicht an. Versuch es später erneut
+Datei konnte nicht geschrieben werden
+Karaoke hat jetzt alle vier Spuren
+Der DAC bekommt Songs unverändert, Karaoke kann sie also nicht ändern
+Karaoke wirkt nicht auf der Uhr
 Karaoke konnte diesen Song nicht lesen
-
+Kein Modell kann das hören, daher wird stattdessen die Mitte des Mixes leiser
 Gesang wird vorbereitet
 Schließen
 Karaoke
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-No video version found for this song
-
-
-
-
-
-
+Gesang leiser stellen
+Modell-Download stoppen, bei {} %
+Dieses Gerät ist zu langsam, um Schlagzeug, Bass und Instrumente während eines Songs zu trennen.
+Modell für Schlagzeug, Bass und Instrumente löschen (27 MB)
+Auch Schlagzeug, Bass und Instrumente (27 MB)
+Zurück zum Player
+Video ganz zeigen
+MUSIKVIDEOS
+Musikvideos zeigen
+Auch bei mobilen Daten
+Fläche des Covers füllen
+Ist ein Song von YouTube Music ein Video, laufen dessen Bilder anstelle des Covers. Das Menü des laufenden Songs sucht nach seinem Video.
+Video wird gesucht
+Keine Videoversion zu diesem Song gefunden
 Mono
 Stereo
-
-
-
+{} Kanäle
+{} · {} Bit
+{} · {} kbps
 Equalizer
-
-
-
-
-
-
+Raumklang
+Gleiche Lautstärke für alle Songs
+Wiedergabetempo
+Die Lautstärke in der App
+Der Ausgang hat eine andere Rate
+Das System mischt andere Töne dazu
 Format
 Bitrate
-
-Sample Rate
-
-Channels
-
-
-
-
-Loudness
-
-
-
+{} kbps
+Abtastrate
+· {} Bit
+Kanäle
+Ausgabe
+In der App
+48 kHz · 32 Bit Float
+{} → 48 kHz · 32 Bit Float
+Lautheit
+Jedes Bit erreicht den DAC so, wie es in der Datei steht
+Warum nicht bitgenau
+Bitgenau
 Album
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Erschienen
+Aufrufe auf YouTube
+Suche auf YouTube Music…
+Die Discord-App ist nicht auf diesem Handy.
+Discord hat es nicht angenommen. Bald wird erneut angefragt.
+Discord hat es nicht angenommen. Öffne die Discord-App und prüfe, ob du angemeldet bist.
+Dein Discord-Konto ist nicht mehr verknüpft. Schalte dies ein, um es neu zu verknüpfen.
+Dein Discord-Konto wurde nicht verknüpft.
+Discord bittet dich, zuerst dein Konto zu verknüpfen.
+Dein Discord-Konto ist verknüpft. Ausschalten hebt die Verknüpfung auf.
+Farben
+Weichgezeichnetes Cover
+Schwebende Lichter
+Die Farben des Covers laufen darunter weiter
+Eine sanfte Unschärfe des Covers
+Vier Lichter in seinen Farben, die sich bei jedem neuen Song bewegen
 Standard
-
-
+Monochrom
 Flüssiges Glas
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Flüssiges Glas, dunkel
+Flüssiges Glas, klar
+Flüssiges Glas, klar und dunkel
+Neon-Silber
+Neon-Cyan
+Neon-Violett
+Samsung-Glas
+Samsung-Glas, dunkel
+Samsung-Glas, klar
+Samsung-Glas, klar und dunkel
+Samsung-Neon-Silber
+Samsung-Neon-Cyan
+Samsung-Neon-Violett
+Pixel-Glas
+Pixel-Glas, dunkel
+Pixel-Glas, klar
+Pixel-Glas, klar und dunkel
+Pixel-Neon-Silber
+Pixel-Neon-Cyan
+Pixel-Neon-Violett
+PLAYER
+Hintergrund
+Tonformat
+Länge statt Restzeit
+Songtextzeile ausblenden
+Lautstärke ausblenden
+Wiedergabequelle ausblenden
+Griff ausblenden
+Uhr und Akku ausblenden
+Bildschirm anlassen
+Behält die Farben des Covers, auch im hellen Design.
+1. Erstelle ein eigenes Projekt
+Beliebiger Typ. Die angezeigte ID ist nicht die gesuchte
+2. Google Drive API aktivieren
+In diesem Projekt
+3. Dort noch einen Client erstellen
+Typ: TVs and Limited Input devices
 Täglich
 Wöchentlich
 Monatlich
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Keine App hier kann das öffnen
+Ein Gerät
+Google Drive ist noch mit dem Letzten beschäftigt
+Hier getrennt, aber Google wurde nicht informiert
+Von Google Drive getrennt
+Google hat kein Ja erhalten
+Google gibt keinen Code. Versuch es später erneut
+Google gab keinen dauerhaften Schlüssel. Versuch es erneut
+Anmeldung kann nicht gespeichert werden
+Mit Google Drive verbunden
+Google antwortet nicht
+Google hat ein Nein erhalten
+Der Code ist zu alt. Versuch es erneut
+Google Drive verlangt eine neue Anmeldung
+Google Drive hat das Backup nicht gespeichert
+Ein anderes Gerät führt das Backup dieses Geräts weiter, daher hat dieses jetzt ein eigenes
+In Google Drive gesichert
+Das Backup kam nicht vollständig an. Versuch es erneut
+Gelöscht. Automatische Backups sind aus
+Gelöscht
+Das Backup ist über 5 MB, zu groß für Google Drive
+Kann nicht speichern, welches Backup zu diesem Gerät gehört
+Google wird gefragt
+Erneut anmelden
+In Arbeit
 Nie
-
-
-
-
+GOOGLE DRIVE
+Google Drive
+Nicht mehr auf Google warten
 Trennen
-
-
+Jetzt sichern
+Von selbst
 Wiederherstellen
 Wird wiederhergestellt…
-
-
-
-
-
-
-
-
-
-
-
-
+Deine Geräte
+Öffne {} in einem beliebigen Browser und gib dort {} ein.
+Ein Backup pro Gerät, in einem Drive-Ordner, den nur diese App sieht. Es sichert sich selbst, solange die App offen ist. Was jedes Gerät gespielt hat, liegt auch dort, für deine Hörstatistik über alle Geräte.
+Wie oben, in einem Drive-Ordner, den nur diese App sieht. Google verlangt dafür eine Client-ID, die du kostenlos erstellst. Das dauert einmalig ein paar Minuten.
+In einem Browser mit deinem Google-Konto
+Automatisch sichern
+Solange die App offen ist
+Backups in Google Drive
+Wähle eines zum Wiederherstellen oder Löschen
+{} wiederherstellen?
+Seine Einstellungen ersetzen deine, der Rest kommt dazu
 Google Drive trennen?
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Song will play next
+Die Backups dort bleiben unberührt
+4. Client-ID hier eingeben
+Und das Secret. Beides für andere Geräte aufheben
+Suche in Google Drive…
+{}, dieses Gerät
+Likes, Playlists und Verlauf kommen zu deinen dazu
+Aus Google Drive löschen
+Nichts tun
+Vergisst Client-ID und Secret hier
+Verbunden bleiben
+ID und Secret des Clients vom Typ „TVs and Limited Input devices“. Sie bleiben auf diesem Gerät, in einer eigenen Datei. Den Namen sehen deine anderen Geräte.
+Client-ID
+Client-Secret
+Name für dieses Gerät
+Weiter
+Bei Google eingeben
+Öffne {} hier oder auf einem anderen Gerät, gib den Code unten ein und bestätige. Dann geht es von selbst weiter.
+Code
+Seite öffnen
+Zu Gemochte Musik hinzugefügt
+Aus Gemochte Musik entfernt
+Zu Lieblingssongs hinzugefügt
+Aus Lieblingssongs entfernt
+Läuft gerade
+Song läuft als Nächstes
 Zur Warteschlange hinzugefügt
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Playlist kann nicht gespeichert werden
+Schon in {}
+Zu {} hinzugefügt
+{} ist auf YouTube Music
+{} erstellt
+{} gelöscht
+{} ist weg
+{} kHz
+{},{} kHz
+· bitgenau
+{} · {} · {} Bit{}
+Sendet Songs unverändert an einen USB-DAC, mit ihrer eigenen Rate und Tiefe. Schaltet Equalizer, Lautstärkeangleich, Raumklang, Karaoke, Tempo, Stille überspringen, Überblendungen, Automix und die BitChord-Lautstärke ab: Der DAC bekommt die Musik in voller Lautstärke.
+Kein USB-DAC angeschlossen, Songs laufen wie gewohnt.
+Nicht bitgenau: Dieser Song ist nicht verlustfrei, sein Klang wird einmal auf ganze Zahlen gerundet.
+Bitgenau: die {} Bit des Songs, danach Nullen.
+Bitgenau.
+{} · {} · {} Bit. {} Die übrigen Einstellungen bis hin zum Tempo haben darauf keinen Einfluss.
+Songs gehen unverändert an {}.
+Wartet, bis {} frei ist.
+{} wird anderweitig genutzt, daher läuft der Song wie gewohnt.
+mit {} Bit
+{} unterstützt {}{} nicht, daher läuft der Song wie gewohnt.
+Dieser Song ist live oder hat mehr als zwei Kanäle, daher läuft er wie gewohnt.
+Der Ton geht an einen Lautsprecher in deinem Netzwerk.
+Du hast einen anderen Ausgang gewählt. {} steht in der Liste des Players.
+Windows gibt {} keiner App exklusiv, daher läuft der Song wie gewohnt. Erlaube in den Windows-Soundeinstellungen bei den erweiterten Eigenschaften des DAC den exklusiven Modus.
+{} konnte nicht geöffnet werden oder blieb nicht offen, daher läuft der Song wie gewohnt.
 USB-DAC
-
-
-
-
-
-
-
-
-
-
+Bitgenaues USB
+Lautstärke am DAC einstellen
+Zu lang zum Abspielen
+es ist eine Live-Übertragung
+Kann nicht abgespielt werden
+YouTube hat dieses Netzwerk als Bot abgewiesen
+Die Datei ist nicht mehr im Musikordner
+COVER
 Animiertes Cover
 Animiertes Cover bei mobilen Daten abspielen
-
-
-
-
-
-
-
-
-
+Zeigt statt des Standbilds das Loop-Video, das wenige Songs haben, aus einer von Hand gepflegten Liste. Wer so ein Video hostet, sieht, wann es erstmals abgerufen wird.
+Auf diesem Computer stehen Cover still. Bewegte brauchen Linux oder einen Mac mit installiertem ffmpeg.
+ListenBrainz kennt dieses Token nicht
+Mit ListenBrainz verbunden als {}
+ListenBrainz akzeptiert das Token nicht mehr
+Meistgehört
+Deine Hörstatistik
+1 Wiedergabe
 {} Wiedergaben
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#ffffff
+{} von {} Songs sind da
+{} wird durchgesehen…
+Downloads von {} entfernt
+{} wird nicht mehr aktuell gehalten
+{} hat {} neue Songs. Über das Menü lädst du sie.
+{} ist komplett da
+1 Song von {} wird geladen
+{} Songs von {} werden geladen
+YouTube Music ist nicht erreichbar. Dies sind die Songs auf diesem Gerät.
+Songs von diesem Gerät entfernen
+Songs behalten, keine neuen mehr laden
+So lassen
+Fehlende laden
 Alle herunterladen
-
-
+Download entfernen
 Heruntergeladen
-
-
 DOWNLOADS
 Lieblingssongs herunterladen
-
-
-
-
-
-
-
-
+Playlists aktuell halten
+Jeder Song, den du ab jetzt magst, und alle früheren. Geladene Playlists bekommen neu hinzugefügte Songs, mehr als 50 auf einmal aber nur, wenn du es willst. Geprüft wird beim Öffnen der App und alle sechs Stunden während der Wiedergabe. Entfernt wird nie etwas.
+Song wird geöffnet…
+Du bist schon in einer Party
+BitChord kann diesen Dateityp nicht abspielen
+Die Datei ist nicht mehr da
+Verlasse die Party, um eine Datei abzuspielen
 Dieser Link konnte nicht geöffnet werden
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Teilen ist hier nicht möglich
+Einladung als QR-Code
+und {} weitere
+Nicht auf YouTube Music gefunden: {}{}
+Das ist kein Link zu einer Spotify-Playlist
+Playlist lässt sich nicht öffnen. Sie muss öffentlich sein, und du musst online sein.
+Playlist ist nicht lesbar. Sie muss öffentlich sein.
+Spotify hat nur die ersten {} Songs geliefert
+YouTube Music nicht erreichbar. Versuch es später erneut.
+{} von {} Songs in {}{} importiert
+Mehr zu {}
+Normal
+Aus, Songs folgen ohne Pause
+{} Sekunden
 Zur Playlist hinzufügen
-
-
-
+{} löschen?
+Ist nur auf diesem Gerät.
+Wird auch aus YouTube Music gelöscht, überall.
 Sleep-Timer
-
-
+Was du hörst
+Von der Datei bis zur Ausgabe
 Songtext-Quellen
-
-
-
-
-
-
+Von oben gefragt, bis eine den Song hat
+Songtext wählen
+Werden nach diesem Song gefragt
+Songtext-Timing
+Start anordnen
+Zum Ausblenden antippen
 Sortieren
-
-
-
+Gilt für alle Playlists und Alben
+Auf diesem Gerät
+Songs behalten ihre Tonhöhe
 Sprache
-
+Hintergrund des Players
 App-Symbol
-
+Der Startbildschirm braucht evtl. einen Moment
 Songtext übersetzen
-
-
-
-
-
-
+Angesehene Songtexte gehen dafür an Google Übersetzer
+Gehörtes vergessen?
+Google Drive vergisst es später, ListenBrainz nicht
+ListenBrainz behält, was es erfahren hat.
+Bitgenaues USB einschalten?
+Spielt in voller Lautstärke: erst den DAC leiser stellen
 Überblendung
-
-
-
-
+Solange Automix aus ist
+Schon auf dem Server
+Welche ist deine?
+Die Adresse steht unter dem Code auf der Uhr
 System
-
-
-
-
-
-
+Einschalten
+Aus lassen
+Alles vergessen
+{} Minuten mehr
+{} Minuten
+Ende dieses Songs
 Löschen
-
-
+Loslösen
+In Bibliothek anheften
 Neue Playlist
-
-
-
+Auf diesem Gerät
+YouTube Music
+Aus Lieblingssongs entfernen
 Gefällt mir
 Als Nächstes wiedergeben
 Zur Warteschlange hinzufügen
 Aus der Warteschlange entfernen
 Aus dieser Playlist entfernen
 Radio starten
-
+Musikvideo abspielen
 Teilen
-
-
-
-
+Link kopieren
+Songdetails
+{} nach oben
+{} früher fragen
 Playlist umbenennen
 Abbrechen
-
-
-
-
-
-
-
-
-
+Auf diesem Gerät behalten
+Erstellen
+Auf YouTube Music erstellen
+ListenBrainz
+Kopiere dein User-Token von listenbrainz.org/settings. Ab dann landen gespielte Songs, auch deine eigenen Dateien, dort in deiner öffentlichen Liste.
+User-Token
+Verbinden
+Last.fm
+Last.fm verlangt für jede App einen Schlüssel. Erstelle kostenlos einen unter last.fm/api/account/create und bestätige dann im Browser. Gespielte Songs landen dort in deiner öffentlichen Liste.
 API-Schlüssel
-
+Shared Secret
 Proxy
-
-
-
-
+Adresse
+Verwenden
+Musik auf einem Server
+Ein Ordner auf einem WebDAV-Server, wie bei Nextcloud und den meisten Netzlaufwerken. Seine Songs kommen in deine Bibliothek, jeder wird vor dem Abspielen geladen. Ohne https nur für einen Server zu Hause.
 Passwort
 Musik auf einer Dateifreigabe
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Spielt
+Ein freigegebener Ordner eines Windows-PCs oder ein Netzlaufwerk zu Hause. Seine Songs kommen in deine Bibliothek, jeder wird vor dem Abspielen geladen. Für Gastzugang den Namen leer lassen.
+ein DAC bekommt Songs unverändert
+in einer Party wechseln alle gleichzeitig den Song
+Überblenden ist aus
+Vergessen
+Von ListenBrainz getrennt
+Von {} getrennt
+Die Songs des Servers sind aus der Bibliothek
+Die Songs der Freigabe sind aus der Bibliothek
+Musik stoppt nach diesem Song
+Sleep-Timer ist aus
+{} kann nicht abgespielt werden
+Sleep-Timer: gute Nacht
+Das ist keine Serveradresse
+Ein Code hat {} Buchstaben und Ziffern
+Beschäftigt. Versuch es erneut.
+Der Host hat dich aus der Party entfernt
+Die Party ist vorbei
+Der Party-Server ist nicht erreichbar
+Der Party-Server ist nicht erreichbar. Vielleicht schläft er: versuch es in einer Minute erneut.
+In einer Party gilt ein Tempo für alle
+In einer Party gibt es keine Wiederholung
+Nur der Host steuert die Musik
+Der Computer
+Läuft
 Nicht in diesem Netzwerk
-Spielt {}
+Läuft: {}
 Verbunden
-
-
-
+BitChord auf einem Fernseher
+BitChord auf einem Handy
+ist nicht erreichbar
 Verbunden mit {}
-
-
+Dieser Song läuft auf {} nicht
 Wiedergabe hier, von {}
-
-
-
-
-
-
-
-
+{} ist nicht in diesem Netzwerk
+Spiele zuerst etwas ab
+Eine Party läuft auf diesem Gerät
+Eine Live-Übertragung läuft auf diesem Gerät
+{} läuft nicht auf {}
+antwortet nicht
+Mit Computer koppeln?
+Prüfe, ob {} denselben Code zeigt. Gekoppelte Computer in deinem Netzwerk können steuern, was hier läuft, und deine Add-ons kopieren.
 Koppeln
 Nicht jetzt
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Connecting…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Name für dieses Gerät
+So heißt es auf deinem Computer.
+Wieder hier abspielen
+Dort abspielen
+Add-on {} hinzufügen
+Computer vergessen
+BITCHORD AUF DEINEM COMPUTER
+Für deinen Computer sichtbar
+Auf BitChord für Desktop abspielen oder eines als Fernbedienung des anderen nutzen. Nur gekoppelte Computer können dieses Gerät steuern.
+Öffne am Computer BitChord, Geräte, Handy koppeln und bestätige den Code hier. Beide müssen im selben Netzwerk sein.
+Verbindet sich von selbst neu, solange BitChord hier offen ist. Dorthin wechselt die Musik über die Ausgabeauswahl.
+Chromecast
+In deinem Netzwerk
+Verbinden…
+Läuft, einige Sekunden versetzt
+Im Browser bestätigen
+Ein Schlüssel hat 32 Buchstaben und Ziffern, ein Secret ebenso
+{} hat kein Ja erhalten
+{} antwortet nicht
+{} akzeptiert den Schlüssel nicht
+Mit {} verbunden als {}
+{} hat abgelehnt
+{} lässt die App nicht mehr rein
+BitChord {} ist da: siehe Einstellungen
+GitHub antwortet nicht
+Das ist die neueste Version
+Kein Proxy
+Alles läuft über den Proxy
+Bisher {} Songs
+Schreibweise: smb://server/share/folder
+Der Server antwortet nicht oder lässt dich nicht rein
+{} auf dem Server gefunden
 Nach diesem Song
-
-
-
+In 1 Minute
+In {} Minuten
+Die Musik stoppt in 1 Minute
+Die Musik stoppt in {} Minuten
+Zurück zur Bibliothek
 Einstellungen
-
-
-
-
-
-
+KLANG
+Die Lautheit stammt aus der Messung von YouTube oder dem ReplayGain-Tag einer Datei. Raumklang ist für Kopfhörer. Karaoke dämpft den Gesang, bis die App geschlossen wird: mehr dazu beim Mikrofon neben dem Songtext.
+ZWISCHEN DEN SONGS
 Automix
-
-
+Macht Automix
 WIEDERGABE
-
+Tempo
 Stille überspringen
-
-
-
-
+In einer Party gilt ein Tempo, mit allen Pausen.
+DATEN SPAREN
 Bei WLAN
-
+Kleinere Songs streamen
 Bei mobilen Daten
 Nur über WLAN herunterladen
-
-
-
-
-
-
-
-
+Braucht etwa ein Drittel der Daten und klingt etwas dumpfer. Gilt für ab jetzt gestartete Songs und für Downloads.
+AUSSEHEN
+Helles Design
+Kräftigere Schrift
+Vibration bei Berührung
 START
-
-LYRICS
-
-
-
-
-
-
-
-
-
-Connecting…
-
-
-
-
-
-
-
-
+SONGTEXT
+Weitersuchen für Wort für Wort
+Timing
+Übersetzen in
+Die erste Quelle mit dem Song gewinnt. Jede gefragte erfährt Titel, Künstler und Länge. Weitersuchen findet mehr Songs, die Wort für Wort aufleuchten, und fragt mehr Quellen.
+WAS DU HÖRST
+Merken, was ich höre
+Auch YouTube Music informieren
+Verbinden…
+Libre.fm
+YouTube Music erfährt von seinen eigenen Songs, unter deinem Konto.
+Verbundenen erneut wählen, um zu trennen.
+Der Rest bleibt auf diesem Gerät.
+Bleibt auf diesem Gerät.
+MUSIK AUF EINEM SERVER
 WebDAV
 SMB
-
-
-
-
+Dort nach neuen Songs suchen
+Seine Songs kommen in deine Bibliothek. Das letzte Gigabyte davon bleibt auf diesem Gerät. Über SMB geben Windows und Netzlaufwerke Ordner frei.
 BITCHORD FÜR WEAR OS
 Aktualisieren
-
-
-
-
-
-
-
-
-
-
-
-
-
+BACKUP
+In den Musikordner sichern
+Von dort wiederherstellen
+Likes, Playlists, Verlauf und Einstellungen in einer Datei. Keine Songs und nichts, womit man sich anmeldet.
+NETZWERK UND APP
+Täglich nach Updates suchen
+Nach Update suchen
+BitChord {} holen
+Dies ist {}
 Woche
-
-
-
+Monat
+Jahr
 Single
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Eine Client-ID hat 32 Buchstaben und Ziffern
+Ein Import läuft bereits
+Auf Spotify geliked
+Von Spotify getrennt
+Ein anderes Programm belegt die Adresse, zu der Spotify zurückkehren würde
+Spotifys Seite wurde nicht beantwortet
+Zuerst bei Spotify anmelden
+Spotify gab keinen dauerhaften Schlüssel. Versuch es erneut
+Mit Spotify verbunden
+Spotify verlangt eine neue Anmeldung
+Spotify kennt diese Client-ID nicht, oder ihr fehlt die Redirect URI
+Spotify-Playlist
+Sie enthält keine Songs.
+Deine eigenen Spotify-Playlists
+Warten auf Spotifys Seite im Browser
+Auch private und Lieblingssongs. Erfordert Spotify Premium
+Wähle eine zum Übernehmen
+Spotify trennen?
+Übernommene Playlists bleiben
 Spotify
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Spotify-Seite erneut öffnen
+Nicht mehr auf Spotify warten
+Bei Spotify anmelden
+Im Browser
+1. App bei Spotify erstellen
+Kostenlos, einmalig. Dort „Web API“ wählen
+2. Adresse eintragen und ID kopieren
+Beides auf der nächsten Seite
+{}{} Songs
+Spotify wird durchsucht…
+Vergisst Client-ID und Anmeldung hier
+Übernommen. Erneut ersetzt es
+Öffne unter developer.spotify.com/dashboard die Einstellungen deiner App und füge die untere Zeile von hier bei Redirect URIs ein, Zeichen für Zeichen. Kopiere dann ihre Client ID in die obere. Ein Secret ist nicht nötig.
+Redirect URI
 Anmelden
-
 Equalizer
 Einstellungen
-
 Mitglied seit {}
-
-
-
-
-
+In deinen Fotos gespeichert
+In Bilder unter BitChord gespeichert
+Das Bild konnte nicht gespeichert werden
+Das Bild konnte nicht geteilt werden
+Die Songs, Künstler und Tage dahinter
+Hier beginnt dein Replay
 Höre etwas mehr, und BitChord verwandelt deinen Verlauf in ein Replay.
-
-
-
+Aktiviere „Merken, was ich höre“ in den Einstellungen, und BitChord macht daraus ein Replay.
+Story abspielen
+Songs abspielen
 Meistgehörte Genres
-
-
+Genres deiner Künstler werden gesucht…
+Hörprofil
 Du hörst am meisten gegen {}
-
+Dein größter Tag war {}, mit {}
 Mein Replay teilen
-
-
-
-
-
-
-
-
+Genres suchen
+Auf diesem Gerät gezählt. Genres kommen von MusicBrainz, das nur den Künstlernamen erfährt.
+{} Minuten gehört. Spielt die Story ab
+SEIT {}
+Minuten gehört · {}
+Teilen
+Karte teilen
+Wird erstellt…
 Speichern
-
 SPERRBILDSCHIRM
-
-
-
-
+Player über dem Sperrbildschirm
+Im System erlauben
+Auch bei Pause
+Große Uhr
 Taschenlampen- und BitChord-Tasten
-
-
-
+Der Player liegt über dem Sperrbildschirm des Handys, PIN und Fingerabdruck bleiben unverändert. Nach oben wischen oder Zurück, um dorthin zu kommen. Android bittet dich, BitChord das Einblenden über anderen Apps zu erlauben.
 LISTE
-
-
-Dynamic
-Manual
-
-TONE
-Tilt
-Contour
-
-
-Broad
-Focused
-
-
-
+Dynamisch
+Manuell
+KLANG
+Neigung
+Kontur
+Neigung {}
+Kontur {}
+Breit
+Gezielt
+Klang: Neigung {}, Kontur {}
 BALANCE
-
-
-
+Links
+Mitte
+Rechts
 Balance
-
-Shifts the sound towards one ear by quietening the other.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Verlagert den Klang zu einem Ohr, indem das andere leiser wird.
+Schreiben in den Einstellungsordner nicht möglich
+Das Gerät ist nicht mehr in Google Drive
+Die Statistik des Geräts ist nicht vollständig lesbar
+In Google Drive sind zu viele Dateien
+Ein anderes Gerät hat dessen Platz übernommen
+Ein anderes Gerät hat diesen Platz übernommen. Dieses ist jetzt {}
+Dieses Gerät macht als {} weiter
+Dieses Gerät wird nicht mehr gezählt
+Entfernt
+Zusammengezählt
+Dein Google Drive erhält es monatsweise.
+Kürzlich auf diesem Gerät
+Dieses Gerät
+Alle Geräte
+Wird entfernt
+Nicht aktuell
+1 Monat
+{} Monate
+Ihre Wiedergaben zählen in deiner Hörstatistik mit
+Als {} weitermachen?
+Wenn dieses Gerät an seine Stelle tritt
+Seine Monate werden aus Google Drive entfernt
+Seine Wiedergaben gehen unwiederbringlich verloren
+Nicht gezählt
+Noch nicht in Google Drive
+Noch nichts gesendet
+Jetzt zusammenzählen
+Zuletzt: {}
+Gerät wieder mitzählen
+Als dieses Gerät weitermachen
+Wenn es zurückgesetzt wurde oder dieses es ersetzt
+Aus Google Drive und aus der Summe
+So weitermachen
+Wird es noch genutzt, bekommt es einen neuen Namen
+Entfernen
+Deine Statistik bleibt auf diesem Gerät
+Wird es noch genutzt, kommt es zurück
+Upload gestoppt
+Upload auf deinen Server
+{} Songs werden auf deinen Server geladen
+Ist auf deinem Server
+{} hochgeladen, {} übersprungen, {} fehlgeschlagen
 Beide behalten
 Überschreiben
 Überspringen
-
-
-
-
-
-
-
-
-Lyrics
-
-
-
-
-
+Für die anderen ebenso
+Upload stoppen
+Auf deinen Server laden
+Mehr Text passt nicht auf eine Karte
+Karte konnte nicht erstellt werden
+Film konnte nicht erstellt werden
+BitChord {}.{}
+Bild konnte nicht erstellt werden
+Songtext
+Das Video konnte nicht gespeichert werden
+Das Video konnte nicht geteilt werden
+Wird erstellt… {} %
+1 Zeile teilen
+{} Zeilen teilen
+Zeilen auswählen
 Songtext teilen
 Video
 Bild
-
-
-
+Story
+Karte
+Mit BitChord-Logo
 Entdecken
 Radio
-
-
-
-
-
-
+Erneut nach Songs suchen
+Alles zufällig
+Alles abspielen
+Import läuft{}
+Aus Spotify importieren
 Gemeinsam hören
-
 Discord
-
-
-
-
-
+Zeigen, was ich höre
+Noch keine Songs
+Lade welche herunter oder lege MP3-, FLAC- oder WAV-Dateien in
 Wird angemeldet…
 Anmelden
 Abmelden
 Bei YouTube Music anmelden
-
-
-
-
-
-
-
-
-
-
-
-
+Cookie-Header hier einfügen
+Er meldet in deinem Google-Konto an, gib ihn also niemandem. BitChord behält ihn auf diesem Computer und sendet ihn nur an YouTube.
+Melde dich im Browser bei music.youtube.com an.
+Drücke F12, wähle Netzwerk und lade die Seite neu.
+Wähle die erste Anfrage und kopiere den Wert ihres Cookie-Headers.
+Ausblenden
+Playlist wird gelesen
+Suche {} von {} Songs auf YouTube Music
+Songs werden gelesen
+Stopp
+Playlist-Link hier einfügen
+Die Playlist muss öffentlich sein. Ihre Songs werden auf YouTube Music gesucht, und die Playlist bleibt auf diesem Gerät.
 Importieren
 Wird beigetreten…
-
-
-
-
-
-
+Party starten oder beitreten
+Party {}, {} hören zu
+Party {}, verbinden…
+Andere treten mit diesem Code bei
+Einladung teilen
+Einladung kopieren
 Du
-
+Abwesend
 Host
-
-
-
-
-
-
+Nur der Host steuert
+Der Host steuert die Musik. Pausieren wirkt hier nur auf diesem Gerät.
+Was jemand abspielt, pausiert oder überspringt, passiert bei allen. Dateien auf diesem Gerät bleiben darauf.
+Verlassen
+Dein Name, wie andere ihn sehen
+Einen Moment…
 Party starten
-
-
+Oder beitreten
+Code oder Einladung
 Beitreten
 Server
-
+Der Server sieht den Namen, die Songs und die Adresse dieses Geräts. Alle in einer Party brauchen denselben.
 Suchen
-
-
-
-
-
-
+Songs und Künstler
+In deiner Bibliothek
+Alle Treffer in deiner Bibliothek zeigen
+Auf YouTube Music
+Melde dich an für Mixe aus deinen Wiedergaben
+Noch keine Mixe. Hör weiter, dann kommen sie.
 Zurück
-
+Playlist ändern
 Mehr
 Erneut versuchen
-
-
-
+Zuvor in {}
+Mehr von {}
+Lädt
 Unbekannter Künstler
-
+Player öffnen
 Pause
 Wiedergabe
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Audio output
+Nächster Song
+Kommt von deinem Server, {} %
+Live auf YouTube Music
+Wiedergabe von YouTube Music
+Wiedergabe aus Bibliothek
+Player schließen
+Zurück zum Cover
+Aus Lieblingssongs entfernen
+Song liken
+Mehr zum Song
+{}. In YouTube Music öffnen
+Songtext zeigen
+Position
+Live
+Vorheriger Song
+Tonausgabe
 Warteschlange
-
-This phone
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-BANDS
-
-
-
-
-PRESET
-
-
-
-
-
+Dieser Fernseher
+Dieses Handy
+Keine Tonausgabe
+Keine Tonausgabe gefunden
+Songs unverändert
+Über Uhrlautsprecher oder Kopfhörer abspielen
+Suche Lautsprecher in deinem Netzwerk
+Für den DAC aus
+Wiedergabeeinstellungen
+Wiederholen
+Warteschlange wird wiederholt
+Song wird wiederholt
+Automix zwischen Songs
+Ähnliche Songs am Ende
+Weiterspielen
+Automix: {}
+Nach diesem Song kommt nichts
+{} abspielen
+Kein Songtext für diesen Song
+Zurück zu den Einstellungen
+BÄNDER
+Drücke OK auf einem Band und bewege es hoch oder runter. Erneut OK lässt los.
+Band nach oben ziehen zum Anheben, nach unten zum Absenken.
+VORGABE
+{} Hertz
+Noch zeigt keine Uhr einen Code
+Gib die sechs Ziffern von der Uhr ein
+BitChord kam nicht auf die Uhr
+BitChord ist auf deiner Uhr
 Kopplung läuft…
-
+Installiert
 Kopplung läuft…
-
-
+BitChord wird auf deiner Uhr installiert… {} %
+Deine Uhr entpackt es…
 Installiert. Du kannst das Debugging über WLAN wieder ausschalten.
 Suche nach deiner Uhr im WLAN…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Uhr unter {} gefunden. Zeigt deine diese Adresse, gib den sechsstelligen Code darüber ein.
+{} Uhren gefunden. Wähle gleich deine.
+Noch keine Uhr gefunden. Ist sie im selben WLAN wie dieses Handy und zeigt ihren Code?
+Dieses Handy ist nicht im WLAN. Es muss im selben sein wie die Uhr.
+Keine Uhr gefunden. Sie muss im selben WLAN sein und ihren Code zeigen. Gastnetze trennen Geräte oft.
+Der Code war falsch. Gib den ein, den die Uhr jetzt zeigt.
+Die Uhr antwortet nicht mehr, die Kopplung ist abgelaufen. Lass den Bildschirm an und versuch es mit dem jetzigen Code erneut.
+Die Uhr zeigt den Code nicht mehr. Tippe dort erneut auf „Neues Gerät koppeln“.
+Die Uhr wurde gefunden, ist aber nicht erreichbar. Ist sie noch im selben WLAN? Manche Netze trennen Geräte.
+Die Uhr nahm den Code an, war dann aber nicht im WLAN zu finden. Schalte dort das Debugging über WLAN aus und ein und kopple erneut.
+Die Uhr nahm den Code an, ließ dieses Handy dann aber nicht rein. Schalte dort das Debugging über WLAN aus und ein und kopple erneut.
+Die Verbindung zur Uhr brach ab, nichts wurde installiert. Halte sie nah und wach und versuch es erneut.
+Auf der Uhr ist ein BitChord mit fremder Signatur. Deinstalliere es zuerst auf der Uhr.
+Zu wenig Platz auf der Uhr. Entferne dort etwas und versuch es erneut.
+Die Uhr hat ein neueres BitChord als das hier enthaltene.
+BitChord läuft nicht auf dieser Uhr: Ihr Wear OS ist zu alt oder sie hat einen anderen Prozessortyp.
+Die Uhr erlaubt es nicht. Sieh auf ihrem Bildschirm nach einer Abfrage und versuch es erneut.
+Das ist keine Wear OS-Uhr, daher wurde nichts installiert.
+Die Uhr-App in diesem BitChord ist beschädigt. Installiere BitChord auf dem Handy neu.
+Gestoppt. Es geht nichts mehr an die Uhr.
+Die Uhr hat ohne Begründung abgelehnt.
+Die Uhr hat abgelehnt: {}.
+Das hat nicht geklappt: Die Uhr sagte etwas Unerwartetes. Versuch es erneut.
+Bringt BitChord per WLAN ohne Computer auf eine Wear OS-Uhr. Die Uhr zeigt dafür einen Code.
 Auf deiner Uhr installieren
-
+Auf weiterer Uhr installieren
 Kopplungscode
-
+Erneut suchen
 Installieren
 Fertig
 Millionen Songs, gestreamt auf BitChord
-
 Wie sollen wir dich nennen?
 Dein Name
-
-
+Freunde sehen ihn beim gemeinsamen Hören. Du kannst ihn später ändern.
 Weiter
 Verbinde dein YouTube-Konto
-
-
-
-
-
-
-
-
-
-
-
-
+Nimm Bibliothek, Playlists und Mixe mit. Alles andere geht auch ohne.
+Wie geschrieben
+{} hat keinen Text für diesen Song
+Nicht gefragt
+Wird gefragt…
+Wird angezeigt
+Hat keinen für diesen Song
+Halbe Sekunde später
+Zehntel später
+Zehntel früher
+Halbe Sekunde früher
+Keiner
 Keine Uhr verbunden
-
-
-
-
-
-
-
-
+Eine Party läuft auf dem Handy
+Eine Live-Übertragung läuft auf dem Handy
+Die Uhr antwortet nicht
+Die Uhr kann {} nicht abspielen
+BitChord kann das nicht öffnen
+Die Uhr ist nicht erreichbar
+Dort nicht abspielbar
 "#

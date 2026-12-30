@@ -2,153 +2,132 @@
 namespace bitchord.phrases
 
 const TR: str = r#"
-
-
+Beğenilen Müzikler
 Çalma listeleri
 Albümler
 Sanatçılar
 Abonelikler
-
-
-
-
-
-
-
-
-
-
-
+Podcast'ler
+Bu, oturum açılmış bir YouTube Music çerezi değil
+YouTube Music bu girişi kabul etmedi
+Uygulama kapanana kadar giriş açık
+bir eklenti
+Bu kaydedilemiyor, bu yüzden uygulama kapanana kadar sürer
+Bu adres zaten şunda kayıtlı: {}
+Daha fazlası eklenemez
+Adrese bakılıyor…
+{} kaldırıldı. İndirilenler kalır
+O URL'de manifest yok
 {} eklendi
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Eklentinin yanıtı okunamıyor
+sunucu onu göndermiyor
+eklentisi kaldırıldı
+{} kapalı
+eklentide yok
+bağlantısının süresi doldu. Yeniden arayın
+eklenti her seferinde farklı bir şey gönderiyor
+eklentinin gönderdiği, BitChord'un çalabildiği bir şarkı değil
+çok uzun
+eklentinin bağlantısı koptu
+bu cihazda ona yer yok
 Eklentiler
-
-
+Eklentisi kaldırıldı
+{} indirmeye izin vermiyor
 İndiriliyor
-
-
-
-
-
-
+İndirilemedi: {}: {}
+İndirilemedi: {}
+İndirildi: {}
+Yazılamıyor: {}
+İndirilemez
+{} buna izin vermiyor
 İndir
-
-
-
-
-Playing from {}
-
-
-
-EKLENTILER
+İndirmeyi durdur, %{}
+İndirmeyi kaldır
+Kaynak: {}
+YouTube Music bunu çalmıyor. Bu kopyanın kaynağı: {}
+Şuradan çalıyor: {}
+Geldiği yer: {}
+Geldiği yer: {}, %{}
+EKLENTİLER
 Kapalı
 Açık
 Eklenti ekle
-
-
-
-
-
-
-
-
-
-
-
-
-
+Dolby Atmos miksleri
+BitChord'a kendi barındırdığınız ya da bağlantısı size verilmiş bir eklenti sunucusu gösterin. Artık YouTube Music'in yanında orada da arama yapılır, şarkıları oradan çalınır ve indirilir.
+Aradıklarınız açık olan her birine gider ve şarkıları oradan gelir. YouTube Music bir şarkıyı çalmazsa aynı kayıt onlardan istenir, önce ilkinden. Adresleri hiçbir yedeğe girmez. Dolby Atmos miksi, tepeden gelen sesler olmadan stereoya indirgenerek çalınır.
+Kaynak: {}
+Eklentilerinizde
+Eklentilerin bulduğu her şeyi göster
+Tümünü göster ({})
+Aranıyor…
+Burada bir şey yok
+Kendi barındırdığınız ya da bağlantısı size verilmiş bir eklenti sunucusunun adresi. Onu işleten, orada ne arayıp çaldığınızı görür. BitChord hiçbiriyle gelmez ve hiçbirini önermez.
 Ekle
-
-
+Eklentiyi adlandır
+Yalnızca burada. Eklentinin kendi adı için boş bırakın.
 Ad
 Yeniden adlandır
 Kalite
-
-
+{} kaldırılsın mı?
+Adresi unutulur. İndirilen şarkılar kalır.
 Aç
-
-
-
-
+Kapat
+Ondan hiçbir şey istenmez
+Yukarı taşı
+Aşağı taşı
 Kaldır
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Kalsın
+BitChord'un birleştiremediği parçalar halinde geliyor
+Kitaplığın en üstüne sabitlendi
+Artık sabitli değil
+Sanatçıya göre
+Geldiği gibi
+Başlık, A'dan Z'ye
+Başlık, Z'den A'ya
+Önce en yeniler
+Ters sırada
+Gizli
+YouTube Music'teki gibi
+Ağ olunca indirilir
+Wi-Fi olunca indirilir
+BitChord backup.json
+Kaydedildi: {}
+Müzik klasörüne yazılamıyor
+Müzik klasöründe {} yok
+Bu yedek okunamıyor
+Geri yüklendi
 Ana sayfa
-
+Son zamanlarda
 Beğenilen şarkılar
 Kitaplık
-
+Ruh halleri ve türler
 İndirmeler
-
-
-
+Tüm şarkılar
+1 şarkı
 {} şarkı
-
-
+Henüz çalma listesi yok
 Karışık
-
-
-
-
-
-
-
-
-
-
-
-
-
+YouTube Music'e ulaşılamıyor
+Henüz bir şey yok
+Bunun için bir şey bulunamadı
+Giriş
 Dakika
 En çok dinlenen sanatçılar
 En çok dinlenen şarkılar
 En çok dinlenen albümler
-
-
-
-
+Türler
+Alışkanlıklar
+Özet
+En yoğun gün
 Saat
 En çok dinlenen sanatçı
 En çok dinlenen şarkı
-
-
+Aylar
+Keşifler
 Müzikle
 geçirdin.
-
 tekrar tekrar dinlendi.
 Toplamda,
-
 Bu sefer,
 ilgini çekti.
 Birlikte,
@@ -156,960 +135,883 @@ Türlerin
 tarzını şekillendirdi.
 En çok dinlediğin sanatçılar
 Diğer en çok dinlediğin şarkılar
-İçinde yaşadığın albümler
+Elinden düşmeyen albümler
 Bu hafta
+Bütün hafta
+haftanı doldurdu.
 Tüm zamanlar
-
-Senin
+Bunca zamandır
+buradaki zamanını doldurdu.
+Bütün yıl
+yılını doldurdu.
+Bütün ay
+ayını doldurdu.
+İşte
 Replay
 hazır.
-
-
+, çoğunlukla {} civarında
+Bu {}{}.
 Keşfettin:
-Farklı albümler
-
+farklı albüm
+En yoğun günün, {}
 En çok ne zaman dinlediğin
-
+müzikle.
 En çok dinlenen albüm
 En çok dinlenen tür
-
+BitChord'da {} özetin
 Neler dinlediğine bir bakalım.
 Bu yıl şu kadar müzik dinledin:
-
+{},{} gün
 Bu
 müzik demek.
 En yoğun günün
 Bir günde {} dakika müzik
-
+{} için şarkı: {}
 En canlı olduğun saat
-Bu yılki sound'un
+Bu yılki tarzın
 Bu yılki en çok dinlediğin sanatçı…
-
+birlikte {} dakika  ·  {}
 Ve yılın şarkın…
-
+Çalınma: {}
 Ay ay yılın
 Bu yıl keşfettiğin
-{} yılın
+{} özetin
 Dinlenen dakika
-DINLENEN DAKIKA
-EN ÇOK DINLENEN ŞARKILAR
-EN ÇOK DINLENEN SANATÇILAR
-EN ÇOK DINLENEN ALBÜMLER
-EN ÇOK DINLENEN TÜRLER
-BU CIHAZDA BITCHORD ILE SAYILDI
-
-
+DİNLENEN DAKİKA
+EN ÇOK DİNLENEN ŞARKILAR
+EN ÇOK DİNLENEN SANATÇILAR
+EN ÇOK DİNLENEN ALBÜMLER
+EN ÇOK DİNLENEN TÜRLER
+BU CİHAZDA BITCHORD İLE SAYILDI
+Replay {}
+Replay · {}
 BitChord
-
-
-
-
-
-
+Buradan ulaşılamıyor: {}
+Ses düzeyi
+bağlanmadı
+bunu kabul etmiyor
+dinlemeyi bıraktı
+sesi almaya gelmedi
 Vokal
 Davul
 Bas
 Enstrümanlar
-
-
-
-
-
+Model gelmedi. Daha sonra tekrar deneyin
+Bu dosya yazılamadı
+Karaoke artık dört parçaya da sahip
+DAC şarkıları olduğu gibi alır, bu yüzden karaoke onları değiştiremez
+Karaoke saate ulaşmaz
 Karaoke bu şarkıyı okuyamadı
-
+Bunu duyabilen model yok, bu yüzden miksin ortasındaki sesler kısılıyor
 Vokal hazırlanıyor
 Kapat
 Karaoke
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-No video version found for this song
-
-
-
-
-
-
+Vokali kıs
+Model indirmeyi durdur, %{}
+Bu cihaz, şarkı çalarken davulu, bası ve enstrümanları ayıramayacak kadar yavaş.
+Davul, bas ve enstrüman modelini sil (27 MB)
+Davul, bas ve enstrümanlar da (27 MB)
+Oynatıcıya dön
+Videonun tamamını göster
+MÜZİK VİDEOLARI
+Müzik videolarını göster
+Mobil veride de
+Kapağın yerini doldur
+YouTube Music'ten bir şarkı video ise kapağın yerinde görüntüsü oynar. Çalan şarkının menüsü videosunu arar.
+Video aranıyor
+Bu şarkının video sürümü bulunamadı
 Mono
 Stereo
-
-
-
+{} kanal
+{} · {}-bit
+{} · {} kbps
 Ekolayzır
-
-
-
-
-
-
+Uzamsal ses
+Tüm şarkılarda aynı ses yüksekliği
+Oynatma hızı
+Uygulamadaki ses düzeyi
+Çıkışın hızı farklı
+Sistem başka seslerle karıştırıyor
 Biçim
 Bit Hızı
-
+{} kbps
 Örnekleme Oranı
-
+· {}-bit
 Kanallar
-
-
-
-
-Loudness
-
-
-
+Çıkış
+Uygulama içinde
+48 kHz · 32-bit float
+{} → 48 kHz · 32-bit float
+Ses yüksekliği
+Her bit DAC'a dosyadaki haliyle ulaşır
+Neden bit-perfect değil
+Bit-perfect
 Albüm
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Yayınlanma
+YouTube'da oynatma
+YouTube Music'te aranıyor…
+Discord uygulaması bu telefonda yok.
+Discord kabul etmedi. Birazdan yeniden denenecek.
+Discord kabul etmedi. Discord uygulamasını açıp giriş yaptığınızı kontrol edin.
+Discord hesabınız artık bağlı değil. Yeniden bağlamak için bunu açın.
+Discord hesabınız bağlanmadı.
+Discord önce hesabınızı bağlamanızı istiyor.
+Discord hesabınız bağlı. Bunu kapatmak bağlantıyı kaldırır.
+Renkler
+Bulanık kapak
+Süzülen ışıklar
+Kapağın kendi renkleri altında devam eder
+Kapağın yumuşak bulanık hali
+Kapak renklerinde, şarkı başlayınca hareket eden dört ışık
 Varsayılan
-
-
+Tek renk
 Liquid Glass
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Liquid Glass, koyu
+Liquid Glass, şeffaf
+Liquid Glass, şeffaf ve koyu
+Neon gümüş
+Neon camgöbeği
+Neon mor
+Samsung cam
+Samsung cam, koyu
+Samsung cam, şeffaf
+Samsung cam, şeffaf ve koyu
+Samsung neon gümüş
+Samsung neon camgöbeği
+Samsung neon mor
+Pixel cam
+Pixel cam, koyu
+Pixel cam, şeffaf
+Pixel cam, şeffaf ve koyu
+Pixel neon gümüş
+Pixel neon camgöbeği
+Pixel neon mor
+OYNATICI
+Arka plan
+Ses biçimi
+Kalan süre yerine toplam süre
+Söz satırını gizle
+Ses düzeyini gizle
+Şarkının kaynağını gizle
+Tutamacı gizle
+Saati ve pili gizle
+Ekranı açık tut
+Açık temada da kapağın renklerini korur.
+1. Kendinize bir proje oluşturun
+Herhangi bir tür. Gösterdiği kimlik aranan değil
+2. Google Drive API'yi açın
+O projede
+3. Orada bir istemci daha oluşturun
+Tür: TVs and Limited Input devices
 Günlük
 Haftalık
 Aylık
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Buradaki hiçbir uygulama bunu açmıyor
+Bir cihaz
+Google Drive hâlâ son işle meşgul
+Burada bağlantı kesildi ama Google'a bildirilemedi
+Google Drive bağlantısı kesildi
+Google'a onay ulaşmadı
+Google kod vermiyor. Daha sonra tekrar deneyin
+Google kalıcı anahtar vermedi. Tekrar deneyin
+Giriş bilgisi kaydedilemiyor
+Google Drive'a bağlandı
+Google yanıt vermiyor
+Google'a ret yanıtı ulaştı
+Bu kod çok eski. Tekrar deneyin
+Google Drive yeniden giriş yapmanızı istiyor
+Google Drive yedeği kaydetmedi
+Başka bir cihaz bunun yedeğiyle devam etti, bu yüzden bunun artık kendi yedeği var
+Google Drive'a yedeklendi
+Bu yedek eksiksiz gelmedi. Tekrar deneyin
+Silindi. Otomatik yedekleme kapalı
+Silindi
+Yedek 5 MB'tan büyük, Google Drive için fazla
+Hangi yedeğin bu cihaza ait olduğu kaydedilemiyor
+Google'a soruluyor
+Yeniden giriş yap
+Çalışıyor
 Hiç
-
-
-
-
+GOOGLE DRIVE
+Google Drive
+Google'ı beklemeyi bırak
 Bağlantıyı kes
-
-
+Şimdi yedekle
+Kendiliğinden
 Geri yükle
 Geri yükleniyor…
-
-
-
-
-
-
-
-
-
-
-
-
+Cihazlarınız
+Herhangi bir tarayıcıda şu adresi açın: {}. Orada şunu yazın: {}.
+Drive'ınızda yalnızca bu uygulamanın gördüğü bir klasörde her cihaz için bir yedek. Uygulama açıkken kendiliğinden yedekler. Her cihazın çaldıkları da oraya gider; hepsinde Dinledikleriniz için.
+Yukarıdakiyle aynı, Drive'ınızda yalnızca bu uygulamanın gördüğü bir klasörde. Google bunun için ücretsiz oluşturacağınız bir istemci kimliği istiyor. Bir kereliğine birkaç dakika sürer.
+Google hesabınızın açık olduğu bir tarayıcıda
+Kendiliğinden yedekle
+Uygulama açıkken
+Google Drive'daki yedekler
+Geri yüklemek ya da silmek için birini seçin
+{} geri yüklensin mi?
+Onun ayarları sizinkilerin yerini alır, gerisi eklenir
 Google Drive bağlantısı kesilsin mi?
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Oradaki yedeklere dokunulmaz
+4. O istemcinin kimliğini buraya yazın
+Ve gizli anahtarını. İkisini de diğer cihazlar için saklayın
+Google Drive'a bakılıyor…
+{}, bu cihaz
+Beğeniler, çalma listeleri ve geçmiş sizinkilere eklenir
+Google Drive'dan sil
+Hiçbir şey yapma
+İstemci kimliğini ve gizli anahtarı burada unutur
+Bağlı kal
+"TVs and Limited Input devices" türündeki istemcinin kimliği ve gizli anahtarı. Bu cihazda ayrı bir dosyada kalır. Ad, diğer cihazlarınızın göreceği addır.
+İstemci kimliği
+İstemci gizli anahtarı
+Bu cihaz için bir ad
+Devam et
+Bunu Google'da yazın
+{} adresini burada ya da başka bir cihazda açın, aşağıdaki kodu yazıp onaylayın. Gerisi kendiliğinden yürür.
+Kod
+Sayfayı aç
+Beğenilen Müziklere eklendi
+Beğenilen Müziklerden kaldırıldı
+Beğenilen şarkılara eklendi
+Beğenilen şarkılardan kaldırıldı
+Şu an çalıyor
 Şarkı sonra çalacak
-Sıraya ekledi
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Sıraya eklendi
+Çalma listesi kaydedilemiyor
+Zaten şurada: {}
+Şuraya eklendi: {}
+{} YouTube Music'te
+{} oluşturuldu
+{} silindi
+{} kaldırıldı
+{} kHz
+{},{} kHz
+· bit-perfect
+{} · {} · {}-bit{}
+Şarkıları USB DAC'a kendi hız ve derinliğinde, olduğu gibi gönderir. Ekolayzır, eşit ses yüksekliği, uzamsal ses, karaoke, hız, sessizlik atlama, çapraz geçiş, Automix ve BitChord ses düzeyi kapanır: DAC müziği tam ses düzeyinde alır.
+Takılı USB DAC yok, şarkılar her zamanki gibi çalınır.
+Bit-perfect değil: bu şarkı kayıpsız değil, sesi bir kez tam sayılara yuvarlanır.
+Bit-perfect: şarkının {} biti ve ardından sıfırlar.
+Bit-perfect.
+{} · {} · {}-bit. {} Bu ayarların hıza kadar kalanı buna karışmaz.
+Şarkılar olduğu gibi şuraya gider: {}.
+Boşa çıkması bekleniyor: {}.
+Başka bir şey {} cihazını kullanıyor, bu şarkı her zamanki gibi çalınıyor.
+, {} bit
+{} şunu desteklemiyor: {}{}. Bu şarkı her zamanki gibi çalınıyor.
+Bu yayın canlı ya da ikiden fazla kanallı, her zamanki gibi çalınıyor.
+Ses ağınızdaki bir hoparlöre gidiyor.
+Başka bir çıkış seçtiniz. {}, oynatıcıdaki çıkış listesinde.
+Windows hiçbir uygulamanın {} cihazını tek başına kullanmasına izin vermiyor, bu şarkı her zamanki gibi çalınıyor. Windows ses ayarlarında, DAC'ın gelişmiş özelliklerinde uygulamaların özel denetim almasına izin verin.
+{} açılamadı ya da açık kalmadı, bu şarkı her zamanki gibi çalınıyor.
 USB DAC
-
-
-
-
-
-
-
-
-
-
+Bit-perfect USB
+Ses düzeyini DAC'tan ayarlayın
+Çalınamayacak kadar uzun
+bu bir canlı yayın
+Bu çalınamıyor
+YouTube bu ağı bot sanıp geri çevirdi
+Bu dosya artık müzik klasöründe değil
+KAPAKLAR
 Hareketli kapak resmi
 Mobil veri ile hareketli kapağı oynat
-
-
-
-
-
-
-
-
-
-{} oynatma
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Birkaç şarkıda bulunan döngü videosunu, elle tutulan bir listeden alıp sabit kapak yerine oynatır. Videoyu barındıran, ilk indirildiği anı görür.
+Bu bilgisayarda kapaklar hareketsizdir. Hareketli kapaklar için Linux ya da ffmpeg yüklü bir Mac gerekir.
+ListenBrainz bu jetonu tanımıyor
+ListenBrainz'e bağlanıldı: {}
+ListenBrainz artık jetonu kabul etmiyor
+En çok çalınanlar
+Dinledikleriniz
+1 çalınma
+{} çalınma
+#ffffff
+{2} şarkıdan {1} tanesi burada
+İnceleniyor: {}…
+İndirmeler kaldırıldı: {}
+{} artık güncel tutulmuyor
+{}: {} yeni şarkı var. Menüsünden indirilebilir.
+Tamamı burada: {}
+1 şarkı indiriliyor: {}
+{} şarkı indiriliyor: {}
+YouTube Music'e ulaşılamıyor. Bu cihazdaki şarkılar bunlar.
+Şarkılarını bu cihazdan kaldır
+Şarkılar kalsın, yenisi eklenmesin
+Olduğu gibi bırak
+Eksikleri indir
 Tümünü indir
-
-
+İndirmeyi kaldır
 İndirildi
-
-
-İNDIRMELER
+İNDİRMELER
 Beğenilen şarkıları indir
-
-
-
-
-
-
-
-
+Listeleri güncel tut
+Bundan sonra beğendiğiniz her şarkı ve önceden beğendiklerinizin tümü. İndirdiğiniz çalma listelerine sonradan eklenen şarkılar da alınır, ama bir seferde 50'den fazlası yalnızca siz isteyince. Uygulama açılınca ve çalarken altı saatte bir bakar, hiçbir şeyi kaldırmaz.
+Şarkı açılıyor…
+Zaten bir partidesiniz
+BitChord bu tür dosyaları çalamaz
+O dosya artık orada değil
+Dosya çalmak için partiden ayrılın
 Bu bağlantı açılamadı
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Burada paylaşmanın bir yolu yok
+QR kodu olarak davet
+ve {} tane daha
+YouTube Music'te bulunamadı: {}{}
+Bu bir Spotify çalma listesi bağlantısı değil
+Bu liste açılamıyor. Herkese açık olmalı ve çevrimiçi olmalısınız.
+Bu liste okunamıyor. Herkese açık olmalı.
+Spotify yalnızca ilk {} şarkıyı verdi
+YouTube Music'e ulaşılamıyor. Daha sonra tekrar deneyin.
+{2} şarkıdan {1} tanesi şuraya aktarıldı: {3}{4}
+Daha fazlası: {}
+Normal
+Kapalı, şarkılar boşluksuz birleşir
+{} saniye
 Çalma listesine ekle
-
-
-
+{} silinsin mi?
+Yalnızca bu cihazda.
+YouTube Music'ten de, her yerden silinir.
 Uyku zamanlayıcısı
-
-
+Duyduğunuz
+Dosyadan çıkışa
 Söz kaynakları
-
-
-
-
-
-
+Birinde şarkı bulunana kadar yukarıdan sorulur
+Söz seç
+Bu şarkı için soruluyor
+Söz zamanlaması
+Ana sayfayı düzenle
+Gizlemek için satıra dokunun
 Sırala
-
-
-
+Her liste ve albüm böyle gösterilir
+Bu Cihazda
+Şarkıların perdesi korunur
 Dil
-
+Oynatıcı arka planı
 Uygulama simgesi
-
+Ana ekran biraz gecikebilir
 Sözleri çevir
-
-
-
-
-
-
+Baktığınız sözler bunun için Google Çeviri'ye gider
+Dinledikleriniz unutulsun mu?
+Google Drive sonra unutur, ListenBrainz unutmaz
+ListenBrainz kendisine söyleneni saklar.
+Bit-perfect USB açılsın mı?
+Tam ses düzeyinde çalar: önce DAC'ı kısın
 Çapraz geçiş
-
-
-
-
+Automix kapalıyken
+Zaten sunucuda
+Sizinki hangisi?
+Adres, saatteki kodun altında
 Sistem
-
-
-
-
-
-
+Aç
+Kapalı kalsın
+Hepsini unut
+{} dakika daha
+{} dakika
+Bu şarkının sonu
 Sil
-
-
+Sabitlemeyi kaldır
+Kitaplığa sabitle
 Yeni çalma listesi
-
-
-
+Bu cihazda
+YouTube Music
+Beğenilenlerden kaldır
 Beğen
 Sonra çal
 Sıraya ekle
 Sıradan kaldır
 Bu çalma listesinden kaldır
 Radyoyu başlat
-
+Müzik videosunu oynat
 Paylaş
-
-
-
-
+Bağlantıyı kopyala
+Şarkı ayrıntıları
+Yukarı taşı: {}
+Önce sor: {}
 Çalma listesini yeniden adlandır
 İptal
-
-
-
-
-
-
-
-
-
+Bu cihazda tut
+Oluştur
+YouTube Music'te oluştur
+ListenBrainz
+Kullanıcı jetonunuzu listenbrainz.org/settings sayfasından kopyalayın. Bundan sonra çaldığınız şarkılar, kendi dosyalarınız dahil, oradaki herkese açık listenize gider.
+Kullanıcı jetonu
+Bağlan
+Last.fm
+Last.fm her uygulama için bir anahtar ister. last.fm/api/account/create adresinde ücretsiz bir tane oluşturun, sonra tarayıcıda onaylayın. Çaldığınız şarkılar oradaki herkese açık listenize gider.
 API anahtarı
-
+Paylaşılan gizli anahtar
 Proxy
-
-
-
-
+Adres
+Kullan
+Sunucudaki müzikler
+Nextcloud ve çoğu ağ sürücüsü gibi WebDAV konuşan bir sunucudaki klasör. Şarkıları kitaplığınıza katılır ve her biri çalınmadan önce buraya gelir. https olmadan yalnızca evdeki sunucu için.
 Parola
 Paylaşılan klasördeki müzikler
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Windows bilgisayarın ya da evdeki ağ sürücüsünün paylaşılan klasörü. Şarkıları kitaplığınıza katılır ve her biri çalınmadan önce buraya gelir. Konuk olarak girmek için adı boş bırakın.
+DAC şarkıları olduğu gibi alır
+partide herkes şarkıyı aynı anda değiştirir
+harmanlama kapalı
+Unutuldu
+ListenBrainz bağlantısı kesildi
+Bağlantı kesildi: {}
+Sunucunun şarkıları kitaplıktan çıkarıldı
+Paylaşımın şarkıları kitaplıktan çıkarıldı
+Müzik bu şarkıdan sonra duracak
+Uyku zamanlayıcısı kapalı
+Çalınamıyor: {}
+Uyku zamanlayıcısı: iyi geceler
+Bu bir sunucu adresi değil
+Kodda {} harf ve rakam olur
+Meşgul. Tekrar deneyin.
+Kurucu sizi partiden çıkardı
+Parti bitti
+Parti sunucusuna ulaşılamıyor
+Parti sunucusuna ulaşılamıyor. Uyuyor olabilir: bir dakika sonra tekrar deneyin.
+Parti tek bir hızda çalar
+Partide şarkılar tekrarlanmaz
+Müziği yalnızca kurucu yönetir
+Bilgisayar
 Çalıyor
 Bu ağda değil
 {} çalıyor
 Bağlandı
-
-
-
+TV'deki BitChord
+Telefondaki BitChord
+erişim dışında
 {} cihazına bağlı
-
-
+Bu şarkı şu cihazda çalınamaz: {}
 {} cihazından burada çalınıyor
-
-
-
-
-
-
-
-
+{} bu ağda değil
+Önce bir şey çalın
+Parti bu cihazda çalar
+Canlı yayın bu cihazda çalar
+{} şurada çalınamaz: {}
+yanıt vermiyor
+Bilgisayarla eşleşilsin mi?
+{} cihazının da bu kodu gösterdiğini kontrol edin. Ağınızdaki eşleşmiş bilgisayarlar burada çalanı yönetebilir ve eklentilerinizi kopyalayabilir.
 Eşleştir
 Şimdi değil
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Connecting…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Bu cihazın adı
+Bilgisayarınızda görünecek adı.
+Yine burada çal
+Orada çal
+Eklentisini ekle: {}
+Bu bilgisayarı unut
+BİLGİSAYARINIZDA BITCHORD
+Bilgisayarınıza görünür
+Masaüstündeki BitChord'da çalın ya da birini diğerinin kumandası yapın. Bu cihazı yalnızca eşleştirdiğiniz bilgisayarlar yönetebilir.
+Bilgisayarınızda BitChord, Cihazlar, Telefon eşleştir yolunu açın ve kodu burada kabul edin. İkisi de aynı ağda olmalı.
+BitChord burada açıkken kendiliğinden yeniden bağlanır. Müzik oraya çıkışların olduğu panelden gider.
+Chromecast
+Ağınızda
+Bağlanılıyor…
+Çalıyor, birkaç saniye geriden
+Tarayıcıda onaylayın
+Anahtar 32 harf ve rakamdır, gizli anahtar da öyle
+Onay ulaşmadı: {}
+{} yanıt vermiyor
+{} bu anahtarı kabul etmiyor
+{} bağlantısı kuruldu, hesap: {}
+{} reddetti
+{} artık uygulamayı içeri almıyor
+BitChord {} çıktı: ayarlara bakın
+GitHub yanıt vermiyor
+Bu en yeni sürüm
+Proxy yok
+Her şey proxy üzerinden geçer
+şu ana kadar {} şarkı
+smb://server/share/folder biçiminde yazın
+Sunucu yanıt vermiyor ya da sizi içeri almıyor
+Sunucuda {} bulundu
 Bu şarkıdan sonra
-
-
-
+1 dakika içinde
+{} dakika içinde
+Müzik 1 dakika sonra duracak
+Müzik {} dakika sonra duracak
+Kitaplığa dön
 Ayarlar
-
-
-
-
-
-
+SES
+Ses yüksekliği, YouTube'un ölçtüğü değer ya da dosyanın ReplayGain etiketidir. Uzamsal ses kulaklık içindir. Karaoke, uygulama kapanana kadar vokali kısar: gerisi sözlerin yanındaki mikrofonda.
+ŞARKILAR ARASI
 Automix
-
-
+Automix halleder
 OYNATMA
-
+Hız
 Sessizliği atla
-
-
-
-
+Parti, sessizlikleriyle birlikte tek bir hızda çalar.
+VERİ TASARRUFU
 Wi-Fi'de
-
+Daha küçük şarkılar akıt
 Mobil veride
 Yalnızca Wi-Fi üzerinden indir
-
-
-
-
-
-
-
-
+Verinin yaklaşık üçte birini kullanır ve sesi biraz daha donuktur. Bundan sonra başlayan şarkılar ve indirmeler için geçerlidir.
+GÖRÜNÜM
+Açık tema
+Daha kalın yazı
+Dokununca titret
 ANA SAYFA
-
-LYRICS
-
-
-
-
-
-
-
-
-
-Connecting…
-
-
-
-
-
-
-
-
+SÖZLER
+Kelime kelime söz aramayı sürdür
+Zamanlama
+Çeviri dili
+Şarkının bulunduğu ilk yer alınır. Sorulan her yere başlık, sanatçı ve süre gider. Aramayı sürdürmek, kelime kelime yanan daha çok şarkı bulur ve daha çok yere sorar.
+DİNLEDİKLERİNİZ
+Çaldıklarımı hatırla
+YouTube Music'e de bildir
+Bağlanılıyor
+Libre.fm
+YouTube Music'e kendi şarkıları sizin adınıza bildirilir.
+Bağlantıyı kesmek için bağlı olanı yeniden seçin.
+Gerisi bu cihazda kalır.
+Bu cihazda kalır.
+SUNUCUDAKİ MÜZİKLER
 WebDAV
 SMB
-
-
-
-
-WEAR OS IÇIN BITCHORD
+Orada yeni şarkı ara
+Şarkıları kitaplığınıza katılır. Son bir gigabaytlık kısmı bu cihazda kalır. SMB, Windows'un ve ağ sürücülerinin klasör paylaşmak için kullandığı şeydir.
+WEAR OS İÇİN BITCHORD
 Güncelle
-
-
-
-
-
-
-
-
-
-
-
-
-
-hafta
-
-
-
+YEDEK
+Müzik klasörüne yedekle
+Oradan geri yükle
+Beğeniler, çalma listeleri, geçmiş ve ayarlar tek dosyada. Şarkılarınız ve giriş bilgileriniz dahil değil.
+AĞ VE UYGULAMA
+Güncellemeleri her gün denetle
+Güncelleme ara
+BitChord {} sürümünü al
+Bu sürüm: {}
+Hafta
+Ay
+Yıl
 Tekli
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+İstemci kimliği 32 harf ve rakamdır
+Zaten bir içe aktarma sürüyor
+Spotify'da beğenilenler
+Spotify bağlantısı kesildi
+Spotify'ın döneceği adresi başka bir program kullanıyor
+Spotify sayfası yanıtlanmadı
+Önce Spotify'a giriş yapın
+Spotify kalıcı anahtar vermedi. Tekrar deneyin
+Spotify'a bağlandı
+Spotify yeniden giriş yapmanızı istiyor
+Spotify bu istemci kimliğini tanımıyor ya da yönlendirme URI'si eksik
+Spotify çalma listesi
+İçinde şarkı yok.
+Kendi Spotify listeleriniz
+Tarayıcıda Spotify sayfası bekleniyor
+Gizliler ve Beğenilen Şarkılar da. Spotify Premium gerekir
+Aktarmak için birini seçin
+Spotify bağlantısı kesilsin mi?
+Aktardığınız listeler kalır
 Spotify
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Spotify sayfasını yeniden aç
+Spotify'ı beklemeyi bırak
+Spotify'da giriş yapın
+Tarayıcıda
+1. Spotify'da bir uygulama oluşturun
+Ücretsiz, bir kez. Orada Web API'yi seçin
+2. Ona adres verip kimliğini kopyalayın
+İkisi de sonraki sayfada
+{}{} şarkı
+Spotify'a bakılıyor…
+İstemci kimliğini ve girişi burada unutur
+Aktarıldı. Yenisi onun yerini alır
+developer.spotify.com/dashboard adresinde uygulamanızın ayarlarını açın ve buradaki alt satırı Redirect URIs altına harfi harfine ekleyin. Sonra Client ID değerini üst satıra kopyalayın. Gizli anahtar gerekmez.
+Yönlendirme URI'si
 Giriş yap
-
 Ekolayzır
 Ayarlar
-
 {} tarihinden beri üye
-
-
-
-
-
+Fotoğraflarınıza kaydedildi
+Resimler'de BitChord klasörüne kaydedildi
+Görsel kaydedilemedi
+Görsel paylaşılamadı
+Onu oluşturan şarkılar, sanatçılar ve günler
+Replay'in burada başlıyor
 Biraz daha dinle, BitChord geçmişini bir Replay'e dönüştürsün.
-
-
-
+Ayarlarda "Çaldıklarımı hatırla" seçeneğini aç, BitChord bunu bir Replay'e dönüştürsün.
+Hikayeyi oynat
+Şarkıları çal
 En çok dinlenen türler
-
-
+Sanatçılarınızın türleri aranıyor…
+Dinleme biçimi
 En çok {} civarında dinliyorsun
-
+En yoğun günün {}, süre: {}
 Replay'imi paylaş
-
-
-
-
-
-
-
-
+Türleri ara
+Bu cihazda sayılır. Türler MusicBrainz'e sorulur; ona yalnızca sanatçının adı söylenir.
+{} dakika dinlendi. Hikayeyi oynatır
+BAŞLANGIÇ: {}
+dinlenen dakika · {}
+Bunu paylaş
+Bu kartı paylaş
+Hazırlanıyor…
 Kaydet
-
-KILIT EKRANI
-
-
-
-
+KİLİT EKRANI
+Kilit ekranı üstünde oynatıcı
+Sistemde izin ver
+Duraklatılmışken de
+Büyük saat
 El feneri ve BitChord düğmeleri
-
-
-
-LISTE
-
-
+Oynatıcı, telefonun kendi kilit ekranının üstünde durur; PIN ve parmak izi olduğu gibi kalır. Oraya geçmek için yukarı kaydırın ya da Geri'ye basın. Android, BitChord'un diğer uygulamaların üzerinde görünmesine izin vermenizi ister.
+LİSTE
 Dinamik
 Manuel
-
 TON
 Eğim
 Kontur
-
-
+Eğim {}
+Kontur {}
 Geniş
 Odaklı
-
-
-
+Ton: eğim {}, kontur {}
 DENGE
-
-
-
+Sol
+Orta
+Sağ
 Denge
-
 Diğer kulağı kısarak sesi bir kulağa doğru kaydırır.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Ayarlar klasörüne yazılamıyor
+O cihaz artık Google Drive'da değil
+O cihazın dinleme geçmişi tam okunamıyor
+Google Drive'da çok fazla dosya var
+Başka bir cihaz bunun yerini aldı
+Başka bir cihaz bunun yerini aldı. Bunun yeni adı: {}
+Bu cihazın devam ettiği ad: {}
+Bu cihaz artık sayılmıyor
+Kaldırıldı
+Toplandı
+Google Drive'ınız bunu ay ay alır.
+Bu cihazda son zamanlarda
+Bu cihaz
+Tüm cihazlar
+Kaldırılıyor
+Güncel değil
+1 ay
+{} ay
+Çaldıkları Dinledikleriniz'de toplanır
+{} olarak devam edilsin mi?
+Bu cihaz onun yerini aldığında
+Ayları Google Drive'dan çıkar
+Çaldıkları silinir ve geri getirilemez
+Sayılmıyor
+Henüz Google Drive'da değil
+Henüz bir şey göndermedi
+Şimdi topla
+Son: {}
+Bu cihazı yeniden say
+Bu cihaz olarak devam et
+O sıfırlandığında ya da bu onun yerini aldığında
+Google Drive'dan ve toplamdan
+Onun olarak devam et
+Hâlâ kullanılıyorsa o yeni bir ad alır
+Kaldır
+Dinledikleriniz bu cihazda kalır
+Hâlâ kullanılıyorsa geri gelir
+Yükleme durdu
+Sunucunuza yükleniyor
+Sunucunuza {} şarkı yükleniyor
+Sunucunuzda
+{} yüklendi, {} atlandı, {} başarısız
 İkisini de tut
 Üzerine yaz
 Atla
-
-
-
-
-
-
-
-
-Lyrics
-
-
-
-
-
+Diğerleri için de aynısı
+Yüklemeyi durdur
+Sunucunuza yükle
+Bir karta sığan metin bu kadar
+Kart oluşturulamadı
+Film oluşturulamadı
+BitChord {}.{}
+Görsel oluşturulamadı
+Sözler
+Video kaydedilemedi
+Video paylaşılamadı
+Hazırlanıyor… %{}
+1 satırı paylaş
+{} satırı paylaş
+Birkaç satır seçin
 Şarkı sözlerini paylaş
 Video
 Görsel
-
-
-
+Hikaye
+Kart
+Üstünde BitChord görünsün
 Keşfet
 Radyo
-
-
-
-
-
-
+Şarkıları yeniden ara
+Tümünü karışık çal
+Tümünü çal
+İçe aktarılıyor{}
+Spotify'dan içe aktar
 Birlikte dinle
-
 Discord
-
-
-
-
-
+Çaldığımı göster
+Henüz şarkı yok
+Birkaç tane indirin ya da MP3, FLAC veya WAV dosyalarını şuraya koyun:
 Giriş yapılıyor…
 Giriş yap
 Çıkış yap
 YouTube Music'e giriş yap
-
-
-
-
-
-
-
-
-
-
-
-
+Cookie başlığını buraya yapıştırın
+Bu, Google hesabınıza giriş yapar, kimseye vermeyin. BitChord onu bu bilgisayarda tutar ve yalnızca YouTube'a gönderir.
+Tarayıcınızda music.youtube.com adresine giriş yapın.
+F12'ye basın, Network'ü seçin ve sayfayı yenileyin.
+İlk isteği seçip Cookie başlığının değerini kopyalayın.
+Gizle
+Çalma listesi okunuyor
+YouTube Music'te {2} şarkıdan {1}. aranıyor
+Şarkılar okunuyor
+Durdur
+Bir çalma listesi bağlantısı yapıştırın
+Çalma listesi herkese açık olmalı. Şarkıları YouTube Music'te aranır ve liste bu cihazda tutulur.
 İçe aktar
 Katılınıyor…
-
-
-
-
-
-
+Parti başlat ya da katıl
+Parti {}, {} dinleyici
+Parti {}, bağlanılıyor…
+Diğerleri bu kodla katılır
+Daveti paylaş
+Daveti kopyala
 Sen
-
+Uzakta
 Kurucu
-
-
-
-
-
-
+Yalnızca kurucu yönetir
+Müziği kurucu yönetir. Burada duraklatmak yalnızca bu cihazı duraklatır.
+Biri ne çalar, duraklatır ya da atlarsa herkeste olur. Bu cihazdaki dosyalar cihazda kalır.
+Ayrıl
+Başkalarının gördüğü adınız
+Bir saniye…
 Parti başlat
-
-
+Ya da birine katılın
+Kod ya da davet
 Katıl
 Sunucu
-
+Sunucu adı, şarkıları ve bu cihazın adresini görür. Partideki herkes aynı sunucuyu kullanmalı.
 Ara
-
-
-
-
-
-
+Şarkılar ve sanatçılar
+Kitaplığınızda
+Kitaplığınızdaki tüm eşleşmeleri göster
+YouTube Music'te
+Çaldıklarınıza göre miksler için giriş yapın
+Henüz miks yok. Dinlemeye devam edin, gelecektir.
 Geri
-
+Bu listeyi değiştir
 Daha fazla
-Tekrar Dene
-
-
-
+Tekrar dene
+Daha önce: {}
+Daha fazlası: {}
+Yükleniyor
 Bilinmeyen sanatçı
-
+Oynatıcıyı aç
 Duraklat
 Çal
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Audio output
+Sonraki şarkı
+Sunucunuzdan geliyor, %{}
+YouTube Music'te canlı
+YouTube Music'ten çalıyor
+Kitaplıktan çalıyor
+Oynatıcıyı kapat
+Kapağa dön
+Beğenilenlerden kaldır
+Bu şarkıyı beğen
+Bu şarkı için daha fazla
+{}. YouTube Music'te aç
+Sözleri göster
+Konum
+Canlı
+Önceki şarkı
+Ses çıkışı
 Sıra
-
-This phone
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Bu TV
+Bu telefon
+Ses çıkışı yok
+Ses çıkışı bulunamadı
+Şarkılar olduğu gibi
+Saatin hoparlöründe ya da kulaklığında çal
+Ağınızda hoparlör aranıyor
+DAC için kapalı
+Oynatma ayarları
+Tekrarla
+Sıra tekrarlanıyor
+Bu şarkı tekrarlanıyor
+Şarkılar arası Automix
+Sonda benzer şarkılar
+Çalmayı Sürdür
+Automix: {}
+Bu şarkıdan sonra bir şey yok
+Çal: {}
+Bu şarkının sözleri yok
+Ayarlara dön
 BANTLAR
-
-
-
-
+Bir bandın üstünde OK'a basıp yukarı ya da aşağı hareket ettirin. Tekrar OK bırakır.
+Güçlendirmek için bandı yukarı, kısmak için aşağı sürükleyin.
 ÖN AYAR
-
-
-
-
-
+{} hertz
+Henüz kod gösteren saat yok
+Saatin gösterdiği altı rakamı yazın
+BitChord saate yüklenemedi
+BitChord saatinizde
+Eşleniyor
+Yüklendi
 Eşleniyor…
-
-Eşleniyor…
-
-
+BitChord saatinize yükleniyor… %{}
+Saatiniz paketi açıyor…
 Yüklendi. Kablosuz hata ayıklamayı tekrar kapatabilirsiniz.
 Saatiniz Wi-Fi üzerinde aranıyor…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Şu adreste bir saat bulundu: {}. Sizinki bu adresi gösteriyorsa üstündeki altı haneli kodu yazın.
+{} saat bulundu. Sırada sizinkini seçmek var.
+Henüz saat bulunamadı. Bu telefonla aynı Wi-Fi'de mi ve kodunu gösteriyor mu?
+Bu telefon Wi-Fi'de değil. Saatle aynı ağda olmalı.
+Saat bulunamadı. Aynı Wi-Fi'de olmalı ve kodunu göstermeli. Konuk ağları cihazları çoğu zaman birbirinden ayırır.
+Kod yanlıştı. Saatin şu an gösterdiğini yazın.
+Saat yanıt vermeyi kesti ve eşleme zaman aşımına uğradı. Ekranını açık tutup şimdi gösterdiği kodla tekrar deneyin.
+Saat artık o kodu göstermiyor. Saatte Yeni cihaz eşle seçeneğine tekrar dokunun.
+Saat bulundu ama ulaşılamıyor. Hâlâ aynı Wi-Fi'de mi? Bazı ağlar cihazları birbirinden ayırır.
+Saat kodu aldı ama sonra Wi-Fi'de bulunamadı. Saatte Kablosuz hata ayıklamayı kapatıp açın ve yeniden eşleyin.
+Saat kodu aldı ama sonra bu telefonu içeri almadı. Saatte Kablosuz hata ayıklamayı kapatıp açın ve yeniden eşleyin.
+Saat bağlantısı koptu ve hiçbir şey yüklenmedi. Saati yakında ve uyanık tutup tekrar deneyin.
+Saatte başkasının imzaladığı bir BitChord var. Önce onu saatten kaldırın.
+Saatte yeterli yer yok. Oradan bir şey kaldırıp tekrar deneyin.
+Saatteki BitChord buradakinden daha yeni.
+BitChord bu saatte çalışmıyor: Wear OS sürümü çok eski ya da işlemci türü farklı.
+Saat izin vermiyor. Ekranında bir soru olup olmadığına bakıp tekrar deneyin.
+Bu bir Wear OS saat değil, ona hiçbir şey yüklenmedi.
+Bu BitChord'daki saat uygulaması bozuk. BitChord'u telefona yeniden yükleyin.
+Durduruldu. Artık saate bir şey gitmiyor.
+Saat, nedenini söylemeden reddetti.
+Saat reddetti: {}.
+Olmadı: saat beklenmedik bir şey söyledi. Tekrar deneyin.
+BitChord'u bilgisayarsız, Wi-Fi üzerinden bir Wear OS saate yükler. Saat bunun için bir kod gösterir.
 Saatinize yükleyin
-
+Başka saate yükle
 Eşleme kodu
-
+Yeniden ara
 Yükle
 Tamam
-Milyonlarca şarkı, BitChord'da akışta
-
+Milyonlarca şarkı BitChord'da
 Size nasıl hitap edelim?
 Adınız
-
-
-Sonraki
+Birlikte dinlerken arkadaşlarınız bunu görür. Sonra değiştirebilirsiniz.
+İleri
 YouTube hesabınızı bağlayın
-
-
-
-
-
-
-
-
-
-
-
-
+Kitaplığınızı, çalma listelerinizi ve mikslerinizi yanınızda getirin. Diğer her şey onsuz da çalışır.
+Yazıldığı gibi
+{} bu şarkının sözlerine sahip değil
+Sorulmadı
+Soruluyor…
+Şu an gösteriliyor
+Bu şarkı için yok
+Yarım saniye sonra
+Saniyenin onda biri sonra
+Saniyenin onda biri önce
+Yarım saniye önce
+Yok
 Bağlı saat yok
-
-
-
-
-
-
-
-
+Parti telefonda çalar
+Canlı yayın telefonda çalar
+Saat yanıt vermiyor
+Saat bunu çalamıyor: {}
+BitChord bunu açamıyor
+Saat erişim dışında
+Orada çalınamaz
 "#

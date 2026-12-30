@@ -288,6 +288,8 @@ pub struct State {
     pub speech: str = ""
     priv native: str = ""
     lexicon: bitchord.phrases.Words = bitchord.phrases.Words {}
+    /// A line of text goes one way here, all of it: `muddled`.
+    pub one_way: bool = false
     pub meanings: Meaning = Meaning {}
     /// Plays are written down.
     pub keeps: bool = true
@@ -669,7 +671,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
             let from = if s.sleep is .At { ms } { ms } else { s.clock }
             close_menu(mut s)
             set_sleep(mut s, .At { ms: from + minutes.to_i64() * 60000 })
-            s.say("Music stops ${s.sleep_line().lower()}")
+            s.say(s.stops_line())
         }
         .SleepAfter => { close_menu(mut s); set_sleep(mut s, .End); s.say("Music stops after this song") }
         .SleepOff => { close_menu(mut s); set_sleep(mut s, .Off); s.say("Sleep timer is off") }

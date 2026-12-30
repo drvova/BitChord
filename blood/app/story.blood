@@ -341,7 +341,7 @@ fn hand_over(mut s: State, keeps: bool) needs { bitchord.ink.Ink, bitchord.net.N
     let whole = picture_of(s, 8.0 / 3.0)
     let done = try { let png = image.png_encode(whole)?; write_picture(file, png) } catch { _ => false }
     if done && bitchord.net.Net.hand(file, keeps) { if keeps { s.say(if s.handset { "Saved to your photos" } else { "Saved in Pictures, under BitChord" }) } }
-    else { s.say("That picture couldn't be ${if keeps { "saved" } else { "shared" }}") }
+    else { s.say(if keeps { "That picture couldn't be saved" } else { "That picture couldn't be shared" }) }
     // A phone reads it after this, so it stays until the next one.
     if !s.handset { remove(file) }
 }

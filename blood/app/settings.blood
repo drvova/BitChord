@@ -125,6 +125,12 @@ pub fn State.sleep_line(s: State) -> str {
     match s.sleep { .Off => "Off", .End => "After this song", .At { .. } => { let n = s.sleeps_in() ?? 0; if n == 1 { "In 1 minute" } else { "In $n minutes" } } }
 }
 
+/// Told when it is set. Whole sentences, for the other languages.
+fn State.stops_line(s: State) -> str {
+    let n = s.sleeps_in() ?? 0
+    if s.sleep == .End { "Music stops after this song" } else if n == 1 { "Music stops in 1 minute" } else { "Music stops in $n minutes" }
+}
+
 fn set_sleep(mut s: State, move to: Sleep) needs { bitchord.audio.Player } {
     s.sleep = to
     set_volume(s)

@@ -54,3 +54,14 @@ test "cover: what the player stands on is made of the cover's colours" {
     let black = bitchord.cover.lights(image.Image { w: 4, h: 4, pixels: Vec.filled(64, 0) })
     for c in black { assert c[2] >= 0.28 }
 }
+
+test "app: Hebrew that Linux would garble stays English there" {
+    let s = bitchord.app.State.new("", "")
+    s.lexicon = bitchord.phrases.load("he")
+    let long = "Uses about a third of the data"
+    assert s.tr("Settings") != "Settings" && s.tr("12 songs") != "12 songs"
+    s.one_way = true
+    assert s.tr("Settings") != "Settings" && s.tr("12 songs") == "12 songs" && s.tr(long) == long
+    s.lexicon = bitchord.phrases.load("ru")
+    assert s.tr("12 songs") != "12 songs"
+}

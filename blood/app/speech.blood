@@ -2,7 +2,24 @@
 namespace bitchord.app
 
 /// `text` in the app's language. Only for what the app says itself, not for names of songs and lists.
-fn State.tr(s: State, text: str) -> str { if s.lexicon.tag == "en" { text.clone() } else { s.lexicon.say(text) } }
+fn State.tr(s: State, text: str) -> str {
+    if s.lexicon.tag == "en" { return text.clone() }
+    let said = s.lexicon.say(text)
+    if s.one_way && muddled(said) { text.clone() } else { said }
+}
+/// Hebrew or Persian that Blood would garble on Linux. It sets a whole line in one direction there, which turns Latin words
+/// and numbers around, and puts the last line of a paragraph on top.
+priv fn muddled(text: str) -> bool {
+    let right = false
+    let other = false
+    let n: u64 = 0
+    for c in text.chars() {
+        n += 1
+        if c >= '\u{590}' && c < '\u{780}' { right = true }
+        if (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') { other = true }
+    }
+    right && (other || n > 36)
+}
 
 /// Takes the language that was chosen, or else the system's. Pages from YouTube Music come in it from then on.
 fn attune(mut s: State) {

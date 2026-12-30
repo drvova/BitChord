@@ -429,7 +429,7 @@ priv fn pass_verse_on(mut s: State, keeps: bool) needs { bitchord.net.Net } {
     s.card.making = .None
     let film = s.card.film && s.card.verse.ms > 0
     if bitchord.net.Net.hand(s.card.file, keeps) { if keeps { s.say(if s.handset { "Saved to your photos" } else { "Saved in Pictures, under BitChord" }) } }
-    else { s.say("That ${if film { "film" } else { "picture" }} couldn't be ${if keeps { "saved" } else { "shared" }}") }
+    else { s.say(if film { if keeps { "That film couldn't be saved" } else { "That film couldn't be shared" } } else if keeps { "That picture couldn't be saved" } else { "That picture couldn't be shared" }) }
 }
 /// What the button says while it is being made.
 fn State.verse_line(s: State) -> str { if s.card.far > 0 { "Making it… ${s.card.far}%" } else { "Making it…" } }

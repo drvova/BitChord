@@ -1,4 +1,4 @@
-"""Two hex digits for each number. The dish: 80 is the face of the key, less is darker, more is lighter. The knob: grey and alpha. The glass and the glow: alpha. A cap: as the knob. The pit and the grain: as the dish."""
+"""Two hex digits for each number. The dish: 80 is the face of the key, less is darker, more is lighter. The knob: grey and alpha. The glass and the glow: alpha. A cap: as the knob. The pit, the slot and the grain: as the dish."""
 import pathlib, sys
 import cv2, numpy as np
 
@@ -43,6 +43,13 @@ off = np.minimum(floor, 0) * inner + edge * (1 - inner)
 off = cv2.GaussianBlur((np.sign(off) * np.maximum(np.abs(off) - 0.05, 0)).astype(np.float32), (0, 0), 0.8) * np.clip(deep * 2, 0, 1)
 pit = np.clip(np.where(off > 0, off * 1.6, off) * 0.5 + 128 / 255, 0, 1)
 pit = np.concatenate([pit[4:68, 4:40], pit[4:68, 120:144].mean(1, keepdims=True)], 1)
+# The channel of a slider, 3 to a point: its left end, 12 wide and 16 high, and one line of what is between the ends. Only what is inside it.
+slot = got("slot", 192, 48)[..., :3].mean(2)
+y, x = np.mgrid[0:48, 0:192] / 3 + 1 / 6
+deep = 6 - np.hypot(np.maximum(np.abs(x - 32) - 24, 0), y - 8)
+off = (slot / np.median(slot[22:27, 60:130]) - 1) * np.clip(deep * 1.5, 0, 1)
+slot = np.clip(np.where(np.abs(off) < 0.012, 0, off) * 0.9 + 128 / 255, 0, 1)
+slot = np.concatenate([slot[:, :36], slot[:, 84:108].mean(1, keepdims=True)], 1)
 glow = got("glow", 48, 64)[..., :3].mean(2)
 glow = np.clip(glow / glow.max(), 0, 1)
 y, x = np.mgrid[0:64, 0:48]
@@ -56,5 +63,5 @@ g[:, :16] = g[:, :16] * np.sqrt(over) + g[:, 128:144] * np.sqrt(1 - over)
 g[:16] = g[:16] * np.sqrt(over)[:, None] + g[96:112] * np.sqrt(1 - over)[:, None]
 grain = np.clip(g[:96, :128] / g.std() * 0.16 + 128 / 255, 0, 1)
 
-all_ = (("DISH", dish), ("KNOB", knob), ("GLASS", glass), ("UPRIGHT", upright), ("LYING", lying), ("SWITCH", switch), ("BEAD", bead), ("PIT", pit), ("GLOW", glow), ("GRAIN", grain))
+all_ = (("DISH", dish), ("KNOB", knob), ("GLASS", glass), ("UPRIGHT", upright), ("LYING", lying), ("SWITCH", switch), ("BEAD", bead), ("PIT", pit), ("SLOT", slot), ("GLOW", glow), ("GRAIN", grain))
 (app / "metal_art.blood").write_text("/// Written by `look/metal/metal.sh`: do not edit.\nnamespace bitchord.app\n" + "".join(f'priv const METAL_{n}: str = "{hexed(x)}"\n' for n, x in all_))

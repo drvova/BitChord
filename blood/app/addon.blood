@@ -753,6 +753,7 @@ fn addon_settings(s: State, mut v: ui.View<Msg>, card: ui.Style) {
 /// What they found, on the search page.
 fn addon_finds(s: State, mut v: ui.View<Msg>, width: f32) {
     if s.addons.seeks.len() == 0 || s.addons.query != s.query.trim() { return }
+    if s.shown.len() > 0 { gap(mut v, "over addon", OVER_NEXT) }
     section(s, mut v, "addon head", if s.addons.seeks.len() == 1 { "On ${s.addons.name_of("$OF_ADDON${s.addons.seeks[0].key}:")}" } else { "On Your Addons" })
     v.col("addon finds", ui.Box {}) { mut v =>
         let n = s.addon_rows_shown()

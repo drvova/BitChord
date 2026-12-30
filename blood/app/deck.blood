@@ -11,7 +11,7 @@ priv const NEEDLE: [u8; 3] = [235, 34, 48]
 priv const DIAL: f32 = 44.0
 /// How high the window of the scale in it is.
 priv const SCALE: f32 = 36.0
-priv const GROOVE: f32 = 13.0
+priv const GROOVE: f32 = 12.0
 priv const LOUD: f32 = 44.0
 priv const CLOCKS: f32 = 16.0
 priv const KEYS: f32 = 84.0
@@ -26,16 +26,19 @@ priv fn capsule(mut c: ui.canvas.Ctx, from: f32, to: f32, y: f32, width: f32, in
 priv fn small_ink(s: State) -> ui.Color { white(s, if s.plain() { 0.6 } else { 0.86 }) }
 /// A groove for a cap to go along, and a line as far as that.
 priv fn groove(s: State, mut v: ui.View<Msg>, width: f32, high: f32, at: f32) {
+    let day = s.bright()
+    let y = high / 2.0
+    // As far in as the plate that the pictures of the channel have round it.
+    let (from, to) = (GROOVE / 2.0 + 2.0, width - GROOVE / 2.0 - 2.0)
     v.canvas_static("groove", ui.Size { w: width, h: high }) { mut c =>
-        let y = high / 2.0
-        let half = GROOVE / 2.0
-        // The lower lip catches the light, and the upper one throws a shade.
-        let day = s.bright()
-        capsule(mut c, half, width - half, y + 1.0, GROOVE, if day { ui.Color.srgb(255, 255, 255, 1.0) } else { ui.Color.srgb(255, 255, 255, 0.055) })
-        capsule(mut c, half, width - half, y + 0.0, GROOVE, if day { ui.Color.srgb(206, 206, 212, 1.0) } else if s.plain() { ui.Color.srgb(12, 12, 13, 1.0) } else { ui.Color.srgb(0, 0, 0, 0.5) })
-        c.line(ui.canvas.Pt.new(half, y + 0.75), ui.canvas.Pt.new(width - half, y + 0.75), ui.canvas.StrokeStyle { width: GROOVE - 1.5, ink: if day { ui.Color.srgb(228, 228, 232, 1.0) } else if s.plain() { ui.Color.srgb(27, 27, 29, 1.0) } else { ui.Color.srgb(0, 0, 0, 0.12) }, caps: ui.CAP_ROUND })
-        let x = half + (width - GROOVE) * at
-        if x - half > 8.0 { c.line(ui.canvas.Pt.new(half, y), ui.canvas.Pt.new(x - 9.0, y), ui.canvas.StrokeStyle { width: 3.0, ink: white(s, 0.6), caps: ui.CAP_ROUND }) }
+        // The lower lip catches the light.
+        capsule(mut c, from, to, y + 1.0, GROOVE, if day { ui.Color.srgb(255, 255, 255, 1.0) } else { ui.Color.srgb(255, 255, 255, 0.10) })
+        capsule(mut c, from, to, y, GROOVE, if day { ui.Color.srgb(218, 218, 224, 1.0) } else if s.plain() { ui.Color.srgb(17, 17, 19, 1.0) } else { ui.Color.srgb(0, 0, 0, 0.5) })
+    }
+    channelled(s, mut v, width, high)
+    v.canvas_static("lit", ui.Size { w: width, h: high }) { mut c =>
+        let x = SLID.0 / 2.0 + (width - SLID.0) * at
+        if x - 9.0 > from + 1.0 { c.line(ui.canvas.Pt.new(from, y), ui.canvas.Pt.new(x - 9.0, y), ui.canvas.StrokeStyle { width: 3.0, ink: white(s, if day { 0.62 } else { 0.72 }), caps: ui.CAP_ROUND }) }
     }
 }
 

@@ -539,6 +539,7 @@ priv fn search(s: State, mut v: ui.View<Msg>, width: f32) {
             }
         }
         addon_finds(s, mut v, width)
+        if s.shown.len() > 0 { gap(mut v, "over online", OVER_NEXT) }
         section(s, mut v, "online", "On YouTube Music")
         contents(s, mut v, s.online.found, width, false)
         gap(mut v, "end", clearance(s))
@@ -628,6 +629,8 @@ priv fn plays(s: State, mut v: ui.View<Msg>, p: Page) {
 priv fn many_songs(n: u64) -> str { if n == 1 { "1 song" } else { "$n songs" } }
 
 /// `SectionHeader`, large.
+/// What a list leaves free over the name of the next.
+priv const OVER_NEXT: f32 = 14.0
 priv fn section(s: State, mut v: ui.View<Msg>, key: str, text: str) {
     let text = s.tr(text)
     v.row(key, ui.Box { h: .Fixed { pt: 46.0 }, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
@@ -1262,30 +1265,38 @@ priv fn output_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                 words(mut v, "text", s.tr("Audio output"), 20.0, SEMIBOLD, white(s, 1.0))
                 v.describe_heading()
             }
-            if s.outputs.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center }) { mut v => words(mut v, "text", s.tr("No sound output found"), 16.0, REGULAR, muted(s)) } }
-            if s.exact.on && s.exact.now.there { sheet_row(s, mut v, 40, .Headphones, s.exact.now.name, if s.straight() { s.straight_name()[s.exact.now.name.len() + 4..s.straight_name().len()].clone() } else { "Songs as they are" }, s.straight(), .Exact { on: true }) }
+            let ways: Vec<Outlet> = []
+            if s.exact.on && s.exact.now.there { ways.push(Outlet { i: 40, glyph: .Headphones, name: s.exact.now.name.clone(), detail: if s.straight() { s.straight_name()[s.exact.now.name.len() + 4..s.straight_name().len()].clone() } else { "Songs as they are" }, on: s.straight(), msg: .Exact { on: true } }) }
             for i in 0..std.num.min(s.outputs.len(), 6) {
                 let o = s.outputs[i]
                 let name = named(s, o)
                 let glyph: Icon = if s.handset && o.main { .Output } else if worn(name) { .Headphones } else { .Speaker }
-                sheet_row(s, mut v, i, glyph, name, if o.on && !s.on_speaker() && !s.lent() && !s.straight() { "Playing" } else { "" }, o.on && !s.on_speaker() && !s.lent() && !s.straight(), .UseOutput { index: i.to_u32() })
+                ways.push(Outlet { i: i, glyph: glyph, name: name, detail: if o.on && !s.on_speaker() && !s.lent() && !s.straight() { "Playing" } else { "" }, on: o.on && !s.on_speaker() && !s.lent() && !s.straight(), msg: .UseOutput { index: i.to_u32() } })
             }
             let watch: u64 = if s.watch_name().is_empty() { 0 } else { 1 }
-            if watch == 1 { sheet_row(s, mut v, 19, .Clock, s.watch_name(), if s.on_watch() { "Playing" } else { "Play on your watch's speaker or headphones" }, s.on_watch(), .OnWatch) }
+            if watch == 1 { ways.push(Outlet { i: 19, glyph: .Clock, name: s.watch_name(), detail: if s.on_watch() { "Playing" } else { "Play on your watch's speaker or headphones" }, on: s.on_watch(), msg: .OnWatch }) }
             let pcs = s.pcs()
-            for i in 0..std.num.min(pcs.len(), 2) { sheet_row(s, mut v, 60 + i, .Speaker, pcs[i].1, s.pc_line(pcs[i].0), pcs[i].2, .Pc { to: .Use { at: pcs[i].0 } }); watch += 1 }
+            for i in 0..std.num.min(pcs.len(), 2) { ways.push(Outlet { i: 60 + i, glyph: .Speaker, name: pcs[i].1.clone(), detail: s.pc_line(pcs[i].0), on: pcs[i].2, msg: .Pc { to: .Use { at: pcs[i].0 } } }); watch += 1 }
             let speakers = s.speakers()
             // As many as there is room for.
             for i in 0..std.num.min(speakers.len(), std.num.max(8, watch + 1 + std.num.min(s.outputs.len(), 6)) - 1 - watch - std.num.min(s.outputs.len(), 6)) {
-                sheet_row(s, mut v, 20 + i, .Speaker, speakers[i].0, s.about_speaker(i), speakers[i].1, .Cast { at: i })
+                ways.push(Outlet { i: 20 + i, glyph: .Speaker, name: speakers[i].0.clone(), detail: s.about_speaker(i), on: speakers[i].1, msg: .Cast { at: i } })
             }
-            if speakers.len() == 0 && s.looks_for_speakers() { v.row("looking", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v => words(mut v, "text", s.tr("Looking for speakers on your network"), 13.0, REGULAR, muted(s)) } }
-            gap(mut v, "a", 8.0)
+            ways_block(s, mut v, "ways", ways)
+            // What isn't there, and what may still come, as one paragraph.
+            let looks = speakers.len() == 0 && s.looks_for_speakers()
+            if ways.len() == 0 || looks { v.col("none", ui.Box { gap: 3.0 }) { mut v =>
+                if ways.len() == 0 { words(mut v, "text", s.tr("No sound output found"), 15.0, MEDIUM, white(s, 0.84)) }
+                if looks { words(mut v, "looking", s.tr("Looking for speakers on your network"), 13.0, REGULAR, muted(s)) }
+            } }
+            gap(mut v, "a", 4.0)
             volume_line(s, mut v, width - 40.0)
-            gap(mut v, "b", 8.0)
-            sheet_row(s, mut v, 98, .RowTogether, "Listen Together", if s.room.on() { party_line(s) } else { "" }, s.room.on(), .Together { on: true })
-            sheet_row(s, mut v, 99, .RowTune, "Equalizer", if s.straight() { "Off for the DAC" } else if s.eq_on { "On" } else { "Off" }, false, .Show { tab: .Equalizer })
-            sheet_row(s, mut v, 97, .Settings, "Playback settings", "", false, .Show { tab: .Settings })
+            gap(mut v, "b", 4.0)
+            let more: Vec<Outlet> = []
+            more.push(Outlet { i: 98, glyph: .RowTogether, name: "Listen Together", detail: if s.room.on() { party_line(s) } else { "" }, on: s.room.on(), msg: .Together { on: true } })
+            more.push(Outlet { i: 99, glyph: .RowTune, name: "Equalizer", detail: if s.straight() { "Off for the DAC" } else if s.eq_on { "On" } else { "Off" }, on: false, msg: .Show { tab: .Equalizer } })
+            more.push(Outlet { i: 97, glyph: .Settings, name: "Playback settings", detail: "", on: false, msg: .Show { tab: .Settings } })
+            ways_block(s, mut v, "more", more)
         }
     }
 }
@@ -1298,11 +1309,18 @@ priv fn worn(name: str) -> bool {
 }
 
 /// `OutputRow`.
-priv fn sheet_row(s: State, mut v: ui.View<Msg>, i: u64, glyph: Icon, name: str, detail: str, on: bool, move msg: Msg) {
-    let detail = s.tr(detail)
-    let name = if glyph == .RowPerson { name.clone() } else { s.tr(name) }
-    let k = Key { w: s.drawer_wide(v.width()) - 40.0, h: 58.0, dished: false, on: if on { .Some(true) } else { .None }, lit: if on { 1.0 } else { 0.0 } }
-    lone(s, mut v, "way$i", s.tr("$name $detail"), k, msg) { mut v, k =>
+priv struct Outlet { i: u64, glyph: Icon, name: str, detail: str, on: bool, msg: Msg }
+/// Keys one over the other, as one block: round only at its corners.
+priv fn ways_block(s: State, mut v: ui.View<Msg>, key: str, ways: [Outlet]) {
+    if ways.len() == 0 { return }
+    v.col(key, ui.Box {}) { mut v => for at in 0..ways.len() { sheet_row(s, mut v, ways[at], at == 0, at + 1 == ways.len()) } }
+}
+priv fn sheet_row(s: State, mut v: ui.View<Msg>, way: Outlet, top: bool, foot: bool) {
+    let (glyph, on) = (way.glyph, way.on)
+    let detail = s.tr(way.detail)
+    let name = if glyph == .RowPerson { way.name.clone() } else { s.tr(way.name) }
+    let k = Key { w: s.drawer_wide(v.width()) - 40.0, h: 58.0, dished: false, on: if on { .Some(true) } else { .None }, lit: if on { 1.0 } else { 0.0 }, top, foot }
+    lone(s, mut v, "way${way.i}", s.tr("$name $detail"), k, way.msg.clone()) { mut v, k =>
         let f = face_of(s, k)
         v.row("line", ui.Box { w: .Fixed { pt: f.w }, h: .Fixed { pt: f.h }, gap: 14.0, align: .Center, pad: sides(16.0, 0.0) }) { mut v =>
             v.row("glyph", ui.Box { w: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v => key_icon(s, mut v, glyph, k, 0.8) }

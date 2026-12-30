@@ -175,3 +175,22 @@ test "app: a song's menu has a line between what is for now, what keeps it and w
     s.menu.part = .Speed
     assert s.parted().len() == 0
 }
+
+test "app: what the output sheet leads to is one block of keys, round only at its corners" {
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.songs.push(bitchord.library.Song { path: "/nowhere/One.mp3", title: "One", artist: "Ann" })
+    s.queue.order = [0]
+    s.open = true
+    s.sheet = true
+    for wide in [390.0f32, 1100.0] {
+        if wide > 1000.0 { s.desk.on = true; s.desk.across = wide }
+        let scene = drawn(s, (wide, 844.0))
+        let faces: Vec<ui.Rect> = []
+        for name in ["Listen Together", "Equalizer", "Playback settings"] {
+            let r = place_of_text(scene, name)
+            faces.push(r)
+        }
+        assert faces[0].x == faces[1].x && faces[1].x == faces[2].x
+        assert faces[1].y > faces[0].y && faces[2].y - faces[0].y < 2.0 * 58.0 + 12.0
+    }
+}

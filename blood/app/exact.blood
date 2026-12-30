@@ -23,7 +23,7 @@ fn set_exact(mut s: State) needs { bitchord.audio.Player } {
     if !s.exact.can { s.exact.on = false }
     bitchord.audio.Player.exact(s.exact.on)
     s.exact.now = bitchord.audio.straight()
-    if !s.wrist.on { s.now = bitchord.audio.now() }
+    if !s.lent() { s.now = bitchord.audio.now() }
     forget_next(mut s)
 }
 
@@ -34,7 +34,7 @@ fn tend_exact(mut s: State) needs { bitchord.audio.Player } {
     // The handover was planned for the other way.
     let ready = bitchord.audio.now().exact
     if ready != s.exact.ready { s.exact.ready = ready; forget_next(mut s) }
-    if s.exact.now.gone { if !s.wrist.on { s.now = bitchord.audio.now() }; s.say("${s.exact.now.name} is gone") }
+    if s.exact.now.gone { if !s.lent() { s.now = bitchord.audio.now() }; s.say("${s.exact.now.name} is gone") }
 }
 
 priv fn rate_name(hz: u64) -> str {

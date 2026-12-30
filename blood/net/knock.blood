@@ -1,0 +1,351 @@
+/// The other end of BitChord Connect: a BitChord on a computer of the same network calls, and this is what is said until
+/// it may stay: `ConnectCrypto.kt` and the handshake of `LanConnect.kt`, byte for byte. `Knock` does no input or output:
+/// it is given what came in, and `out` is to be sent.
+///
+/// The first time, both screens show the same six digits, which come from a secret nobody in between can know, and the
+/// listener says yes here. From then on both have a key, and nothing else is said in the clear.
+namespace bitchord.net
+
+pub const CONNECT_PORT: u32 = 47231
+
+/// A computer that was let in, with the key both have.
+@derive(Eq)
+pub struct Paired { pub id: str, pub name: str, pub platform: str, pub form: str, pub key: Vec<u8> }
+
+/// Who this is to the ones that call, and whom it knows.
+pub struct Me { pub id: str, pub name: str, pub form: str, pub platform: str, pub app: str, pub known: Vec<Paired> = [], pub asking: bool = false }
+
+@derive(Copy, Eq, Show)
+pub enum Knocking {
+    /// Still to say that it wants a WebSocket, and who it is.
+    Calling
+    Hello
+    /// To show that it has the key, or to ask for one.
+    Proof
+    /// The listener compares the digits.
+    Asked
+    /// It has a new key and is to show that.
+    New
+    In
+    /// The connection is to end once `out` is sent.
+    Over
+}
+
+pub struct Knock {
+    pub step: Knocking = .Calling
+    pub id: str = ""
+    pub name: str = ""
+    pub platform: str = ""
+    pub form: str = ""
+    /// What both screens show.
+    pub digits: str = ""
+    pub key: Vec<u8> = []
+    pub out: Vec<u8> = []
+    /// Messages that came, once it is in.
+    pub said: Vec<str> = []
+    /// When it last spoke, and was last spoken to.
+    pub heard_at: i64 = 0
+    priv sent_at: i64 = 0
+    priv began: i64 = 0
+    priv raw: Vec<u8> = []
+    /// A message in pieces.
+    priv parts: Vec<u8> = []
+    priv plain: bool = false
+    priv mine: [u8; 16] = [0; 16]
+    priv theirs: Vec<u8> = []
+    priv secret: [u8; 32] = [0; 32]
+    priv seals: [u8; 32] = [0; 32]
+    priv opens: [u8; 32] = [0; 32]
+    priv sent: u64 = 0
+    priv got: u64 = 0
+}
+
+/// How long it may take to introduce itself, and the listener to look at the digits.
+priv const HELLO_MS: i64 = 10_000
+priv const LOOK_MS: i64 = 90_000
+/// How often it is asked whether it is there, and how long it may be silent.
+priv const ASK_MS: i64 = 10_000
+priv const SILENT_MS: i64 = 25_000
+priv const MOST_IN: u64 = 2 << 20
+
+/// `chance` is 48 bytes that nobody can guess.
+pub fn Knock.new(chance: [u8], now: i64) -> Knock {
+    let k = Knock { began: now, heard_at: now, sent_at: now }
+    for i in 0..16u64 { if i < chance.len { k.mine[i] = chance[i] } }
+    for i in 0..32u64 { if i + 16 < chance.len { k.secret[i] = chance[i + 16] } }
+    // One in four billion isn't a secret for this curve. That one hangs up, and the next call has another.
+    if chance.len < 48 || !tls.p256_scalar_valid(k.secret) { k.step = .Over }
+    move k
+}
+
+/// One that is in already, for tests of what is said then.
+pub fn Knock.inside(id: str, name: str) -> Knock { Knock { step: .In, id: id.clone(), name: name.clone() } }
+
+/// Takes in what came.
+pub fn Knock.hear(mut k: Knock, bytes: [u8], me: Me, now: i64) {
+    if k.step == .Over { return }
+    k.raw.append_cloned(bytes.to_vec())
+    if bytes.len > 0 { k.heard_at = now }
+    if k.step == .Calling {
+        if !k.answer_call() { return }
+        k.step = .Hello
+    }
+    while k.step != .Over {
+        let .Some((kind, body)) = k.frame() else { break }
+        match kind {
+            1 => k.read_plain(std.text.from_utf8_slice(body) ?? "", me)
+            2 => k.read_sealed(body, me)
+            8 => k.leave()
+            9 => k.wrap(10, body)
+            _ => ()
+        }
+    }
+    if k.raw.len() > MOST_IN + 14 || k.parts.len() > MOST_IN { k.leave() }
+}
+
+/// What time alone brings.
+pub fn Knock.tend(mut k: Knock, now: i64) {
+    match k.step {
+        .Over => return
+        .Asked => if now - k.began > LOOK_MS { k.accept(false, now) }
+        .In => ()
+        _ => if now - k.began > HELLO_MS { k.leave(); return }
+    }
+    if k.step == .Calling { return }
+    if now - k.heard_at > SILENT_MS { k.step = .Over; return }
+    if now - k.sent_at > ASK_MS { k.sent_at = now; k.wrap(9, "") }
+}
+
+/// The listener has looked at the digits.
+pub fn Knock.accept(mut k: Knock, yes: bool, now: i64) {
+    if k.step != .Asked { return }
+    k.digits = ""
+    if !yes { k.refuse("declined"); return }
+    k.began = now
+    k.share_keys()
+    k.step = .New
+    k.say("{\"t\":\"ready\"}")
+}
+
+/// Sends a message to one that may stay, sealed.
+pub fn Knock.say(mut k: Knock, text: str) {
+    if k.step != .In && k.step != .New { return }
+    k.sent += 1
+    let body = seal(k.seals, k.sent, std.bytes.of_str(text))
+    k.wrap(2, body)
+}
+
+pub fn Knock.leave(mut k: Knock) {
+    if k.step != .Calling && k.step != .Over { k.wrap(8, [3u8, 232u8]) }
+    k.step = .Over
+}
+priv fn Knock.refuse(mut k: Knock, why: str) {
+    k.wrap(1, std.bytes.of_str("{\"t\":\"error\",\"code\":\"$why\"}"))
+    k.leave()
+}
+
+// ---- the WebSocket
+
+/// Reads the request and says yes to it. False when it isn't all here, or isn't one.
+priv fn Knock.answer_call(mut k: Knock) -> bool {
+    let end: u64 = 0
+    for i in 3..k.raw.len() { if k.raw[i] == 10 && k.raw[i - 1] == 13 && k.raw[i - 2] == 10 && k.raw[i - 3] == 13 { end = i + 1; break } }
+    if end == 0 { if k.raw.len() > 8192 { k.step = .Over }; return false }
+    let text = (std.text.from_utf8_slice(k.raw[0..end]) ?? "").clone()
+    k.raw = k.raw.slice(end, k.raw.len()).clone()
+    let key = ""
+    for line in text.split("\r\n") {
+        let at = line.find(":") ?? continue
+        if std.text.eq_ignore_ascii_case(line[0..at], "sec-websocket-key") { key = line[at + 1..line.len()].trim().clone() }
+    }
+    if key.is_empty() || !(text.starts_with("GET /connect ") || text.starts_with("GET /connect?")) {
+        k.out.append_cloned(std.bytes.of_str("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
+        k.step = .Over
+        return false
+    }
+    let sum = std.crypto.sha1(std.bytes.of_str("${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+    k.out.append_cloned(std.bytes.of_str("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${std.enc.base64_str(sum, .Standard)}\r\n\r\n"))
+    true
+}
+
+/// The next whole message, by its kind.
+priv fn Knock.frame(mut k: Knock) -> Option<(u8, Vec<u8>)> {
+    loop {
+        let n = k.raw.len()
+        if n < 2 { return .None }
+        let kind = k.raw[0] & 15
+        let last = k.raw[0] & 128 != 0
+        let (len, at) = ((k.raw[1] & 127).to_u64(), 2u64)
+        // One that calls always scrambles what it says.
+        if k.raw[1] & 128 == 0 || k.raw[0] & 112 != 0 { k.leave(); return .None }
+        if len >= 126 {
+            let more: u64 = if len == 126 { 2 } else { 8 }
+            if n < at + more { return .None }
+            len = 0
+            for i in 0..more { if len >> 40 != 0 { k.leave(); return .None }; len = len * 256 + k.raw[at + i].to_u64() }
+            at += more
+        }
+        if len > MOST_IN || (kind >= 8 && (len > 125 || !last)) { k.leave(); return .None }
+        if n < at + 4 + len { return .None }
+        let body: Vec<u8> = []
+        body.reserve(len)
+        for i in 0..len { body.push(k.raw[at + 4 + i] ^ k.raw[at + i % 4]) }
+        k.raw = k.raw.slice(at + 4 + len, n).clone()
+        if kind >= 8 { return .Some((kind, body)) }
+        if kind != 0 { k.parts = []; k.plain = kind == 1 }
+        if kind > 2 { k.leave(); return .None }
+        k.parts.append_cloned(body)
+        if k.parts.len() > MOST_IN { k.leave(); return .None }
+        if last { return .Some((if k.plain { 1u8 } else { 2u8 }, std.mem.replace(mut k.parts, []))) }
+    }
+}
+
+/// Puts a message in `out`, as the one that was called: not scrambled.
+priv fn Knock.wrap(mut k: Knock, kind: u8, body: [u8]) {
+    k.out.push(128 | kind)
+    if body.len < 126 { k.out.push(body.len.to_u8()) } else if body.len < 65536 {
+        k.out.push(126)
+        k.out.push((body.len >> 8).to_u8())
+        k.out.push((body.len & 255).to_u8())
+    } else {
+        k.out.push(127)
+        for i in 0..8u64 { k.out.push((body.len >> (56 - 8 * i) & 255).to_u8()) }
+    }
+    k.out.append_cloned(body.to_vec())
+}
+
+// ---- who it is
+
+priv fn quoted(text: str) -> str { std.json.encode<str>(text) }
+priv fn field(text: str, key: str) -> str {
+    let doc = try { std.json.Doc.parse(text)? } catch { _ => return "" }
+    if doc.root().get(key) is .Some(x) { (x.as_str() ?? "").clone() } else { "" }
+}
+priv fn unpacked(text: str) -> Vec<u8> { try { std.enc.base64_decode_vec(std.bytes.of_str(text), .Standard)? } catch { _ => [] } }
+
+priv fn Knock.read_plain(mut k: Knock, text: str, me: Me) {
+    match k.step {
+        .Hello => {
+            if field(text, "t") != "hello" { k.leave(); return }
+            let v = try { let doc = std.json.Doc.parse(text)?; if doc.root().get("v") is .Some(x) { x.as_i64() ?? 1 } else { 1 } } catch { _ => 0i64 }
+            if v != 1 { k.refuse("version"); return }
+            k.id = field(text, "id")
+            k.name = clean(field(text, "name"))
+            k.platform = clean(field(text, "platform"))
+            k.form = clean(field(text, "form"))
+            k.theirs = unpacked(field(text, "nonce"))
+            if k.id.is_empty() || k.id.len() > 200 || k.id != clean(k.id) || k.theirs.len() == 0 || k.theirs.len() > 64 { k.leave(); return }
+            for p in me.known { if p.id == k.id { k.key = p.key.clone(); k.name = p.name.clone() } }
+            k.wrap(1, std.bytes.of_str("{\"t\":\"hello\",\"v\":1,\"id\":${quoted(me.id)},\"name\":${quoted(me.name)},\"platform\":${quoted(me.platform)},\"form\":${quoted(me.form)},\"app\":${quoted(me.app)},\"nonce\":\"${std.enc.base64_str(k.mine, .Standard)}\",\"known\":${k.key.len() == 32}}"))
+            k.step = .Proof
+        }
+        .Proof => {
+            if field(text, "t") != "pair" { k.leave(); return }
+            // One at a time, or nobody could tell which digits are whose.
+            if me.asking { k.refuse("busy"); return }
+            let pub_key = unpacked(field(text, "pub"))
+            if !k.meet(pub_key, me.id) { k.leave(); return }
+            k.step = .Asked
+        }
+        _ => ()
+    }
+}
+priv fn clean(text: str) -> str { text.replace("\n", " ").replace("\t", " ").trim().clone() }
+
+/// Agrees on a key with one that is new, and on the digits that show it is with nobody else.
+priv fn Knock.meet(mut k: Knock, theirs: [u8], my_id: str) -> bool {
+    let mine: [u8; 65] = [0; 65]
+    tls.p256_public_into(k.secret, mut mine)
+    let secret = try { tls.p256_shared(k.secret, theirs)? } catch { _ => return false }
+    let shared = secret.expose()
+    tls.Secret32.wipe(move secret)
+    let ask = transcript(k.id, my_id, k.theirs, k.mine, theirs, mine)
+    k.digits = digits(shared, ask)
+    k.key = derived(shared, ask, "bitchord-connect/v1 key", 32)
+    k.secret = [0; 32]
+    shared = [0; 32]
+    k.wrap(1, std.bytes.of_str("{\"t\":\"pair\",\"pub\":\"${std.enc.base64_str(mine, .Standard)}\"}"))
+    k.key.len() == 32
+}
+
+priv fn Knock.read_sealed(mut k: Knock, body: [u8], me: Me) {
+    if k.step == .Proof {
+        if k.key.len() != 32 { k.refuse("unpaired"); return }
+        k.share_keys()
+    }
+    if k.step != .Proof && k.step != .New && k.step != .In { return }
+    let .Some(plain) = open(k.opens, k.got, body) else {
+        // Its key isn't ours any more: it forgot this device, or somebody else calls by its name.
+        if k.step != .In { k.refuse("unpaired") } else { k.leave() }
+        return
+    }
+    k.got = count_of(body)
+    let text = (std.text.from_utf8_slice(plain) ?? "").clone()
+    if k.step == .In { k.said.push(text); return }
+    if field(text, "t") != "ready" { k.leave(); return }
+    let first = k.step == .Proof
+    k.step = .In
+    if first { k.say("{\"t\":\"ready\",\"name\":${std.json.encode<str>(me.name)}}") }
+}
+
+// ---- the arithmetic of it
+
+/// What both have said so far, as one number.
+priv fn transcript(caller: str, called: str, their_nonce: [u8], my_nonce: [u8], their_key: [u8], my_key: [u8]) -> [u8; 32] {
+    let h = std.crypto.Sha256.new()
+    let zero: [u8; 1] = [0]
+    h.update(std.bytes.of_str("bitchord-connect/v1 pair")); h.update(zero)
+    h.update(std.bytes.of_str(caller)); h.update(zero)
+    h.update(std.bytes.of_str(called)); h.update(zero)
+    h.update(their_nonce)
+    h.update(my_nonce)
+    h.update(their_key)
+    h.update(my_key)
+    h.finish()
+}
+priv fn digits(shared: [u8], ask: [u8]) -> str {
+    let mac = std.crypto.hmac_sha256(shared, ask)
+    let n = ((mac[0].to_u64() & 127) << 24 | mac[1].to_u64() << 16 | mac[2].to_u64() << 8 | mac[3].to_u64()) % 1_000_000
+    let text = "$n"
+    while text.len() < 6 { text = "0$text" }
+    text
+}
+priv fn derived(from: [u8], salt: [u8], what: str, len: u64) -> Vec<u8> {
+    let prk = std.crypto.hkdf_sha256_extract(salt, from)
+    try { std.crypto.hkdf_sha256_expand(prk, std.bytes.of_str(what), len)? } catch { _ => [] }
+}
+/// A key for each direction, other ones for every call.
+fn Knock.share_keys(mut k: Knock) {
+    let salt = k.theirs.clone()
+    salt.append_cloned(k.mine.to_vec())
+    let both = derived(k.key, salt, "bitchord-connect/v1 session", 64)
+    if both.len() != 64 { k.step = .Over; return }
+    for i in 0..32u64 { k.opens[i] = both[i]; k.seals[i] = both[32 + i] }
+    k.sent = 0
+    k.got = 0
+}
+priv fn counted(n: u64) -> [u8; 12] {
+    let iv: [u8; 12] = [0; 12]
+    for i in 0..8u64 { iv[4 + i] = (n >> (56 - 8 * i) & 255).to_u8() }
+    iv
+}
+priv fn count_of(frame: [u8]) -> u64 {
+    let n: u64 = 0
+    if frame.len >= 8 { for i in 0..8u64 { n = n << 8 | frame[i].to_u64() } }
+    n
+}
+priv fn seal(key: [u8; 32], n: u64, plain: [u8]) -> Vec<u8> {
+    let iv = counted(n)
+    let out = std.bytes.Bytes.new()
+    out.push_u64_be(n)
+    let _ = try { std.crypto.aes_gcm_seal(key, iv, "", plain, mut out)?; true } catch { _ => false }
+    std.bytes.Bytes.into_vec(move out)
+}
+/// Nothing for one that is forged, broken, or was said before.
+priv fn open(key: [u8; 32], last: u64, frame: [u8]) -> Option<Vec<u8>> {
+    let n = count_of(frame)
+    if frame.len < 24 || n <= last || n >> 63 != 0 { return .None }
+    let out = std.bytes.Bytes.new()
+    let good = try { std.crypto.aes_gcm_open(key, counted(n), "", frame[8..frame.len], mut out)?; true } catch { _ => false }
+    if good { .Some(std.bytes.Bytes.into_vec(move out)) } else { .None }
+}

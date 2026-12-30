@@ -1,0 +1,89 @@
+/// A computer that is let in already and what it says, without a network: the test is the computer.
+namespace bitchord.app_tests
+
+priv fn said_by_pc(mut s: bitchord.app.State, text: str, now: i64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } { bitchord.app.hear_pc(mut s, 0, text, now) }
+priv fn pc_at(id: str, at: i64, playing: bool) -> str { bitchord.pc.state(bitchord.pc.Status { active: true, playing, track: bitchord.pc.Track { id: id.clone() }, at, length: 200000, volume: 0.5, repeat: "off" }) }
+
+test "app: a computer is the remote of what plays here, and this device of what plays there" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-pc")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        for name in ["A - One.wav", "A - Two.wav"] { std.sys.Fs.write(std.path.join(at, name), silence(60))? }
+        at_time(at, 1000)
+        provide { bitchord.audio.Player, Clocked(at.clone()), Offline } {
+            assert bitchord.audio.Player.open(false) == 1
+            let p = bitchord.app.Phone.new(at, std.path.join(at, "own/settings"))
+            p.opened = true
+            send(mut p.state, .Rescan)
+            send(mut p.state, .Play { song: 0 })
+            assert p.state.now.playing
+            p.state.pc.known = [bitchord.net.Paired { id: "pc", name: "Den", platform: "windows", form: "desktop", key: [] }]
+            p.state.pc.guests = [bitchord.app.Guest { door: 1, knock: bitchord.net.Knock.inside("pc", "Den"), known: true }]
+            assert p.state.pcs().len() == 1 && p.state.pc_line(0) == "Connected"
+
+            // It asks, and this device does it.
+            said_by_pc(mut p.state, bitchord.pc.pause(), 1000)
+            assert !p.state.now.playing
+            said_by_pc(mut p.state, bitchord.pc.pause(), 1000)
+            assert !p.state.now.playing
+            said_by_pc(mut p.state, bitchord.pc.repeat("all"), 1000)
+            assert p.state.queue.repeat == .All
+            said_by_pc(mut p.state, bitchord.pc.repeat("many"), 1000)
+            assert p.state.queue.repeat == .All
+            said_by_pc(mut p.state, bitchord.pc.jump("here:1", 1), 1000)
+            assert p.state.queue.at == 1 && p.state.now.playing
+            said_by_pc(mut p.state, bitchord.pc.jump("here:9", 9), 1000)
+            assert p.state.queue.at == 1
+            // A file of this device can't go there.
+            send(mut p.state, .Pc { to: .Use { at: 0 } })
+            assert !p.state.on_pc() && p.state.toast.contains("can't play on Den")
+
+            // It plays something of its own. That is only followed when nothing plays here.
+            let q = bitchord.pc.queue([bitchord.pc.Track { id: "aaaaaaaaaaa", title: "Far" }, bitchord.pc.Track { id: "not one" }, bitchord.pc.Track { id: "bbbbbbbbbbb", title: "Further" }], 0)
+            said_by_pc(mut p.state, q, 2000)
+            said_by_pc(mut p.state, pc_at("aaaaaaaaaaa", 5000, true), 2000)
+            bitchord.app.follow_pc(mut p.state, 2500)
+            assert !p.state.on_pc()
+            said_by_pc(mut p.state, bitchord.pc.pause(), 3000)
+            said_by_pc(mut p.state, pc_at("aaaaaaaaaaa", 5000, false), 3000)
+            said_by_pc(mut p.state, pc_at("aaaaaaaaaaa", 5000, true), 3000)
+            bitchord.app.follow_pc(mut p.state, 3100)
+            assert !p.state.on_pc()
+            bitchord.app.follow_pc(mut p.state, 3500)
+            assert p.state.on_pc() && p.state.lent() && !bitchord.audio.now().playing && p.state.now.playing && p.state.now.duration == 200.0
+            assert p.state.queue.order.len() == 2 && p.state.songs[p.state.song() ?? 0].title == "Far" && p.state.pc_line(0) == "Playing" && p.state.loudness() == 0.5f32
+            bitchord.app.tend_there(mut p.state, 6000)
+            assert p.state.now.position == 8.0
+
+            // What it says while it hasn't heard yet what was asked for here counts for nothing.
+            send(mut p.state, .Next)
+            assert p.state.queue.at == 1
+            bitchord.app.tend_there(mut p.state, 6100)
+            said_by_pc(mut p.state, pc_at("aaaaaaaaaaa", 9000, true), 6200)
+            assert p.state.queue.at == 1
+            said_by_pc(mut p.state, pc_at("bbbbbbbbbbb", 0, true), 6300)
+            assert p.state.queue.at == 1 && p.state.now.playing
+            // Then it goes on by itself.
+            said_by_pc(mut p.state, pc_at("aaaaaaaaaaa", 100, true), 9000)
+            assert p.state.queue.at == 0
+            // The sleep timer ends it there.
+            p.state.sleep = .End
+            said_by_pc(mut p.state, pc_at("bbbbbbbbbbb", 100, true), 12000)
+            assert p.state.sleep == .Off && !p.state.now.playing && p.state.on_pc()
+
+            // It can't play that one, so the music is here again.
+            said_by_pc(mut p.state, "{\"t\":\"error\",\"code\":\"unplayable\"}", 13000)
+            assert !p.state.on_pc() && p.state.toast == "This song can't play on Den"
+            // Hearts only for songs, and only with an account.
+            said_by_pc(mut p.state, bitchord.pc.heart("aaaaaaaaaaa", true), 13000)
+            assert !p.state.liked(p.state.queue.order[0])
+            // It hands its music over.
+            said_by_pc(mut p.state, bitchord.pc.load([bitchord.pc.Track { id: "ccccccccccc", title: "Given" }], 0, 7000, false, "one"), 14000)
+            assert p.state.songs[p.state.song() ?? 0].title == "Given" && p.state.queue.repeat == .One && !p.state.now.playing
+            // Forgotten.
+            send(mut p.state, .Pc { to: .Forget { at: 0 } })
+            assert p.state.pcs().len() == 0 && p.state.pc.known.len() == 0
+        }
+    }
+}

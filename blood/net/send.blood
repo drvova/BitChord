@@ -1,0 +1,40 @@
+/// Putting a file on a WebDAV server: `WebDavClient.putFile` and `exists`.
+namespace bitchord.net
+
+/// What to ask with: whether something is there, or to put the file at `path` there. `over` writes over what is there.
+pub fn whether(origin: str, user: str, password: str) -> str { "DavPut\n$origin\n${secret(user, password)}\n?\n" }
+pub fn put(origin: str, user: str, password: str, path: str, over: bool) -> str { "DavPut\n$origin\n${secret(user, password)}\n${if over { "1" } else { "0" }}\n$path" }
+
+/// The number the server answers with, like "201", or "" when it doesn't.
+fn dav_send(url: str, who: str, by: str) -> str
+    needs { std.sys.Net, std.sys.Dns, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, std.sys.Fs, Way } {
+    let parts = who.split("\n")
+    if parts.len() != 5 || parts[1].is_empty() || !url.starts_with("${parts[1]}/") { return "" }
+    let u = try { http.parse_url(url)? } catch { _ => return "" }
+    let look = parts[3] == "?"
+    let size: u64 = if look { 0 } else { try { std.sys.Fs.stat(parts[4])?.len } catch { std.sys.IoError { .. } => return "" } }
+    let ask = "${if look { "HEAD" } else { "PUT" }} ${u.target} HTTP/1.1\r\nHost: ${parts[1][(parts[1].find("://") ?? 0) + 3..parts[1].len()]}\r\nUser-Agent: BitChord\r\nConnection: close\r\n"
+    if !parts[2].is_empty() { ask.push("Authorization: Basic ${parts[2]}\r\n") }
+    if !look {
+        ask.push("Content-Type: ${mime(parts[4])}\r\nContent-Length: $size\r\n")
+        // So that nothing is lost when another one put a file there meanwhile.
+        if parts[3] == "0" { ask.push("If-None-Match: *\r\n") }
+    }
+    ask.push("\r\n")
+    Way.sent(0)
+    status(reach(u, ask, parts[4], by))
+}
+priv fn mime(path: str) -> str {
+    match bitchord.dav.ending(path) { "mp3" => "audio/mpeg", "m4a" | "m4b" => "audio/mp4", "flac" => "audio/flac", "ogg" | "oga" | "opus" => "audio/ogg", "wav" => "audio/wav", "webm" => "audio/webm", _ => "application/octet-stream" }
+}
+priv fn status(raw: [u8]) -> str {
+    if headed(raw) == 0 || raw.len < 12 { return "" }
+    let first = std.text.from_utf8_slice(raw[0..12]) ?? ""
+    if first.starts_with("HTTP/1.") { first[9..12].clone() } else { "" }
+}
+
+test "net: takes the number from a server's answer" {
+    assert status(std.bytes.of_str("HTTP/1.1 201 Created\r\n\r\n")) == "201" && status(std.bytes.of_str("HTTP/1.1 412 No\r\nA: b\r\n\r\nx")) == "412"
+    for no in ["", "HTTP/1.1 201 Cre", "SMTP/1.1 201 Created\r\n\r\n"] { assert status(std.bytes.of_str(no)) == "" }
+    assert mime("/a/b.M4A") == "audio/mp4" || mime("/a/b.m4a") == "audio/mp4"
+}

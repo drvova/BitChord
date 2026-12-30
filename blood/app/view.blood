@@ -1013,6 +1013,7 @@ priv fn actions(s: State, mut v: ui.View<Msg>) {
 /// The output in use, as the caption and the sheet name it.
 priv fn output_name(s: State) -> str {
     if s.on_watch() { return s.watch_name() }
+    if s.on_pc() { return s.pc_name() }
     for (name, on) in s.speakers() { if on { return name.clone() } }
     if s.straight() { return s.straight_name() }
     for o in s.outputs { if o.on { return named(s, o) } }
@@ -1048,13 +1049,15 @@ priv fn output_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
                     let o = s.outputs[i]
                     let name = named(s, o)
                     let glyph: Icon = if s.handset && o.main { .Output } else if worn(name) { .Headphones } else { .Speaker }
-                    sheet_row(s, mut v, i, glyph, name, if o.on && !s.on_speaker() && !s.on_watch() && !s.straight() { "Playing" } else { "" }, o.on && !s.on_speaker() && !s.on_watch() && !s.straight(), .UseOutput { index: i.to_u32() })
+                    sheet_row(s, mut v, i, glyph, name, if o.on && !s.on_speaker() && !s.lent() && !s.straight() { "Playing" } else { "" }, o.on && !s.on_speaker() && !s.lent() && !s.straight(), .UseOutput { index: i.to_u32() })
                 }
                 let watch: u64 = if s.watch_name().is_empty() { 0 } else { 1 }
                 if watch == 1 { sheet_row(s, mut v, 19, .Clock, s.watch_name(), if s.on_watch() { "Playing" } else { "Play on your watch's speaker or headphones" }, s.on_watch(), .OnWatch) }
+                let pcs = s.pcs()
+                for i in 0..std.num.min(pcs.len(), 2) { sheet_row(s, mut v, 60 + i, .Speaker, pcs[i].1, s.pc_line(pcs[i].0), pcs[i].2, .Pc { to: .Use { at: pcs[i].0 } }); watch += 1 }
                 let speakers = s.speakers()
                 // As many as there is room for.
-                for i in 0..std.num.min(speakers.len(), 7 - watch - std.num.min(s.outputs.len(), 6)) {
+                for i in 0..std.num.min(speakers.len(), std.num.max(8, watch + 1 + std.num.min(s.outputs.len(), 6)) - 1 - watch - std.num.min(s.outputs.len(), 6)) {
                     sheet_row(s, mut v, 20 + i, .Speaker, speakers[i].0, s.about_speaker(i), speakers[i].1, .Cast { at: i })
                 }
                 if speakers.len() == 0 && s.looks_for_speakers() { v.row("looking", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v => words(mut v, "text", s.tr("Looking for speakers on your network"), 13.0, REGULAR, muted(s)) } }

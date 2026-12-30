@@ -488,6 +488,7 @@ Chuyển bài mượt (Crossfade)
 
 
 
+
 Hệ thống
 
 
@@ -545,6 +546,41 @@ Nhạc trên thư mục chia sẻ
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Đang phát
+Không có trong mạng này
+Đang phát {}
+Đã kết nối
+
+
+
+Đã kết nối với {}
+
+
+Đang phát tại đây, từ {}
+
+
+
+
+
+
+
+
+Ghép đôi
+Để sau
 
 
 
@@ -767,6 +803,17 @@ Shifts the sound towards one ear by quietening the other.
 
 
 
+Giữ cả hai
+Ghi đè
+Bỏ qua
+
+
+
+
+
+
+
+
 Lyrics
 
 
@@ -874,7 +921,6 @@ This phone
 
 
 
-Đang phát
 
 
 
@@ -945,11 +991,9 @@ Chúng tôi nên gọi bạn là gì?
 Tên của bạn
 
 
-Bỏ qua
 Tiếp theo
 Kết nối tài khoản YouTube của bạn
 
-Để sau
 
 
 

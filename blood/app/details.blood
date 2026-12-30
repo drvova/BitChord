@@ -68,7 +68,7 @@ priv fn sides_name(n: u32) -> str { if n == 1 { "Mono" } else if n == 2 { "Stere
 /// `NerdStats`, as one line on the player: "" while it isn't wanted.
 pub fn State.nerd_line(s: State) -> str {
     let f = s.details.facts
-    if !s.has(.Nerds) || f.kind == .None || s.loading || s.wrist.on { return "" }
+    if !s.has(.Nerds) || f.kind == .None || s.loading || s.lent() { return "" }
     let out = f.kind.name()
     if f.bits > 0 { out = "$out · ${f.bits}-bit" }
     if f.rate > 0 { out = "$out · ${rate_name(f.rate.to_u64())}" }
@@ -98,7 +98,7 @@ priv fn fact(glyph: Icon, label: str, move detail: str) -> Choice { Choice { gly
 fn sound_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
     let f = s.details.facts
-    if s.wrist.on || f.kind == .None { return out }
+    if s.lent() || f.kind == .None { return out }
     out.push(fact(.RowDisc, "Format", "${f.kind.name()}${if f.kind.whole() { ", ${s.tr("lossless")}" } else { "" }}"))
     let k = s.rate_of()
     if k > 0 { out.push(fact(.Level, "Bitrate", "$k kbps")) }

@@ -486,6 +486,7 @@ Turn on bit-perfect USB?
 It plays at full volume: turn the DAC down first
 Crossfade
 While Automix is off
+Already on the server
 Which one is yours?
 The address is under the code on the watch
 System
@@ -558,6 +559,41 @@ The party server can't be reached. It may be asleep: try again in a minute.
 A party plays at one speed
 Songs don't repeat in a party
 Only the host controls the music
+The computer
+Playing
+Not on this network
+Playing {}
+Connected
+BitChord on a TV
+BitChord on a phone
+is out of reach
+Connected to {}
+This song can't play on {}
+"playing":true,"buffering":false
+Playing here, from {}
+{} isn't on this network
+Play something first
+A party plays on this device
+A live broadcast plays on this device
+{} can't play on {}
+doesn't answer
+Pair with a computer?
+Check that {} shows this code too. Paired computers on your network can control what plays here and copy your addons.
+Pair
+Not now
+Name for this device
+What it is called on your computer.
+Play here again
+Play there
+Add its addon {}
+Forget this computer
+pc heading
+BITCHORD ON YOUR COMPUTER
+Visible to your computer
+pc footer
+Play on BitChord for desktop, or use one as the remote of the other. Only computers you pair can control this device.
+On your computer, open BitChord, Devices, Pair a phone, and accept the code here. Both have to be on the same network.
+It connects again by itself while BitChord is open here. The music goes there from the sheet with the outputs.
 Chromecast
 On your network
 Connecting…
@@ -762,6 +798,17 @@ If it is still in use, that one gets a new name
 Remove it
 Your listening stays on this device
 If it is still in use, it comes back
+Upload stopped
+Uploading to your server
+Uploading {} songs to your server
+It is on your server
+{} uploaded, {} skipped, {} failed
+Keep both
+Overwrite
+Skip
+The same for the others
+Stop uploading
+Upload to your server
 That's all the text one card can hold
 That card couldn't be made
 That film couldn't be made
@@ -874,7 +921,6 @@ This phone
 No sound output
 No sound output found
 Songs as they are
-Playing
 Play on your watch's speaker or headphones
 Looking for speakers on your network
 Off for the DAC
@@ -945,11 +991,9 @@ What should we call you?
 Your name
 Friends see this when you listen together. You can change it later.
 before go
-Skip
 Next
 Connect your YouTube account
 Bring your library, playlists and mixes with you. Everything else works without it.
-Not now
 As written
 {} has no lyrics for this song
 Not asked

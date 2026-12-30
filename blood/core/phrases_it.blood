@@ -488,6 +488,7 @@ Dissolvenza incrociata
 
 
 
+
 Sistema
 
 
@@ -545,6 +546,41 @@ Musica su una condivisione di rete
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+In riproduzione
+Non su questa rete
+In riproduzione: {}
+Connesso
+
+
+
+Connesso a {}
+
+
+In riproduzione qui, da {}
+
+
+
+
+
+
+
+
+Associa
+Non ora
 
 
 
@@ -767,6 +803,17 @@ Shifts the sound towards one ear by quietening the other.
 
 
 
+Tieni entrambi
+Sovrascrivi
+Salta
+
+
+
+
+
+
+
+
 Lyrics
 
 
@@ -874,7 +921,6 @@ This phone
 
 
 
-In riproduzione
 
 
 
@@ -945,11 +991,9 @@ Come vuoi che ti chiamiamo?
 Il tuo nome
 
 
-Salta
 Successivo
 Collega il tuo account YouTube
 
-Non ora
 
 
 

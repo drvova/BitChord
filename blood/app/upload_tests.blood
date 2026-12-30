@@ -1,0 +1,86 @@
+/// Sending songs to a server whose side the test plays: what is there is in the file "there", one name to a line.
+namespace bitchord.app_tests
+
+layer Loft(at: str): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, _body: str, who: str) -> u32 {
+        if who.starts_with("Dav\n") { return 1 }
+        let parts = who.split("\n")
+        if parts[0] != "DavPut" || parts[1] != "http://10.0.0.5" || parts[2].is_empty() { return 9 }
+        let name = url["http://10.0.0.5/music/".len()..url.len()]
+        let is = noted(at, "there").contains("[$name]")
+        if parts[3] == "?" { return if is { 2 } else { 3 } }
+        if name.contains("Three") { return 9 }
+        if is && parts[3] == "0" { return 5 }
+        note(at, "there", "${noted(at, "there")}[$name]")
+        note(at, "sent", "${noted(at, "sent")}${parts[3]}$name ")
+        4
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        match id {
+            1 => .Back { body: std.bytes.of_str("<D:multistatus xmlns:D=\"DAV:\"></D:multistatus>") }
+            2 => .Back { body: std.bytes.of_str("200") }
+            3 => .Back { body: std.bytes.of_str("404") }
+            4 => .Back { body: std.bytes.of_str("201") }
+            5 => .Back { body: std.bytes.of_str("412") }
+            _ => .Failed
+        }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+
+test "app: songs go to the server one by one, and a taken name is asked about" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-up")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        for name in ["A - One.wav", "A - Two.wav", "B - Three.wav", "C - Four.wav"] { std.sys.Fs.write(std.path.join(at, name), silence(1))? }
+        provide { bitchord.audio.Player, Alone, Loft(at.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(at, std.path.join(at, "own/settings"))
+            send(mut s, .Open)
+            send(mut s, .Rescan)
+            assert s.songs.len() == 4 && !s.sends()
+            send(mut s, .Upload { to: .One { song: 0 } })
+            assert s.upload_line() == ""
+            send(mut s, .Pick { part: .Server })
+            send(mut s, .MenuName { text: "http://10.0.0.5/music" })
+            send(mut s, .MenuMore { at: 1, text: "me" })
+            send(mut s, .JoinServer)
+            ticks(mut s, 3)
+            assert s.sends()
+            send(mut s, .Upload { to: .One { song: 0 } })
+            assert s.upload_line() == "0%"
+            ticks(mut s, 8)
+            assert noted(at, "sent") == "0A%20-%20One.wav " && s.toast.contains("on your server") || s.toast.contains("Found")
+            // The same again: there it is already. Putting the question away leaves it out.
+            send(mut s, .Upload { to: .One { song: 0 } })
+            ticks(mut s, 6)
+            assert s.menu.part == .Clash
+            send(mut s, .CloseMenu)
+            ticks(mut s, 3)
+            assert s.upload_line() == "" && noted(at, "sent") == "0A%20-%20One.wav "
+            // Both of them, and the next free number.
+            note(at, "there", "[A%20-%20One.wav][A%20-%20One%20%281%29.wav]")
+            send(mut s, .Upload { to: .One { song: 0 } })
+            ticks(mut s, 6)
+            send(mut s, .Upload { to: .Answer { does: .Both } })
+            ticks(mut s, 12)
+            assert noted(at, "sent").ends_with(" 0A%20-%20One%20%282%29.wav ") && s.upload_line() == ""
+            // An answer for all of them, and one that fails.
+            note(at, "there", "[A%20-%20One.wav][A%20-%20Two.wav][C%20-%20Four.wav]")
+            note(at, "sent", "")
+            for i in 0..4u64 { send(mut s, .Upload { to: .One { song: i } }) }
+            ticks(mut s, 6)
+            assert s.menu.part == .Clash && s.upload_line() == "1 of 4, 0%"
+            send(mut s, .Upload { to: .ForAll })
+            send(mut s, .Upload { to: .Answer { does: .Over } })
+            ticks(mut s, 30)
+            assert noted(at, "sent") == "1A%20-%20One.wav 1A%20-%20Two.wav 1C%20-%20Four.wav " && s.upload_line() == ""
+            // Stopped.
+            send(mut s, .Upload { to: .One { song: 0 } })
+            send(mut s, .Upload { to: .Stop })
+            assert s.upload_line() == "" && s.toast == "Upload stopped"
+        }
+    }
+}

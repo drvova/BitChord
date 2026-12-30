@@ -1,0 +1,170 @@
+/// What this device and a BitChord on a computer say to each other, `ConnectProtocol.kt`, field for field. Whichever of
+/// them plays says how it goes, and the other shows that and asks for changes.
+namespace bitchord.pc
+
+/// Songs that are told of after the playing one, and before it.
+pub const AHEAD: u64 = 150
+pub const BEHIND: u64 = 20
+
+@derive(Eq, Show)
+pub struct Track { pub id: str, pub title: str = "", pub artist: str = "", pub album: str = "", pub art: str = "", pub ms: i64 = 0 }
+
+/// Where whoever plays is.
+@derive(Show)
+pub struct Status {
+    pub active: bool = false
+    pub playing: bool = false
+    pub buffering: bool = false
+    pub ended: bool = false
+    /// Without a number for no song.
+    pub track: Track = Track { id: "" }
+    pub at: i64 = 0
+    pub length: i64 = 0
+    pub volume: f64 = 1.0
+    pub repeat: str = "off"
+    pub shuffle: bool = false
+    pub rate: f64 = 1.0
+}
+
+@derive(Show)
+pub struct Lines { pub tracks: Vec<Track> = [], pub at: u64 = 0 }
+
+/// An addon there: its address, name and kind.
+@derive(Eq, Show)
+pub struct Offer { pub url: str, pub name: str, pub kind: str }
+
+pub enum Said {
+    Nothing
+    State { to: Status }
+    Queue { to: Lines }
+    /// "Play this here."
+    Load { to: Lines, at: i64, playing: bool, repeat: str }
+    Control { action: str, at: Option<i64>, id: str, index: Option<u64>, volume: Option<f64>, repeat: str, on: Option<bool> }
+    /// The music is there again.
+    Release
+    Renamed { name: str }
+    AskAddons
+    Addons { all: Vec<Offer> }
+    Trouble { code: str }
+    Ping { at: i64 }
+    AskLyrics { id: str }
+    Heart { id: str, on: bool }
+}
+
+// What comes.
+
+priv fn str_in(n: std.json.DocNode, key: str) -> str { if n.get(key) is .Some(x) { (x.as_str() ?? "").clone() } else { "" } }
+priv fn real_in(n: std.json.DocNode, key: str) -> Option<f64> { if n.get(key) is .Some(x) { x.as_f64() } else { .None } }
+/// A time may come with a fraction.
+priv fn ms_in(n: std.json.DocNode, key: str) -> Option<i64> { let .Some(x) = real_in(n, key) else { return .None }; if x > -1.0e12 && x < 1.0e12 { .Some(x.to_i64()) } else { .None } }
+priv fn bool_in(n: std.json.DocNode, key: str) -> Option<bool> { if n.get(key) is .Some(x) { x.as_bool() } else { .None } }
+
+priv fn track_in(n: std.json.DocNode) -> Track {
+    Track { id: str_in(n, "id"), title: str_in(n, "title"), artist: str_in(n, "artist"), album: str_in(n, "album"), art: str_in(n, "thumbnail"), ms: std.num.max(ms_in(n, "durationMs") ?? 0, 0) }
+}
+priv fn lines_in(n: std.json.DocNode) -> Lines {
+    let out = Lines {}
+    if n.get("tracks") is .Some(all) { for i in 0..std.num.min(all.len(), 500) { if all.at(i) is .Some(x) { out.tracks.push(track_in(x)) } } }
+    out.at = std.num.max(ms_in(n, "index") ?? 0, 0).to_u64()
+    out
+}
+
+pub fn read(text: str) -> Said {
+    let doc = try { std.json.Doc.parse(text)? } catch { _ => return .Nothing }
+    let n = doc.root()
+    match str_in(n, "t") {
+        "state" => {
+            let s = Status {
+                active: bool_in(n, "active") ?? false, playing: bool_in(n, "playing") ?? false, buffering: bool_in(n, "buffering") ?? false, ended: bool_in(n, "ended") ?? false
+                at: std.num.max(ms_in(n, "positionMs") ?? 0, 0), length: std.num.max(ms_in(n, "durationMs") ?? 0, 0)
+                volume: std.f64.clamp(real_in(n, "volume") ?? 1.0, 0.0, 1.0), repeat: str_in(n, "repeat"), shuffle: bool_in(n, "shuffle") ?? false
+                rate: std.f64.clamp(real_in(n, "rate") ?? 1.0, 0.25, 4.0)
+            }
+            if n.get("track") is .Some(t) { s.track = track_in(t) }
+            .State { to: s }
+        }
+        "queue" => .Queue { to: lines_in(n) }
+        "load" => .Load { to: lines_in(n), at: std.num.max(ms_in(n, "positionMs") ?? 0, 0), playing: bool_in(n, "playing") ?? true, repeat: str_in(n, "repeat") }
+        "control" => {
+            let index: Option<u64> = if ms_in(n, "index") is .Some(i) { if i >= 0 { .Some(i.to_u64()) } else { .None } } else { .None }
+            let on = if bool_in(n, "shuffle") is .Some(x) { Option<bool>.Some(x) } else { bool_in(n, "autoplay") }
+            .Control { action: str_in(n, "action"), at: ms_in(n, "positionMs"), id: str_in(n, "id"), index, volume: real_in(n, "volume"), repeat: str_in(n, "repeat"), on }
+        }
+        "release" => .Release
+        "device" => .Renamed { name: str_in(n, "name") }
+        "addonsRequest" => .AskAddons
+        "addons" => {
+            let all: Vec<Offer> = []
+            if n.get("addons") is .Some(list) { for i in 0..std.num.min(list.len(), 50) { if list.at(i) is .Some(x) { all.push(Offer { url: str_in(x, "url"), name: str_in(x, "name"), kind: str_in(x, "kind") }) } } }
+            .Addons { all }
+        }
+        "error" => .Trouble { code: str_in(n, "code") }
+        "ping" => .Ping { at: ms_in(n, "at") ?? 0 }
+        "lyricsRequest" => .AskLyrics { id: str_in(n, "id") }
+        "favorite" => .Heart { id: str_in(n, "id"), on: bool_in(n, "liked") ?? false }
+        _ => .Nothing
+    }
+}
+
+/// A number of YouTube's: the only songs a computer can play by itself.
+pub fn portable(id: str) -> bool {
+    if id.len() != 11 { return false }
+    for i in 0..11u64 { let c = id.byte(i); if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') { return false } }
+    true
+}
+
+// What goes.
+
+priv fn quote(text: str) -> str { std.json.encode<str>(text) }
+priv fn Track.wire(t: Track) -> str {
+    let more = ""
+    if !t.album.is_empty() { more.push(",\"album\":${quote(t.album)}") }
+    if !t.art.is_empty() { more.push(",\"thumbnail\":${quote(t.art)}") }
+    if t.ms > 0 { more.push(",\"durationMs\":${t.ms}") }
+    "{\"id\":${quote(t.id)},\"title\":${quote(t.title)},\"artist\":${quote(t.artist)}$more}"
+}
+priv fn wired(tracks: [Track]) -> str {
+    let out = ""
+    for i in 0..tracks.len() { if i > 0 { out.push(",") }; out.push(tracks[i].wire()) }
+    "[$out]"
+}
+/// Without where it is, to tell whether anything else changed.
+pub fn Status.rest(s: Status) -> str {
+    "\"active\":${s.active},\"playing\":${s.playing},\"buffering\":${s.buffering},\"ended\":${s.ended}${if s.track.id.is_empty() { "" } else { ",\"track\":${s.track.wire()}" }},\"durationMs\":${s.length},\"volume\":${s.volume},\"repeat\":${quote(s.repeat)},\"shuffle\":${s.shuffle},\"rate\":${s.rate}"
+}
+pub fn state(s: Status) -> str { "{\"t\":\"state\",${s.rest()},\"positionMs\":${s.at}}" }
+pub fn queue(tracks: [Track], at: u64) -> str { "{\"t\":\"queue\",\"tracks\":${wired(tracks)},\"index\":$at}" }
+pub fn load(tracks: [Track], index: u64, at: i64, playing: bool, repeat: str) -> str { "{\"t\":\"load\",\"tracks\":${wired(tracks)},\"index\":$index,\"positionMs\":$at,\"playing\":$playing,\"repeat\":${quote(repeat)},\"shuffle\":false}" }
+priv fn control(action: str, more: str) -> str { "{\"t\":\"control\",\"action\":\"$action\"$more}" }
+pub fn play() -> str { control("play", "") }
+pub fn pause() -> str { control("pause", "") }
+/// It is to say how it goes and what comes next, now.
+pub fn sync() -> str { control("sync", "") }
+pub fn seek(at: i64) -> str { control("seek", ",\"positionMs\":$at") }
+pub fn jump(id: str, index: u64) -> str { control("jump", ",\"id\":${quote(id)},\"index\":$index") }
+pub fn volume(to: f64) -> str { control("volume", ",\"volume\":$to") }
+pub fn repeat(to: str) -> str { control("repeat", ",\"repeat\":${quote(to)}") }
+pub fn shuffle(on: bool) -> str { control("shuffle", ",\"shuffle\":$on") }
+pub fn autoplay(on: bool) -> str { control("autoplay", ",\"autoplay\":$on") }
+pub fn release() -> str { "{\"t\":\"release\",\"stop\":true}" }
+pub fn renamed(name: str) -> str { "{\"t\":\"device\",\"name\":${quote(name)}}" }
+pub fn ask_addons() -> str { "{\"t\":\"addonsRequest\"}" }
+pub fn pong(at: i64) -> str { "{\"t\":\"pong\",\"at\":$at}" }
+pub fn heart(id: str, on: bool) -> str { "{\"t\":\"favorite\",\"id\":${quote(id)},\"liked\":$on}" }
+pub fn addons(all: [Offer]) -> str {
+    let out = ""
+    for i in 0..all.len() { if i > 0 { out.push(",") }; out.push("{\"url\":${quote(all[i].url)},\"name\":${quote(all[i].name)},\"kind\":${quote(all[i].kind)}}") }
+    "{\"t\":\"addons\",\"addons\":[$out]}"
+}
+pub fn lyrics(id: str, lines: [bitchord.lyrics.Line], source: str) -> str {
+    let out = ""
+    let first = true
+    for l in lines {
+        if !first { out.push(",") }
+        first = false
+        let each = ""
+        for i in 0..l.words.len() { let w = l.words[i]; if i > 0 { each.push(",") }; each.push("{\"startMs\":${w.start_ms},\"endMs\":${w.end_ms},\"text\":${quote(w.text)}}") }
+        out.push("{\"timeMs\":${l.time_ms},\"text\":${quote(l.text)},\"words\":[$each]}")
+    }
+    "{\"t\":\"lyrics\",\"id\":${quote(id)},\"found\":true${if source.is_empty() { "" } else { ",\"label\":${quote(source)}" }},\"lines\":[$out]}"
+}

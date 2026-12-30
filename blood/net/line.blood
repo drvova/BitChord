@@ -8,6 +8,13 @@ pub extern service Speaker {
     fn say(text: [u8]) = "bc_net_line_say"
     fn next(mut at: u64) -> i64 = "bc_net_line_next"
     fn take(mut out: [u8]) = "bc_net_line_take"
+    // In `door.c`.
+    fn door_open(port: u32, name: [u8], id: [u8]) -> u32 = "bc_net_door_open"
+    fn door_shut() = "bc_net_door_shut"
+    fn door_next() -> u32 = "bc_net_door_next"
+    fn door_read(guest: u32, mut out: [u8]) -> i64 = "bc_net_door_read"
+    fn door_write(guest: u32, data: [u8]) -> i64 = "bc_net_door_write"
+    fn door_close(guest: u32) = "bc_net_door_close"
 }
 /// The thread's end of it.
 priv extern service Post {
@@ -35,6 +42,16 @@ pub service Line {
     fn shift(_date: i64) -> i64 { 0 }
     /// A name nobody else will come up with.
     fn fresh() -> str;
+    /// Lets a BitChord on a computer of this network find this one by `name` and `id`, and call. The port, or 0.
+    fn open_door(_name: str, _id: str) -> u32 { 0 }
+    fn shut_door() {}
+    /// Somebody who has just called, as a number, or 0.
+    fn guest() -> u32 { 0 }
+    /// What came from them since, or none when they are gone.
+    fn from_guest(_guest: u32) -> Option<Vec<u8>> { .None }
+    /// How much of `data` went out, or -1 when they are gone.
+    fn to_guest(_guest: u32, _data: [u8]) -> i64 { -1 }
+    fn send_off(_guest: u32) {}
 }
 
 pub layer Socket: Line needs { Speaker, std.sys.Clock, std.sys.Random } {
@@ -59,6 +76,23 @@ pub layer Socket: Line needs { Speaker, std.sys.Clock, std.sys.Random } {
         for b in raw { out.push("${HEX[(b >> 4).to_u64()]}${HEX[(b & 15).to_u64()]}") }
         out
     }
+    fn open_door(name: str, id: str) -> u32 { Speaker.door_open(CONNECT_PORT, std.bytes.of_str(name), std.bytes.of_str(id)) }
+    fn shut_door() { Speaker.door_shut() }
+    fn guest() -> u32 { Speaker.door_next() }
+    fn from_guest(guest: u32) -> Option<Vec<u8>> {
+        let out: Vec<u8> = []
+        let room = std.Vec.filled<u8>(16384, 0)
+        // The rest waits for the next time.
+        for _ in 0..16 {
+            let n = Speaker.door_read(guest, mut room)
+            if n < 0 { return if out.len() > 0 { .Some(out) } else { .None } }
+            if n == 0 { break }
+            out.append_cloned(room.slice(0, n.to_u64()).clone())
+        }
+        .Some(out)
+    }
+    fn to_guest(guest: u32, data: [u8]) -> i64 { Speaker.door_write(guest, data) }
+    fn send_off(guest: u32) { Speaker.door_close(guest) }
 }
 priv const HEX: [str; 16] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
 

@@ -82,6 +82,8 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
                 .Fade => ("Crossfade", "While Automix is off")
                 .Drive { what } => drive_head(s, what)
                 .Addon { what } => addon_head(s, what)
+                .Pc { what } => pc_head(s, what)
+                .Clash => ("Already on the server", "${s.up.name}")
                 .WhichWatch => ("Which one is yours?", "The address is under the code on the watch")
                 _ => if s.menu.song is .Some(i) { (s.songs[i].title.clone(), s.songs[i].artist.clone()) } else { (s.page().title.clone(), "") }
             }
@@ -98,6 +100,8 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
     match s.menu.part {
         .Name { .. } | .Token | .LastFm | .Proxy | .Server | .Share | .WatchCode => ()
+        .Pc { what } => return pc_menu(s, what)
+        .Clash => return clash_rows(s)
         .Drive { what } => return drive_rows(s, what)
         .Addon { what } => return addon_menu(s, what)
         .WhichWatch => return which_watch(s)
@@ -142,6 +146,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
             if s.pinnable() { let on = s.pinned(s.page().browse); out.push(Choice { glyph: if on { .TakeOut } else { .Pin }, label: if on { "Take the pin out" } else { "Pin to the library" }, msg: .Arrange { to: .Pin } }) }
             if s.sorts() { out.push(Choice { glyph: .Sort, label: "Sort", detail: order_name(s.shelving.by, false), msg: .Pick { part: .Order } }) }
             keep_choices(s, mut out)
+            upload_choices(s, mut out, .None)
             if !s.editable() { return out }
             out.push(Choice { glyph: .Pencil, label: "Rename", msg: .MenuPart { part: .Name { fresh: false } } })
             out.push(Choice { glyph: .Bin, label: "Delete", msg: .MenuPart { part: .Sure } })
@@ -201,6 +206,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                 }
             }
             addon_choices(s, song, mut out)
+            upload_choices(s, mut out, .Some(song))
             if !number(s.songs[song]).is_empty() && !(playing && s.now.live) { out.push(Choice { glyph: .Info, label: "Song details", msg: .MenuPart { part: .Details } }) }
             if playing { out.push(Choice { glyph: .RowTune, label: "What you hear", detail: "From the file to the output", msg: .Pick { part: .Sound } }) }
         }
@@ -250,7 +256,7 @@ priv fn name_sheet(s: State, mut v: ui.View<Msg>, full: f32, fresh: bool) {
 }
 
 /// What is asked for in fields, before something is connected.
-priv struct Form { title: str, how: str, hints: Vec<str>, go: str, msg: Msg, news: str = "", close: str = "Cancel" }
+priv struct Form { title: str, how: str, hints: Vec<str>, go: str, msg: Msg, news: str = "", code: str = "", close: str = "Cancel" }
 priv fn form_of(s: State) -> Option<Form> {
     match s.menu.part {
         .Token => .Some(Form { title: "ListenBrainz", how: "Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.", hints: ["User token"], go: "Connect", msg: .Brainz { on: true } })
@@ -260,6 +266,7 @@ priv fn form_of(s: State) -> Option<Form> {
         .Share => .Some(Form { title: "Music on a file share", how: "A shared folder of a Windows PC or a network drive at home. Its songs join your library, and each comes here before it plays. Leave the name empty to come as a guest.", hints: ["smb://server/share/folder", "Name", "Password"], go: "Connect", msg: .JoinServer })
         .Drive { what } => drive_form(s, what)
         .Addon { what } => addon_form(s, what)
+        .Pc { what } => pc_form(s, what)
         .WatchCode => .Some(install_form(s))
         _ => .None
     }
@@ -278,6 +285,7 @@ priv fn form_sheet(s: State, mut v: ui.View<Msg>, full: f32, form: Form) {
             }
             if !form.how.is_empty() { words(mut v, "how", s.tr(form.how), 14.0, REGULAR, muted(s)) }
             if !form.news.is_empty() { words(mut v, "news", s.tr(form.news), 15.0, REGULAR, white(s, 1.0)) }
+            if !form.code.is_empty() { v.row("code", ui.Box { h: .Fixed { pt: 60.0 }, align: .Center, justify: .Center }) { mut v => words(mut v, "text", form.code, 36.0, SEMIBOLD, white(s, 1.0)) } }
             for i in 0..form.hints.len() {
                 let text = s.menu.field(i)
                 let look = v.style(ui.Style { bg: .Some(outline(s)), radius: 11.0, pad: sides(12.0, 0.0), font: ui.Font.sized(15.0, REGULAR), color: .Some(if text.is_empty() { muted(s) } else { white(s, 1.0) }), caret_ink: .Some(white(s, 1.0)) })

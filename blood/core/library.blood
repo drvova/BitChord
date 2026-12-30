@@ -20,6 +20,8 @@ pub struct Song {
     /// For a file, when it came, in milliseconds, where somebody has asked.
     pub added: i64 = 0
 }
+/// Whether it is a file of this device: not one of YouTube, of a server, or of an addon.
+pub fn Song.file(s: Song) -> bool { s.video.is_empty() && s.far.is_empty() && !s.path.is_empty() }
 
 /// The formats the player decodes.
 priv const PLAYABLE: [str; 11] = [".mp3", ".flac", ".wav", ".webm", ".m4a", ".m4b", ".ogg", ".oga", ".opus", ".dsf", ".dff"]

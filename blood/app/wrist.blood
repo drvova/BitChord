@@ -87,6 +87,16 @@ fn to_wrist(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     let playing = s.now.playing
     let at = if s.now.ended || s.loading { 0.0 } else { s.now.position }
     // Silent here before anything sounds there.
+    fall_silent(mut s)
+    clear_passing(mut s)
+    s.wrist.on = true
+    s.wrist.held = []
+    s.wrist.target = 0
+    s.wrist.heard = false
+    put_there(mut s, at, playing)
+}
+/// Stops what plays or loads here, for it to play somewhere else.
+fn fall_silent(mut s: State) needs { bitchord.audio.Player } {
     bitchord.audio.Player.unmix()
     bitchord.audio.Player.play(false)
     s.next = .None
@@ -94,14 +104,8 @@ fn to_wrist(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
     s.server.awaited = .None
     s.live.drop(mut s.online.dropped)
     s.coming.drop(mut s.online.dropped)
-    clear_passing(mut s)
-    s.wrist.on = true
-    s.wrist.held = []
-    s.wrist.target = 0
-    s.wrist.heard = false
     s.wrist.back = .None
     s.skipped = 0
-    put_there(mut s, at, playing)
 }
 
 /// Has the watch play the queue's song from `at`.
@@ -166,6 +170,10 @@ fn from_wrist(mut s: State, aloud: bool) needs { bitchord.audio.Player, std.sys.
     s.wrist.target = 0
     s.wrist.heard = false
     clear_passing(mut s)
+    come_home(mut s, was, ended, aloud)
+}
+/// Loads the song here again, to go on from where it `was`.
+fn come_home(mut s: State, was: bitchord.audio.Now, ended: bool, aloud: bool) needs { bitchord.audio.Player, std.sys.Fs } {
     if s.song() is .None { s.now = bitchord.audio.now(); return }
     let song = s.song() ?? 0
     // The song's start isn't to be heard before it is where it should be.

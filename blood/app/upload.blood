@@ -1,0 +1,188 @@
+/// Copies songs of this device to the WebDAV server: `WebDavUploads.kt`. One goes after the other, and where a name is
+/// taken there the listener says what to do.
+namespace bitchord.app
+
+@derive(Copy, Eq, Show)
+pub enum Clash { Both, Over, Skip }
+@derive(Copy, Eq, Show)
+pub enum Sending {
+    /// Sends one song, or those of the open page.
+    One { song: u64 }
+    Page
+    /// What to do about the name, and whether that goes for the others as well.
+    Answer { does: Clash }
+    ForAll
+    Stop
+}
+
+struct Upload {
+    songs: Vec<u64> = []
+    at: u64 = 0
+    /// The name it goes by there, which number that is, and whether it was looked for.
+    name: str = ""
+    number: u64 = 0
+    free: bool = false
+    over: bool = false
+    /// The answer that goes for all, and the one being given.
+    rule: Option<Clash> = .None
+    for_all: bool = false
+    asks: bool = false
+    sending: bool = false
+    request: u32 = 0
+    part: f32 = 0.0
+    /// What was sent already, in small letters: some servers don't tell those from big ones.
+    taken: Vec<str> = []
+    sent: u64 = 0
+    skipped: u64 = 0
+    failed: u64 = 0
+}
+priv const MOST_NUMBERS: u64 = 25
+
+fn Upload.busy(u: Upload) -> bool { u.at < u.songs.len() }
+/// Whether there is a server for it.
+pub fn State.sends(s: State) -> bool { s.server.on(false) is .Some(_) }
+/// The songs of the open page that are files here.
+priv fn files_of_page(s: State) -> Vec<u64> {
+    let out: Vec<u64> = []
+    if s.online.opened.len() == 0 { return out }
+    for shelf in s.page().shelves { for item in shelf.items {
+        let song = s.file_of(item)
+        if song is .None && !item.video.is_empty() { for i in 0..s.songs.len() { if s.songs[i].from == item.video { song = .Some(i); break } } }
+        if song is .Some(i) { if s.songs[i].file() && !out.contains(i) { out.push(i) } }
+    } }
+    out
+}
+pub fn State.upload_line(s: State) -> str {
+    if !s.up.busy() { return "" }
+    let part = "${(s.up.part * 100.0).to_u64()}%"
+    if s.up.songs.len() == 1 { part } else { "${s.up.at + 1} of ${s.up.songs.len()}, $part" }
+}
+
+fn upload(mut s: State, does: Sending) {
+    match does {
+        .One { song } => { close_menu(mut s); if song < s.songs.len() { queue_up(mut s, [song]) } }
+        .Page => { let all = files_of_page(s); close_menu(mut s); queue_up(mut s, all) }
+        .ForAll => s.up.for_all = !s.up.for_all
+        .Answer { does } => {
+            if !s.up.asks { return }
+            if s.up.for_all { s.up.rule = .Some(does) }
+            s.up.asks = false
+            close_menu(mut s)
+            deal_with(mut s, does)
+        }
+        .Stop => {
+            if s.up.request != 0 { s.online.dropped.push(s.up.request) }
+            close_menu(mut s)
+            s.up = Upload {}
+            s.say("Upload stopped")
+        }
+    }
+}
+priv fn queue_up(mut s: State, songs: [u64]) {
+    if !s.sends() { return }
+    let n: u64 = 0
+    for i in songs { if s.songs[i].file() && !(s.up.busy() && s.up.songs.slice(s.up.at, s.up.songs.len()).contains(i)) { s.up.songs.push(i); n += 1 } }
+    if n > 0 { s.say(if n == 1 { "Uploading to your server" } else { "Uploading $n songs to your server" }) }
+}
+/// Goes on with the next song.
+priv fn next_up(mut s: State) {
+    s.up.at += 1
+    s.up.name = ""
+    s.up.number = 0
+    s.up.free = false
+    s.up.over = false
+    s.up.sending = false
+    s.up.part = 0.0
+    if s.up.busy() { return }
+    let u = std.mem.replace(mut s.up, Upload {})
+    s.say(if u.sent == 1 && u.skipped + u.failed == 0 { "It is on your server" } else { "${u.sent} uploaded, ${u.skipped} skipped, ${u.failed} failed" })
+    // So that they are in the library from there too.
+    if u.sent > 0 && !s.server.looking { look_there(mut s) }
+}
+priv fn deal_with(mut s: State, does: Clash) {
+    match does {
+        .Skip => { s.up.skipped += 1; next_up(mut s) }
+        .Over => { s.up.over = true; s.up.free = true }
+        .Both => another(mut s)
+    }
+}
+/// The next number that this device hasn't used itself.
+priv fn another(mut s: State) {
+    s.up.number += 1
+    s.up.free = false
+}
+
+fn tend_upload(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
+    if !s.up.busy() { return }
+    let song = s.up.songs[s.up.at]
+    let at = s.server.on(false)
+    // The server was taken away, or the library read anew.
+    let .Some(i) = at else { if s.up.request != 0 { s.online.dropped.push(s.up.request) }; s.up = Upload {}; return }
+    if song >= s.songs.len() || !s.songs[song].file() { s.up.failed += 1; next_up(mut s); return }
+    if s.up.asks {
+        // Put away without an answer.
+        if !(s.menu.on && s.menu.part == .Clash) { s.up.asks = false; s.up.skipped += 1; next_up(mut s) }
+        return
+    }
+    let shelf = s.server.shelves[i]
+    let path = s.songs[song].path.clone()
+    let ending = bitchord.dav.ending(path)
+    if s.up.name.is_empty() { s.up.name = bitchord.upload.name(s.songs[song].title, s.songs[song].artist) }
+    let file = bitchord.upload.numbered(s.up.name, s.up.number, ending)
+    if s.up.request == 0 {
+        if !s.up.free && s.up.taken.contains(file.lower()) { another(mut s); return }
+        let to = bitchord.upload.at(shelf.address, file)
+        let origin = bitchord.dav.origin(shelf.address)
+        s.up.sending = s.up.free
+        s.up.request = bitchord.net.Net.start(to, "", if s.up.free { bitchord.net.put(origin, shelf.user, shelf.password, path, s.up.over) } else { bitchord.net.whether(origin, shelf.user, shelf.password) })
+        return
+    }
+    let said = match bitchord.net.Net.check(s.up.request) {
+        .Waiting => {
+            if s.up.sending {
+                let size = try { std.sys.Fs.stat(path)?.len } catch { std.sys.IoError { .. } => 0 }
+                if size > 0 { s.up.part = std.num.min((bitchord.net.Net.gone().to_f64() / size.to_f64()).to_f32(), 1.0) }
+            }
+            return
+        }
+        .Failed => ""
+        .Back { body } => (std.text.from_utf8_slice(body) ?? "").clone()
+    }
+    s.up.request = 0
+    if s.up.sending {
+        s.up.taken.push(file.lower())
+        if said.starts_with("2") { s.up.sent += 1 } else if said == "412" { s.up.skipped += 1 } else { s.up.failed += 1 }
+        next_up(mut s)
+        return
+    }
+    if said == "404" { s.up.free = true; return }
+    if said != "200" { s.up.failed += 1; next_up(mut s); return }
+    // The name is taken. Having said "both", only a free number is missing.
+    if s.up.number > 0 && s.up.number < MOST_NUMBERS { another(mut s); return }
+    if s.up.number >= MOST_NUMBERS { s.up.failed += 1; next_up(mut s); return }
+    if s.up.rule is .Some(does) { deal_with(mut s, does); return }
+    s.up.asks = true
+    s.up.for_all = false
+    s.menu = Menu { on: true, part: .Clash }
+}
+
+fn clash_rows(s: State) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    out.push(Choice { glyph: .Add, label: "Keep both", msg: .Upload { to: .Answer { does: .Both } } })
+    out.push(Choice { glyph: .Again, label: "Overwrite", msg: .Upload { to: .Answer { does: .Over } } })
+    out.push(Choice { glyph: .Leave, label: "Skip", msg: .Upload { to: .Answer { does: .Skip } } })
+    if s.up.at + 1 < s.up.songs.len() { out.push(Choice { glyph: if s.up.for_all { .Check } else { .RowQueue }, label: "The same for the others", msg: .Upload { to: .ForAll } }) }
+    out
+}
+/// The rows of a song's menu, and of a page's.
+fn upload_choices(s: State, mut out: Vec<Choice>, song: Option<u64>) {
+    if !s.sends() { return }
+    if song is .Some(i) {
+        if !s.songs[i].file() { return }
+        if s.up.busy() && s.up.songs[s.up.at] == i { out.push(Choice { glyph: .Leave, label: "Stop uploading", detail: s.upload_line(), msg: .Upload { to: .Stop } }) }
+        else { out.push(Choice { glyph: .Share, label: "Upload to your server", msg: .Upload { to: .One { song: i } } }) }
+        return
+    }
+    if s.up.busy() { out.push(Choice { glyph: .Leave, label: "Stop uploading", detail: s.upload_line(), msg: .Upload { to: .Stop } }) }
+    else if files_of_page(s).len() > 0 { out.push(Choice { glyph: .Share, label: "Upload to your server", msg: .Upload { to: .Page } }) }
+}

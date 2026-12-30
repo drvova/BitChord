@@ -1119,7 +1119,7 @@ test "app: files are named after their tags, in every format" {
             if s.songs[i].path.ends_with("flac") { assert s.songs[i].gain == .Some(-750) }
         }
         // The WebM has none, and keeps its file's name.
-        assert named == 7 && s.songs.any(|x| x.title == "Tone" && x.artist == "The Maker")
+        assert named == 8 && s.songs.any(|x| x.title == "Tone" && x.artist == "The Maker")
     } }
 }
 

@@ -5,6 +5,8 @@ namespace bitchord.net
 pub extern service Worker {
     /// Asks for `url`, posting `body` unless it is empty. 0 when too many are under way.
     fn start(url: [u8], body: [u8], who: [u8]) -> u32 = "bc_net_start"
+    /// How much of the file that is sent last has gone.
+    fn gone() -> u64 = "bc_net_gone"
     /// -2 while waiting, -1 when it failed, and otherwise the length of the reply.
     fn size(id: u32) -> i64 = "bc_net_size"
     fn take(id: u32, mut out: [u8]) = "bc_net_take"
@@ -27,7 +29,11 @@ pub fn tongue() -> str needs { Worker } {
 }
 
 /// For the threads.
-priv extern service Way { fn way(mut out: [u8]) -> u64 = "bc_net_way" }
+extern service Way {
+    fn way(mut out: [u8]) -> u64 = "bc_net_way"
+    /// How much of the file that is sent has gone.
+    fn sent(bytes: u64) = "bc_net_sent"
+}
 
 pub enum Reply { Waiting, Failed, Back { body: Vec<u8> } }
 
@@ -40,6 +46,8 @@ pub service Net {
     fn check(id: u32) -> Reply;
     /// What goes out from now on goes through this proxy, which `route` can read, or through none with "".
     fn through(_proxy: str) {}
+    /// How much of a file that `put` sends has gone.
+    fn gone() -> u64 { 0 }
     /// Opens a web address outside the app.
     fn open(url: str) -> bool;
     /// Hands a picture or a film that is ready to the system: into the photos when `keep`, or else for the listener to choose
@@ -51,6 +59,7 @@ pub service Net {
 }
 
 pub layer Threads: Net needs { Worker } {
+    fn gone() -> u64 { Worker.gone() }
     fn through(proxy: str) { Worker.route(std.bytes.of_str(proxy)) }
     fn start(url: str, body: str, who: str) -> u32 { Worker.start(std.bytes.of_str(url), std.bytes.of_str(body), std.bytes.of_str(who)) }
     fn check(id: u32) -> Reply {
@@ -84,9 +93,16 @@ pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
     let asking = std.text.from_utf8_slice(who) ?? ""
     let reply = provide { std.sys.Host } {
         // For testing where only a proxy gets out: the relay is asked for "<relay>/<address>".
+        if asking.starts_with("DavPut\n") {
+            let own = std.sys.Env.var("BITCHORD_ROOTS") ?? ""
+            let back = std.bytes.of_str(provide { Way } { if own.is_empty() { dav_send(address, asking, by) } else { provide { OwnRoots(move own) } { dav_send(address, asking, by) } } })
+            if back.len() == 0 || back.len() > out.len { return 0 }
+            for i in 0..back.len() { out[i] = back[i] }
+            return back.len().to_i64()
+        }
         if asking.starts_with("Dav\n") {
             let own = std.sys.Env.var("BITCHORD_ROOTS") ?? ""
-            let back = if own.is_empty() { dav(address, asking, by) } else { provide { OwnRoots(move own) } { dav(address, asking, by) } }
+            let back = provide { Way } { if own.is_empty() { dav(address, asking, by) } else { provide { OwnRoots(move own) } { dav(address, asking, by) } } }
             if back.len() == 0 || back.len() > out.len { return 0 }
             for i in 0..back.len() { out[i] = back[i] }
             return back.len().to_i64()
@@ -106,7 +122,7 @@ pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
         }
         // A speaker is at home, where no proxy leads.
         if asking.starts_with("Speaker\n") {
-            let back = provide { Receiver } { if address.is_empty() { speakers() } else { tell(address, asking, body) } }
+            let back = provide { Receiver, Way } { if address.is_empty() { speakers() } else { tell(address, asking, body) } }
             if back.len() == 0 || back.len() > out.len { return 0 }
             for i in 0..back.len() { out[i] = back[i] }
             return back.len().to_i64()

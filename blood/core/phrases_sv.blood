@@ -488,6 +488,7 @@ Språk
 
 
 
+
 System
 
 
@@ -545,6 +546,41 @@ Musik på en fildelning
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Spelar
+Inte i det här nätverket
+Spelar {}
+Ansluten
+
+
+
+Ansluten till {}
+
+
+Spelas här, från {}
+
+
+
+
+
+
+
+
+Parkoppla
+Inte nu
 
 
 
@@ -767,6 +803,17 @@ Flyttar ljudet mot ett öra genom att dämpa det andra.
 
 
 
+Behåll båda
+Skriv över
+Hoppa över
+
+
+
+
+
+
+
+
 Låttext
 
 
@@ -874,7 +921,6 @@ Den här telefonen
 
 
 
-Spelar
 Spela upp i klockans högtalare eller hörlurar
 
 
@@ -945,11 +991,9 @@ Vad ska vi kalla dig?
 Ditt namn
 
 
-Hoppa över
 Nästa
 Anslut ditt YouTube-konto
 
-Inte nu
 
 
 

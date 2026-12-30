@@ -488,6 +488,7 @@ Crossfade
 
 
 
+
 Sistem
 
 
@@ -545,6 +546,41 @@ Musik di folder berbagi
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Bermain
+Tidak ada di jaringan ini
+Memutar {}
+Terhubung
+
+
+
+Terhubung ke {}
+
+
+Diputar di sini, dari {}
+
+
+
+
+
+
+
+
+Sambungkan
+Nanti saja
 
 
 
@@ -767,6 +803,17 @@ Shifts the sound towards one ear by quietening the other.
 
 
 
+Simpan keduanya
+Timpa
+Lewati
+
+
+
+
+
+
+
+
 Lyrics
 
 
@@ -874,7 +921,6 @@ This phone
 
 
 
-Bermain
 
 
 
@@ -945,11 +991,9 @@ Anda ingin dipanggil apa?
 Nama Anda
 
 
-Lewati
 Berikutnya
 Hubungkan akun YouTube Anda
 
-Nanti saja
 
 
 

@@ -488,6 +488,7 @@ Fondu enchaîné
 
 
 
+
 Système
 
 
@@ -545,6 +546,41 @@ La musique sur un partage réseau
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Lecture
+Pas sur ce réseau
+Lecture de {}
+Connecté
+
+
+
+Connecté à {}
+
+
+Lecture ici, depuis {}
+
+
+
+
+
+
+
+
+Associer
+Pas maintenant
 
 
 
@@ -767,6 +803,17 @@ Déplace le son vers une oreille en réduisant le volume de l'autre.
 
 
 
+Garder les deux
+Écraser
+Ignorer
+
+
+
+
+
+
+
+
 Lyrics
 
 
@@ -874,7 +921,6 @@ This phone
 
 
 
-Lecture
 
 
 
@@ -945,11 +991,9 @@ Comment devons-nous vous appeler ?
 Votre nom
 
 
-Ignorer
 Suivant
 Connectez votre compte YouTube
 
-Pas maintenant
 
 
 

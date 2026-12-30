@@ -38,6 +38,10 @@ pub enum Part {
     Addon { what: AddonPage }
     /// The code of a watch that is to get the app, and which watch that is.
     WatchCode
+    /// A computer with BitChord: whether to let it in, what can be done with it, and what it calls this device.
+    Pc { what: PcPage }
+    /// What to do with a song whose name is taken on the server.
+    Clash
     WhichWatch
     /// Whether to really forget what was listened to.
     Forget
@@ -172,7 +176,7 @@ priv fn State.heart_of(s: State, video: str) -> Option<bool> {
 }
 /// Notes what YouTube says about a song. What was done here since then counts for more.
 fn State.learn(mut s: State, video: str, liked: bool) { if s.heart_of(video) is .None { s.edits.hearts.push((video.clone(), liked)) } }
-priv fn State.set_heart(mut s: State, video: str, liked: bool) {
+fn State.set_heart(mut s: State, video: str, liked: bool) {
     for i in 0..s.edits.hearts.len() { if s.edits.hearts[i].0 == video { s.edits.hearts[i] = (video.clone(), liked); return } }
     s.edits.hearts.push((video.clone(), liked))
 }

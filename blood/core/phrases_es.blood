@@ -488,6 +488,7 @@ Fundido cruzado
 
 
 
+
 Sistema
 
 
@@ -545,6 +546,41 @@ Música en una carpeta compartida
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Jugando
+No está en esta red
+Reproduciendo {}
+Conectado
+
+
+
+Conectado a {}
+
+
+Reproduciendo aquí, desde {}
+
+
+
+
+
+
+
+
+Vincular
+Ahora no
 
 
 
@@ -767,6 +803,17 @@ Shifts the sound towards one ear by quietening the other.
 
 
 
+Conservar ambas
+Sobrescribir
+Omitir
+
+
+
+
+
+
+
+
 Lyrics
 
 
@@ -874,7 +921,6 @@ This phone
 
 
 
-Jugando
 
 
 
@@ -945,11 +991,9 @@ Millones de canciones, en streaming en BitChord
 Tu nombre
 
 
-Omitir
 Siguiente
 Conecta tu cuenta de YouTube
 
-Ahora no
 
 
 

@@ -1,0 +1,165 @@
+/// The numbers are those of `ConnectCryptoTest.kt`, which the desktop app has too.
+namespace bitchord.net
+
+priv fn hex(text: str) -> Vec<u8> {
+    let digits = std.bytes.of_str(text)
+    let out: Vec<u8> = []
+    for i in 0..digits.len() / 2 { out.push(nibble(digits[i * 2]) * 16 + nibble(digits[i * 2 + 1])) }
+    out
+}
+priv fn agreed(one: [u8; 32], theirs: Vec<u8>) -> Vec<u8> fails { tls.BadKeyShare } { let s = tls.p256_shared(one, theirs)?; let out = s.expose().to_vec(); tls.Secret32.wipe(move s); out }
+priv fn nibble(c: u8) -> u8 { if c >= 97 { c - 87 } else { c - 48 } }
+priv fn thirty_two(b: Vec<u8>) -> [u8; 32] { let out: [u8; 32] = [0; 32]; for i in 0..32u64 { out[i] = b[i] }; out }
+
+priv const THEIRS: str = "040217e617f0b6443928278f96999e69a23a4f2c152bdf6d6cdf66e5b80282d4ed194a7debcb97712d2dda3ca85aa8765a56f45fc758599652f2897c65306e5794"
+priv const OURS: str = "04d65a93977caa3d1b081852ff57a79e465f1660577304baead505dd3a48589cf350185e895372df6221ea3a137557e473fddb6755f05bd507c3c533fce9c91285"
+
+test "connect: the keys and digits are those of the desktop app" {
+    let one = thirty_two(hex("1111111111111111111111111111111111111111111111111111111111111111"))
+    let shared = agreed(one, hex(OURS))?
+    assert shared == hex("ccfc261f58193c98ca4ad4a53bbac6f0ee29bc4d48438090446908622ca79af6")
+    let ask = transcript("pc-1", "phone-1", hex("000102030405060708090a0b0c0d0e0f"), hex("101112131415161718191a1b1c1d1e1f"), hex(THEIRS), hex(OURS))
+    assert ask.to_vec() == hex("917f3df64a233368e3e6fd15c9a0299a88097a7e5f5c85373af37c212eb2cecd")
+    assert digits(shared, ask) == "015679"
+    let key = derived(shared, ask, "bitchord-connect/v1 key", 32)
+    assert key == hex("4395c41fe2edb50476682d294cc441beb83c3721cb756b86afe3a516db84d6bb")
+    let k = Knock { key, theirs: hex("000102030405060708090a0b0c0d0e0f") }
+    let mine = hex("101112131415161718191a1b1c1d1e1f")
+    for i in 0..16u64 { k.mine[i] = mine[i] }
+    k.share_keys()
+    assert k.opens.to_vec() == hex("5a1cc364da8fec0cff7e5e1e14bab99412c950ea5b07f52ebad3144feed8c4cd")
+    assert k.seals.to_vec() == hex("5e0773202f352971f0ee9669dadf26d312e69dcb487e563f048af3bf45471565")
+    let frame = hex("0000000000000001127adc3851297a36a8a24bdb9988b8f379cba30a0503bff86b86cd81b0")
+    assert std.text.from_utf8_slice(open(k.opens, 0, frame) ?? [])? == "{\"t\":\"ready\"}"
+    assert open(k.opens, 1, frame) is .None
+    assert seal(k.opens, 1, std.bytes.of_str("{\"t\":\"ready\"}")) == frame
+    frame[36] ^= 1
+    assert open(k.opens, 0, frame) is .None
+}
+
+/// What the desktop does, with the same pieces.
+priv struct Caller { key: Vec<u8> = [], knock: Knock, sent: u64 = 0, got: u64 = 0, at: u64 = 0 }
+priv fn scrambled(kind: u8, body: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = [128 | kind]
+    if body.len < 126 { out.push(128 | body.len.to_u8()) } else { out.push(254); out.push((body.len >> 8).to_u8()); out.push((body.len & 255).to_u8()) }
+    let mask: [u8; 4] = [7, 99, 200, 1]
+    for b in mask { out.push(b) }
+    for i in 0..body.len { out.push(body[i] ^ mask[i % 4]) }
+    out
+}
+priv fn plainly(text: str) -> Vec<u8> { scrambled(1, std.bytes.of_str(text)) }
+/// The messages in `out`, each with its kind.
+priv fn unwrapped(b: Vec<u8>) -> Vec<(u8, Vec<u8>)> {
+    let out: Vec<(u8, Vec<u8>)> = []
+    let at: u64 = 0
+    while at + 2 <= b.len() {
+        let (kind, n) = (b[at] & 15, b[at + 1].to_u64())
+        at += 2
+        if n == 126 { n = b[at].to_u64() * 256 + b[at + 1].to_u64(); at += 2 }
+        out.push((kind, b[at..at + n].to_vec()))
+        at += n
+    }
+    out
+}
+priv fn me(move known: Vec<Paired>) -> Me { Me { id: "phone-1", name: "My \"phone\"", form: "phone", platform: "android", app: "1", known } }
+priv fn chance() -> Vec<u8> { let out: Vec<u8> = []; for i in 0..48u64 { out.push((i * 5 + 3).to_u8()) }; out }
+priv const CALL: str = "GET /connect HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+priv const HELLO: str = "{\"t\":\"hello\",\"v\":1,\"id\":\"pc-1\",\"name\":\"Desk\",\"platform\":\"linux\",\"form\":\"desktop\",\"nonce\":\"AAECAwQFBgcICQoLDA0ODw==\"}"
+priv fn text_of(b: Vec<u8>) -> str { (std.text.from_utf8_slice(b) ?? "").clone() }
+
+test "connect: a new computer is let in once the digits were looked at, and by its key from then on" {
+    let k = Knock.new(chance(), 0)
+    // In two halves, and with the hello right behind it.
+    let call = std.bytes.of_str(CALL)
+    k.hear(call[0..40], me([]), 1)
+    assert k.out.len() == 0 && k.step == .Calling
+    let rest = call[40..call.len()].to_vec()
+    rest.append_cloned(plainly(HELLO))
+    k.hear(rest, me([]), 2)
+    let head = text_of(k.out[0..129].to_vec())
+    assert head.contains("101 Switching") && head.contains("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n") && k.step == .Proof
+    let hello = text_of(unwrapped(k.out[129..k.out.len()].to_vec())[0].1)
+    assert field(hello, "id") == "phone-1" && field(hello, "name") == "My \"phone\"" && hello.ends_with("\"known\":false}")
+    let my_nonce = unpacked(field(hello, "nonce"))
+    k.out = []
+    k.hear(plainly("{\"t\":\"pair\",\"pub\":\"${std.enc.base64_str(hex(THEIRS), .Standard)}\"}"), me([]), 3)
+    assert k.step == .Asked && k.digits.len() == 6 && k.name == "Desk"
+    let theirs = unpacked(field(text_of(unwrapped(k.out)[0].1), "pub"))
+    // The other side comes to the same.
+    let one = thirty_two(hex("1111111111111111111111111111111111111111111111111111111111111111"))
+    let shared = agreed(one, theirs)?
+    let ask = transcript("pc-1", "phone-1", hex("000102030405060708090a0b0c0d0e0f"), my_nonce, hex(THEIRS), theirs)
+    assert digits(shared, ask) == k.digits
+    let key = derived(shared, ask, "bitchord-connect/v1 key", 32)
+    k.out = []
+    k.accept(true, 4)
+    assert k.key == key && k.step == .New && text_of(open(k.seals, 0, unwrapped(k.out)[0].1) ?? []) == "{\"t\":\"ready\"}"
+    k.hear(scrambled(2, seal(k.opens, 1, std.bytes.of_str("{\"t\":\"ready\"}"))), me([]), 5)
+    assert k.step == .In
+    k.hear(scrambled(2, seal(k.opens, 2, std.bytes.of_str("{\"t\":\"ping\",\"at\":7}"))), me([]), 6)
+    assert k.said == ["{\"t\":\"ping\",\"at\":7}"]
+    // Said again by somebody who listened in, it counts for nothing and ends it.
+    k.hear(scrambled(2, seal(k.opens, 2, std.bytes.of_str("{\"t\":\"ping\",\"at\":7}"))), me([]), 7)
+    assert k.said.len() == 1 && k.step == .Over
+
+    let known: Vec<Paired> = [Paired { id: "pc-1", name: "The desk", platform: "linux", form: "desktop", key: key.clone() }]
+    let again = Knock.new(chance(), 0)
+    again.hear(std.bytes.of_str(CALL), me(known.clone()), 1)
+    again.hear(plainly(HELLO), me(known.clone()), 1)
+    again.out = []
+    let probe = Knock { key: key.clone(), theirs: hex("000102030405060708090a0b0c0d0e0f"), mine: again.mine }
+    probe.share_keys()
+    again.hear(scrambled(2, seal(probe.opens, 1, std.bytes.of_str("{\"t\":\"ready\"}"))), me(known.clone()), 2)
+    assert again.step == .In && again.name == "The desk" && text_of(open(probe.seals, 0, unwrapped(again.out)[0].1) ?? []).starts_with("{\"t\":\"ready\"")
+    // Asked now and then whether it is still there.
+    again.out = []
+    again.tend(9_000)
+    assert again.out.len() == 0
+    again.tend(11_000)
+    assert unwrapped(again.out)[0].0 == 9
+    again.tend(28_000)
+    assert again.step == .Over
+}
+
+test "connect: those that don't belong are sent away" {
+    // No key, but it says it has one.
+    let k = Knock.new(chance(), 0)
+    k.hear(std.bytes.of_str(CALL), me([]), 1)
+    k.hear(plainly(HELLO), me([]), 1)
+    k.out = []
+    k.hear(scrambled(2, hex("00000000000000010000000000000000000000000000000000000000")), me([]), 1)
+    assert k.step == .Over && text_of(unwrapped(k.out)[0].1).contains("unpaired")
+    // No, said the listener; or nobody looked.
+    for late in [false, true] {
+        let k = Knock.new(chance(), 0)
+        k.hear(std.bytes.of_str(CALL), me([]), 1)
+        k.hear(plainly(HELLO), me([]), 1)
+        k.hear(plainly("{\"t\":\"pair\",\"pub\":\"${std.enc.base64_str(hex(THEIRS), .Standard)}\"}"), me([]), 3)
+        k.out = []
+        if late { k.tend(100_000) } else { k.accept(false, 5) }
+        assert k.step == .Over && text_of(unwrapped(k.out)[0].1).contains("declined") && k.digits.is_empty()
+    }
+    // A point that isn't on the curve, a page, and noise.
+    let bad = hex(THEIRS)
+    bad[64] ^= 1
+    let k2 = Knock.new(chance(), 0)
+    k2.hear(std.bytes.of_str(CALL), me([]), 1)
+    k2.hear(plainly(HELLO), me([]), 1)
+    k2.hear(plainly("{\"t\":\"pair\",\"pub\":\"${std.enc.base64_str(bad, .Standard)}\"}"), me([]), 3)
+    assert k2.step == .Over
+    let k3 = Knock.new(chance(), 0)
+    k3.hear(std.bytes.of_str("GET / HTTP/1.1\r\nHost: a\r\n\r\n"), me([]), 1)
+    assert k3.step == .Over && text_of(k3.out).contains("404")
+    let state: u64 = 88172645463325252
+    for _ in 0..300 {
+        let k = Knock.new(chance(), 0)
+        k.hear(std.bytes.of_str(CALL), me([]), 1)
+        let junk: Vec<u8> = []
+        for _ in 0..200 { state ^= state << 13; state ^= state >> 7; state ^= state << 17; junk.push((state & 255).to_u8()) }
+        k.hear(junk, me([]), 1)
+        assert k.step != .In && k.said.len() == 0
+    }
+    let slow = Knock.new(chance(), 0)
+    slow.tend(11_000)
+    assert slow.step == .Over
+}

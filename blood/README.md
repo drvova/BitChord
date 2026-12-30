@@ -60,7 +60,9 @@ still the full one, and nothing here changes it.
 - Music on a WebDAV server, as Nextcloud and most network drives are: its songs join the library, and each is brought
   here whole before it plays, the next one while there is time. The last gigabyte stays on the device. Without https
   only for a server at home. The password is in a file of its own beside the settings, readable to nobody else, and
-  in no backup.
+  in no backup. Songs of this device can be copied there, one from its menu or a whole playlist from its page's; where the
+  name is taken you say whether to keep both, overwrite or skip. It goes on while the app may run: Android and iOS stop an app
+  out of sight that plays nothing.
 - Addons: music servers you add yourself, by pasting an address under Settings, Addons. BitChord comes with none and
   suggests none. They are searched beside YouTube Music, each with its own rows or the reason it has none, and their songs
   play, queue, go in playlists and download (into the folder "Addons") from there; the player names the addon. Whoever runs
@@ -174,6 +176,12 @@ still the full one, and nothing here changes it.
   keeps from apps what the usual library needs and the way around that is megabytes. It was tried against the real `adbd` and
   the real pairing of an Android 14 image, running on Linux, but the installer behind them was a stand-in, and so was the
   finding on the Wi-Fi. No real phone or watch has done it yet.
+- BitChord for desktop, the Kotlin app's companion on Windows and Linux, on the same network. Pair it once by comparing six digits.
+  Then the music goes to the computer from the outputs, or comes from there, and whichever doesn't play is the remote of the other:
+  the queue, seeking, volume, repeat, shuffle, hearts. Its addons can be added here. It is off until you turn on *Visible to your
+  computer* in the settings, because the app then listens on your network, on port 47231. Everything after the pairing is encrypted.
+  The handshake was held against the Kotlin app's own test numbers, and the rest was tried with a stand-in computer written in Python.
+  It hasn't met the real desktop app yet.
 - Apple Watch, with an app of its own in `watchos/` that looks and works like the one for Wear OS: the song, its cover and
   colours, play, skip, seek, like, shuffle, repeat and the queue with its covers. It is a remote: nothing plays on the watch.
   The crown turns BitChord's own volume, the slider in the phone's player, or that of the speaker the music is on, because
@@ -264,6 +272,8 @@ still the full one, and nothing here changes it.
 - Downloading on an iPhone for longer than the half minute or so that iOS gives an app out of sight. iOS would go on by itself only with whole
   files that its own downloader fetches. A song comes here in parts, over Blood's own connection, from an address that is soon too old.
 - Automix's models on Macs with an Intel processor and on Windows for ARM: the build has no ONNX Runtime for those.
+- Being the computer that calls: BitChord for desktop finds this app, on a phone or a Linux desktop, but this app doesn't look for a phone
+  to pair with, and on Windows it can't be found either. On Linux it isn't announced: the desktop app finds it by asking for the port.
 - Installing the watch app on a watch that isn't found on the Wi-Fi: there is no field to type its address in. Nor over Bluetooth.
 - Counting the plays of the Kotlin app and of this one together, unless both sign in through one Google project. Nor do the
   two read each other's backups.

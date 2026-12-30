@@ -1,0 +1,704 @@
+/// BitChord on a computer of the same network: `LanConnect.kt` and `PcSpeaker.kt`. Either of them plays and the other is its
+/// remote. This device listens and the computer calls; `net/knock.blood` lets it in, and `core/pc.blood` is what they say.
+/// While the computer plays, the queue stays here and nothing sounds here, as with the watch in `wrist.blood`.
+namespace bitchord.app
+
+/// A computer that is connected, or wants to be.
+struct Guest {
+    door: u32
+    knock: bitchord.net.Knock
+    /// It was told of how things are here.
+    known: bool = false
+    status: bitchord.pc.Status = bitchord.pc.Status {}
+    status_at: i64 = 0
+    /// What comes next there, once it has said.
+    lines: Option<bitchord.pc.Lines> = .None
+    addons: Vec<bitchord.pc.Offer> = []
+    /// The song whose lyrics it would like to have from here.
+    wants: str = ""
+    /// Since when it plays something this device hasn't taken up, or 0.
+    began: i64 = 0
+}
+
+struct Pc {
+    /// Computers may find this device.
+    open: bool = false
+    port: u32 = 0
+    tried: i64 = 0
+    id: str = ""
+    name: str = ""
+    known: Vec<bitchord.net.Paired> = []
+    guests: Vec<Guest> = []
+    /// The one the music is on, "" for none.
+    on: str = ""
+    /// It hasn't said yet that it has the song.
+    loading: bool = false
+    ended: bool = false
+    /// When it was last told something that its next word may not know of yet.
+    asked: i64 = -1
+    /// The queue as it was told, where that begins here, and which songs those were.
+    told: Vec<str> = []
+    told_order: Vec<u64> = []
+    told_from: Vec<u64> = []
+    repeat: str = "off"
+    repeat_at: i64 = 0
+    shuffled: bool = false
+    /// What was last said of this device's own music, and when.
+    said: str = ""
+    said_at: i64 = 0
+    said_ms: i64 = 0
+    said_queue: str = ""
+    said_from: u64 = 0
+    looked: i64 = 0
+    goes_on: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum PcPage { Ask, One { at: u64 }, Name }
+@derive(Copy, Eq, Show)
+pub enum PcAct {
+    /// Lets computers find this device, or no longer.
+    Open
+    /// The digits are the same.
+    Yes
+    Name
+    /// Plays on that one, or here again.
+    Use { at: u64 }
+    Forget { at: u64 }
+    /// Asks for an addon it has to be added here.
+    Take { at: u64, addon: u64 }
+}
+
+/// How long what was asked for here counts for more than what it says.
+priv const PC_GRACE_MS: i64 = 1500
+priv const PC_SETTLE_MS: i64 = 3000
+priv const PC_ANSWERS_MS: i64 = 30_000
+/// How often it is looked whether there is news, and how long nothing at all is said.
+priv const PC_LOOK_MS: i64 = 250
+priv const PC_WORD_MS: i64 = 15_000
+priv const PC_DRIFT_MS: i64 = 400
+/// A computer that begins to play is followed this much later, when its queue has come too.
+priv const PC_FOLLOW_MS: i64 = 400
+priv const PC_TRY_MS: i64 = 60_000
+
+/// Whether there is something to look after, however seldom.
+fn Pc.awake(p: Pc) -> bool { p.open || p.port != 0 }
+/// Whether that can't wait.
+fn Pc.busy(p: Pc) -> bool { for g in p.guests { if g.knock.step != .In || g.knock.out.len() > 0 || g.began != 0 { return true } }; !p.on.is_empty() && p.loading }
+pub fn State.on_pc(s: State) -> bool { !s.pc.on.is_empty() }
+/// The music is somewhere else, and this device only says what is to be done.
+pub fn State.lent(s: State) -> bool { s.wrist.on || s.on_pc() }
+priv fn Pc.guest(p: Pc, id: str) -> Option<u64> { for i in 0..p.guests.len() { if p.guests[i].knock.step == .In && p.guests[i].knock.id == id { return .Some(i) } }; .None }
+priv fn Pc.called(p: Pc, id: str) -> str { for k in p.known { if k.id == id { return k.name.clone() } }; "The computer" }
+/// The computers that are connected: their names, and whether the music is there.
+pub fn State.pcs(s: State) -> Vec<(u64, str, bool)> {
+    let out: Vec<(u64, str, bool)> = []
+    for i in 0..s.pc.known.len() { if s.pc.guest(s.pc.known[i].id) is .Some(_) { out.push((i, s.pc.known[i].name.clone(), s.pc.known[i].id == s.pc.on)) } }
+    out
+}
+pub fn State.pc_name(s: State) -> str { s.pc.called(s.pc.on) }
+/// What the row of one says under its name.
+pub fn State.pc_line(s: State, at: u64) -> str {
+    let id = s.pc.known[at].id
+    if s.pc.on == id { return "Playing" }
+    let .Some(g) = s.pc.guest(id) else { return "Not on this network" }
+    let there = s.pc.guests[g].status
+    if there.active && there.playing { "Playing ${there.track.title}" } else { "Connected" }
+}
+pub fn State.pc_volume(s: State) -> f32 { if s.pc.guest(s.pc.on) is .Some(g) { s.pc.guests[g].status.volume.to_f32() } else { 0.0 } }
+
+// Who this is, and who is known. Only the user can read that file, and it is in no backup.
+
+priv fn pc_file(s: State) -> str { beside(s, "computers") }
+fn read_pc(mut s: State) needs { std.sys.Fs } {
+    if s.settings.is_empty() { return }
+    let lines = read(pc_file(s)).split("\n")
+    s.pc.id = lines[0].clone()
+    if lines.len() > 1 { s.pc.name = lines[1].clone() }
+    s.pc.known = []
+    for i in 2..lines.len() {
+        let p = lines[i].split("\t")
+        if p.len() != 5 || p[0].is_empty() { continue }
+        let key = try { std.enc.hex_decode_vec(p[4])? } catch { _ => [] }
+        if key.len() == 32 { s.pc.known.push(bitchord.net.Paired { id: p[0].clone(), name: p[1].clone(), platform: p[2].clone(), form: p[3].clone(), key }) }
+    }
+}
+priv fn keep_pc(s: State) needs { std.sys.Fs } {
+    let out = "${s.pc.id}\n${s.pc.name}"
+    for k in s.pc.known { out.push("\n${k.id}\t${cell(k.name)}\t${cell(k.platform)}\t${cell(k.form)}\t${std.enc.hex_str(k.key)}") }
+    let _ = write_private(pc_file(s), out)
+}
+priv fn State.own_name(s: State) -> str { if !s.pc.name.is_empty() { s.pc.name.clone() } else if s.tv { "BitChord on a TV" } else if s.handset { "BitChord on a phone" } else { "BitChord" } }
+
+fn use_pc(mut s: State, to: PcAct) needs { bitchord.audio.Player, bitchord.net.Line, std.sys.Fs } {
+    match to {
+        .Open => {
+            s.pc.open = !s.pc.open
+            s.pc.tried = 0
+            if !s.pc.open { shut_pc(mut s) }
+            keep(s)
+        }
+        .Yes => {
+            for i in 0..s.pc.guests.len() { if s.pc.guests[i].knock.step == .Asked { s.pc.guests[i].knock.accept(true, bitchord.net.Line.now()) } }
+            close_menu(mut s)
+        }
+        .Name => {
+            let name = cell(s.menu.text.trim())
+            s.pc.name = if name.len() > 60 { "" } else { name }
+            close_menu(mut s)
+            keep_pc(s)
+            tell_pcs(mut s, bitchord.pc.renamed(s.own_name()))
+            // The network is told by a new door.
+            if s.pc.guests.len() == 0 { shut_pc(mut s); s.pc.tried = 0 }
+        }
+        .Use { at } => if at < s.pc.known.len() {
+            let id = s.pc.known[at].id.clone()
+            close_menu(mut s)
+            if s.pc.on == id { from_pc(mut s, true) } else { to_pc(mut s, id) }
+        }
+        .Forget { at } => if at < s.pc.known.len() {
+            let id = s.pc.known[at].id.clone()
+            close_menu(mut s)
+            if s.pc.on == id { from_pc(mut s, false) }
+            for i in 0..s.pc.guests.len() { if s.pc.guests[i].knock.id == id { s.pc.guests[i].knock.leave() } }
+            s.pc.known = s.pc.known.filter(|k| k.id != id)
+            keep_pc(s)
+            s.say("Forgotten")
+        }
+        .Take { at, addon } => if at < s.pc.known.len() {
+            let .Some(g) = s.pc.guest(s.pc.known[at].id) else { return }
+            if addon >= s.pc.guests[g].addons.len() { return }
+            let url = s.pc.guests[g].addons[addon].url.clone()
+            s.menu = Menu { on: true, part: .Addon { what: .Add }, text: url }
+        }
+    }
+}
+priv fn shut_pc(mut s: State) needs { bitchord.audio.Player, bitchord.net.Line, std.sys.Fs } {
+    if s.on_pc() { from_pc(mut s, false) }
+    for i in 0..s.pc.guests.len() { s.pc.guests[i].knock.leave(); post(mut s.pc.guests[i]); bitchord.net.Line.send_off(s.pc.guests[i].door) }
+    s.pc.guests = []
+    if s.pc.port != 0 { bitchord.net.Line.shut_door(); s.wrist.orders.push("beacon") }
+    s.pc.port = 0
+}
+priv fn tell_pcs(mut s: State, text: str) { for i in 0..s.pc.guests.len() { if s.pc.guests[i].knock.step == .In { s.pc.guests[i].knock.say(text) } } }
+priv fn tell_pc(mut s: State, text: str) { if s.pc.guest(s.pc.on) is .Some(g) { s.pc.guests[g].knock.say(text) } }
+/// Has the hearts there follow the one here.
+fn heart_to_pcs(mut s: State, song: u64) { if song < s.songs.len() { let id = number(s.songs[song]); if bitchord.pc.portable(id) { let on = s.liked(song); tell_pcs(mut s, bitchord.pc.heart(id, on)) } } }
+
+/// Sends what there is to send. False when they are gone.
+priv fn post(mut g: Guest) -> bool needs { bitchord.net.Line } {
+    if g.knock.out.len() == 0 { return true }
+    let n = bitchord.net.Line.to_guest(g.door, g.knock.out)
+    if n < 0 { return false }
+    if n > 0 { g.knock.out = g.knock.out.slice(n.to_u64(), g.knock.out.len()).clone() }
+    // It doesn't listen.
+    g.knock.out.len() < 8 << 20
+}
+
+fn tend_pc(mut s: State, now: i64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    if !s.pc.open { return }
+    if s.pc.port == 0 {
+        if s.pc.tried != 0 && now - s.pc.tried < PC_TRY_MS { return }
+        s.pc.tried = std.num.max(now, 1)
+        if s.pc.id.is_empty() { s.pc.id = bitchord.net.Line.fresh(); keep_pc(s) }
+        s.pc.port = bitchord.net.Line.open_door(s.own_name(), s.pc.id)
+        if s.pc.port == 0 { return }
+        // Android's own service tells the network, in Beacon.java.
+        s.wrist.orders.push("beacon\t${s.pc.port}\t${s.pc.id}\t${cell(s.own_name())}")
+    }
+    loop {
+        let door = bitchord.net.Line.guest()
+        if door == 0 { break }
+        let chance = try { std.enc.hex_decode_vec("${bitchord.net.Line.fresh()}${bitchord.net.Line.fresh()}${bitchord.net.Line.fresh()}")? } catch { _ => [] }
+        s.pc.guests.push(Guest { door, knock: bitchord.net.Knock.new(chance, now) })
+    }
+    let asking = false
+    for g in s.pc.guests { if g.knock.step == .Asked { asking = true } }
+    // The computer knows no other platform that can be called.
+    let me = bitchord.net.Me { id: s.pc.id.clone(), name: s.own_name(), form: if s.handset { "phone" } else { "desktop" }, platform: "android", app: VERSION.clone(), known: s.pc.known.clone(), asking }
+    let i: u64 = 0
+    while i < s.pc.guests.len() {
+        let came = bitchord.net.Line.from_guest(s.pc.guests[i].door)
+        if came is .Some(bytes) { s.pc.guests[i].knock.hear(bytes, me, now) }
+        s.pc.guests[i].knock.tend(now)
+        if s.pc.guests[i].knock.step == .Asked { me.asking = true }
+        if s.pc.guests[i].knock.step == .In && !s.pc.guests[i].known { came_in(mut s, i) }
+        let said = std.mem.replace(mut s.pc.guests[i].knock.said, [])
+        // What it asks for may change the list of who is here, but only from its end.
+        for text in said { hear_pc(mut s, i, text, now) }
+        let gone = came is .None || !post(mut s.pc.guests[i]) || (s.pc.guests[i].knock.step == .Over && s.pc.guests[i].knock.out.len() == 0)
+        if !gone { i += 1; continue }
+        let id = s.pc.guests[i].knock.id.clone()
+        bitchord.net.Line.send_off(s.pc.guests[i].door)
+        let _ = try { Option<Guest>.Some(s.pc.guests.remove(i)?) } catch { _ => .None }
+        if s.pc.on == id && s.pc.guest(id) is .None { pc_lost(mut s, "is out of reach") }
+    }
+    look_at_asking(mut s, now)
+    follow_pc(mut s, now)
+    if s.on_pc() { tend_there(mut s, now) } else if now - s.pc.looked >= PC_LOOK_MS { s.pc.looked = now; publish(mut s, now, false) }
+    if s.pc.goes_on != s.radio { s.pc.goes_on = s.radio; tell_pcs(mut s, bitchord.pc.autoplay(s.radio)) }
+    for i in 0..s.pc.guests.len() { let _ = post(mut s.pc.guests[i]) }
+}
+
+/// One that was let in, for the first time or again.
+priv fn came_in(mut s: State, i: u64) needs { std.sys.Fs } {
+    let k = s.pc.guests[i].knock
+    let one = bitchord.net.Paired { id: k.id.clone(), name: k.name.clone(), platform: k.platform.clone(), form: k.form.clone(), key: k.key.clone() }
+    if !s.pc.known.any(|x| x == one) {
+        s.pc.known = s.pc.known.filter(|x| x.id != one.id)
+        s.pc.known.push(one.clone())
+        keep_pc(s)
+        s.say("Connected to ${one.name}")
+    }
+    // The same computer, calling again.
+    for j in 0..s.pc.guests.len() { if j != i && s.pc.guests[j].knock.id == one.id { s.pc.guests[j].knock.leave() } }
+    if s.pc.guests.len() == 1 { s.pc.goes_on = s.radio }
+    s.pc.guests[i].known = true
+    s.pc.guests[i].knock.say(bitchord.pc.ask_addons())
+    s.pc.guests[i].knock.say(bitchord.pc.sync())
+    s.pc.said = ""
+    s.pc.said_queue = ""
+}
+
+/// Shows the digits of one that is new, and says no when they were put away.
+priv fn look_at_asking(mut s: State, now: i64) {
+    let shown = s.menu.on && s.menu.part == .Pc { what: .Ask }
+    let asks = false
+    for i in 0..s.pc.guests.len() {
+        if s.pc.guests[i].knock.step != .Asked { continue }
+        if s.pc.guests[i].wants == ASKED && !shown { s.pc.guests[i].knock.accept(false, now); continue }
+        asks = true
+        if s.pc.guests[i].wants != ASKED { s.pc.guests[i].wants = ASKED.clone(); s.menu = Menu { on: true, part: .Pc { what: .Ask } } }
+    }
+    if shown && !asks { close_menu(mut s) }
+}
+priv const ASKED: str = "?"
+
+fn hear_pc(mut s: State, i: u64, text: str, now: i64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let mine = s.on_pc() && s.pc.guests[i].knock.id == s.pc.on
+    match bitchord.pc.read(text) {
+        .State { to } => {
+            let was = s.pc.guests[i].status.active && s.pc.guests[i].status.playing
+            // Only when it begins: having the music back isn't undone by the next word.
+            s.pc.guests[i].began = if to.active && to.playing { if was { s.pc.guests[i].began } else { now } } else { 0 }
+            s.pc.guests[i].status = move to
+            s.pc.guests[i].status_at = now
+            if mine { s.pc.guests[i].began = 0; there_now(mut s, i, now) }
+        }
+        .Queue { to } => { s.pc.guests[i].lines = .Some(to.clone()); if mine { take_upcoming(mut s, to) } }
+        .Load { to, at, playing, repeat } => take_over(mut s, i, to, at, playing, repeat)
+        .Control { action, at, id, index, volume, repeat, on } => {
+            if s.on_pc() { return }
+            if action == "sync" { s.pc.said_queue = "" }
+            let msg: Msg = match action {
+                "play" => if s.now.playing { .Nothing } else { .Toggle }
+                "pause" | "stop" => if s.now.playing { .Toggle } else { .Nothing }
+                "seek" => if s.now.duration > 0.0 { .Seek { to: std.f32.clamp(((at ?? 0).to_f64() / 1000.0 / s.now.duration).to_f32(), 0.0, 1.0) } } else { .Nothing }
+                "next" => .Next
+                "previous" => .Back
+                "volume" => if volume is .Some(x) { .Volume { to: x.to_f32() } } else { .Nothing }
+                "repeat" => { while name_of(s.queue.repeat) != repeat && (repeat == "off" || repeat == "all" || repeat == "one") { let _ = update(mut s, .Repeat) }; .Nothing }
+                "shuffle" => if (on ?? s.queue.shuffled) != s.queue.shuffled { .Shuffle } else { .Nothing }
+                "autoplay" => { let to = on ?? s.radio; s.pc.goes_on = to; if to != s.radio { .Radio } else { .Nothing } }
+                "jump" => {
+                    let place = s.pc.said_from + (index ?? 0)
+                    if index is .None || place >= s.queue.order.len() || wire_id(s, s.queue.order[place]) != id {
+                        place = s.queue.order.len()
+                        for k in 0..s.queue.order.len() { if wire_id(s, s.queue.order[k]) == id { place = k; break } }
+                    }
+                    if place < s.queue.order.len() { .Jump { at: place } } else { .Nothing }
+                }
+                _ => .Nothing
+            }
+            if msg != .Nothing { let _ = update(mut s, msg) }
+            s.ticking = false
+            publish(mut s, now, true)
+        }
+        .Release => if !s.on_pc() && s.now.playing { let _ = update(mut s, .Toggle); s.ticking = false }
+        .Renamed { name } => {
+            let id = s.pc.guests[i].knock.id.clone()
+            if !name.trim().is_empty() { for k in 0..s.pc.known.len() { if s.pc.known[k].id == id { s.pc.known[k].name = cell(name.trim()) } }; keep_pc(s) }
+        }
+        .AskAddons => {
+            let all: Vec<bitchord.pc.Offer> = []
+            for a in s.addons.all { all.push(bitchord.pc.Offer { url: a.address.clone(), name: a.title(), kind: "addon" }) }
+            s.pc.guests[i].knock.say(bitchord.pc.addons(all))
+        }
+        .Addons { all } => s.pc.guests[i].addons = all.filter(|a| a.kind == "addon" && !a.url.is_empty())
+        .Trouble { code } => if mine && code == "unplayable" { let name = s.pc_name(); from_pc(mut s, true); s.say("This song can't play on $name") }
+        .Ping { at } => s.pc.guests[i].knock.say(bitchord.pc.pong(at))
+        .AskLyrics { id } => s.pc.guests[i].wants = move id
+        .Heart { id, on } => if s.who.on() && bitchord.pc.portable(id) { s.set_heart(id, on) }
+        .Nothing => ()
+    }
+}
+
+// This device plays, and says how it goes.
+
+fn name_of(r: bitchord.queue.Repeat) -> str { match r { .Off => "off", .All => "all", .One => "one" } }
+/// A song that only this device has goes by a name of its own.
+priv fn wire_id(s: State, song: u64) -> str { let n = number(s.songs[song]); if n.is_empty() { "here:$song" } else { n } }
+priv fn wire(s: State, song: u64) -> bitchord.pc.Track {
+    let x = s.songs[song]
+    let id = wire_id(s, song)
+    let art = if !x.art.is_empty() { x.art.clone() } else if bitchord.pc.portable(id) { "https://i.ytimg.com/vi/$id/hqdefault.jpg" } else { "" }
+    let here = s.song() == .Some(song) && !s.loading && s.now.duration > 0.0
+    bitchord.pc.Track { id, title: x.title.clone(), artist: x.artist.clone(), album: x.album.clone(), art, ms: if here { (s.now.duration * 1000.0).to_i64() } else { 0 } }
+}
+
+fn publish(mut s: State, now: i64, anyway: bool) {
+    let someone = false
+    for g in s.pc.guests { if g.knock.step == .In { someone = true } }
+    if !someone { return }
+    answer_lyrics(mut s)
+    let lent = s.lent()
+    let st = bitchord.pc.Status {
+        active: !lent && s.song() is .Some(_), playing: !lent && s.now.playing && !s.now.ended, buffering: s.loading || s.now.waiting, ended: s.now.ended
+        at: (s.now.position * 1000.0).to_i64(), length: (s.now.duration * 1000.0).to_i64(), volume: s.loudness().to_f64(), repeat: name_of(s.queue.repeat), shuffle: s.queue.shuffled
+        rate: if s.room.on() || s.now.live { 1.0 } else { s.speed }
+    }
+    if s.song() is .Some(song) { st.track = wire(s, song) }
+    let rest = st.rest()
+    let due = s.pc.said_ms + if s.pc.said.contains("\"playing\":true,\"buffering\":false") { ((now - s.pc.said_at).to_f64() * st.rate).to_i64() } else { 0 }
+    if anyway || rest != s.pc.said || std.num.max(due - st.at, st.at - due) > PC_DRIFT_MS || now - s.pc.said_at > PC_WORD_MS {
+        s.pc.said = rest
+        s.pc.said_at = now
+        s.pc.said_ms = st.at
+        tell_pcs(mut s, bitchord.pc.state(st))
+    }
+    if lent { return }
+    let from = if s.queue.at > bitchord.pc.BEHIND { s.queue.at - bitchord.pc.BEHIND } else { 0 }
+    let to = std.num.min(s.queue.at + bitchord.pc.AHEAD + 1, s.queue.order.len())
+    let sum = "$from ${s.queue.at}"
+    for i in from..to { sum.push(" ${s.queue.order[i]}") }
+    if sum == s.pc.said_queue { return }
+    s.pc.said_queue = sum
+    s.pc.said_from = from
+    let all: Vec<bitchord.pc.Track> = []
+    for i in from..to { all.push(wire(s, s.queue.order[i])) }
+    tell_pcs(mut s, bitchord.pc.queue(all, if all.len() == 0 { 0 } else { s.queue.at - from }))
+}
+
+/// Gives the lyrics of the playing song to one that asked for them, so it needn't look for them as well. Of another song
+/// it hears nothing, and looks itself.
+priv fn answer_lyrics(mut s: State) {
+    let .Some(song) = s.song() else { return }
+    let id = number(s.songs[song])
+    if s.lyrics.len() == 0 || id.is_empty() { return }
+    for i in 0..s.pc.guests.len() {
+        if s.pc.guests[i].wants != id { continue }
+        s.pc.guests[i].wants = ""
+        s.pc.guests[i].knock.say(bitchord.pc.lyrics(id, s.lyrics, if s.words.from is .Some(x) { x.name() } else { "" }))
+    }
+}
+
+/// Songs a computer told of, as songs here.
+priv fn songs_of(mut s: State, lines: bitchord.pc.Lines) -> (Vec<u64>, u64) {
+    let out: Vec<u64> = []
+    let at: u64 = 0
+    for i in 0..lines.tracks.len() {
+        if i == lines.at { at = out.len() }
+        let t = lines.tracks[i]
+        if !bitchord.pc.portable(t.id) { continue }
+        out.push(adopt(mut s, bitchord.catalog.Item { title: t.title.clone(), subtitle: t.artist.clone(), art: t.art.clone(), video: t.id.clone() }))
+        let song = out[out.len() - 1]
+        if s.songs[song].album.is_empty() { s.songs[song].album = t.album.clone() }
+    }
+    (out, at)
+}
+priv fn repeat_like(mut s: State, name: str) { s.queue.repeat = match name { "all" => .All, "one" => .One, _ => .Off } }
+
+/// The computer hands its music over.
+priv fn take_over(mut s: State, i: u64, lines: bitchord.pc.Lines, at: i64, playing: bool, repeat: str) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    if s.room.locked() { return }
+    if s.on_pc() { s.pc.on = ""; s.pc.loading = false; set_volume(s) }
+    if s.wrist.on { from_wrist(mut s, false) }
+    uncast(mut s)
+    let (songs, start_at) = songs_of(mut s, lines)
+    if songs.len() == 0 { return }
+    forget_ahead(mut s)
+    s.queue.shuffled = false
+    s.queue.replace(songs, start_at, s.seed)
+    repeat_like(mut s, repeat)
+    bitchord.audio.Player.volume(0.0)
+    start(mut s)
+    if !playing { if s.loading { s.now.playing = false } else { bitchord.audio.Player.play(false); s.now = bitchord.audio.now() } }
+    if s.song() is .Some(song) { s.wrist.back = .Some((song, at.to_f64() / 1000.0)) }
+    find_place(mut s)
+    set_volume(s)
+    s.pc.said = ""
+    s.say("Playing here, from ${s.pc.guests[i].knock.name}")
+}
+
+// The computer plays.
+
+/// Its queue as it is told, which songs of the queue here those are, and which of them plays.
+priv fn window(s: State) -> (Vec<bitchord.pc.Track>, Vec<u64>, Option<u64>) {
+    let all: Vec<bitchord.pc.Track> = []
+    let places: Vec<u64> = []
+    let at: Option<u64> = .None
+    let from = if s.queue.at > bitchord.pc.BEHIND { s.queue.at - bitchord.pc.BEHIND } else { 0 }
+    for i in from..std.num.min(s.queue.at + bitchord.pc.AHEAD + 1, s.queue.order.len()) {
+        let t = wire(s, s.queue.order[i])
+        if !bitchord.pc.portable(t.id) { continue }
+        if i == s.queue.at { at = .Some(all.len()) }
+        all.push(t)
+        places.push(i)
+    }
+    (all, places, at)
+}
+priv fn remember_told(mut s: State, all: Vec<bitchord.pc.Track>, places: Vec<u64>) {
+    s.pc.told = all.map(|t| t.id.clone())
+    s.pc.told_from = places.clone()
+    s.pc.told_order = s.queue.order.clone()
+}
+
+/// Moves the music to a computer.
+priv fn to_pc(mut s: State, id: str) needs { bitchord.audio.Player, std.sys.Fs } {
+    let name = s.pc.called(id)
+    if s.pc.guest(id) is .None { s.say("$name isn't on this network"); return }
+    let .Some(song) = s.song() else { s.say("Play something first"); return }
+    if s.room.on() { s.say("A party plays on this device"); return }
+    if s.now.live { s.say("A live broadcast plays on this device"); return }
+    if !bitchord.pc.portable(number(s.songs[song])) { s.say("This song can't play on $name"); return }
+    if s.on_pc() { from_pc(mut s, false) }
+    if s.wrist.on { from_wrist(mut s, false) }
+    uncast(mut s)
+    let playing = s.now.playing
+    let at = if s.now.ended || s.loading { 0.0 } else { s.now.position }
+    fall_silent(mut s)
+    s.pc.on = id.clone()
+    s.pc.shuffled = s.queue.shuffled
+    play_there(mut s, at, playing)
+}
+/// Gives it the queue, and has it play from `at`.
+priv fn play_there(mut s: State, at: f64, playing: bool) needs { bitchord.audio.Player, std.sys.Fs } {
+    let (all, places, index) = window(s)
+    let .Some(k) = index else { let name = s.pc_name(); from_pc(mut s, false); s.say("This song can't play on $name"); return }
+    s.now = bitchord.audio.Now { playing, waiting: true, position: at, handovers: s.now.handovers }
+    read_lyrics(mut s)
+    s.pc.loading = true
+    s.pc.ended = false
+    s.pc.asked = -1
+    s.pc.repeat = name_of(s.queue.repeat)
+    remember_told(mut s, all, places)
+    tell_pc(mut s, bitchord.pc.load(all, k, (at * 1000.0).to_i64(), playing, s.pc.repeat))
+}
+/// The queue moved here: `begin`, while the music is there.
+fn begin_there(mut s: State) needs { bitchord.audio.Player, std.sys.Fs } {
+    // One of these can't play there.
+    for _ in 0..s.queue.order.len() {
+        let .Some(song) = s.song() else { from_pc(mut s, false); return }
+        if bitchord.pc.portable(number(s.songs[song])) { break }
+        s.say("${s.songs[song].title} can't play on ${s.pc_name()}")
+        if !s.queue.advance(true) { rest_there(mut s, false); return }
+    }
+    if !s.pc.loading && s.queue.order == s.pc.told_order { for k in 0..s.pc.told_from.len() { if s.pc.told_from[k] == s.queue.at {
+        s.now = bitchord.audio.Now { playing: true, waiting: true, handovers: s.now.handovers }
+        read_lyrics(mut s)
+        s.pc.ended = false
+        s.pc.asked = -1
+        let id = s.pc.told[k].clone()
+        tell_pc(mut s, bitchord.pc.jump(id, k))
+        return
+    } } }
+    play_there(mut s, 0.0, true)
+}
+
+/// Brings the music back to where the computer had got to, and lets it go on when `aloud` and it was playing.
+fn from_pc(mut s: State, aloud: bool) needs { bitchord.audio.Player, std.sys.Fs } {
+    if !s.on_pc() { return }
+    let was = s.now
+    let ended = s.pc.ended
+    // It only stops for a release of music that came from here, so it is told to pause as well.
+    tell_pc(mut s, bitchord.pc.pause())
+    tell_pc(mut s, bitchord.pc.release())
+    if s.pc.guest(s.pc.on) is .Some(g) { s.pc.guests[g].status.playing = false; s.pc.guests[g].began = 0 }
+    s.pc.on = ""
+    s.pc.loading = false
+    s.pc.said = ""
+    come_home(mut s, was, ended, aloud)
+}
+priv fn pc_lost(mut s: State, why: str) needs { bitchord.audio.Player, std.sys.Fs } { let name = s.pc_name(); from_pc(mut s, false); s.say("$name $why") }
+
+/// Does there what the message asks. False when it is dealt with here as ever.
+fn on_computer(mut s: State, msg: Msg) -> bool needs { bitchord.audio.Player, std.sys.Fs } {
+    if !s.on_pc() { return false }
+    match msg {
+        .Toggle => { if s.pc.ended { begin_there(mut s) } else { rest_there(mut s, !s.now.playing) }; true }
+        .Seek { to } => { if s.now.duration > 0.0 { go_there(mut s, to.to_f64() * s.now.duration) }; true }
+        .Back if s.now.position > RESTART_SEC => { go_there(mut s, 0.0); true }
+        .Volume { to } => {
+            let x = std.f64.clamp(to.to_f64(), 0.0, 1.0)
+            if s.pc.guest(s.pc.on) is .Some(g) { s.pc.guests[g].status.volume = x }
+            tell_pc(mut s, bitchord.pc.volume(std.f64.round(x * 100.0) / 100.0))
+            true
+        }
+        .UseOutput { .. } | .Cast { .. } | .StartParty | .JoinParty | .OnWatch => { from_pc(mut s, true); false }
+        .Exact { on } => { if on { from_pc(mut s, true) }; false }
+        _ => false
+    }
+}
+fn rest_there(mut s: State, playing: bool) {
+    // It was told to play with the song, and saying so again would stop it.
+    let told = s.pc.loading && s.now.playing && playing
+    s.now.playing = playing
+    s.pc.asked = -1
+    if !told { tell_pc(mut s, if playing { bitchord.pc.play() } else { bitchord.pc.pause() }) }
+}
+priv fn go_there(mut s: State, at: f64) {
+    s.now.position = at
+    s.pc.asked = -1
+    tell_pc(mut s, bitchord.pc.seek((at * 1000.0).to_i64()))
+}
+
+fn tend_there(mut s: State, now: i64) needs { bitchord.audio.Player, std.sys.Fs } {
+    if s.pc.asked < 0 { s.pc.asked = now }
+    if s.room.on() { from_pc(mut s, true); return }
+    let .Some(g) = s.pc.guest(s.pc.on) else { pc_lost(mut s, "is out of reach"); return }
+    if s.pc.loading { if now - s.pc.asked > PC_ANSWERS_MS { pc_lost(mut s, "doesn't answer") }; return }
+    let st = s.pc.guests[g].status
+    if st.playing && !st.buffering && s.now.playing && now - s.pc.asked >= PC_GRACE_MS {
+        s.now.position = (st.at.to_f64() + (now - s.pc.guests[g].status_at).to_f64() * st.rate) / 1000.0
+        if s.now.duration > 0.0 { s.now.position = std.f64.min(s.now.position, s.now.duration) }
+    }
+    let repeat = name_of(s.queue.repeat)
+    if repeat != s.pc.repeat { s.pc.repeat = repeat.clone(); s.pc.repeat_at = now; tell_pc(mut s, bitchord.pc.repeat(repeat)) }
+    if s.queue.shuffled != s.pc.shuffled { s.pc.shuffled = s.queue.shuffled; tell_pc(mut s, bitchord.pc.shuffle(s.queue.shuffled)) }
+    if s.queue.order != s.pc.told_order {
+        let (all, places, index) = window(s)
+        let ids = all.map(|t| t.id.clone())
+        let same = ids == s.pc.told
+        remember_told(mut s, all, places)
+        if !same && index is .Some(k) { tell_pc(mut s, bitchord.pc.queue(all, k)) }
+    }
+    answer_lyrics(mut s)
+}
+
+/// It said how it goes.
+priv fn there_now(mut s: State, g: u64, now: i64) needs { bitchord.audio.Player, std.sys.Fs } {
+    let st = s.pc.guests[g].status.clone()
+    let here = if s.song() is .Some(song) { number(s.songs[song]) } else { "" }
+    if s.pc.loading { if st.track.id != here || !st.active { return }; s.pc.loading = false; s.pc.asked = now - PC_GRACE_MS }
+    // From before it heard what was asked for here.
+    if s.pc.asked < 0 || now - s.pc.asked < PC_GRACE_MS && st.track.id != here { return }
+    let fresh = now - s.pc.asked >= PC_GRACE_MS
+    if fresh || st.playing == s.now.playing { s.now.playing = st.active && st.playing && !st.ended }
+    s.now.waiting = st.playing && st.buffering
+    s.now.duration = st.length.to_f64() / 1000.0
+    s.now.ended = false
+    s.pc.ended = st.ended
+    if fresh || !st.playing { s.now.position = st.at.to_f64() / 1000.0 }
+    if now - s.pc.repeat_at > PC_SETTLE_MS && !st.repeat.is_empty() && st.repeat != s.pc.repeat { s.pc.repeat = st.repeat.clone(); repeat_like(mut s, st.repeat) }
+    if st.track.id.is_empty() || st.track.id == here { return }
+    // It went on, and the queue follows.
+    let found: Option<u64> = .None
+    let n = s.queue.order.len()
+    for i in 0..n { let k = (s.queue.at + i) % n; if number(s.songs[s.queue.order[k]]) == st.track.id { found = .Some(k); break } }
+    if found is .Some(k) { s.queue.at = k } else if s.pc.guests[g].lines is .Some(lines) {
+        let (songs, at) = songs_of(mut s, lines)
+        if at < songs.len() { s.queue.shuffled = false; s.pc.shuffled = false; s.queue.replace(songs, at, s.seed) }
+        let (all, places, _) = window(s)
+        remember_told(mut s, all, places)
+    }
+    s.report.turn += 1
+    s.problem = .None
+    read_lyrics(mut s)
+    if s.sleep == .End { s.sleep = .Off; rest_there(mut s, false); s.say("Sleep timer: good night") }
+}
+
+/// What comes next was changed there.
+priv fn take_upcoming(mut s: State, lines: bitchord.pc.Lines) {
+    if s.pc.loading || lines.at >= lines.tracks.len() { return }
+    let .Some(song) = s.song() else { return }
+    if number(s.songs[song]) != lines.tracks[lines.at].id { return }
+    let theirs: Vec<str> = []
+    for i in lines.at + 1..lines.tracks.len() { if bitchord.pc.portable(lines.tracks[i].id) { theirs.push(lines.tracks[i].id.clone()) } }
+    let ours: Vec<str> = []
+    for i in s.queue.at + 1..s.queue.order.len() { let id = number(s.songs[s.queue.order[i]]); if bitchord.pc.portable(id) { ours.push(id) } }
+    let n = std.num.min(theirs.len(), ours.len())
+    let same = true
+    for i in 0..n { if theirs[i] != ours[i] { same = false } }
+    // The same as far as they go, and it was only told of so many.
+    if same && (theirs.len() <= ours.len() || ours.len() >= bitchord.pc.AHEAD) { return }
+    let (songs, at) = songs_of(mut s, lines)
+    if at >= songs.len() { return }
+    s.queue.go_on_with(songs.slice(at + 1, songs.len()))
+    s.pc.shuffled = false
+    let (all, places, _) = window(s)
+    remember_told(mut s, all, places)
+}
+
+/// One that began to play music of its own while nothing plays here: this device becomes its remote.
+fn follow_pc(mut s: State, now: i64) needs { bitchord.audio.Player, std.sys.Fs } {
+    for g in 0..s.pc.guests.len() {
+        if s.pc.guests[g].began == 0 || now - s.pc.guests[g].began < PC_FOLLOW_MS { continue }
+        s.pc.guests[g].began = 0
+        let st = s.pc.guests[g].status.clone()
+        if s.lent() || s.on_speaker() || s.room.on() || s.now.playing || s.loading || !bitchord.pc.portable(st.track.id) { continue }
+        let lines = bitchord.pc.Lines { tracks: [st.track.clone()] }
+        if s.pc.guests[g].lines is .Some(l) { if l.at < l.tracks.len() && l.tracks[l.at].id == st.track.id { lines = l.clone() } }
+        let (songs, at) = songs_of(mut s, lines)
+        fall_silent(mut s)
+        s.queue.shuffled = false
+        s.queue.replace(songs, at, s.seed)
+        repeat_like(mut s, st.repeat)
+        s.pc.on = s.pc.guests[g].knock.id.clone()
+        s.pc.loading = false
+        s.pc.shuffled = st.shuffle
+        s.queue.shuffled = st.shuffle
+        s.pc.repeat = name_of(s.queue.repeat)
+        s.pc.asked = now - PC_GRACE_MS
+        let (all, places, _) = window(s)
+        remember_told(mut s, all, places)
+        s.now = bitchord.audio.Now { playing: true, handovers: s.now.handovers }
+        read_lyrics(mut s)
+        there_now(mut s, g, now)
+        return
+    }
+}
+
+// What is on show of it.
+
+fn pc_form(s: State, what: PcPage) -> Option<Form> {
+    match what {
+        .Ask => for g in s.pc.guests { if g.knock.step == .Asked {
+            return .Some(Form { title: "Pair with a computer?", how: "Check that ${g.knock.name} shows this code too. Paired computers on your network can control what plays here and copy your addons.", hints: [], go: "Pair", msg: .Pc { to: .Yes }, code: "${g.knock.digits[0..3]} ${g.knock.digits[3..6]}", close: "Not now" })
+        } }
+        .Name => return .Some(Form { title: "Name for this device", how: "What it is called on your computer.", hints: ["Name"], go: "Rename", msg: .Pc { to: .Name } })
+        _ => ()
+    }
+    .None
+}
+fn pc_head(s: State, what: PcPage) -> (str, str) { if what is .One { at } { if at < s.pc.known.len() { return (s.pc.known[at].name.clone(), s.pc_line(at)) } }; ("", "") }
+fn pc_menu(s: State, what: PcPage) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    let .One { at } = what else { return out }
+    if at >= s.pc.known.len() { return out }
+    let id = s.pc.known[at].id
+    if s.pc.guest(id) is .Some(g) {
+        out.push(if s.pc.on == id { Choice { glyph: .Output, label: "Play here again", msg: .Pc { to: .Use { at } } } } else { Choice { glyph: .Speaker, label: "Play there", msg: .Pc { to: .Use { at } } } })
+        for k in 0..s.pc.guests[g].addons.len() {
+            let a = s.pc.guests[g].addons[k]
+            let here = s.addons.all.any(|x| x.address == a.url)
+            if !here { out.push(Choice { glyph: .Add, label: "Add its addon ${a.name}", msg: .Pc { to: .Take { at, addon: k } } }) }
+        }
+    }
+    out.push(Choice { glyph: .Bin, label: "Forget this computer", msg: .Pc { to: .Forget { at } } })
+    out
+}
+fn pc_settings(s: State, mut v: ui.View<Msg>, inset: ui.Insets, card: ui.Style) {
+    heading(s, mut v, "pc heading", "BITCHORD ON YOUR COMPUTER")
+    v.col("pc", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+        switch_row(s, mut v, "open", "Visible to your computer", .Wifi, s.pc.open, .Pc { to: .Open })
+        if s.pc.open {
+            rule(s, mut v, 0, 56.0)
+            line_to(s, mut v, "name", "Name", .RowPerson, s.own_name(), .Pick { part: .Pc { what: .Name } })
+        }
+        for i in 0..s.pc.known.len() {
+            rule(s, mut v, 1 + i, 56.0)
+            line_to(s, mut v, "pc$i", s.pc.known[i].name, .Speaker, s.pc_line(i), .Pick { part: .Pc { what: .One { at: i } } })
+        }
+    } }
+    footer(s, mut v, "pc footer", if !s.pc.open { "Play on BitChord for desktop, or use one as the remote of the other. Only computers you pair can control this device." } else if s.pc.known.len() == 0 { "On your computer, open BitChord, Devices, Pair a phone, and accept the code here. Both have to be on the same network." } else { "It connects again by itself while BitChord is open here. The music goes there from the sheet with the outputs." })
+}

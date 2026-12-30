@@ -51,7 +51,7 @@ pub fn Phone.handle(mut p: Phone, mut scene: ui.Scene<Msg>, host: u64) needs { b
     for msg in waiting { if update(mut p.state, msg.clone()) { wake = true } }
     if wake {
         p.due = true
-        ui.dispatch_with(mut scene, mut p, .Tick, Phone.draw) { mut _p, move _msg, move cmds => cmds.after(std.time.millis(TICK_MS), .Tick); move cmds }
+        ui.dispatch_with(mut scene, mut p, .Tick, Phone.draw) { mut p, move _msg, move cmds => cmds.after(std.time.millis(p.state.beat_ms()), .Tick); move cmds }
     }
     // Without a message too: a phone that was just opened has icons to load.
     let more = p.state.tend(host)
@@ -109,7 +109,7 @@ pub fn Phone.card(p: Phone) -> str {
     let .Some(song) = s.song() else { return "" }
     let bits: u64 = (if s.now.playing { 1 } else { 0 }) + (if s.loading || s.now.waiting { 2 } else { 0 }) + (if s.now.live { 4 } else { 0 })
         + (if s.queue.shuffled { 8 } else { 0 }) + (match s.queue.repeat { .Off => 0, .All => 16, .One => 32 }) + (if s.queue.next_at(true) is .Some(_) { 64 } else { 0 }) + (if s.liked(song) { 128 } else { 0 }) + (if s.wrist.on { 65536 } else { 0 })
-        + std.f64.round((if s.together || s.now.live || s.wrist.on || s.straight() { 1.0 } else { s.speed }) * 100.0).to_u64() * 256 + s.lock_bits() * 131072
+        + std.f64.round((if s.together || s.now.live || s.lent() || s.straight() { 1.0 } else { s.speed }) * 100.0).to_u64() * 256 + s.lock_bits() * 131072
     "${s.songs[song].title.replace("\n", " ")}\n${s.songs[song].artist.replace("\n", " ")}\n${s.now.position.to_u64()}\n${s.now.duration.to_u64()}\n$bits"
 }
 

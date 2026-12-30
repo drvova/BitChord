@@ -121,6 +121,7 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
         } }
         footer(s, mut v, "backup footer", "Likes, playlists, history and settings, in one file. Not your songs, and nothing that signs you in.")
         drive_card(s, mut v, inset, card)
+        pc_settings(s, mut v, inset, card)
         heading(s, mut v, "net heading", "NETWORK AND APP")
         v.col("net", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
             line_to(s, mut v, "proxy", "Proxy", .Wifi, s.proxy_line(), .Pick { part: .Proxy })

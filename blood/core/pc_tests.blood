@@ -1,0 +1,27 @@
+namespace bitchord.pc
+
+test "pc: what is said comes back the same" {
+    let t = Track { id: "dQw4w9WgXcQ", title: "A \"b\"", artist: "C", album: "D", art: "https://a.test/x", ms: 5 }
+    let s = Status { active: true, playing: true, track: t.clone(), at: 1234, length: 9000, volume: 0.5, repeat: "all", shuffle: true, rate: 1.25 }
+    let .State { to } = read(state(s)) else { assert false; return }
+    assert to.active && to.playing && !to.buffering && to.track == t && to.at == 1234 && to.length == 9000 && to.volume == 0.5 && to.repeat == "all" && to.shuffle && to.rate == 1.25
+    let .Load { to: lines, at, playing, repeat } = read(load([t.clone(), Track { id: "x" }], 1, 77, false, "one")) else { assert false; return }
+    assert lines.tracks.len() == 2 && lines.tracks[0] == t && lines.at == 1 && at == 77 && !playing && repeat == "one"
+    let .Control { action, id, index, .. } = read(jump("dQw4w9WgXcQ", 3)) else { assert false; return }
+    assert action == "jump" && id == "dQw4w9WgXcQ" && index == .Some(3)
+    assert read(volume(0.25)) is .Control { volume: loud, .. } && loud == .Some(0.25)
+    assert read(autoplay(false)) is .Control { on, .. } && on == .Some(false)
+    assert read(addons([Offer { url: "https://a.test/k", name: "N", kind: "addon" }])) is .Addons { all } && all == [Offer { url: "https://a.test/k", name: "N", kind: "addon" }]
+    assert read(heart("dQw4w9WgXcQ", true)) is .Heart { on: loved, .. } && loved
+    assert lyrics("x", [bitchord.lyrics.Line { time_ms: 5, text: "La", words: [bitchord.lyrics.Word { start_ms: 5, end_ms: 9, text: "La" }] }], "LRCLIB") == "{\"t\":\"lyrics\",\"id\":\"x\",\"found\":true,\"label\":\"LRCLIB\",\"lines\":[{\"timeMs\":5,\"text\":\"La\",\"words\":[{\"startMs\":5,\"endMs\":9,\"text\":\"La\"}]}]}"
+}
+
+test "pc: nonsense is nothing, and what is missing is as usual" {
+    for bad in ["", "{", "[]", "7", "{\"t\":7}", "{\"t\":\"who\"}"] { assert read(bad) is .Nothing }
+    let .State { to } = read("{\"t\":\"state\",\"positionMs\":-5,\"volume\":7,\"rate\":0,\"track\":null}") else { assert false; return }
+    assert !to.active && to.at == 0 && to.volume == 1.0 && to.rate == 0.25 && to.track.id.is_empty()
+    let .Queue { to: lines } = read("{\"t\":\"queue\",\"tracks\":[{\"id\":\"a\"},7],\"index\":-1}") else { assert false; return }
+    assert lines.tracks.len() == 2 && lines.at == 0
+    assert read("{\"t\":\"control\",\"action\":\"seek\",\"positionMs\":12.7}") is .Control { at, index, .. } && at == .Some(12) && index is .None
+    assert portable("dQw4w9WgXcQ") && !portable("dQw4w9WgXc") && !portable("dQw4w9WgXc/") && !portable("")
+}

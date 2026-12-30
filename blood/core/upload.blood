@@ -1,0 +1,46 @@
+/// What a song is called when it goes to a server: `WebDavClient.uploadFileName` and `resolveNumberedName`.
+namespace bitchord.upload
+
+/// "Artist - Title", without what would file it somewhere else or a file system doesn't take.
+pub fn name(title: str, artist: str) -> str {
+    let raw = if artist.trim().is_empty() || artist == "Unknown Artist" { title.clone() } else { "$artist - $title" }
+    let out = ""
+    let (n, from): (u64, u64) = (0, 0)
+    for i in 0..raw.len() {
+        let b = raw.byte(i)
+        // The middle of a letter.
+        if b & 192 == 128 { continue }
+        if i > from { out.push(raw[from..i]) }
+        from = i
+        n += 1
+        if n > 120 { break }
+        if b == '/' || b == 92 || b < 32 || b == 127 { out.push("_"); from = i + 1 }
+    }
+    if n <= 120 && from < raw.len() { out.push(raw[from..raw.len()]) }
+    out = out.trim().clone()
+    while out.starts_with(".") { out = out[1..out.len()].trim().clone() }
+    while out.ends_with(".") { out = out[0..out.len() - 1].trim().clone() }
+    if out.is_empty() { "track" } else { out }
+}
+/// The name with its number, 0 for none.
+pub fn numbered(name: str, n: u64, ending: str) -> str { if n == 0 { "$name.$ending" } else { "$name ($n).$ending" } }
+/// Its address in the folder `root`, which ends with "/".
+pub fn at(root: str, file: str) -> str {
+    let out = root.clone()
+    for i in 0..file.len() {
+        let b = file.byte(i)
+        if b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '-' || b == '_' || b == '.' || b == '~' { out.push(std.text.from_utf8_slice([b]) ?? "") }
+        else { out.push("%"); for d in [b >> 4, b & 15] { out.push(DIGITS[d.to_u64()..d.to_u64() + 1]) } }
+    }
+    out
+}
+priv const DIGITS: str = "0123456789ABCDEF"
+
+test "upload: a song's name and address there" {
+    assert name("Up/Down?", "AC\\DC") == "AC_DC - Up_Down?" && name("T.", " ") == "T" && name("..", "") == "track" && name("Só", "Unknown Artist") == "Só"
+    assert numbered("A - B", 0, "flac") == "A - B.flac" && numbered("A - B", 2, "mp3") == "A - B (2).mp3"
+    assert at("https://nas.test/m/", "A & Só #1.flac") == "https://nas.test/m/A%20%26%20S%C3%B3%20%231.flac"
+    let long = ""
+    for _ in 0..300 { long.push("é") }
+    assert name(long, "").len() == 240
+}

@@ -157,6 +157,7 @@ final class Wrist {
             case "look": WatchApp.look(c); break;
             case "update": WatchApp.send(c); break;
             case "install": WatchInstall.order(c, order); break;
+            case "beacon": Beacon.order(c, order); break;
             default:
         }
     }

@@ -488,6 +488,7 @@ Crossfade
 
 
 
+
 System
 
 
@@ -545,6 +546,41 @@ Muzyka w udziale sieciowym
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Gra
+Poza tą siecią
+Odtwarza {}
+Połączono
+
+
+
+Połączono z {}
+
+
+Odtwarzanie tutaj, z {}
+
+
+
+
+
+
+
+
+Sparuj
+Nie teraz
 
 
 
@@ -767,6 +803,17 @@ Shifts the sound towards one ear by quietening the other.
 
 
 
+Zachowaj obie
+Nadpisz
+Pomiń
+
+
+
+
+
+
+
+
 Lyrics
 
 
@@ -874,7 +921,6 @@ This phone
 
 
 
-Gra
 
 
 
@@ -945,11 +991,9 @@ Jak mamy się do ciebie zwracać?
 Twoje imię
 
 
-Pomiń
 Dalej
 Połącz swoje konto YouTube
 
-Nie teraz
 
 
 

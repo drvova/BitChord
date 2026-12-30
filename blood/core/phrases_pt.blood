@@ -488,6 +488,7 @@ Fade cruzado
 
 
 
+
 Sistema
 
 
@@ -545,6 +546,41 @@ Música em um compartilhamento de rede
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Jogando
+Fora desta rede
+Reproduzindo {}
+Conectado
+
+
+
+Conectado a {}
+
+
+Reproduzindo aqui, a partir de {}
+
+
+
+
+
+
+
+
+Parear
+Agora não
 
 
 
@@ -767,6 +803,17 @@ Shifts the sound towards one ear by quietening the other.
 
 
 
+Manter as duas
+Substituir
+Pular
+
+
+
+
+
+
+
+
 Lyrics
 
 
@@ -874,7 +921,6 @@ This phone
 
 
 
-Jogando
 
 
 
@@ -945,11 +991,9 @@ Como devemos chamar você?
 Seu nome
 
 
-Pular
 Próxima
 Conecte sua conta do YouTube
 
-Agora não
 
 
 

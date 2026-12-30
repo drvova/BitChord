@@ -488,6 +488,7 @@ Sözleri çevir
 
 
 
+
 Sistem
 
 
@@ -545,6 +546,41 @@ Paylaşılan klasördeki müzikler
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Çalıyor
+Bu ağda değil
+{} çalıyor
+Bağlandı
+
+
+
+{} cihazına bağlı
+
+
+{} cihazından burada çalınıyor
+
+
+
+
+
+
+
+
+Eşleştir
+Şimdi değil
 
 
 
@@ -767,6 +803,17 @@ Diğer kulağı kısarak sesi bir kulağa doğru kaydırır.
 
 
 
+İkisini de tut
+Üzerine yaz
+Atla
+
+
+
+
+
+
+
+
 Lyrics
 
 
@@ -874,7 +921,6 @@ This phone
 
 
 
-Çalıyor
 
 
 
@@ -945,11 +991,9 @@ Size nasıl hitap edelim?
 Adınız
 
 
-Atla
 Sonraki
 YouTube hesabınızı bağlayın
 
-Şimdi değil
 
 
 

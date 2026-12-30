@@ -488,6 +488,7 @@ Songtext übersetzen
 
 
 
+
 System
 
 
@@ -545,6 +546,41 @@ Musik auf einer Dateifreigabe
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Spielt
+Nicht in diesem Netzwerk
+Spielt {}
+Verbunden
+
+
+
+Verbunden mit {}
+
+
+Wiedergabe hier, von {}
+
+
+
+
+
+
+
+
+Koppeln
+Nicht jetzt
 
 
 
@@ -767,6 +803,17 @@ Shifts the sound towards one ear by quietening the other.
 
 
 
+Beide behalten
+Überschreiben
+Überspringen
+
+
+
+
+
+
+
+
 Lyrics
 
 
@@ -874,7 +921,6 @@ This phone
 
 
 
-Spielt
 
 
 
@@ -945,11 +991,9 @@ Wie sollen wir dich nennen?
 Dein Name
 
 
-Überspringen
 Weiter
 Verbinde dein YouTube-Konto
 
-Nicht jetzt
 
 
 

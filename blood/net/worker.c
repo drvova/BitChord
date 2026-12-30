@@ -63,6 +63,11 @@ uint64_t bc_net_way(uint8_t *out, size_t len) {
     return n;
 }
 
+// How much of a file that goes to a server is gone. One goes at a time.
+static _Atomic uint64_t gone;
+void bc_net_sent(uint64_t bytes) { atomic_store(&gone, bytes); }
+uint64_t bc_net_gone(void) { return atomic_load(&gone); }
+
 static void let_go(Slot *s) {
     free(s->url);
     free(s->body);

@@ -6,6 +6,9 @@ namespace bitchord.net
 pub fn addon(ms: u64) -> str { "$ADDON\nask\n$ms\n" }
 /// The same for a part of a song.
 pub fn addon_part(from: u64, to: u64, ms: u64) -> str { "$ADDON\npart\n$ms\n$from-$to" }
+/// The same for a server of one's own, which is told who asks: `how` is "ask", "part" or "picture". What is posted goes there too, and neither goes on to
+/// another one.
+pub fn addon_as(how: str, ms: u64, range: str, authorization: str) -> str { "$ADDON\n$how\n$ms\n$range\n$authorization" }
 /// A picture, and nothing before it.
 pub fn addon_picture() -> str { "$ADDON\npicture\n10000\n" }
 priv const ADDON: str = "Addon"
@@ -25,37 +28,42 @@ layer AtHome: http.HostLookup needs { http.HostLookup } {
     }
 }
 
-fn ask_addon(url: str, who: str, by: str) -> Vec<u8>
+fn ask_addon(url: str, body: str, who: str, by: str) -> Vec<u8>
     needs { std.sys.Net, std.sys.Dns, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } {
     let parts = who.split("\n")
-    if parts.len() != 4 || url.is_empty() { return [] }
+    if (parts.len() != 4 && parts.len() != 5) || url.is_empty() { return [] }
+    let first = if parts.len() == 5 { bitchord.dav.origin(url) } else { "" }
     let until = std.sys.Clock.now() + (std.num.parse_u64(parts[2]) ?? 0) * 1_000_000
     let at = url.clone()
     let last: (bitchord.addon.Said, Vec<u8>) = (bitchord.addon.Said { why: "The addon sent BitChord from place to place" }, [])
     provide { http.DnsLookup, http.tls.Live } {
         for hop in 0..HOPS + 1 {
             if !bitchord.addon.allowed(at) { last = (bitchord.addon.Said { why: if hop == 0 { bitchord.addon.PLAIN } else { "The addon leads out of your network without HTTPS" } }, []); break }
-            let (said, body, on) = if !by.is_empty() {
+            // Where it leads to is another one, or the question was answered.
+            let same = parts.len() == 5 && bitchord.dav.origin(at) == first
+            if !body.is_empty() && hop > 0 { last = (bitchord.addon.Said { why: "The server is at another address" }, []); break }
+            let own = if same { parts[4].clone() } else { "" }
+            let (said, back, on) = if !by.is_empty() {
                 let .Some(to) = route(by) else { return [] }
                 let door = try { http.HostLookup.resolve(to.host)? } catch { _ => return [] }
                 let names: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
-                let back = provide { Unlooked(names), Through(names, to, door) } { one_hop(at, parts[1], parts[3], until) }
+                let back = provide { Unlooked(names), Through(names, to, door) } { one_hop(at, body, own, parts[1], parts[3], until) }
                 std.sync.Shared.release_mutex(move names)
                 back
-            } else if at.starts_with("https://") { one_hop(at, parts[1], parts[3], until) } else { provide { AtHome } { one_hop(at, parts[1], parts[3], until) } }
-            if on.is_empty() { last = (said, body); break }
+            } else if at.starts_with("https://") { one_hop(at, body, own, parts[1], parts[3], until) } else { provide { AtHome } { one_hop(at, body, own, parts[1], parts[3], until) } }
+            if on.is_empty() { last = (said, back); break }
             at = on
         }
     }
-    let (said, body) = last
-    if parts[1] == "picture" { return if said.status == 200 { body } else { [] } }
+    let (said, back) = last
+    if parts[1] == "picture" { return if said.status == 200 { back } else { [] } }
     let out = std.bytes.of_str(bitchord.addon.say(said))
-    out.append_cloned(body)
+    out.append_cloned(back)
     out
 }
 
 /// One question and its answer, or where that says to go instead.
-priv fn one_hop(url: str, how: str, range: str, until: u64) -> (bitchord.addon.Said, Vec<u8>, str)
+priv fn one_hop(url: str, post: str, authorization: str, how: str, range: str, until: u64) -> (bitchord.addon.Said, Vec<u8>, str)
     needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup } {
     let ms = left(until) / 1_000_000
     if ms == 0 { return (bitchord.addon.Said { why: SLOW }, [], "") }
@@ -63,8 +71,9 @@ priv fn one_hop(url: str, how: str, range: str, until: u64) -> (bitchord.addon.S
     let from = std.num.parse_u64(range[0..dash]) ?? 0
     let most = if how == "part" { (std.num.parse_u64(range[dash + 1..range.len()]) ?? 0) + 1 - from } else { ADDON_MOST }
     let ask = try {
-        let x = http.ClientRequest.get(url).with_header("User-Agent", "BitChord")?.with_header("Accept-Encoding", "identity")?
+        let x = (if post.is_empty() { http.ClientRequest.get(url) } else { http.ClientRequest.post(url).with_json_body(post) }).with_header("User-Agent", "BitChord")?.with_header("Accept-Encoding", "identity")?
         x = (move x).with_header("Accept", if how == "ask" { "application/json" } else { "*/*" })?
+        if !authorization.is_empty() { x = (move x).with_header("Authorization", authorization)? }
         if how == "part" { x = (move x).with_header("Range", "bytes=$range")? }
         (move x).with_timeout(http.ClientTimeout { connect_ms: std.num.min(ms, 10_000), headers_ms: ms, total_ms: ms, idle_ms: std.num.min(ms, 20_000) })
     } catch { _ => return (bitchord.addon.Said { why: bitchord.addon.NO_ADDRESS }, [], "") }
@@ -147,7 +156,7 @@ test "net: takes a part's place and a wait apart" {
 
 test "net: asks no addon outside the house without TLS" {
     provide { std.sys.Host } {
-        let said = bitchord.addon.said(ask_addon("http://198.51.100.7/KEY/search", addon(1), ""))
+        let said = bitchord.addon.said(ask_addon("http://198.51.100.7/KEY/search", "", addon(1), ""))
         assert said.status == 0 && said.why == bitchord.addon.PLAIN
     }
 }

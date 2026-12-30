@@ -226,6 +226,7 @@ Stereo
 {} · {}-bit
 {} · {} kbps
 Bộ chỉnh âm
+Tinh chỉnh cho tai nghe của tôi
 Âm thanh không gian
 Cân bằng âm lượng mọi bài
 Tốc độ phát
@@ -242,6 +243,7 @@ Kênh
 Trong ứng dụng
 48 kHz · 32-bit float
 {} → 48 kHz · 32-bit float
+Tinh chỉnh cho
 Âm lượng chuẩn
 Mọi bit đến DAC đúng như trong tệp
 Vì sao không bit-perfect
@@ -425,6 +427,24 @@ Nghe nhiều nhất
 Lượt nghe của bạn
 1 lượt phát
 {} lượt phát
+Máy chủ
+Jellyfin
+Subsonic
+Đã được {} bài
+Cần có tên và mật khẩu
+Đang kết nối…
+Các bài hát của nó đã ra khỏi thư viện
+Đã kết nối. Các bài hát đang được đưa về
+Tìm thấy {} trên máy chủ
+Trên máy chủ của bạn
+máy chủ của bài này không còn được kết nối
+máy chủ không phản hồi
+bài quá lớn
+Từ máy chủ của bạn
+Kết nối
+Bài hát và danh sách phát trên đó sẽ vào thư viện của bạn, và mỗi bài được tải về đây trước khi phát. Mật khẩu chỉ gửi đến máy chủ một lần và không được lưu. Chỉ bỏ https với máy chủ ở nhà.
+Dành cho Navidrome, Gonic, Airsonic, Ampache và các máy chủ khác dùng Subsonic. Bài hát và danh sách phát trên đó sẽ vào thư viện của bạn, và mỗi bài được tải về đây trước khi phát. Nếu máy chủ đã cấp cho bạn khóa API, hãy để trống tên. Chỉ bỏ https với máy chủ ở nhà.
+Mật khẩu
 #ffffff
 {}/{} bài hát đã có ở đây
 Đang xem {}…
@@ -454,6 +474,28 @@ Rời bữa tiệc để phát tệp
 Không thể mở liên kết đó
 Không thể chia sẻ từ đây
 Lời mời dạng mã QR
+Bỏ tệp vào thư mục nhạc, tệp sẽ hiện ở đây
+Đang có một lượt nhập khác
+BitChord không đọc được loại tệp đó
+Không đọc được tệp đó
+Tệp đó không có bài hát nào
+Đây là {} bài đầu tiên trong số {} bài hát
+Không có bài hát nào trong đó
+Đã lưu trong thư mục nhạc với tên {}{}
+danh sách phát
+Nhập tệp danh sách phát
+Đang chờ bạn chọn tệp
+CSV, M3U, XSPF, JSPF hoặc XML
+Xuất ra tệp
+Có kèm liên kết đến YouTube Music
+Chọn tệp
+Trong thư mục nhạc
+Cho bảng tính và các dịch vụ chuyển danh sách phát
+Cho hầu hết trình phát
+Cho VLC và các trình phát mở khác
+Cho ListenBrainz
+Cho mọi thứ khác
+Khi các bài còn lại đã về đủ
 và {} mục khác
 Không tìm thấy trên YouTube Music: {}{}
 Đó không phải liên kết danh sách phát Spotify
@@ -534,7 +576,6 @@ Tạo trên YouTube Music
 ListenBrainz
 Sao chép mã thông báo người dùng từ listenbrainz.org/settings. Từ đó, bài bạn phát sẽ được đưa vào danh sách công khai của bạn ở đó, kể cả tệp của riêng bạn.
 Mã thông báo người dùng
-Kết nối
 Last.fm
 Last.fm yêu cầu khóa cho mỗi ứng dụng. Tạo miễn phí tại last.fm/api/account/create, rồi đồng ý trong trình duyệt. Bài bạn phát sẽ được đưa vào danh sách công khai của bạn ở đó.
 Khóa API
@@ -544,7 +585,6 @@ Proxy
 Dùng
 Nhạc trên máy chủ
 Một thư mục trên máy chủ hỗ trợ WebDAV, như Nextcloud và hầu hết ổ đĩa mạng. Bài hát trong đó gia nhập thư viện của bạn, và mỗi bài được tải về đây trước khi phát. Chỉ máy chủ tại nhà mới không cần https.
-Mật khẩu
 Nhạc trên thư mục chia sẻ
 Thư mục chia sẻ của máy tính Windows hoặc ổ đĩa mạng ở nhà. Bài hát trong đó gia nhập thư viện của bạn, và mỗi bài được tải về đây trước khi phát. Để trống tên để vào với tư cách khách.
 DAC nhận bài hát nguyên bản
@@ -603,7 +643,6 @@ Trên máy tính, mở BitChord, chọn Devices, Pair a phone, rồi chấp nh�
 Tự kết nối lại khi BitChord đang mở ở đây. Chuyển nhạc sang đó từ bảng đầu ra.
 Chromecast
 Trong mạng của bạn
-Đang kết nối…
 Đang phát, chậm vài giây
 Đồng ý trong trình duyệt
 Khóa có 32 chữ cái và chữ số, mã bí mật cũng vậy
@@ -618,10 +657,8 @@ GitHub không phản hồi
 Đây là phiên bản mới nhất
 Không dùng proxy
 Mọi thứ đi qua proxy
-Đã được {} bài
 Viết theo dạng smb://server/share/folder
 Máy chủ không phản hồi hoặc không cho bạn vào
-Tìm thấy {} trên máy chủ
 Sau bài hát này
 Sau 1 phút
 Sau {} phút
@@ -667,7 +704,7 @@ NHẠC TRÊN MÁY CHỦ
 WebDAV
 SMB
 Tìm bài mới trên đó
-Bài hát trên đó gia nhập thư viện của bạn. Một gigabyte gần nhất được giữ trên thiết bị này. SMB là cách Windows và ổ đĩa mạng chia sẻ thư mục.
+Các bài hát trên đó sẽ vào thư viện của bạn. Một gigabyte gần nhất được giữ lại trên thiết bị này. Subsonic là giao thức mà Navidrome và nhiều máy chủ khác dùng. SMB là cách Windows và ổ đĩa mạng chia sẻ thư mục.
 BITCHORD CHO WEAR OS
 Cập nhật
 SAO LƯU
@@ -684,7 +721,6 @@ Tháng
 Năm
 Đĩa đơn
 ID ứng dụng khách gồm 32 chữ cái và chữ số
-Đang có một lượt nhập khác
 Đã thích trên Spotify
 Đã ngắt kết nối Spotify
 Một chương trình khác đang giữ địa chỉ mà Spotify sẽ quay về
@@ -807,6 +843,26 @@ Nếu máy đó vẫn đang dùng, nó sẽ có tên mới
 Xóa máy này
 Lượt nghe của bạn nằm trên thiết bị này
 Nếu máy đó vẫn đang dùng, nó sẽ xuất hiện lại
+Không lưu được tai nghe
+Không kết nối được danh sách của AutoEq
+Không lấy được tai nghe này
+Đã tinh chỉnh cho {}
+Tai nghe của bạn
+Đang xem danh sách của AutoEq…
+Đang lấy bản hiệu chỉnh…
+Không có gì tên như vậy. Thử ít từ hơn
+{} kết quả đầu tiên. Thêm từ để thu hẹp
+Chọn tai nghe của bạn
+Do {} đo
+Tìm loại khác
+Nhập hãng và mẫu, hoặc một phần tên. Các bản hiệu chỉnh lấy từ AutoEq, một dự án miễn phí gồm khoảng 6.000 tai nghe chụp tai và nhét tai, qua GitHub.
+Ví dụ HD 600 hoặc AirPods Pro
+Tìm tai nghe
+TAI NGHE
+Chọn tai nghe của bạn
+Quên tai nghe này
+Bù lại những thay đổi mà tai nghe gây ra cho âm thanh. Hoạt động dù bộ chỉnh âm đang bật hay tắt.
+Do {} đo, AutoEq hiệu chỉnh. Âm thanh nhỏ hơn một chút để chừa khoảng trống. Hãy tắt khi dùng loa hoặc tai nghe khác: ứng dụng không biết bạn đang dùng loại nào.
 Đã dừng tải lên
 Đang tải lên máy chủ của bạn
 Đang tải {} bài hát lên máy chủ của bạn
@@ -862,6 +918,7 @@ Chọn yêu cầu đầu tiên và sao chép giá trị tiêu đề Cookie của
 Đang tìm {}/{} bài hát trên YouTube Music
 Đang đọc bài hát
 Dừng
+Nhập tệp khác
 Dán liên kết danh sách phát vào đây
 Danh sách phát phải công khai. Các bài được tìm trên YouTube Music, và danh sách được giữ trên thiết bị này.
 Nhập
@@ -885,7 +942,6 @@ Bắt đầu tiệc
 Hoặc tham gia tiệc
 Mã hoặc lời mời
 Tham gia
-Máy chủ
 Máy chủ thấy tên, bài hát và địa chỉ của thiết bị này. Mọi người trong bữa tiệc cần dùng chung một máy chủ.
 Tìm kiếm
 Bài hát và nghệ sĩ
@@ -1014,4 +1070,10 @@ Chương trình trực tiếp phát trên điện thoại
 BitChord không mở được mục đó
 Đồng hồ nằm ngoài tầm kết nối
 Không phát được ở đó
+Viết dạng https://server, hoặc http:// và một dãy số cho máy chủ ở nhà
+Máy chủ không chấp nhận tên và mật khẩu đó
+Máy chủ không phản hồi
+Máy chủ đó không hiểu yêu cầu được gửi đến
+Chứng chỉ của máy chủ không đáng tin cậy
+Máy chủ cần khóa API: để trống tên và nhập khóa vào ô mật khẩu
 "#

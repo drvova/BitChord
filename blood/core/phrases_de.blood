@@ -226,6 +226,7 @@ Stereo
 {} · {} Bit
 {} · {} kbps
 Equalizer
+An meine Kopfhörer anpassen
 Raumklang
 Gleiche Lautstärke für alle Songs
 Wiedergabetempo
@@ -242,6 +243,7 @@ Ausgabe
 In der App
 48 kHz · 32 Bit Float
 {} → 48 kHz · 32 Bit Float
+Angepasst für
 Lautheit
 Jedes Bit erreicht den DAC so, wie es in der Datei steht
 Warum nicht bitgenau
@@ -425,6 +427,24 @@ Meistgehört
 Deine Hörstatistik
 1 Wiedergabe
 {} Wiedergaben
+Server
+Jellyfin
+Subsonic
+Bisher {} Songs
+Name und Passwort sind nötig
+Verbinden…
+Seine Songs sind aus der Bibliothek
+Verbunden. Seine Songs sind unterwegs
+{} auf dem Server gefunden
+Auf deinem Server
+sein Server ist nicht mehr verbunden
+der Server antwortet nicht
+er ist zu groß
+Von deinem Server
+Verbinden
+Seine Songs und Playlists kommen in deine Bibliothek, jeder Song wird vor dem Abspielen geladen. Dein Passwort geht einmal an den Server und wird nicht gespeichert. Ohne https nur für einen Server zu Hause.
+Für Navidrome, Gonic, Airsonic, Ampache und andere, die Subsonic sprechen. Seine Songs und Playlists kommen in deine Bibliothek, jeder Song wird vor dem Abspielen geladen. Hast du einen API-Schlüssel bekommen, lass den Namen leer. Ohne https nur für einen Server zu Hause.
+Passwort
 #ffffff
 {} von {} Songs sind da
 {} wird durchgesehen…
@@ -454,6 +474,28 @@ Verlasse die Party, um eine Datei abzuspielen
 Dieser Link konnte nicht geöffnet werden
 Teilen ist hier nicht möglich
 Einladung als QR-Code
+Leg die Datei in den Musikordner, dann erscheint sie hier
+Ein Import läuft bereits
+BitChord kann diese Art von Datei nicht lesen
+Datei ist nicht lesbar
+In dieser Datei sind keine Songs
+Das sind die ersten {} von {} Songs
+Es sind keine Songs darin
+Im Musikordner gespeichert als {}{}
+Playlist
+Playlist-Datei importieren
+Warte darauf, dass du eine Datei wählst
+CSV, M3U, XSPF, JSPF oder XML
+Als Datei exportieren
+Links zu YouTube Music sind dabei
+Datei wählen
+Im Musikordner
+Für Tabellen und für Dienste, die Playlists übertragen
+Für die meisten Player
+Für VLC und andere offene Player
+Für ListenBrainz
+Für alles andere
+Sobald die restlichen Songs da sind
 und {} weitere
 Nicht auf YouTube Music gefunden: {}{}
 Das ist kein Link zu einer Spotify-Playlist
@@ -534,7 +576,6 @@ Auf YouTube Music erstellen
 ListenBrainz
 Kopiere dein User-Token von listenbrainz.org/settings. Ab dann landen gespielte Songs, auch deine eigenen Dateien, dort in deiner öffentlichen Liste.
 User-Token
-Verbinden
 Last.fm
 Last.fm verlangt für jede App einen Schlüssel. Erstelle kostenlos einen unter last.fm/api/account/create und bestätige dann im Browser. Gespielte Songs landen dort in deiner öffentlichen Liste.
 API-Schlüssel
@@ -544,7 +585,6 @@ Adresse
 Verwenden
 Musik auf einem Server
 Ein Ordner auf einem WebDAV-Server, wie bei Nextcloud und den meisten Netzlaufwerken. Seine Songs kommen in deine Bibliothek, jeder wird vor dem Abspielen geladen. Ohne https nur für einen Server zu Hause.
-Passwort
 Musik auf einer Dateifreigabe
 Ein freigegebener Ordner eines Windows-PCs oder ein Netzlaufwerk zu Hause. Seine Songs kommen in deine Bibliothek, jeder wird vor dem Abspielen geladen. Für Gastzugang den Namen leer lassen.
 ein DAC bekommt Songs unverändert
@@ -603,7 +643,6 @@ Auf BitChord für Desktop abspielen oder eines als Fernbedienung des anderen nut
 Verbindet sich von selbst neu, solange BitChord hier offen ist. Dorthin wechselt die Musik über die Ausgabeauswahl.
 Chromecast
 In deinem Netzwerk
-Verbinden…
 Läuft, einige Sekunden versetzt
 Im Browser bestätigen
 Ein Schlüssel hat 32 Buchstaben und Ziffern, ein Secret ebenso
@@ -618,10 +657,8 @@ GitHub antwortet nicht
 Das ist die neueste Version
 Kein Proxy
 Alles läuft über den Proxy
-Bisher {} Songs
 Schreibweise: smb://server/share/folder
 Der Server antwortet nicht oder lässt dich nicht rein
-{} auf dem Server gefunden
 Nach diesem Song
 In 1 Minute
 In {} Minuten
@@ -667,7 +704,7 @@ MUSIK AUF EINEM SERVER
 WebDAV
 SMB
 Dort nach neuen Songs suchen
-Seine Songs kommen in deine Bibliothek. Das letzte Gigabyte davon bleibt auf diesem Gerät. Über SMB geben Windows und Netzlaufwerke Ordner frei.
+Seine Songs kommen in deine Bibliothek. Das letzte Gigabyte davon bleibt auf diesem Gerät. Subsonic ist das, was Navidrome und viele andere sprechen. Mit SMB geben Windows und Netzlaufwerke Ordner frei.
 BITCHORD FÜR WEAR OS
 Aktualisieren
 BACKUP
@@ -684,7 +721,6 @@ Monat
 Jahr
 Single
 Eine Client-ID hat 32 Buchstaben und Ziffern
-Ein Import läuft bereits
 Auf Spotify geliked
 Von Spotify getrennt
 Ein anderes Programm belegt die Adresse, zu der Spotify zurückkehren würde
@@ -807,6 +843,26 @@ Wird es noch genutzt, bekommt es einen neuen Namen
 Entfernen
 Deine Statistik bleibt auf diesem Gerät
 Wird es noch genutzt, kommt es zurück
+Kopfhörer können nicht gespeichert werden
+Die Liste von AutoEq ist nicht erreichbar
+Dieser Kopfhörer kann nicht geladen werden
+Angepasst für {}
+Deine Kopfhörer
+Liste von AutoEq wird durchgesehen…
+Korrektur wird geladen…
+Nichts mit diesem Namen. Versuch es mit weniger Wörtern
+Die ersten {}. Mehr Wörter grenzen die Suche ein
+Wähle deinen
+Gemessen von {}
+Andere suchen
+Gib Hersteller und Modell ein, oder einen Teil davon. Die Korrekturen kommen von AutoEq, einem kostenlosen Projekt mit rund 6.000 Kopfhörern und Ohrhörern, über GitHub.
+Etwa HD 600 oder AirPods Pro
+Danach suchen
+KOPFHÖRER
+Wähle deine Kopfhörer
+Vergessen
+Gleicht aus, wie deine Kopfhörer den Klang verändern. Funktioniert mit und ohne Equalizer.
+Gemessen von {}, korrigiert von AutoEq. Etwas leiser, um Spielraum zu schaffen. Schalte es für Lautsprecher und andere Kopfhörer aus: Die App weiß nicht, welche angeschlossen sind.
 Upload gestoppt
 Upload auf deinen Server
 {} Songs werden auf deinen Server geladen
@@ -862,6 +918,7 @@ Playlist wird gelesen
 Suche {} von {} Songs auf YouTube Music
 Songs werden gelesen
 Stopp
+Weitere Datei importieren
 Playlist-Link hier einfügen
 Die Playlist muss öffentlich sein. Ihre Songs werden auf YouTube Music gesucht, und die Playlist bleibt auf diesem Gerät.
 Importieren
@@ -885,7 +942,6 @@ Party starten
 Oder beitreten
 Code oder Einladung
 Beitreten
-Server
 Der Server sieht den Namen, die Songs und die Adresse dieses Geräts. Alle in einer Party brauchen denselben.
 Suchen
 Songs und Künstler
@@ -1014,4 +1070,10 @@ Die Uhr kann {} nicht abspielen
 BitChord kann das nicht öffnen
 Die Uhr ist nicht erreichbar
 Dort nicht abspielbar
+Schreib sie als https://server, oder http:// und eine Nummer für einen zu Hause
+Der Server akzeptiert diesen Namen und dieses Passwort nicht
+Der Server antwortet nicht
+Dieser Server versteht die Anfrage nicht
+Dem Zertifikat des Servers ist nicht zu trauen
+Der Server will einen API-Schlüssel: Lass den Namen leer und gib den Schlüssel als Passwort ein
 "#

@@ -99,12 +99,16 @@ priv fn settings(s: State, mut v: ui.View<Msg>, width: f32) {
         footer(s, mut v, "history footer", "${s.totals_told()}${if s.reports() { "YouTube Music is told of its own songs, as you. " } else { "" }}${if !s.history.token.is_empty() || !s.fm.session.is_empty() { "Choose a connected one again to disconnect." } else if s.reports() || s.sends_totals() { "The rest stays on this device." } else { "It stays on this device." }}")
         heading(s, mut v, "server heading", "MUSIC ON A SERVER")
         v.col("server", ui.Box { pad: inset }) { mut v => v.col("card", ui.Box { style: v.style(card) }) { mut v =>
+            for jelly in [false, true] {
+                line_to(s, mut v, if jelly { "jellyfin" } else { "subsonic" }, if jelly { "Jellyfin" } else { "Subsonic" }, .RowDisc, s.home_line(jelly), .House { to: if s.homes.on(jelly) is .None { .Enter { jelly } } else { .Leave { jelly } } })
+                rule(s, mut v, if jelly { 3 } else { 2 }, 56.0)
+            }
             line_to(s, mut v, "webdav", "WebDAV", .RowDisc, s.server_line(false), if s.server.on(false) is .None { .Pick { part: .Server } } else { .LeaveServer })
             rule(s, mut v, 1, 56.0)
             line_to(s, mut v, "smb", "SMB", .RowDisc, s.server_line(true), if s.server.on(true) is .None { .Pick { part: .Share } } else { .LeaveShare })
-            if s.server.shelves.len() > 0 { rule(s, mut v, 0, 56.0); line_to(s, mut v, "again", "Look for new songs there", .Again, "", .LookThere) }
+            if s.server.shelves.len() + s.homes.all.len() > 0 { rule(s, mut v, 0, 56.0); line_to(s, mut v, "again", "Look for new songs there", .Again, "", .LookThere) }
         } }
-        footer(s, mut v, "server footer", if s.server.shelves.len() == 0 { "Its songs join your library. The last gigabyte of them stays on this device. SMB is what Windows and network drives share folders with." } else { "Choose a connected one again to disconnect." })
+        footer(s, mut v, "server footer", if s.server.shelves.len() + s.homes.all.len() == 0 { "Its songs join your library. The last gigabyte of them stays on this device. Subsonic is what Navidrome and many others speak. SMB is what Windows and network drives share folders with." } else { "Choose a connected one again to disconnect." })
         addon_settings(s, mut v, card)
         if !s.wrist.app.is_empty() || s.fitting.can {
             heading(s, mut v, "watch heading", "BITCHORD FOR WEAR OS")

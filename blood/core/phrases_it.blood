@@ -226,6 +226,7 @@ Stereo
 {} · {} bit
 {} · {} kbps
 Equalizzatore
+Regola per le mie cuffie
 Audio spaziale
 Stesso volume per tutti i brani
 Velocità di riproduzione
@@ -242,6 +243,7 @@ Uscita
 Dentro l'app
 48 kHz · 32 bit float
 {} → 48 kHz · 32 bit float
+Regolato per
 Sonorità
 Ogni bit arriva al DAC com'è nel file
 Perché non è bit-perfect
@@ -425,6 +427,24 @@ Più ascoltati
 I tuoi ascolti
 1 riproduzione
 {} riproduzioni
+Server
+Jellyfin
+Subsonic
+{} brani finora
+Servono un nome e una password
+Connessione…
+I suoi brani non sono più nella libreria
+Collegato. I suoi brani stanno arrivando
+Trovati {} sul server
+Sul tuo server
+il suo server non è più collegato
+il server non risponde
+è troppo grande
+Dal tuo server
+Collega
+I suoi brani e le sue playlist entrano nella libreria e ogni brano viene portato qui prima di suonare. La password va al server una sola volta e non viene conservata. Senza https solo per un server di casa.
+Per Navidrome, Gonic, Airsonic, Ampache e altri compatibili con Subsonic. I suoi brani e le sue playlist entrano nella libreria e ogni brano viene portato qui prima di suonare. Se ti ha dato una chiave API, lascia vuoto il nome. Senza https solo per un server di casa.
+Password
 #ffffff
 Qui ci sono {} brani su {}
 Controllo di {}…
@@ -454,6 +474,28 @@ Lascia il party per riprodurre un file
 Impossibile aprire quel link
 Qui non si può condividere
 L'invito come codice QR
+Metti il file nella cartella della musica e comparirà qui
+C'è già un'importazione in corso
+BitChord non può leggere questo tipo di file
+Impossibile leggere il file
+Non ci sono brani in quel file
+Questi sono i primi {} brani su {}
+Non contiene brani
+Salvato nella cartella della musica come {}{}
+playlist
+Importa un file di playlist
+In attesa che tu scelga un file
+CSV, M3U, XSPF, JSPF o XML
+Esporta come file
+I link a YouTube Music sono inclusi
+Scegli un file
+Nella cartella della musica
+Per fogli di calcolo e servizi che trasferiscono playlist
+Per la maggior parte dei lettori
+Per VLC e altri lettori aperti
+Per ListenBrainz
+Per tutto il resto
+Quando sarà arrivato il resto dei suoi brani
 e altri {}
 Non trovati su YouTube Music: {}{}
 Quello non è un link a una playlist di Spotify
@@ -534,7 +576,6 @@ Crea su YouTube Music
 ListenBrainz
 Copia il tuo token utente da listenbrainz.org/settings. Da allora i brani che ascolti finiscono nel tuo elenco pubblico lì, compresi i tuoi file.
 Token utente
-Collega
 Last.fm
 Last.fm richiede una chiave per ogni app. Creane una gratis su last.fm/api/account/create, poi accetta nel browser. I brani che ascolti finiscono nel tuo elenco pubblico lì.
 Chiave API
@@ -544,7 +585,6 @@ Indirizzo
 Usa
 Musica su un server
 Una cartella su un server WebDAV, come Nextcloud e la maggior parte dei dischi di rete. I suoi brani entrano nella libreria e ognuno viene portato qui prima di suonare. Senza https solo per un server di casa.
-Password
 Musica su una condivisione di rete
 Una cartella condivisa di un PC Windows o di un disco di rete di casa. I suoi brani entrano nella libreria e ognuno viene portato qui prima di suonare. Lascia vuoto il nome per entrare come ospite.
 il DAC riceve i brani così come sono
@@ -603,7 +643,6 @@ Sul computer apri BitChord, Dispositivi, Associa un telefono, e accetta qui il c
 Si ricollega da solo finché BitChord è aperto qui. La musica vi si invia dal pannello delle uscite.
 Chromecast
 Sulla tua rete
-Connessione…
 In riproduzione, con qualche secondo di ritardo
 Accetta nel browser
 Una chiave ha 32 lettere e cifre, e così un segreto
@@ -618,10 +657,8 @@ GitHub non risponde
 Hai la versione più recente
 Nessun proxy
 Tutto passa dal proxy
-{} brani finora
 Scrivilo come smb://server/share/folder
 Il server non risponde o non ti fa entrare
-Trovati {} sul server
 Dopo questo brano
 Tra 1 minuto
 Tra {} minuti
@@ -667,7 +704,7 @@ MUSICA SU UN SERVER
 WebDAV
 SMB
 Cerca nuovi brani lì
-I suoi brani entrano nella libreria. L'ultimo gigabyte resta su questo dispositivo. SMB è ciò con cui Windows e i dischi di rete condividono cartelle.
+I suoi brani entrano nella libreria. L'ultimo gigabyte ascoltato resta su questo dispositivo. Subsonic è ciò che usano Navidrome e molti altri. SMB è ciò con cui Windows e i dischi di rete condividono le cartelle.
 BITCHORD PER WEAR OS
 Aggiorna
 BACKUP
@@ -684,7 +721,6 @@ Mese
 Anno
 Singolo
 Un ID client ha 32 lettere e cifre
-C'è già un'importazione in corso
 Mi piace su Spotify
 Scollegato da Spotify
 Un altro programma occupa l'indirizzo a cui tornerebbe Spotify
@@ -807,6 +843,26 @@ Se è ancora in uso, quello riceve un nuovo nome
 Rimuovilo
 I tuoi ascolti restano su questo dispositivo
 Se è ancora in uso, ricompare
+Impossibile salvare le cuffie
+L'elenco di AutoEq non è raggiungibile
+Impossibile scaricare i dati di queste cuffie
+Regolato per {}
+Le tue cuffie
+Controllo dell'elenco di AutoEq…
+Recupero della correzione…
+Niente con quel nome. Prova con meno parole
+I primi {}. Con più parole ne trovi di meno
+Scegli le tue
+Misurate da {}
+Cercane altre
+Scrivi la marca e il modello, o una parte. Le correzioni vengono da AutoEq, un progetto gratuito che copre circa 6.000 cuffie e auricolari, tramite GitHub.
+Come HD 600 o AirPods Pro
+Cercale
+CUFFIE
+Scegli le tue cuffie
+Dimenticale
+Compensa l'effetto delle tue cuffie sul suono. Funziona con l'equalizzatore attivo o spento.
+Misurate da {}, corrette da AutoEq. Il volume è un po' più basso, per lasciare margine. Disattivalo con altoparlanti e altre cuffie: l'app non sa quali sono collegate.
 Caricamento interrotto
 Caricamento sul tuo server
 Caricamento di {} brani sul tuo server
@@ -862,6 +918,7 @@ Lettura della playlist
 Ricerca di {} brani su {} su YouTube Music
 Lettura dei brani
 Interrompi
+Importa un altro file
 Incolla qui il link di una playlist
 La playlist deve essere pubblica. I suoi brani vengono cercati su YouTube Music e la playlist resta su questo dispositivo.
 Importa
@@ -885,7 +942,6 @@ Avvia un party
 Oppure entra in uno
 Codice o invito
 Entra
-Server
 Il server vede il nome, i brani e l'indirizzo di questo dispositivo. In un party tutti devono usare lo stesso.
 Cerca
 Brani e artisti
@@ -1014,4 +1070,10 @@ L'orologio non può riprodurre {}
 BitChord non può aprirlo
 L'orologio non è raggiungibile
 Lì non si può riprodurre
+Scrivilo come https://server, oppure http:// e un numero per uno in casa
+Il server non accetta questo nome e password
+Il server non risponde
+Quel server non capisce ciò che gli è stato chiesto
+Il certificato del server non è affidabile
+Il server vuole una chiave API: lascia vuoto il nome e inserisci la chiave come password
 "#

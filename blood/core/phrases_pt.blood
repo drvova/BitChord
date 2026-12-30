@@ -226,6 +226,7 @@ Estéreo
 {} · {} bits
 {} · {} kbps
 Equalizador
+Ajustar para meus fones
 Áudio espacial
 Mesmo volume em todas as músicas
 Velocidade de reprodução
@@ -242,6 +243,7 @@ Saída
 Dentro do app
 48 kHz · float de 32 bits
 {} → 48 kHz · float de 32 bits
+Ajustado para
 Sonoridade
 Cada bit chega ao DAC como está no arquivo
 Por que não é bit-perfect
@@ -425,6 +427,24 @@ Mais tocadas
 Sua escuta
 1 reprodução
 {} reproduções
+Servidor
+Jellyfin
+Subsonic
+{} músicas até agora
+É preciso um nome e uma senha
+Conectando…
+As músicas dele saíram da biblioteca
+Conectado. As músicas dele estão a caminho
+{} encontradas no servidor
+No seu servidor
+o servidor dela não está mais conectado
+o servidor não responde
+é grande demais
+Do seu servidor
+Conectar
+As músicas e playlists dele entram na sua biblioteca, e cada música é trazida para cá antes de tocar. Sua senha vai para o servidor uma vez e não é guardada. Sem https só para um servidor em casa.
+Para Navidrome, Gonic, Airsonic, Ampache e outros que usam Subsonic. As músicas e playlists dele entram na sua biblioteca, e cada música é trazida para cá antes de tocar. Se ele deu a você uma chave de API, deixe o nome vazio. Sem https só para um servidor em casa.
+Senha
 #ffffff
 {} de {} músicas estão aqui
 Verificando {}…
@@ -454,6 +474,28 @@ Saia da festa para tocar um arquivo
 Não foi possível abrir esse link
 Não há como compartilhar aqui
 O convite como código QR
+Coloque o arquivo na pasta de música e ele aparece aqui
+Já há uma importação em andamento
+O BitChord não consegue ler esse tipo de arquivo
+Não foi possível ler esse arquivo
+Não há músicas nesse arquivo
+Estas são as primeiras {} de {} músicas
+Não há músicas nele
+Salvo na pasta de música como {}{}
+playlist
+Importar um arquivo de playlist
+Esperando você escolher um arquivo
+CSV, M3U, XSPF, JSPF ou XML
+Exportar como arquivo
+Os links do YouTube Music vão junto
+Escolher um arquivo
+Na pasta de música
+Para planilhas e para serviços que transferem playlists
+Para a maioria dos players
+Para o VLC e outros players abertos
+Para o ListenBrainz
+Para todo o resto
+Quando o restante das músicas tiver chegado
 e mais {}
 Não encontradas no YouTube Music: {}{}
 Isso não é um link de playlist do Spotify
@@ -534,7 +576,6 @@ Criar no YouTube Music
 ListenBrainz
 Copie seu token de usuário em listenbrainz.org/settings. A partir daí, as músicas que você tocar vão para sua lista pública lá, seus próprios arquivos também.
 Token de usuário
-Conectar
 Last.fm
 O Last.fm exige uma chave para cada app. Crie uma de graça em last.fm/api/account/create e depois diga sim no navegador. As músicas que você tocar vão para sua lista pública lá.
 Chave da API
@@ -544,7 +585,6 @@ Endereço
 Usar
 Música em um servidor
 Uma pasta num servidor que usa WebDAV, como o Nextcloud e a maioria dos drives de rede. As músicas entram na sua biblioteca, e cada uma é trazida para cá antes de tocar. Sem https só para um servidor em casa.
-Senha
 Música em um compartilhamento de rede
 Uma pasta compartilhada de um PC com Windows ou de um drive de rede em casa. As músicas entram na sua biblioteca, e cada uma é trazida para cá antes de tocar. Deixe o nome vazio para entrar como convidado.
 um DAC recebe as músicas como são
@@ -603,7 +643,6 @@ No computador, abra o BitChord, Dispositivos, Parear um celular, e aceite o cód
 Ele se reconecta sozinho enquanto o BitChord está aberto aqui. A música vai para lá pelo painel de saídas.
 Chromecast
 Na sua rede
-Conectando…
 Tocando, alguns segundos atrás
 Diga sim no navegador
 Uma chave tem 32 letras e dígitos, e a chave secreta também
@@ -618,10 +657,8 @@ O GitHub não responde
 Esta é a versão mais recente
 Sem proxy
 Tudo passa pelo proxy
-{} músicas até agora
 Escreva como smb://servidor/compartilhamento/pasta
 O servidor não responde, ou não deixa você entrar
-{} encontradas no servidor
 Depois desta música
 Em 1 minuto
 Em {} minutos
@@ -667,7 +704,7 @@ MÚSICA EM UM SERVIDOR
 WebDAV
 SMB
 Procurar músicas novas lá
-As músicas entram na sua biblioteca. O último gigabyte delas fica neste dispositivo. SMB é o que o Windows e os drives de rede usam para compartilhar pastas.
+As músicas dele entram na sua biblioteca. O último gigabyte delas fica neste dispositivo. Subsonic é o que o Navidrome e muitos outros usam. SMB é como o Windows e os drives de rede compartilham pastas.
 BITCHORD PARA WEAR OS
 Atualizar
 BACKUP
@@ -684,7 +721,6 @@ Mês
 Ano
 Single
 Um ID de cliente tem 32 letras e dígitos
-Já há uma importação em andamento
 Curtidas no Spotify
 Desconectado do Spotify
 Outro programa ocupa o endereço para o qual o Spotify voltaria
@@ -807,6 +843,26 @@ Se ainda estiver em uso, aquele recebe um novo nome
 Remover
 Sua escuta fica neste dispositivo
 Se ainda estiver em uso, ele volta
+Não foi possível gravar os fones
+Sem acesso à lista do AutoEq
+Não foi possível obter esses fones
+Ajustado para {}
+Seus fones
+Consultando a lista do AutoEq…
+Obtendo a correção deles…
+Nada com esse nome. Tente com menos palavras
+Os primeiros {}. Com mais palavras, aparecem menos
+Escolha o seu
+Medido por {}
+Procurar outros
+Digite a marca e o modelo, ou parte deles. As correções vêm do AutoEq, um projeto gratuito que abrange cerca de 6.000 fones de ouvido de todos os tipos, pelo GitHub.
+Como HD 600 ou AirPods Pro
+Procurar
+FONES DE OUVIDO
+Escolha seus fones
+Esquecer
+Compensa o que seus fones fazem com o som. Funciona com o equalizador ligado ou desligado.
+Medido por {}, corrigido pelo AutoEq. O som fica um pouco mais baixo, para abrir espaço. Desligue para alto-falantes e outros fones: o app não sabe quais estão conectados.
 Envio interrompido
 Enviando para seu servidor
 Enviando {} músicas para seu servidor
@@ -862,6 +918,7 @@ Lendo a playlist
 Procurando {} de {} músicas no YouTube Music
 Lendo as músicas
 Parar
+Importar outro arquivo
 Cole aqui o link de uma playlist
 A playlist precisa ser pública. As músicas são procuradas no YouTube Music, e a playlist fica neste dispositivo.
 Importar
@@ -885,7 +942,6 @@ Comece uma festa
 Ou entre em uma
 Código ou convite
 Entrar
-Servidor
 O servidor vê o nome, as músicas e o endereço deste dispositivo. Todos numa festa precisam usar o mesmo.
 Pesquisar
 Músicas e artistas
@@ -1014,4 +1070,10 @@ O relógio não pode tocar {}
 O BitChord não consegue abrir isso
 O relógio está fora de alcance
 Não pode tocar lá
+Escreva como https://server, ou http:// e um número para um em casa
+O servidor não aceita esse nome e senha
+O servidor não responde
+Esse servidor não entende o que foi pedido
+O certificado do servidor não é confiável
+O servidor quer uma chave de API: deixe o nome vazio e use a chave como senha
 "#

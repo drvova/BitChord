@@ -131,7 +131,7 @@ pub fn run(url: [u8], body: [u8], who: [u8], mut out: [u8]) -> i64 {
         }
         if of_addon(asking) {
             let own = std.sys.Env.var("BITCHORD_ROOTS") ?? ""
-            let back = if own.is_empty() { ask_addon(address, asking, by) } else { provide { OwnRoots(move own) } { ask_addon(address, asking, by) } }
+            let back = if own.is_empty() { ask_addon(address, std.text.from_utf8_slice(body) ?? "", asking, by) } else { provide { OwnRoots(move own) } { ask_addon(address, std.text.from_utf8_slice(body) ?? "", asking, by) } }
             if back.len() == 0 || back.len() > out.len { return 0 }
             for i in 0..back.len() { out[i] = back[i] }
             return back.len().to_i64()

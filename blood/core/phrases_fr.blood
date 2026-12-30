@@ -226,6 +226,7 @@ Stéréo
 {} · {} bits
 {} · {} kbps
 Égaliseur
+Ajuster à mon casque
 Son spatial
 Même volume pour tous les titres
 Vitesse de lecture
@@ -242,6 +243,7 @@ Sortie
 Dans l'app
 48 kHz · 32 bits flottants
 {} → 48 kHz · 32 bits flottants
+Ajusté pour
 Intensité sonore
 Chaque bit atteint le DAC tel qu'il est dans le fichier
 Pourquoi ce n'est pas bit-perfect
@@ -425,6 +427,24 @@ Les plus écoutés
 Votre écoute
 1 écoute
 {} écoutes
+Serveur
+Jellyfin
+Subsonic
+{} titres jusqu'ici
+Il faut un nom et un mot de passe
+Connexion…
+Ses titres ne sont plus dans la bibliothèque
+Connecté. Ses titres arrivent
+{} trouvés sur le serveur
+Sur votre serveur
+son serveur n'est plus connecté
+le serveur ne répond pas
+il est trop volumineux
+De votre serveur
+Connecter
+Ses titres et ses playlists rejoignent votre bibliothèque, et chaque titre est rapatrié avant lecture. Votre mot de passe est envoyé une seule fois au serveur et n'est pas conservé. Sans https uniquement pour un serveur à la maison.
+Pour Navidrome, Gonic, Airsonic, Ampache et les autres compatibles Subsonic. Ses titres et ses playlists rejoignent votre bibliothèque, et chaque titre est rapatrié avant lecture. S'il vous a donné une clé d'API, laissez le nom vide. Sans https uniquement pour un serveur à la maison.
+Mot de passe
 #ffffff
 {} titres sur {} sont ici
 Examen de {}…
@@ -454,6 +474,28 @@ Quittez la session pour lire un fichier
 Impossible d'ouvrir ce lien
 Impossible de partager ici
 L'invitation sous forme de code QR
+Mettez le fichier dans le dossier de musique et il apparaîtra ici
+Une importation est déjà en cours
+BitChord ne peut pas lire ce type de fichier
+Impossible de lire ce fichier
+Ce fichier ne contient aucun titre
+Voici les {} premiers titres sur {}
+Il ne contient aucun titre
+Enregistré dans le dossier de musique sous {}{}
+playlist
+Importer un fichier de playlist
+En attente du fichier de votre choix
+CSV, M3U, XSPF, JSPF ou XML
+Exporter en fichier
+Les liens YouTube Music sont inclus
+Choisir un fichier
+Dans le dossier de musique
+Pour les tableurs et les services qui transfèrent des playlists
+Pour la plupart des lecteurs
+Pour VLC et d'autres lecteurs libres
+Pour ListenBrainz
+Pour tout le reste
+Quand le reste de ses titres sera arrivé
 et {} de plus
 Introuvable sur YouTube Music : {}{}
 Ce n'est pas un lien vers une playlist Spotify
@@ -534,7 +576,6 @@ Créer sur YouTube Music
 ListenBrainz
 Copiez votre jeton utilisateur depuis listenbrainz.org/settings. Dès lors, vos écoutes iront dans votre liste publique là-bas, fichiers personnels compris.
 Jeton utilisateur
-Connecter
 Last.fm
 Last.fm exige une clé pour chaque app. Créez-en une gratuitement sur last.fm/api/account/create, puis acceptez dans le navigateur. Vos écoutes iront dans votre liste publique là-bas.
 Clé API
@@ -544,7 +585,6 @@ Adresse
 Utiliser
 Musique sur un serveur
 Un dossier sur un serveur WebDAV, comme Nextcloud et la plupart des disques réseau. Ses titres rejoignent votre bibliothèque, et chacun est rapatrié avant lecture. Sans https uniquement pour un serveur à la maison.
-Mot de passe
 La musique sur un partage réseau
 Un dossier partagé d'un PC Windows ou d'un disque réseau à la maison. Ses titres rejoignent votre bibliothèque, et chacun est rapatrié avant lecture. Laissez le nom vide pour entrer en invité.
 le DAC reçoit les morceaux tels quels
@@ -603,7 +643,6 @@ Sur votre ordinateur, ouvrez BitChord, Appareils, Associer un téléphone, et ac
 La reconnexion est automatique tant que BitChord est ouvert ici. La musique y est envoyée depuis le panneau des sorties.
 Chromecast
 Sur votre réseau
-Connexion…
 En lecture, avec quelques secondes de retard
 Acceptez dans le navigateur
 Une clé compte 32 lettres et chiffres, un secret aussi
@@ -618,10 +657,8 @@ GitHub ne répond pas
 Vous avez la dernière version
 Aucun proxy
 Tout passe par le proxy
-{} titres jusqu'ici
 Écrivez-le sous la forme smb://server/share/folder
 Le serveur ne répond pas ou vous refuse l'accès
-{} trouvés sur le serveur
 Après cette chanson
 Dans 1 minute
 Dans {} minutes
@@ -667,7 +704,7 @@ MUSIQUE SUR UN SERVEUR
 WebDAV
 SMB
 Y chercher de nouveaux titres
-Ses titres rejoignent votre bibliothèque. Le dernier gigaoctet reste sur cet appareil. SMB est ce avec quoi Windows et les disques réseau partagent des dossiers.
+Ses titres rejoignent votre bibliothèque. Le dernier gigaoctet écouté reste sur cet appareil. Subsonic est le langage de Navidrome et de bien d'autres. SMB est celui avec lequel Windows et les disques réseau partagent des dossiers.
 BITCHORD POUR WEAR OS
 Mettre à jour
 SAUVEGARDE
@@ -684,7 +721,6 @@ Mois
 Année
 Single
 Un ID client compte 32 lettres et chiffres
-Une importation est déjà en cours
 Aimés sur Spotify
 Déconnecté de Spotify
 Un autre programme occupe l'adresse de retour de Spotify
@@ -807,6 +843,26 @@ S'il sert encore, celui-là reçoit un nouveau nom
 Le retirer
 Votre écoute reste sur cet appareil
 S'il sert encore, il réapparaît
+Impossible d'enregistrer le casque
+La liste d'AutoEq est injoignable
+Impossible de récupérer ce casque
+Ajusté pour {}
+Votre casque
+Consultation de la liste d'AutoEq…
+Récupération de sa correction…
+Rien à ce nom. Essayez avec moins de mots
+Les {} premiers. Ajoutez des mots pour affiner
+Choisissez le vôtre
+Mesuré par {}
+En chercher d'autres
+Saisissez la marque et le modèle, ou une partie. Les corrections viennent d'AutoEq, un projet gratuit qui couvre environ 6 000 casques et écouteurs, via GitHub.
+Par exemple HD 600 ou AirPods Pro
+Les chercher
+CASQUES
+Choisissez votre casque
+Oublier ce casque
+Compense l'effet de votre casque sur le son. Fonctionne avec ou sans l'égaliseur.
+Mesuré par {}, corrigé par AutoEq. Le son est un peu moins fort, pour garder de la marge. Désactivez-le pour des enceintes ou un autre casque : l'app ne sait pas ce qui est branché.
 Envoi arrêté
 Envoi vers votre serveur
 Envoi de {} titres vers votre serveur
@@ -862,6 +918,7 @@ Lecture de la playlist
 Recherche de {} titres sur {} sur YouTube Music
 Lecture des titres
 Arrêter
+Importer un autre fichier
 Collez ici le lien d'une playlist
 La playlist doit être publique. Ses titres sont recherchés sur YouTube Music et la playlist est conservée sur cet appareil.
 Importer
@@ -885,7 +942,6 @@ Lancer une session
 Ou rejoignez-en une
 Code ou invitation
 Rejoindre
-Serveur
 Le serveur voit le nom, les titres et l'adresse de cet appareil. Toute la session doit utiliser le même.
 Rechercher
 Titres et artistes
@@ -1014,4 +1070,10 @@ La montre ne peut pas lire {}
 BitChord ne peut pas ouvrir cela
 La montre est hors de portée
 Lecture impossible là-bas
+Écrivez-la sous la forme https://server, ou http:// et un numéro pour un serveur à la maison
+Le serveur refuse ce nom et ce mot de passe
+Le serveur ne répond pas
+Ce serveur ne comprend pas ce qu'on lui demande
+Le certificat du serveur n'est pas fiable
+Le serveur demande une clé d'API : laissez le nom vide et saisissez la clé comme mot de passe
 "#

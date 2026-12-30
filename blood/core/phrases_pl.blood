@@ -226,6 +226,7 @@ Kanały: {}
 {} · {} bit
 {} · {} kbps
 Equalizer
+Dostrój do moich słuchawek
 Dźwięk przestrzenny
 Równa głośność utworów
 Szybkość odtwarzania
@@ -242,6 +243,7 @@ Wyjście
 W aplikacji
 48 kHz · 32 bit float
 {} → 48 kHz · 32 bit float
+Dostrojono do
 Głośność
 Każdy bit dociera do DAC-a tak, jak jest w pliku
 Dlaczego nie jest bit-perfect
@@ -425,6 +427,24 @@ Najczęściej grane
 Twoje słuchanie
 1 odtworzenie
 {} odtworzeń
+Serwer
+Jellyfin
+Subsonic
+Utwory dotąd: {}
+Potrzebna jest nazwa i hasło
+Łączenie…
+Jego utwory usunięto z biblioteki
+Połączono. Utwory są już w drodze
+Znaleziono na serwerze: {}
+Na Twoim serwerze
+jego serwer nie jest już połączony
+serwer nie odpowiada
+jest za duży
+Z Twojego serwera
+Połącz
+Jego utwory i playlisty trafią do Twojej biblioteki, a każdy utwór pobiera się tutaj przed odtworzeniem. Hasło jest wysyłane na serwer raz i nie jest przechowywane. Bez https tylko dla serwera w domu.
+Dla Navidrome, Gonic, Airsonic, Ampache i innych obsługujących Subsonic. Ich utwory i playlisty trafią do Twojej biblioteki, a każdy utwór pobiera się tutaj przed odtworzeniem. Jeśli serwer dał Ci klucz API, zostaw nazwę pustą. Bez https tylko dla serwera w domu.
+Hasło
 #ffffff
 Utwory na miejscu: {} z {}
 Przeglądanie {}…
@@ -454,6 +474,28 @@ Opuść imprezę, aby odtworzyć plik
 Nie udało się otworzyć tego linku
 Nie można tu udostępniać
 Zaproszenie jako kod QR
+Umieść plik w folderze z muzyką, a pojawi się tutaj
+Import już trwa
+BitChord nie odczyta tego rodzaju pliku
+Nie można odczytać tego pliku
+W tym pliku nie ma utworów
+To pierwsze {} z {} utworów
+Nie ma w niej utworów
+Zapisano w folderze z muzyką jako {}{}
+playlista
+Importuj plik playlisty
+Czekam, aż wybierzesz plik
+CSV, M3U, XSPF, JSPF lub XML
+Eksportuj jako plik
+Linki do YouTube Music są dołączone
+Wybierz plik
+W folderze z muzyką
+Do arkuszy kalkulacyjnych i usług przenoszących playlisty
+Do większości odtwarzaczy
+Do VLC i innych otwartych odtwarzaczy
+Do ListenBrainz
+Do wszystkiego innego
+Gdy dotrze reszta jej utworów
 i jeszcze {}
 Nie znaleziono w YouTube Music: {}{}
 To nie jest link do playlisty Spotify
@@ -534,7 +576,6 @@ Utwórz w YouTube Music
 ListenBrainz
 Skopiuj token użytkownika z listenbrainz.org/settings. Odtąd odtwarzane utwory, także Twoje pliki, trafiają tam na Twoją publiczną listę.
 Token użytkownika
-Połącz
 Last.fm
 Last.fm wymaga klucza dla każdej aplikacji. Utwórz go za darmo na last.fm/api/account/create, a potem potwierdź w przeglądarce. Odtwarzane utwory trafiają tam na Twoją publiczną listę.
 Klucz API
@@ -544,7 +585,6 @@ Adres
 Użyj
 Muzyka na serwerze
 Folder na serwerze WebDAV, jak w Nextcloud i większości dysków sieciowych. Jego utwory trafiają do biblioteki, a każdy przed odtworzeniem jest pobierany. Bez https tylko dla serwera w domu.
-Hasło
 Muzyka w udziale sieciowym
 Folder udostępniony na komputerze z Windows lub dysku sieciowym w domu. Jego utwory trafiają do biblioteki, a każdy przed odtworzeniem jest pobierany. Zostaw nazwę pustą, aby wejść jako gość.
 DAC dostaje utwory bez zmian
@@ -603,7 +643,6 @@ Na komputerze otwórz BitChord, Urządzenia, Sparuj telefon i zaakceptuj tu kod.
 Łączy się ponownie samo, gdy BitChord jest tu otwarty. Muzykę wysyła się tam z listy wyjść.
 Chromecast
 W Twojej sieci
-Łączenie…
 Gra z kilkusekundowym opóźnieniem
 Potwierdź w przeglądarce
 Klucz ma 32 litery i cyfry, sekret tak samo
@@ -618,10 +657,8 @@ GitHub nie odpowiada
 To najnowsza wersja
 Bez proxy
 Wszystko idzie przez proxy
-Utwory dotąd: {}
 Zapisz jako smb://server/share/folder
 Serwer nie odpowiada lub nie wpuszcza
-Znaleziono na serwerze: {}
 Po tym utworze
 Za 1 minutę
 Za {} min
@@ -667,7 +704,7 @@ MUZYKA NA SERWERZE
 WebDAV
 SMB
 Szukaj tam nowych utworów
-Jego utwory trafiają do biblioteki. Ostatni gigabajt z nich zostaje na tym urządzeniu. SMB to sposób udostępniania folderów przez Windows i dyski sieciowe.
+Jego utwory trafią do Twojej biblioteki. Ostatni gigabajt z nich zostaje na tym urządzeniu. Subsonic to język Navidrome i wielu innych. SMB służy w Windows i dyskach sieciowych do udostępniania folderów.
 BITCHORD NA WEAR OS
 Zaktualizuj
 KOPIA ZAPASOWA
@@ -684,7 +721,6 @@ Miesiąc
 Rok
 Singiel
 ID klienta ma 32 litery i cyfry
-Import już trwa
 Polubione w Spotify
 Odłączono od Spotify
 Inny program zajmuje adres, na który wróciłby Spotify
@@ -807,6 +843,26 @@ Jeśli wciąż działa, dostanie nową nazwę
 Usuń je
 Twoje słuchanie zostaje na tym urządzeniu
 Jeśli wciąż działa, wróci
+Nie można zapisać słuchawek
+Nie można połączyć się z listą AutoEq
+Nie można pobrać tych słuchawek
+Dostrojono do {}
+Twoje słuchawki
+Przeglądam listę AutoEq…
+Pobieram ich korekcję…
+Nic o tej nazwie. Spróbuj mniej słów
+Pierwsze {}. Więcej słów zawęzi wyniki
+Wybierz swoje
+Pomiar: {}
+Poszukaj innych
+Wpisz producenta i model lub ich część. Korekcje pochodzą z AutoEq, darmowego projektu obejmującego około 6000 słuchawek nausznych i dousznych, przez GitHub.
+Np. HD 600 lub AirPods Pro
+Poszukaj
+SŁUCHAWKI
+Wybierz swoje słuchawki
+Zapomnij je
+Wyrównuje to, jak słuchawki zmieniają dźwięk. Działa z włączonym i wyłączonym equalizerem.
+Pomiar: {}, korekcja: AutoEq. Dźwięk jest trochę cichszy, by zrobić zapas. Wyłącz to dla głośników i innych słuchawek: aplikacja nie wie, które są podłączone.
 Wysyłanie zatrzymane
 Wysyłanie na Twój serwer
 Wysyłanie utworów ({}) na Twój serwer
@@ -862,6 +918,7 @@ Odczytywanie playlisty
 Wyszukiwanie {} z {} utworów w YouTube Music
 Odczytywanie utworów
 Zatrzymaj
+Importuj inny plik
 Wklej tu link do playlisty
 Playlista musi być publiczna. Jej utwory są wyszukiwane w YouTube Music, a playlista zostaje na tym urządzeniu.
 Importuj
@@ -885,7 +942,6 @@ Rozpocznij imprezę
 Albo dołącz
 Kod lub zaproszenie
 Dołącz
-Serwer
 Serwer widzi imię, utwory i adres tego urządzenia. Wszyscy na imprezie muszą mieć ten sam.
 Szukaj
 Utwory i wykonawcy
@@ -1014,4 +1070,10 @@ Zegarek nie może odtworzyć {}
 BitChord nie może tego otworzyć
 Zegarek jest poza zasięgiem
 Tam nie da się odtworzyć
+Wpisz jako https://server lub http:// i numer dla serwera w domu
+Serwer nie przyjmuje tej nazwy i hasła
+Serwer nie odpowiada
+Ten serwer nie rozumie zapytania
+Certyfikatu serwera nie można uznać za zaufany
+Serwer wymaga klucza API: zostaw nazwę pustą i podaj klucz jako hasło
 "#

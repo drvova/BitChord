@@ -226,6 +226,7 @@ Stereo
 {} · {}-bit
 {} · {} kbps
 Equalizer
+Tune for my headphones
 Spatial sound
 Same loudness for all songs
 Playback speed
@@ -242,6 +243,7 @@ Output
 Inside the app
 48 kHz · 32-bit float
 {} → 48 kHz · 32-bit float
+Tuned for
 Loudness
 Every bit reaches the DAC as it is in the file
 Why it isn't bit-perfect
@@ -425,6 +427,24 @@ Most played
 Your listening
 1 play
 {} plays
+Server
+Jellyfin
+Subsonic
+{} songs so far
+It needs a name and a password
+Connecting…
+Its songs are out of the library
+Connected. Its songs are on their way
+Found {} on the server
+On Your Server
+its server isn't connected any more
+the server doesn't answer
+it is too large
+From your server
+Connect
+Its songs and playlists join your library, and each song comes here before it plays. Your password goes to the server once, and isn't kept. Without https only for a server at home.
+For Navidrome, Gonic, Airsonic, Ampache and others that speak Subsonic. Its songs and playlists join your library, and each song comes here before it plays. If it gave you an API key, leave the name empty. Without https only for a server at home.
+Password
 #ffffff
 {} of {} songs are here
 Looking through {}…
@@ -454,6 +474,28 @@ Leave the party to play a file
 Couldn't open that link
 There is no way to share here
 The invitation as a QR code
+Put the file into the music folder, and it shows up here
+An import is under way already
+BitChord can't read that kind of file
+Can't read that file
+There are no songs in that file
+These are the first {} of {} songs
+There are no songs in it
+Saved in the music folder as {}{}
+Playlist
+Import a playlist file
+Waiting for you to choose a file
+CSV, M3U, XSPF, JSPF or XML
+Export as a file
+Links to YouTube Music come along
+Choose a file
+In the music folder
+For spreadsheets, and for services that move playlists
+For most players
+For VLC and other open players
+For ListenBrainz
+For anything else
+Once the rest of its songs has come
 and {} more
 Not found on YouTube Music: {}{}
 That isn't a link to a Spotify playlist
@@ -534,7 +576,6 @@ Create on YouTube Music
 ListenBrainz
 Copy your user token from listenbrainz.org/settings. From then on the songs you play go to your public list there, your own files too.
 User token
-Connect
 Last.fm
 Last.fm wants a key for every app. Make one for free at last.fm/api/account/create, and then say yes in the browser. Songs you play go to your public list there.
 API key
@@ -544,7 +585,6 @@ Address
 Use it
 Music on a server
 A folder on a server that speaks WebDAV, as Nextcloud and most network drives do. Its songs join your library, and each comes here before it plays. Without https only for a server at home.
-Password
 Music on a file share
 A shared folder of a Windows PC or a network drive at home. Its songs join your library, and each comes here before it plays. Leave the name empty to come as a guest.
 a DAC gets songs as they are
@@ -603,7 +643,6 @@ On your computer, open BitChord, Devices, Pair a phone, and accept the code here
 It connects again by itself while BitChord is open here. The music goes there from the sheet with the outputs.
 Chromecast
 On your network
-Connecting…
 Playing, a few seconds behind
 Say yes in the browser
 A key has 32 letters and digits, and so has a secret
@@ -618,10 +657,8 @@ GitHub doesn't answer
 This is the newest version
 No proxy
 Everything goes through the proxy
-{} songs so far
 Write it as smb://server/share/folder
 The server doesn't answer, or doesn't let you in
-Found {} on the server
 After this song
 In 1 minute
 In {} minutes
@@ -667,7 +704,7 @@ MUSIC ON A SERVER
 WebDAV
 SMB
 Look for new songs there
-Its songs join your library. The last gigabyte of them stays on this device. SMB is what Windows and network drives share folders with.
+Its songs join your library. The last gigabyte of them stays on this device. Subsonic is what Navidrome and many others speak. SMB is what Windows and network drives share folders with.
 BITCHORD FOR WEAR OS
 Update
 BACKUP
@@ -684,7 +721,6 @@ Month
 Year
 Single
 A client ID has 32 letters and digits
-An import is under way already
 Liked on Spotify
 Disconnected from Spotify
 Another program has the address that Spotify would come back to
@@ -807,6 +843,26 @@ If it is still in use, that one gets a new name
 Remove it
 Your listening stays on this device
 If it is still in use, it comes back
+Can't write down the headphones
+Can't reach AutoEq's list
+Can't fetch these headphones
+Tuned for {}
+Your headphones
+Looking at AutoEq's list…
+Fetching their correction…
+Nothing by that name. Try fewer words
+The first {}. More words find fewer
+Choose yours
+Measured by {}
+Look for others
+Type the maker and the model, or a part of it. The corrections come from AutoEq, a free project that covers some 6,000 headphones and earbuds, over GitHub.
+Like HD 600 or AirPods Pro
+Look for them
+HEADPHONES
+Choose your headphones
+Forget them
+Evens out what your headphones do to the sound. It works with the equalizer on or off.
+Measured by {}, corrected by AutoEq. It is a little quieter, to make room. Turn it off for speakers and other headphones: the app doesn't know which are in.
 Upload stopped
 Uploading to your server
 Uploading {} songs to your server
@@ -862,6 +918,7 @@ Reading the playlist
 Finding {} of {} songs on YouTube Music
 Reading the songs
 Stop
+Import another file
 Paste a playlist's link here
 The playlist has to be public. Its songs are looked up on YouTube Music, and the playlist is kept on this device.
 Import
@@ -885,7 +942,6 @@ Start a party
 Or join one
 Code or invitation
 Join
-Server
 The server sees the name, the songs and this device's address. Everybody in a party needs the same one.
 Search
 Songs and artists
@@ -1014,4 +1070,10 @@ The watch can't play {}
 BitChord can't open that
 The watch is out of reach
 Can't play there
+Write it as https://server, or http:// and a number for one at home
+The server doesn't accept that name and password
+The server doesn't answer
+That server doesn't speak what it was asked
+The server's certificate isn't one to trust
+The server wants an API key: leave the name empty and give the key as the password
 "#

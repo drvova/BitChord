@@ -68,7 +68,7 @@ pub struct Online {
 }
 
 /// The window holds 256 pictures: this many from the network, `MAX_COVERS` of the library's, and the app's own.
-priv const MAX_ART: u64 = 72
+const MAX_ART: u64 = 72
 /// As wide as a card on a 2x screen, near enough.
 priv const ART_PX: u32 = 300
 /// Requests for pictures at a time, of the eight there can be; the rest are for pages.
@@ -265,11 +265,13 @@ priv fn wanted(s: State) -> Vec<str> {
         }
     }
     addon_pictures(s, mut out)
+    home_pictures(s, mut out)
     out
 }
 /// Notes what is on screen, for the pictures to load first. True when that changed.
 fn look(mut s: State, scene: ui.Scene<Msg>) -> bool {
     if s.open { return false }
+    if look_at_rows(mut s, scene) { return true }
     let list = page_list(s)
     let .Some(top) = scene.rect_of(list) else { return false }
     let near: (u64, u64) = (0, 0)

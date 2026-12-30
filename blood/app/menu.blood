@@ -104,7 +104,7 @@ priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg, plain:
 priv fn menu_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
     match s.menu.part {
-        .Name { .. } | .Token | .LastFm | .Proxy | .Server | .Share | .WatchCode => ()
+        .Name { .. } | .Token | .LastFm | .Proxy | .Server | .Share | .House { .. } | .WatchCode => ()
         .Pc { what } => return pc_menu(s, what)
         .Spot { what } => return spot_menu(s, what)
         .Tune { .. } => return tune_menu(s)
@@ -217,6 +217,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                 }
             }
             addon_choices(s, song, mut out)
+            homestead_choices(s, song, mut out)
             upload_choices(s, mut out, .Some(song))
             if !number(s.songs[song]).is_empty() && !(playing && s.now.live) { out.push(Choice { glyph: .Info, label: "Song details", msg: .MenuPart { part: .Details } }) }
             if playing { out.push(Choice { glyph: .RowTune, label: "What you hear", detail: "From the file to the output", msg: .Pick { part: .Sound } }) }
@@ -277,6 +278,7 @@ priv fn form_of(s: State) -> Option<Form> {
         .Share => .Some(Form { title: "Music on a file share", how: "A shared folder of a Windows PC or a network drive at home. Its songs join your library, and each comes here before it plays. Leave the name empty to come as a guest.", hints: ["smb://server/share/folder", "Name", "Password"], go: "Connect", msg: .JoinServer })
         .Drive { what } => drive_form(s, what)
         .Addon { what } => addon_form(s, what)
+        .House { jelly } => home_form(s, jelly)
         .Pc { what } => pc_form(s, what)
         .Spot { what } => spot_form(s, what)
         .Tune { what } => tune_form(what)

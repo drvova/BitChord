@@ -221,6 +221,7 @@ priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
         }
         gap(mut v, "after lists", 14.0)
         kept_lists(s, mut v)
+        home_lists(s, mut v)
         section(s, mut v, "together", "Listen Together")
         v.col("party", ui.Box {}) { mut v => row_to(s, mut v, 0, .RowTogether, party_line(s), .Together { on: true }) }
         gap(mut v, "after party", 14.0)

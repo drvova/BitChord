@@ -1,0 +1,52 @@
+/// Tests of `home.blood`, with answers as the two documentations show them.
+namespace bitchord.home_tests
+
+test "home: addresses and who asks" {
+    for (typed, is) in [("192.168.1.5:4533", "http://192.168.1.5:4533"), ("music.test/navidrome/", "https://music.test/navidrome"), (" https://jelly.test/web/index.html ", "https://jelly.test"), ("nas.local:8096", "http://nas.local:8096"), ("http://far.test", ""), ("", ""), ("a b", ""), ("x.test/?a=1", "")] { assert bitchord.home.address(typed) == is }
+    // The documentation's own sum.
+    let h = bitchord.home.house(false, "https://m.test", "joe", "sesame", "x")
+    assert h.salt.len() == 12 && h.token == bitchord.lastfm.md5("sesame${h.salt}") && bitchord.lastfm.md5("sesamec19b2d") == "26719a1196d2a940705a59634eb18eab"
+    let ask = h.enter("sesame")
+    assert ask.url == "https://m.test/rest/ping.view?u=joe&t=${h.token}&s=${h.salt}&v=1.13.0&c=BitChord&f=json" && ask.body == "" && h.header() == ""
+    assert !h.save().contains("sesame") && bitchord.home.read(h.save()) == .Some(h)
+    let key = bitchord.home.house(false, "https://m.test", "", "k y", "x")
+    assert key.sound("a/b").starts_with("https://m.test/rest/download.view?apiKey=k%20y&") && key.sound("a/b").ends_with("&id=a%2Fb")
+    let j = bitchord.home.house(true, "https://j.test", "Ann", "p\"w", "x")
+    assert j.enter("p\"w") == (bitchord.home.Ask { url: "https://j.test/Users/AuthenticateByName", body: "{\"Username\":\"Ann\",\"Pw\":\"p\\\"w\"}" }) && !j.header().contains("Token")
+    assert bitchord.home.entered(std.bytes.of_str("{\"User\":{\"Name\":\"Ann\",\"Id\":\"u1\"},\"AccessToken\":\"t0\"}")) == .Some(("t0", "u1")) && bitchord.home.entered(std.bytes.of_str("{\"AccessToken\":\"t\\\"0\"}")) is .None
+    j.token = "t0"
+    assert j.header().ends_with(", Token=\"t0\"") && !j.sound("s1").contains("t0")
+    assert bitchord.home.parts(j.far("a:b")) == (j.key, "a:b") && bitchord.home.parts("addon:x:y") == ("", "")
+}
+
+priv fn say(x: str) -> Vec<u8> { std.bytes.of_str("{\"subsonic-response\":{\"status\":\"ok\",\"version\":\"1.16.1\",$x}}") }
+priv fn no(code: str) -> Vec<u8> { std.bytes.of_str("{\"subsonic-response\":{\"status\":\"failed\",\"error\":{\"code\":$code,\"message\":\"m\"}}}") }
+
+test "home: what an OpenSubsonic server says" {
+    let body = say("\"searchResult3\":{\"song\":[{\"id\":\"s1\",\"isDir\":false,\"title\":\"polar\\texpedition\",\"album\":\"Live\",\"artist\":\"The New Deal\",\"coverArt\":\"mf-1\",\"suffix\":\"flac\"},{\"id\":7,\"title\":\"Two\",\"suffix\":\"wma\"},{\"id\":\"v\",\"title\":\"Film\",\"isVideo\":true}]}")
+    let (all, n) = bitchord.home.tracks(false, body)
+    assert n == 3 && all.len() == 1 && all[0] == (bitchord.home.Track { id: "s1", title: "polar\texpedition", artist: "The New Deal", album: "Live", art: "mf-1", ending: "flac" })
+    // One alone may come without its brackets, and a number without its quotes.
+    let (one, _) = bitchord.home.tracks(false, say("\"playlist\":{\"id\":1,\"entry\":{\"id\":7,\"title\":\"Two\",\"suffix\":\"mp3\"}}"))
+    assert one.len() == 1 && one[0].id == "7"
+    assert bitchord.home.albums(say("\"albumList2\":{\"album\":[{\"id\":\"a1\"},{\"id\":\"a2\"}]}")) == ["a1", "a2"]
+    let mixes = bitchord.home.mixes(false, say("\"playlists\":{\"playlist\":[{\"id\":\"p1\",\"name\":\"Rain\",\"songCount\":2}]}"))
+    assert mixes.len() == 1 && mixes[0].id == "p1" && mixes[0].name == "Rain"
+    let words = "\"lyricsList\":{\"structuredLyrics\":[{\"synced\":false,\"line\":[{\"value\":\"x\"}]},{\"synced\":true,\"offset\":-100,\"line\":[{\"start\":0,\"value\":\"It's\"},{\"start\":62001,\"value\":\"Grating\"}]}]}"
+    assert bitchord.home.lyrics(false, say(words)) == "[00:00.100]It's\n[01:02.101]Grating\n"
+    assert bitchord.home.trouble(false, 200, "", no("40")) == bitchord.home.WRONG && bitchord.home.trouble(false, 200, "", no("41")).contains("API key")
+    assert bitchord.home.trouble(false, 200, "", say("\"a\":1")) == "" && bitchord.home.trouble(false, 200, "", std.bytes.of_str("<html>")) == bitchord.home.OTHER && bitchord.home.trouble(true, 0, "", []) == bitchord.home.SILENT
+    // What was there is found again.
+    mixes[0].songs = ["s1", "s1"]
+    let (songs, lists) = bitchord.home.read_all(bitchord.home.save_all(all, mixes))
+    assert songs.len() == 1 && songs[0].title == "polar expedition" && songs[0].ending == "flac" && lists == mixes
+}
+
+test "home: what Jellyfin says" {
+    let body = std.bytes.of_str("{\"Items\":[{\"Name\":\"One\",\"Id\":\"i1\",\"Type\":\"Audio\",\"Container\":\"mov,mp4,m4a,3gp\",\"Artists\":[\"Ann\",\"Bo\"],\"Album\":\"A\",\"AlbumId\":\"al\",\"AlbumPrimaryImageTag\":\"t\",\"ImageTags\":{}},{\"Name\":\"Two\",\"Id\":\"i2\",\"Type\":\"Audio\",\"AlbumArtist\":\"Cy\",\"ImageTags\":{\"Primary\":\"x\"}},{\"Name\":\"Film\",\"Id\":\"i3\",\"Type\":\"Movie\"}],\"TotalRecordCount\":3}")
+    let (all, n) = bitchord.home.tracks(true, body)
+    assert n == 3 && all.len() == 2 && all[0].artist == "Ann, Bo" && all[0].art == "al" && all[0].ending == "m4a" && all[1].artist == "Cy" && all[1].art == "i2" && all[1].ending == ""
+    assert bitchord.home.mixes(true, std.bytes.of_str("{\"Items\":[{\"Name\":\"Rain\",\"Id\":\"p1\"}]}")).len() == 1
+    assert bitchord.home.lyrics(true, std.bytes.of_str("{\"Metadata\":{},\"Lyrics\":[{\"Text\":\"Hello\",\"Start\":15000000},{\"Text\":\"no time\"}]}")) == "[00:01.500]Hello\n"
+    assert bitchord.home.trouble(true, 401, "", []) == bitchord.home.WRONG && bitchord.home.trouble(true, 200, "", body) == ""
+}

@@ -84,6 +84,12 @@ still the full one, and nothing here changes it.
   signed, and encrypted when the server wants it. A guest shares no secret with the server, so nothing protects what he
   hears. Only a server at home, by IPv4, and never through the proxy. The app never speaks SMB 1, and knows no Kerberos,
   no DFS and no list of a server's shares. It was tried against Samba 4.19, and not yet against Windows.
+- Your own music server: Subsonic, which Navidrome, Gonic, Airsonic, Ampache and others speak, and Jellyfin. *Settings, Music on a server*. Its songs join the
+  library and its playlists stand under it, with their covers. A song comes here whole before it plays, the next one ahead of time, so the equalizer, Automix and
+  the rest work as with a file; the last gigabyte stays. Its lyrics come from the server too, and are asked for nowhere else. A song's menu downloads it into the folder *Server* of
+  the music folder. The password isn't kept: Subsonic gets a salted hash of it, or takes an API key, and Jellyfin gives a token for it. Without https only a server at home. Its playlists
+  can't be changed from here, nothing that you play or like is told to the server, and WMA, APE and other kinds that the app can't play stay away. Tried against
+  Gonic 0.23; Jellyfin only against a stand-in written from its documentation.
 - Playing on a speaker of the network that speaks DLNA, from the player's output button. It fetches what would be heard
   here, so mixes, equalizer and online songs all go there, and its volume is the slider's. It is a few seconds behind:
   so are pause and skip, and the lyrics run ahead of it. Not on Windows, and an iPhone finds none until Apple grants

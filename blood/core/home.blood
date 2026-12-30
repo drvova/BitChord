@@ -1,0 +1,272 @@
+/// A music server of one's own that knows its songs, not only its files: OpenSubsonic, which Navidrome, Gonic, Airsonic, Ampache and others
+/// speak, and Jellyfin. What to ask it, and reading what it says. Written after opensubsonic.netlify.app and api.jellyfin.org.
+namespace bitchord.home
+
+/// One that somebody signed in to. The password itself is never kept: Subsonic is shown a sum of it, and Jellyfin gives something in its place.
+@derive(Eq, Show)
+pub struct House {
+    pub jelly: bool = false
+    /// What its songs are filed under here. It says nothing of the address.
+    pub key: str = ""
+    /// Without "/" at the end.
+    pub address: str = ""
+    pub user: str = ""
+    /// Of Subsonic, the sum and its salt, or an API key and no salt. Of Jellyfin, the token and the user's number.
+    pub token: str = ""
+    pub salt: str = ""
+}
+@derive(Eq, Show)
+pub struct Track { pub id: str = "", pub title: str = "", pub artist: str = "", pub album: str = "", pub art: str = "", pub ending: str = "" }
+/// A playlist there: the numbers of its songs.
+@derive(Eq, Show)
+pub struct Mix { pub id: str = "", pub name: str = "", pub songs: Vec<str> = [] }
+
+/// Songs asked for at a time.
+pub const PAGE: u64 = 500
+/// In front of `Song.far`, then the server's key, ":" and the song's number there.
+const HOME: str = "home:"
+pub fn of_home(far: str) -> bool { far.starts_with(HOME) }
+pub fn House.far(h: House, id: str) -> str { "$HOME${h.key}:$id" }
+/// The server's key and the number.
+pub fn parts(far: str) -> (str, str) {
+    if !of_home(far) { return ("", "") }
+    let rest = far[HOME.len()..far.len()].clone()
+    let at = rest.find(":") ?? return ("", "")
+    (rest[0..at].clone(), rest[at + 1..rest.len()].clone())
+}
+
+// Signing in.
+
+/// The address that was typed, or "" when it is none. One at home goes without TLS unless it says so.
+pub fn address(typed: str) -> str {
+    let s = typed.trim().clone()
+    if s.is_empty() || s.contains("?") || s.contains("#") { return "" }
+    if !s.contains("://") { s = if bitchord.addon.at_home(bitchord.addon.host("http://$s")) { "http://$s" } else { "https://$s" } }
+    let .Some(p) = bitchord.addon.place(s).0 else { return "" }
+    let root = p.root.clone()
+    // What the browser shows is one page of it.
+    for x in ["/index.html", "/web", "/rest", "/app"] { if root.ends_with(x) { root = root[0..root.len() - x.len()].clone() } }
+    while root.ends_with("/") { root = root[0..root.len() - 1].clone() }
+    if bitchord.addon.allowed(root) { root } else { "" }
+}
+/// `fresh` is something nobody can guess. Jellyfin still has to be asked, with `enter`.
+pub fn house(jelly: bool, address: str, user: str, password: str, fresh: str) -> House {
+    let h = House { jelly, address: address.clone(), user: user.clone(), key: bitchord.lastfm.md5("$address\n$user")[0..10].clone() }
+    if jelly { return h }
+    // Without a name it is an API key, which some have in place of a password.
+    if user.is_empty() { h.token = password.clone(); return h }
+    h.salt = bitchord.lastfm.md5(fresh)[0..12].clone()
+    h.token = bitchord.lastfm.md5("$password${h.salt}")
+    h
+}
+
+/// A question: its address, and what is posted.
+@derive(Eq, Show)
+pub struct Ask { pub url: str, pub body: str = "" }
+
+/// The header that says who asks, for Jellyfin; Subsonic has it in the address. Nothing else of Jellyfin's ways to say it works from version 12 on.
+pub fn House.header(h: House) -> str {
+    if !h.jelly { return "" }
+    "MediaBrowser Client=\"BitChord\", Device=\"BitChord\", DeviceId=\"${h.key}\", Version=\"1\"${if h.token.is_empty() { "" } else { ", Token=\"${h.token}\"" }}"
+}
+priv fn House.sub(h: House, what: str, more: str) -> str {
+    let who = if h.salt.is_empty() { "apiKey=${encoded(h.token)}" } else { "u=${encoded(h.user)}&t=${h.token}&s=${h.salt}" }
+    "${h.address}/rest/$what.view?$who&v=1.13.0&c=BitChord&f=json$more"
+}
+@derive(std.Json)
+priv struct Name { Username: str, Pw: str }
+/// Knocks: whether it lets one in.
+pub fn House.enter(h: House, password: str) -> Ask {
+    if h.jelly { Ask { url: "${h.address}/Users/AuthenticateByName", body: std.json.encode<Name>(Name { Username: h.user.clone(), Pw: password.clone() }) } } else { Ask { url: h.sub("ping", "") } }
+}
+/// What Jellyfin gives in place of the password: the token, and the user's number.
+pub fn entered(body: [u8]) -> Option<(str, str)> {
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return .None }
+    let token = word(doc.root(), "AccessToken")
+    let id = if doc.root().get("User") is .Some(u) { word(u, "Id") } else { "" }
+    if token.is_empty() || id.is_empty() || !plain(token) || !plain(id) { .None } else { .Some((token, id)) }
+}
+priv fn plain(s: str) -> bool { for i in 0..s.len() { let b = s.byte(i); if !((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-') { return false } }; true }
+
+pub const WRONG: str = "The server doesn't accept that name and password"
+pub const SILENT: str = "The server doesn't answer"
+pub const OTHER: str = "That server doesn't speak what it was asked"
+/// What is wrong with an answer, and "" when nothing is. `status` is 0 when there was none.
+pub fn trouble(jelly: bool, status: u64, why: str, body: [u8]) -> str {
+    if status == 0 { return if why.contains("certificate") { "The server's certificate isn't one to trust" } else { SILENT.clone() } }
+    if status == 401 || status == 403 { return WRONG.clone() }
+    if status != 200 { return if status >= 500 { SILENT.clone() } else { OTHER.clone() } }
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return OTHER.clone() }
+    if jelly { return if doc.root().is_object() { "" } else { OTHER.clone() } }
+    let .Some(r) = doc.root().get("subsonic-response") else { return OTHER.clone() }
+    if word(r, "status") == "ok" { return "" }
+    match if r.get("error") is .Some(e) { word(e, "code") } else { "" } {
+        "40" | "44" | "50" => WRONG.clone()
+        "41" | "42" => "The server wants an API key: leave the name empty and give the key as the password"
+        _ => OTHER.clone()
+    }
+}
+
+// The songs and playlists.
+
+pub fn House.songs(h: House, from: u64) -> Ask {
+    if h.jelly { return Ask { url: "${h.address}/Items?userId=${h.salt}&recursive=true&includeItemTypes=Audio&sortBy=SortName&startIndex=$from&limit=$PAGE&enableUserData=false&enableImageTypes=Primary&imageTypeLimit=1" } }
+    Ask { url: h.sub("search3", "&query=&artistCount=0&albumCount=0&songCount=$PAGE&songOffset=$from") }
+}
+/// The old Subsonic gives nothing for an empty search, but does go through its albums.
+pub fn House.albums(h: House, from: u64) -> Ask { Ask { url: h.sub("getAlbumList2", "&type=alphabeticalByName&size=$PAGE&offset=$from") } }
+pub fn House.album(h: House, id: str) -> Ask { Ask { url: h.sub("getAlbum", "&id=${encoded(id)}") } }
+pub fn House.mixes(h: House) -> Ask {
+    Ask { url: if h.jelly { "${h.address}/Items?userId=${h.salt}&recursive=true&includeItemTypes=Playlist&sortBy=SortName&enableUserData=false&enableImages=false" } else { h.sub("getPlaylists", "") } }
+}
+pub fn House.mix(h: House, id: str) -> Ask {
+    Ask { url: if h.jelly { "${h.address}/Playlists/${encoded(id)}/Items?userId=${h.salt}&enableUserData=false&enableImages=false" } else { h.sub("getPlaylist", "&id=${encoded(id)}") } }
+}
+/// The file as it is there, and the picture `art` stands for.
+pub fn House.sound(h: House, id: str) -> str { if h.jelly { "${h.address}/Audio/${encoded(id)}/stream?static=true" } else { h.sub("download", "&id=${encoded(id)}") } }
+pub fn House.picture(h: House, art: str) -> str { if h.jelly { "${h.address}/Items/${encoded(art)}/Images/Primary?maxWidth=600&maxHeight=600&quality=90" } else { h.sub("getCoverArt", "&id=${encoded(art)}&size=600") } }
+pub fn House.words(h: House, id: str) -> str { if h.jelly { "${h.address}/Audio/${encoded(id)}/Lyrics" } else { h.sub("getLyricsBySongId", "&id=${encoded(id)}") } }
+
+/// The songs in an answer to `songs`, `album` or `mix`, and how many things there were, songs or not.
+pub fn tracks(jelly: bool, body: [u8]) -> (Vec<Track>, u64) {
+    let out: Vec<Track> = []
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return (out, 0) }
+    let n: u64 = 0
+    if jelly {
+        if doc.root().get("Items") is .Some(all) { for i in 0..many(all) { if one_of(all, i) is .Some(x) {
+            n += 1
+            if word(x, "Type") != "Audio" { continue }
+            let artist = ""
+            if x.get("Artists") is .Some(a) { for k in 0..many(a) { if one_of(a, k) is .Some(y) { if y.as_str() is .Some(name) { if !artist.is_empty() { artist.push(", ") }; artist.push(name) } } } }
+            if artist.is_empty() { artist = word(x, "AlbumArtist") }
+            let art = ""
+            if x.get("ImageTags") is .Some(tags) { if !word(tags, "Primary").is_empty() { art = word(x, "Id") } }
+            if art.is_empty() && !word(x, "AlbumPrimaryImageTag").is_empty() { art = word(x, "AlbumId") }
+            keep(mut out, Track { id: word(x, "Id"), title: word(x, "Name"), artist, album: word(x, "Album"), art, ending: format(word(x, "Container")) })
+        } } }
+        return (out, n)
+    }
+    let .Some(r) = doc.root().get("subsonic-response") else { return (out, 0) }
+    for (box, row) in [("searchResult3", "song"), ("album", "song"), ("playlist", "entry")] {
+        let .Some(b) = r.get(box) else { continue }
+        let .Some(all) = b.get(row) else { continue }
+        for i in 0..many(all) { if one_of(all, i) is .Some(x) {
+            n += 1
+            if word(x, "isDir") == "true" || word(x, "isVideo") == "true" { continue }
+            let artist = word(x, "displayArtist")
+            if artist.is_empty() { artist = word(x, "artist") }
+            keep(mut out, Track { id: word(x, "id"), title: word(x, "title"), artist, album: word(x, "album"), art: word(x, "coverArt"), ending: format(word(x, "suffix")) })
+        } }
+    }
+    (out, n)
+}
+/// Takes a song that can be played here.
+priv fn keep(mut out: Vec<Track>, t: Track) {
+    if t.id.is_empty() || t.id.len() > 500 || t.title.is_empty() { return }
+    if !t.ending.is_empty() && bitchord.library.song("x.${t.ending}") is .None { return }
+    out.push(t.clone())
+}
+/// Jellyfin names everything a kind of file may be called, as in "mov,mp4,m4a".
+priv fn format(s: str) -> str {
+    let all = s.lower().split(",")
+    for x in ["m4a", "webm"] { for y in all { if x == y.trim() { return x.clone() } } }
+    let one = all[0].trim().clone()
+    if one == "mp4" || one == "mov" { return "m4a" }
+    if one.len() > 8 || !plain(one) { "" } else { one }
+}
+/// The numbers of the albums in an answer, and those of the playlists with their names.
+pub fn albums(body: [u8]) -> Vec<str> {
+    let out: Vec<str> = []
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return out }
+    if doc.root().get("subsonic-response") is .Some(r) { if r.get("albumList2") is .Some(b) { if b.get("album") is .Some(all) { for i in 0..many(all) { if one_of(all, i) is .Some(x) { let id = word(x, "id"); if !id.is_empty() { out.push(id) } } } } } }
+    out
+}
+pub fn mixes(jelly: bool, body: [u8]) -> Vec<Mix> {
+    let out: Vec<Mix> = []
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return out }
+    let (id, name) = if jelly { ("Id", "Name") } else { ("id", "name") }
+    let box = if jelly { doc.root() } else { (doc.root().get("subsonic-response") ?? return out).get("playlists") ?? return out }
+    let .Some(all) = box.get(if jelly { "Items" } else { "playlist" }) else { return out }
+    for i in 0..many(all) { if one_of(all, i) is .Some(x) { let m = Mix { id: word(x, id), name: word(x, name) }; if !m.id.is_empty() && !m.name.is_empty() { out.push(m) } } }
+    out
+}
+/// Lyrics with times, as the text of an LRC file, or "".
+pub fn lyrics(jelly: bool, body: [u8]) -> str {
+    let out = ""
+    let doc = try { std.json.Doc.parse_bytes(body)? } catch { std.json.Bad { .. } => return out }
+    if jelly {
+        // In ten-millionths of a second.
+        if doc.root().get("Lyrics") is .Some(all) { for i in 0..many(all) { if one_of(all, i) is .Some(x) { if x.get("Start") is .Some(at) { line(mut out, (at.as_f64() ?? -1.0) / 10000.0, word(x, "Text")) } } } }
+        return out
+    }
+    if doc.root().get("subsonic-response") is .Some(r) { if r.get("lyricsList") is .Some(b) { if b.get("structuredLyrics") is .Some(all) {
+        for i in 0..many(all) { if one_of(all, i) is .Some(x) {
+            if word(x, "synced") != "true" { continue }
+            let kind = word(x, "kind")
+            if !kind.is_empty() && kind != "main" { continue }
+            // Later is less, as in an LRC file.
+            let shift = if x.get("offset") is .Some(o) { o.as_f64() ?? 0.0 } else { 0.0 }
+            if x.get("line") is .Some(lines) { for k in 0..many(lines) { if one_of(lines, k) is .Some(l) { if l.get("start") is .Some(at) { line(mut out, std.num.max((at.as_f64() ?? -1.0) - shift, 0.0), word(l, "value")) } } } }
+            if !out.is_empty() { return out }
+        } }
+    } } }
+    out
+}
+priv fn line(mut out: str, ms: f64, text: str) {
+    if ms < 0.0 || ms > 36000000.0 { return }
+    let n = ms.to_u64()
+    out.push("[${two(n / 60000)}:${two(n / 1000 % 60)}.${if n % 1000 < 100 { "0" } else { "" }}${two(n % 1000)}]${text.replace("\n", " ")}\n")
+}
+priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+// What is written down.
+
+/// Who it is, for a file only this user can read.
+pub fn House.save(h: House) -> str { "${if h.jelly { "jellyfin" } else { "subsonic" }}\n${h.key}\n${h.address}\n${h.user}\n${h.token}\n${h.salt}\n" }
+pub fn read(text: str) -> Option<House> {
+    let x = text.split("\n")
+    if x.len() < 6 || (x[0] != "jellyfin" && x[0] != "subsonic") || x[1].is_empty() || x[2].is_empty() || x[4].is_empty() { return .None }
+    .Some(House { jelly: x[0] == "jellyfin", key: x[1].clone(), address: x[2].clone(), user: x[3].clone(), token: x[4].clone(), salt: x[5].clone() })
+}
+/// What there was, a line for each song, and for each playlist one with its name and then one for each of its songs.
+pub fn save_all(songs: Vec<Track>, mixes: Vec<Mix>) -> str {
+    let out = ""
+    for t in songs { out.push("s\t${one_line(t.id)}\t${one_line(t.title)}\t${one_line(t.artist)}\t${one_line(t.album)}\t${one_line(t.art)}\t${t.ending}\n") }
+    for m in mixes { out.push("p\t${one_line(m.id)}\t${one_line(m.name)}\n"); for x in m.songs { out.push("i\t${one_line(x)}\n") } }
+    out
+}
+pub fn read_all(text: str) -> (Vec<Track>, Vec<Mix>) {
+    let songs: Vec<Track> = []
+    let lists: Vec<Mix> = []
+    for l in text.lines() {
+        let x = l.split("\t")
+        if x[0] == "s" && x.len() == 7 { songs.push(Track { id: x[1].clone(), title: x[2].clone(), artist: x[3].clone(), album: x[4].clone(), art: x[5].clone(), ending: x[6].clone() }) }
+        else if x[0] == "p" && x.len() == 3 { lists.push(Mix { id: x[1].clone(), name: x[2].clone() }) }
+        else if x[0] == "i" && x.len() == 2 && lists.len() > 0 { lists[lists.len() - 1].songs.push(x[1].clone()) }
+    }
+    (songs, lists)
+}
+priv fn one_line(s: str) -> str { s.replace("\t", " ").replace("\n", " ").replace("\r", " ") }
+
+// Small things.
+
+/// Some send one by itself where there could be more.
+priv fn many(all: std.json.DocNode) -> u64 { if all.is_array() { all.len() } else if all.is_object() { 1 } else { 0 } }
+priv fn one_of(all: std.json.DocNode, i: u64) -> Option<std.json.DocNode> from { all } { if all.is_array() { all.at(i) } else { .Some(all) } }
+/// Text, a number or a yes under a name, as text.
+priv fn word(x: std.json.DocNode, name: str) -> str {
+    let .Some(y) = x.get(name) else { return "" }
+    if y.as_str() is .Some(s) { return s.trim().clone() }
+    if y.as_bool() is .Some(b) { return if b { "true" } else { "false" } }
+    if y.is_number() { (std.text.from_utf8_slice(y.raw_bytes()) ?? "").trim().clone() } else { "" }
+}
+priv fn encoded(s: str) -> str {
+    let out = ""
+    let digits = "0123456789ABCDEF"
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.' || b == '~' { out.push(s[i..i + 1]) }
+        else { let hi = (b >> 4).to_u64(); let lo = (b & 15).to_u64(); out.push("%"); out.push(digits[hi..hi + 1]); out.push(digits[lo..lo + 1]) }
+    }
+    out
+}

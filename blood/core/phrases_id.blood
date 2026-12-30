@@ -226,6 +226,7 @@ Stereo
 {} · {}-bit
 {} · {} kbps
 Equalizer
+Setel untuk headphone saya
 Suara spasial
 Kekerasan sama untuk semua lagu
 Kecepatan putar
@@ -242,6 +243,7 @@ Output
 Di dalam aplikasi
 48 kHz · float 32-bit
 {} → 48 kHz · float 32-bit
+Disetel untuk
 Kekerasan
 Setiap bit sampai ke DAC persis seperti di file
 Mengapa tidak bit-perfect
@@ -425,6 +427,24 @@ Paling sering diputar
 Riwayat dengar Anda
 1 diputar
 {} diputar
+Server
+Jellyfin
+Subsonic
+{} lagu sejauh ini
+Perlu nama dan kata sandi
+Menghubungkan…
+Lagunya sudah keluar dari perpustakaan
+Tersambung. Lagunya sedang dalam perjalanan
+Menemukan {} di server
+Di Server Anda
+servernya tidak tersambung lagi
+server tidak menjawab
+ukurannya terlalu besar
+Dari server Anda
+Hubungkan
+Lagu dan playlistnya masuk ke perpustakaan Anda, dan setiap lagu diambil ke sini sebelum diputar. Kata sandi Anda dikirim ke server satu kali, dan tidak disimpan. Tanpa https hanya untuk server di rumah.
+Untuk Navidrome, Gonic, Airsonic, Ampache, dan lainnya yang memakai Subsonic. Lagu dan playlistnya masuk ke perpustakaan Anda, dan setiap lagu diambil ke sini sebelum diputar. Jika Anda diberi kunci API, kosongkan namanya. Tanpa https hanya untuk server di rumah.
+Kata sandi
 #ffffff
 {} dari {} lagu ada di sini
 Memeriksa {}…
@@ -454,6 +474,28 @@ Keluar dari pesta untuk memutar file
 Tidak dapat membuka tautan itu
 Tidak ada cara untuk berbagi di sini
 Undangan sebagai kode QR
+Taruh file di folder musik, dan akan muncul di sini
+Impor sedang berjalan
+BitChord tidak bisa membaca jenis file itu
+Tidak dapat membaca file itu
+Tidak ada lagu di file itu
+Ini {} pertama dari {} lagu
+Tidak ada lagu di dalamnya
+Disimpan di folder musik sebagai {}{}
+playlist
+Impor file playlist
+Menunggu Anda memilih file
+CSV, M3U, XSPF, JSPF, atau XML
+Ekspor sebagai file
+Tautan ke YouTube Music ikut disertakan
+Pilih file
+Di folder musik
+Untuk spreadsheet, dan layanan pemindah playlist
+Untuk sebagian besar pemutar
+Untuk VLC dan pemutar terbuka lainnya
+Untuk ListenBrainz
+Untuk yang lainnya
+Setelah sisa lagunya sudah masuk
 dan {} lagi
 Tidak ditemukan di YouTube Music: {}{}
 Itu bukan tautan playlist Spotify
@@ -534,7 +576,6 @@ Buat di YouTube Music
 ListenBrainz
 Salin token pengguna Anda dari listenbrainz.org/settings. Sejak itu, lagu yang Anda putar masuk ke daftar publik Anda di sana, termasuk file Anda sendiri.
 Token pengguna
-Hubungkan
 Last.fm
 Last.fm meminta kunci untuk setiap aplikasi. Buat satu gratis di last.fm/api/account/create, lalu setujui di browser. Lagu yang Anda putar masuk ke daftar publik Anda di sana.
 Kunci API
@@ -544,7 +585,6 @@ Alamat
 Gunakan
 Musik di server
 Folder di server yang mendukung WebDAV, seperti Nextcloud dan kebanyakan drive jaringan. Lagunya masuk ke perpustakaan Anda, dan tiap lagu diambil ke sini sebelum diputar. Tanpa https hanya untuk server di rumah.
-Kata sandi
 Musik di folder berbagi
 Folder berbagi dari PC Windows atau drive jaringan di rumah. Lagunya masuk ke perpustakaan Anda, dan tiap lagu diambil ke sini sebelum diputar. Kosongkan nama untuk masuk sebagai tamu.
 DAC menerima lagu apa adanya
@@ -603,7 +643,6 @@ Di komputer, buka BitChord, Perangkat, Sambungkan ponsel, lalu terima kodenya di
 Tersambung lagi sendiri selama BitChord terbuka di sini. Musik dikirim ke sana lewat panel output.
 Chromecast
 Di jaringan Anda
-Menghubungkan…
 Diputar, tertinggal beberapa detik
 Setujui di browser
 Kunci berisi 32 huruf dan angka, begitu pula rahasianya
@@ -618,10 +657,8 @@ GitHub tidak menjawab
 Ini versi terbaru
 Tanpa proksi
 Semuanya lewat proksi
-{} lagu sejauh ini
 Tulis sebagai smb://server/share/folder
 Server tidak menjawab, atau tidak mengizinkan Anda masuk
-Menemukan {} di server
 Setelah lagu ini
 Dalam 1 menit
 Dalam {} menit
@@ -667,7 +704,7 @@ MUSIK DI SERVER
 WebDAV
 SMB
 Cari lagu baru di sana
-Lagunya masuk ke perpustakaan Anda. Satu gigabyte terakhirnya tetap di perangkat ini. SMB dipakai Windows dan drive jaringan untuk berbagi folder.
+Lagunya masuk ke perpustakaan Anda. Satu gigabyte terakhirnya tetap di perangkat ini. Subsonic dipakai oleh Navidrome dan banyak lainnya. SMB dipakai Windows dan drive jaringan untuk berbagi folder.
 BITCHORD UNTUK WEAR OS
 Perbarui
 CADANGAN
@@ -684,7 +721,6 @@ Bulan
 Tahun
 Single
 ID klien berisi 32 huruf dan angka
-Impor sedang berjalan
 Disukai di Spotify
 Terputus dari Spotify
 Program lain memakai alamat tujuan kembali Spotify
@@ -807,6 +843,26 @@ Jika masih dipakai, yang itu mendapat nama baru
 Hapus
 Riwayat dengar Anda tetap di perangkat ini
 Jika masih dipakai, ia akan kembali
+Tidak dapat menyimpan headphone
+Tidak dapat menjangkau daftar AutoEq
+Tidak dapat mengambil headphone ini
+Disetel untuk {}
+Headphone Anda
+Melihat daftar AutoEq…
+Mengambil koreksinya…
+Tidak ada dengan nama itu. Coba lebih sedikit kata
+{} yang pertama. Tambah kata untuk mempersempit
+Pilih milik Anda
+Diukur oleh {}
+Cari yang lain
+Ketik merek dan modelnya, atau sebagian. Koreksinya berasal dari AutoEq, proyek gratis yang mencakup sekitar 6.000 headphone dan earbud, lewat GitHub.
+Seperti HD 600 atau AirPods Pro
+Cari
+HEADPHONE
+Pilih headphone Anda
+Lupakan
+Meratakan pengaruh headphone Anda pada suara. Berfungsi dengan equalizer aktif atau mati.
+Diukur oleh {}, dikoreksi oleh AutoEq. Suaranya sedikit lebih pelan, untuk memberi ruang. Matikan untuk speaker dan headphone lain: aplikasi tidak tahu mana yang terpasang.
 Unggahan dihentikan
 Mengunggah ke server Anda
 Mengunggah {} lagu ke server Anda
@@ -862,6 +918,7 @@ Membaca playlist
 Mencari {} dari {} lagu di YouTube Music
 Membaca lagu
 Berhenti
+Impor file lain
 Tempel tautan playlist di sini
 Playlist harus publik. Lagunya dicari di YouTube Music, dan playlist disimpan di perangkat ini.
 Impor
@@ -885,7 +942,6 @@ Mulai pesta
 Atau ikuti satu
 Kode atau undangan
 Ikut
-Server
 Server melihat nama, lagu, dan alamat perangkat ini. Semua orang di pesta harus memakai server yang sama.
 Cari
 Lagu dan artis
@@ -1014,4 +1070,10 @@ Jam tangan tidak bisa memutar {}
 BitChord tidak bisa membukanya
 Jam tangan di luar jangkauan
 Tidak bisa diputar di sana
+Tulis sebagai https://server, atau http:// dan nomor untuk yang di rumah
+Server tidak menerima nama dan kata sandi itu
+Server tidak menjawab
+Server itu tidak memahami permintaannya
+Sertifikat server ini tidak bisa dipercaya
+Server meminta kunci API: kosongkan nama dan isi kunci sebagai kata sandi
 "#

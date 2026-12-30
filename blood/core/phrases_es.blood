@@ -226,6 +226,7 @@ Estéreo
 {} · {} bits
 {} · {} kbps
 Ecualizador
+Ajustar a mis auriculares
 Sonido espacial
 Mismo volumen para todas
 Velocidad de reproducción
@@ -242,6 +243,7 @@ Salida
 Dentro de la app
 48 kHz · 32 bits flotante
 {} → 48 kHz · 32 bits flotante
+Ajustado para
 Sonoridad
 Cada bit llega al DAC tal como está en el archivo
 Por qué no es bit-perfect
@@ -425,6 +427,24 @@ Más escuchadas
 Lo que escuchas
 1 reproducción
 {} reproducciones
+Servidor
+Jellyfin
+Subsonic
+{} canciones por ahora
+Necesita un nombre y una contraseña
+Conectando…
+Sus canciones ya no están en la biblioteca
+Conectado. Sus canciones están en camino
+Se encontraron {} en el servidor
+En tu servidor
+su servidor ya no está conectado
+el servidor no responde
+es demasiado grande
+De tu servidor
+Conectar
+Sus canciones y listas se suman a tu biblioteca, y cada canción se trae aquí antes de sonar. La contraseña se envía al servidor una sola vez y no se guarda. Sin https solo para un servidor en casa.
+Para Navidrome, Gonic, Airsonic, Ampache y otros que usan Subsonic. Sus canciones y listas se suman a tu biblioteca, y cada canción se trae aquí antes de sonar. Si te dio una clave de API, deja el nombre vacío. Sin https solo para un servidor en casa.
+Contraseña
 #ffffff
 Hay {} de {} canciones aquí
 Revisando {}…
@@ -454,6 +474,28 @@ Sal de la fiesta para reproducir un archivo
 No se pudo abrir ese enlace
 Aquí no se puede compartir
 La invitación como código QR
+Pon el archivo en la carpeta de música y aparecerá aquí
+Ya hay una importación en curso
+BitChord no puede leer ese tipo de archivo
+No se puede leer ese archivo
+No hay canciones en ese archivo
+Estas son las primeras {} de {} canciones
+No contiene canciones
+Guardado en la carpeta de música como {}{}
+playlist
+Importar un archivo de lista
+Esperando a que elijas un archivo
+CSV, M3U, XSPF, JSPF o XML
+Exportar como archivo
+Incluye los enlaces a YouTube Music
+Elegir un archivo
+En la carpeta de música
+Para hojas de cálculo y para servicios que traspasan listas
+Para la mayoría de reproductores
+Para VLC y otros reproductores abiertos
+Para ListenBrainz
+Para todo lo demás
+Cuando hayan llegado el resto de sus canciones
 y {} más
 No está en YouTube Music: {}{}
 Ese no es un enlace a una lista de Spotify
@@ -534,7 +576,6 @@ Crear en YouTube Music
 ListenBrainz
 Copia tu token de usuario de listenbrainz.org/settings. A partir de entonces, lo que escuches irá a tu lista pública allí, incluidos tus archivos.
 Token de usuario
-Conectar
 Last.fm
 Last.fm pide una clave para cada app. Crea una gratis en last.fm/api/account/create y después acepta en el navegador. Las canciones que escuches irán a tu lista pública allí.
 Clave de API
@@ -544,7 +585,6 @@ Dirección
 Usar
 Música en un servidor
 Una carpeta en un servidor con WebDAV, como Nextcloud y la mayoría de unidades de red. Sus canciones se suman a tu biblioteca y cada una se trae aquí antes de sonar. Sin https solo para un servidor en casa.
-Contraseña
 Música en una carpeta compartida
 Una carpeta compartida de un PC con Windows o de una unidad de red en casa. Sus canciones se suman a tu biblioteca y cada una se trae aquí antes de sonar. Deja el nombre vacío para entrar como invitado.
 el DAC recibe las canciones tal cual
@@ -603,7 +643,6 @@ En tu ordenador, abre BitChord, Dispositivos, Vincular un teléfono, y acepta el
 Se vuelve a conectar solo mientras BitChord esté abierto aquí. La música se envía allí desde el panel de salidas.
 Chromecast
 En tu red
-Conectando…
 Sonando, con unos segundos de retraso
 Acepta en el navegador
 Una clave tiene 32 letras y cifras, igual que un secreto
@@ -618,10 +657,8 @@ GitHub no responde
 Tienes la versión más reciente
 Sin proxy
 Todo pasa por el proxy
-{} canciones por ahora
 Escríbelo como smb://server/share/folder
 El servidor no responde o no te deja entrar
-Se encontraron {} en el servidor
 Después de esta canción
 En 1 minuto
 En {} minutos
@@ -667,7 +704,7 @@ MÚSICA EN UN SERVIDOR
 WebDAV
 SMB
 Buscar canciones nuevas allí
-Sus canciones se suman a tu biblioteca. El último gigabyte de ellas se queda en este dispositivo. SMB es como Windows y las unidades de red comparten carpetas.
+Sus canciones se suman a tu biblioteca. El último gigabyte de ellas se queda en este dispositivo. Subsonic es lo que usan Navidrome y muchos otros. SMB es lo que usan Windows y las unidades de red para compartir carpetas.
 BITCHORD PARA WEAR OS
 Actualizar
 COPIA DE SEGURIDAD
@@ -684,7 +721,6 @@ Mes
 Año
 Sencillo
 Un ID de cliente tiene 32 letras y cifras
-Ya hay una importación en curso
 Me gusta de Spotify
 Desconectado de Spotify
 Otro programa ocupa la dirección a la que volvería Spotify
@@ -807,6 +843,26 @@ Si aún se usa, ese recibe un nombre nuevo
 Quitarlo
 Lo que escuchas se queda en este dispositivo
 Si aún se usa, vuelve a aparecer
+No se pueden guardar los auriculares
+No se puede acceder a la lista de AutoEq
+No se pueden obtener estos auriculares
+Ajustado para {}
+Tus auriculares
+Consultando la lista de AutoEq…
+Obteniendo su corrección…
+No hay nada con ese nombre. Prueba con menos palabras
+Los primeros {}. Con más palabras habrá menos
+Elige los tuyos
+Medido por {}
+Buscar otros
+Escribe la marca y el modelo, o una parte. Las correcciones vienen de AutoEq, un proyecto gratuito que cubre unos 6000 auriculares de todo tipo, a través de GitHub.
+Como HD 600 o AirPods Pro
+Buscarlos
+AURICULARES
+Elige tus auriculares
+Olvidarlos
+Compensa lo que tus auriculares le hacen al sonido. Funciona con el ecualizador activado o desactivado.
+Medido por {}, corregido por AutoEq. Suena un poco más bajo, para dejar margen. Desactívalo con altavoces u otros auriculares: la app no sabe cuáles están puestos.
 Subida detenida
 Subiendo a tu servidor
 Subiendo {} canciones a tu servidor
@@ -862,6 +918,7 @@ Leyendo la lista
 Buscando {} de {} canciones en YouTube Music
 Leyendo las canciones
 Detener
+Importar otro archivo
 Pega aquí el enlace de una lista
 La lista tiene que ser pública. Sus canciones se buscan en YouTube Music y la lista se guarda en este dispositivo.
 Importar
@@ -885,7 +942,6 @@ Inicia una fiesta
 O únete a una
 Código o invitación
 Unirse
-Servidor
 El servidor ve el nombre, las canciones y la dirección de este dispositivo. Todos en una fiesta necesitan el mismo.
 Buscar
 Canciones y artistas
@@ -1014,4 +1070,10 @@ El reloj no puede reproducir {}
 BitChord no puede abrir eso
 El reloj está fuera de alcance
 No puede sonar allí
+Escríbelo como https://server, o http:// y un número para uno en casa
+El servidor no acepta ese nombre y contraseña
+El servidor no responde
+Ese servidor no entiende lo que se le ha pedido
+El certificado del servidor no es de fiar
+El servidor pide una clave de API: deja el nombre vacío y pon la clave como contraseña
 "#

@@ -394,6 +394,7 @@ priv fn addon_file(s: State, far: str, ending: str) -> str { std.path.join(besid
 
 /// Asks for a picture. One of an addon's is known by the song it belongs to, since its address may hold the addon's key.
 fn ask_picture(s: State, url: str) -> u32 needs { bitchord.net.Net } {
+    if bitchord.home.of_home(url) { return ask_home_picture(s, url) }
     if !of_addon(url) { return bitchord.net.Net.start(url, "", "") }
     if !addon_room(s) { return 0 }
     bitchord.net.Net.start(if s.addons.track(url) is .Some(t) { t.art.clone() } else { "" }, "", bitchord.net.addon_picture())
@@ -418,7 +419,7 @@ fn addon_fetched(mut s: State, song: u64) -> bool {
 }
 priv fn drop_bring(mut s: State) { let b = std.mem.replace(mut s.addons.bring, Bring {}); s.addons.let_go(b) }
 /// What to say of a song that didn't come.
-fn why_lost(s: State, far: str) -> str { if of_addon(far) { s.addons.why.clone() } else { "the server doesn't send it" } }
+fn why_lost(s: State, far: str) -> str { if of_addon(far) { s.addons.why.clone() } else if bitchord.home.of_home(far) { s.homes.why.clone() } else { "the server doesn't send it" } }
 
 /// The next step of bringing a song: asking where it is, `AddonSource.resolve`, and then for one part after another.
 priv fn bring_more(mut s: State, mut b: Bring, most: u64, now: i64) -> Came needs { bitchord.net.Net } {

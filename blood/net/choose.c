@@ -2,10 +2,7 @@
 #if !defined(_WIN32) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
-#endif
-#if !(defined(__ANDROID__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE))
+#if !defined(__ANDROID__) && !defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

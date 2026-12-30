@@ -226,6 +226,7 @@ Stereo
 {} · {} bitar
 {} · {} kbps
 Equalizer
+Anpassa till mina hörlurar
 Rumsligt ljud
 Samma ljudstyrka för alla låtar
 Uppspelningshastighet
@@ -242,6 +243,7 @@ Utgång
 I appen
 48 kHz · 32 bitar flyttal
 {} → 48 kHz · 32 bitar flyttal
+Anpassat för
 Ljudstyrka
 Varje bit når DAC:en precis som den är i filen
 Därför är det inte bit-perfekt
@@ -425,6 +427,24 @@ Mest spelat
 Ditt lyssnande
 1 spelning
 {} uppspelningar
+Server
+Jellyfin
+Subsonic
+{} låtar hittills
+Det behövs ett namn och ett lösenord
+Ansluter…
+Dess låtar är borta från biblioteket
+Ansluten. Låtarna är på väg
+Hittade {} på servern
+På din server
+dess server är inte längre ansluten
+servern svarar inte
+den är för stor
+Från din server
+Anslut
+Dess låtar och spellistor läggs till i ditt bibliotek, och varje låt hämtas hit innan den spelas. Lösenordet skickas till servern en gång och sparas inte. Utan https bara för en server hemma.
+För Navidrome, Gonic, Airsonic, Ampache och andra som talar Subsonic. Deras låtar och spellistor läggs till i ditt bibliotek, och varje låt hämtas hit innan den spelas. Om du fått en API-nyckel, lämna namnet tomt. Utan https bara för en server hemma.
+Lösenord
 #ffffff
 {} av {} låtar finns här
 Går igenom {}…
@@ -454,6 +474,28 @@ Lämna festen för att spela en fil
 Kunde inte öppna den länken
 Det går inte att dela här
 Inbjudan som QR-kod
+Lägg filen i musikmappen så dyker den upp här
+En import pågår redan
+BitChord kan inte läsa den sortens fil
+Kan inte läsa filen
+Det finns inga låtar i filen
+Det här är de första {} av {} låtar
+Det finns inga låtar i den
+Sparad i musikmappen som {}{}
+spellista
+Importera en spellistefil
+Väntar på att du väljer en fil
+CSV, M3U, XSPF, JSPF eller XML
+Exportera som fil
+Länkar till YouTube Music följer med
+Välj en fil
+I musikmappen
+För kalkylblad och tjänster som flyttar spellistor
+För de flesta spelare
+För VLC och andra öppna spelare
+För ListenBrainz
+För allt annat
+När resten av dess låtar har kommit
 och {} till
 Hittades inte på YouTube Music: {}{}
 Det där är inte en länk till en Spotify-spellista
@@ -534,7 +576,6 @@ Skapa på YouTube Music
 ListenBrainz
 Kopiera din användartoken från listenbrainz.org/settings. Sedan hamnar låtarna du spelar i din offentliga lista där, även dina egna filer.
 Användartoken
-Anslut
 Last.fm
 Last.fm kräver en nyckel för varje app. Skapa en gratis på last.fm/api/account/create och godkänn sedan i webbläsaren. Låtarna du spelar hamnar i din offentliga lista där.
 API-nyckel
@@ -544,7 +585,6 @@ Adress
 Använd
 Musik på en server
 En mapp på en server med WebDAV, som Nextcloud och de flesta nätverksenheter. Låtarna läggs i ditt bibliotek, och var och en hämtas hit innan den spelas. Utan https bara för en server hemma.
-Lösenord
 Musik på en fildelning
 En delad mapp på en Windows-dator eller en nätverksenhet hemma. Låtarna läggs i ditt bibliotek, och var och en hämtas hit innan den spelas. Lämna namnet tomt för gäståtkomst.
 en DAC får låtarna som de är
@@ -603,7 +643,6 @@ Spela på BitChord för datorn, eller använd den ena som fjärrkontroll för de
 Den ansluter igen av sig själv medan BitChord är öppen här. Musiken skickas dit från listan med utgångar.
 Chromecast
 I ditt nätverk
-Ansluter…
 Spelar, några sekunder efter
 Godkänn i webbläsaren
 En nyckel har 32 bokstäver och siffror, en hemlighet likaså
@@ -618,10 +657,8 @@ GitHub svarar inte
 Det här är den senaste versionen
 Ingen proxy
 Allt går via proxyn
-{} låtar hittills
 Skriv som smb://server/share/folder
 Servern svarar inte eller släpper inte in dig
-Hittade {} på servern
 Efter den här låten
 Om 1 minut
 Om {} minuter
@@ -667,7 +704,7 @@ MUSIK PÅ EN SERVER
 WebDAV
 SMB
 Sök efter nya låtar där
-Låtarna läggs i ditt bibliotek. Den senaste gigabyten av dem sparas på enheten. SMB är det som Windows och nätverksenheter delar mappar med.
+Dess låtar läggs till i ditt bibliotek. Den senaste gigabyten av dem stannar på den här enheten. Subsonic är vad Navidrome och många andra talar. SMB är vad Windows och nätverksdiskar delar mappar med.
 BITCHORD FÖR WEAR OS
 Uppdatera
 SÄKERHETSKOPIA
@@ -684,7 +721,6 @@ Månad
 År
 Singel
 Ett klient-ID har 32 bokstäver och siffror
-En import pågår redan
 Gillade på Spotify
 Frånkopplad från Spotify
 Ett annat program har adressen som Spotify skulle återvända till
@@ -807,6 +843,26 @@ Om den fortfarande används får den ett nytt namn
 Ta bort den
 Ditt lyssnande stannar på enheten
 Om den fortfarande används kommer den tillbaka
+Kan inte spara hörlurarna
+Når inte AutoEqs lista
+Kan inte hämta de här hörlurarna
+Anpassat för {}
+Dina hörlurar
+Tittar i AutoEqs lista…
+Hämtar deras korrigering…
+Inget med det namnet. Prova färre ord
+De första {}. Fler ord ger färre träffar
+Välj dina
+Mätt av {}
+Leta efter andra
+Skriv tillverkare och modell, eller en del av det. Korrigeringarna kommer från AutoEq, ett gratisprojekt med omkring 6 000 hörlurar och öronsnäckor, via GitHub.
+Till exempel HD 600 eller AirPods Pro
+Leta efter dem
+HÖRLURAR
+Välj dina hörlurar
+Glöm dem
+Jämnar ut det hörlurarna gör med ljudet. Fungerar med equalizern på eller av.
+Mätt av {}, korrigerat av AutoEq. Det blir lite tystare för att ge utrymme. Stäng av för högtalare och andra hörlurar: appen vet inte vilka som är anslutna.
 Uppladdningen stoppad
 Laddar upp till din server
 Laddar upp {} låtar till din server
@@ -862,6 +918,7 @@ Läser spellistan
 Söker {} av {} låtar på YouTube Music
 Läser låtarna
 Stoppa
+Importera en annan fil
 Klistra in en spellistelänk här
 Spellistan måste vara offentlig. Låtarna söks upp på YouTube Music och spellistan sparas på enheten.
 Importera
@@ -885,7 +942,6 @@ Starta en fest
 Eller gå med i en
 Kod eller inbjudan
 Gå med
-Server
 Servern ser namnet, låtarna och enhetens adress. Alla på en fest behöver samma server.
 Sök
 Låtar och artister
@@ -1014,4 +1070,10 @@ Klockan kan inte spela {}
 BitChord kan inte öppna det
 Klockan går inte att nå
 Kan inte spela där
+Skriv det som https://server, eller http:// och ett nummer för en hemma
+Servern godtar inte namnet och lösenordet
+Servern svarar inte
+Servern förstår inte det den tillfrågas
+Serverns certifikat går inte att lita på
+Servern vill ha en API-nyckel: lämna namnet tomt och ange nyckeln som lösenord
 "#

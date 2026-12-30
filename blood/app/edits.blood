@@ -41,6 +41,7 @@ pub enum Part {
     Spot { what: SpotPage }
     Tune { what: TunePage }
     Files { what: FilePage }
+    House { jelly: bool }
     Addon { what: AddonPage }
     /// The code of a watch that is to get the app, and which watch that is.
     WatchCode
@@ -138,7 +139,7 @@ priv const FAR: str = "far:"
 pub fn State.file_of(s: State, item: bitchord.catalog.Item) -> Option<u64> {
     if !item.browse.starts_with(FILE) { return .None }
     let from = item.browse[FILE.len()..item.browse.len()].clone()
-    if from.starts_with(FAR) { let url = from[FAR.len()..from.len()].clone(); for i in 0..s.songs.len() { if s.songs[i].far == url { return .Some(i) } }; return .None }
+    if from.starts_with(FAR) { let url = from[FAR.len()..from.len()].clone(); if s.home_place(url) is .Some(i) { return .Some(i) }; for i in 0..s.songs.len() { if s.songs[i].far == url { return .Some(i) } }; return .None }
     let path = std.path.join(s.music_dir, from)
     for i in 0..s.songs.len() { if s.songs[i].path == path { return .Some(i) } }
     .None

@@ -1,0 +1,146 @@
+namespace bitchord.app_tests
+
+/// A server at home that speaks both, played by a file: it notes what it is asked, and has two songs and a playlist. "gone" makes it silent.
+layer Homely(at: str, song: Vec<u8>): bitchord.net.Net needs { std.sys.Fs } {
+    fn start(url: str, body: str, who: str) -> u32 {
+        if !noted(at, "gone").is_empty() || !url.starts_with("http://10.0.0.7") { return 99 }
+        note(at, "asked", "${noted(at, "asked")}$url $body ${who.replace("\n", "|")}\n")
+        if url.contains("/AuthenticateByName") { return if body.contains("\"Pw\":\"pw\"") { 20 } else { 21 } }
+        if !url.contains("/rest/") {
+            if !who.contains("Token=\"t0\"") { return 21 }
+            if url.contains("Types=Audio") { return 22 }
+            if url.contains("Types=Playlist") { return 23 }
+            if url.contains("/Playlists/") { return 24 }
+            if url.contains("/Lyrics") { return 25 }
+            return if url.contains("/stream") { sound_part(who) } else { 98 }
+        }
+        if !url.contains("&t=") || url.contains("u=eve") { return 2 }
+        if url.contains("/ping") { return 1 }
+        if url.contains("/search3") { return if noted(at, "old").is_empty() { 3 } else { 1 } }
+        if url.contains("/getAlbumList2") { return 4 }
+        if url.contains("/getAlbum.") { return 5 }
+        if url.contains("/getPlaylists") { return 6 }
+        if url.contains("/getPlaylist.") { return 7 }
+        if url.contains("/getLyrics") { return 8 }
+        if url.contains("/download") { return if url.contains("id=s2") { 2 } else { sound_part(who) } }
+        98
+    }
+    fn check(id: u32) -> bitchord.net.Reply {
+        let both = "\"song\":[{\"id\":\"s1\",\"title\":\"Rain\",\"artist\":\"Ann\",\"album\":\"Drops\",\"suffix\":\"wav\",\"coverArt\":\"c1\"},{\"id\":\"s2\",\"title\":\"Snow\",\"artist\":\"Bo\",\"suffix\":\"mp3\"}]"
+        if id >= 1000 {
+            let from = (id - 1000).to_u64() * PART
+            let part = song.slice(from, std.num.min(from + PART, song.len()))
+            let out = std.bytes.of_str(bitchord.addon.say(bitchord.addon.Said { status: 206, whole: song.len() }))
+            out.append_cloned(part)
+            return .Back { body: out }
+        }
+        if id >= 90 { return .Failed }
+        if id == 21 { return .Back { body: std.bytes.of_str(bitchord.addon.say(bitchord.addon.Said { status: 401 })) } }
+        let text = match id {
+            1 => "\"x\":1"
+            3 => "\"searchResult3\":{$both}"
+            4 => "\"albumList2\":{\"album\":[{\"id\":\"a1\"}]}"
+            5 => "\"album\":{$both}"
+            6 => "\"playlists\":{\"playlist\":[{\"id\":\"p1\",\"name\":\"Rainy\"},{\"id\":\"p2\",\"name\":\"Nothing\"}]}"
+            7 => "\"playlist\":{\"entry\":[{\"id\":\"s2\",\"title\":\"Snow\"},{\"id\":\"gone\",\"title\":\"x\"}]}"
+            8 => "\"lyricsList\":{\"structuredLyrics\":[{\"synced\":true,\"line\":[{\"start\":0,\"value\":\"Falling\"}]}]}"
+            20 => "{\"User\":{\"Id\":\"u1\"},\"AccessToken\":\"t0\"}"
+            22 => "{\"Items\":[{\"Id\":\"i1\",\"Type\":\"Audio\",\"Name\":\"Sun\",\"Artists\":[\"Cy\"],\"Container\":\"wav\"}]}"
+            23 => "{\"Items\":[{\"Id\":\"q1\",\"Name\":\"Bright\"}]}"
+            24 => "{\"Items\":[{\"Id\":\"i1\",\"Type\":\"Audio\",\"Name\":\"Sun\"}]}"
+            25 => "{\"Lyrics\":[{\"Text\":\"Shining\",\"Start\":0}]}"
+            _ => ""
+        }
+        let whole = if id >= 20 { text } else if id == 2 { "{\"subsonic-response\":{\"status\":\"failed\",\"error\":{\"code\":40}}}" } else { "{\"subsonic-response\":{\"status\":\"ok\",$text}}" }
+        .Back { body: std.bytes.of_str("${bitchord.addon.say(bitchord.addon.Said { status: 200 })}$whole") }
+    }
+    fn open(_url: str) -> bool { false }
+    fn sign_in() -> bool { false }
+}
+priv const PART: u64 = 4 << 20
+/// The number of the reply with the part that is asked for.
+priv fn sound_part(who: str) -> u32 { let range = who.split("|")[0].split("\n")[3].clone(); 1000 + ((std.num.parse_u64(range[0..range.find("-") ?? 0]) ?? 0) / PART).to_u32() }
+
+priv fn knock_at(mut s: bitchord.app.State, jelly: bool, address: str, user: str, password: str) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    send(mut s, .House { to: .Enter { jelly } })
+    send(mut s, .MenuName { text: address.clone() })
+    send(mut s, .MenuMore { at: 1, text: user.clone() })
+    send(mut s, .MenuMore { at: 2, text: password.clone() })
+    send(mut s, .House { to: .Join { jelly } })
+    ticks(mut s, 24)
+}
+
+test "app: songs and playlists of a Subsonic and a Jellyfin server" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bitchord-home")?
+        defer { let _ = try { std.r#test.TempDir.close(move dir)? } catch { _ => () } }
+        let at = dir.path().clone()
+        let music = std.path.join(at, "music")
+        std.sys.Fs.make_dir_all(music)?
+        // Two parts, and a bit.
+        let song = silence(600)
+        provide { bitchord.audio.Player, InParty(at.clone()), Homely(at.clone(), song.clone()) } {
+            assert bitchord.audio.Player.open(false) == 1
+            let s = bitchord.app.State.new(music.clone(), std.path.join(at, "kept/settings"))
+            send(mut s, .Open)
+            for (address, user, password, says) in [("http://far.test", "ann", "pw", "Write it"), ("10.0.0.7:4533", "ann", "", "It needs"), ("10.0.0.7:4533", "eve", "pw", "doesn't accept"), ("10.0.0.8", "ann", "pw", "doesn't answer")] {
+                knock_at(mut s, false, address, user, password)
+                assert s.menu.on && s.homes.news.contains(says) && s.home_line(false) == "Off" && read_text(at, "kept/subsonic").is_empty()
+            }
+            let _ = drawn(s, (390.0, 844.0))
+            // The old Subsonic is asked for its albums.
+            note(at, "old", "yes")
+            knock_at(mut s, false, "10.0.0.7:4533/", "ann", "pw")
+            assert !s.menu.on && s.home_line(false) == "2 songs" && s.songs.len() == 2 && s.songs[0].title == "Rain" && s.songs[0].album == "Drops"
+            assert !read_text(at, "kept/subsonic").contains("pw") && !read_text(at, "kept/settings").contains("4533") && !noted(at, "asked").contains("pw")
+            note(at, "old", "")
+            send(mut s, .LookThere)
+            ticks(mut s, 24)
+            assert s.home_line(false) == "2 songs" && s.songs.len() == 2
+            let _ = drawn(s, (390.0, 844.0))
+
+            // A song comes in parts, plays, and brings its lyrics.
+            send(mut s, .Play { song: 0 })
+            for _ in 0..20 { if s.loading { send(mut s, .Tick) } }
+            assert !s.loading && s.now.playing && title(s) == "Rain" && std.f64.abs(s.now.duration - 600.0) < 0.1
+            ticks(mut s, 4)
+            assert s.lyrics.len() == 1 && s.lyrics[0].text == "Falling"
+            // One that it doesn't give says why.
+            send(mut s, .Next)
+            ticks(mut s, 12)
+            assert !s.loading && !s.now.playing && (s.problem ?? "") == "Snow: the server doesn't send it"
+
+            // Its playlist holds what there is of it, and is not one to change here.
+            assert s.homes.all[0].mixes.len() == 2
+            send(mut s, .House { to: .Mix { key: s.homes.all[0].house.key.clone(), id: "p1" } })
+            assert s.page().title == "Rainy" && s.page().shelves[0].items.len() == 1 && s.page().shelves[0].items[0].title == "Snow" && !s.editable()
+            let _ = drawn(s, (390.0, 844.0))
+            send(mut s, .Back)
+
+            // Jellyfin beside it.
+            knock_at(mut s, true, "http://10.0.0.7:8096", "ann", "no")
+            assert s.homes.news.contains("doesn't accept")
+            knock_at(mut s, true, "http://10.0.0.7:8096", "ann", "pw")
+            assert s.home_line(true) == "1 song" && s.songs.len() == 3 && !read_text(at, "kept/jellyfin").contains("pw") && s.homes.all[1].mixes[0].name == "Bright"
+            let sun: u64 = 0
+            for i in 0..s.songs.len() { if s.songs[i].title == "Sun" { sun = i } }
+            // Downloaded, it lies in the music folder and is the same song.
+            send(mut s, .House { to: .Save { song: sun } })
+            ticks(mut s, 12)
+            assert there(std.path.join(music, "Server/Cy - Sun.wav")) && s.songs[sun].path.ends_with("Server/Cy - Sun.wav") && s.songs.len() == 3
+
+            // After the app was closed, and without the server, all of that is still there.
+            note(at, "gone", "yes")
+            let again = bitchord.app.State.new(music.clone(), std.path.join(at, "kept/settings"))
+            send(mut again, .Open)
+            assert again.songs.len() == 3 && again.homes.all.len() == 2
+            for i in 0..3 { if again.songs[i].title != "Snow" { send(mut again, .Play { song: i }); assert !again.loading && again.now.playing } else { assert again.file_of(bitchord.app.row_of(again, i)) == .Some(i) } }
+            // Taking the download back, and then the server, leaves nothing of it.
+            for i in 0..3 { if again.songs[i].title == "Sun" { send(mut again, .House { to: .Save { song: i } }); assert !there(std.path.join(music, "Server/Cy - Sun.wav")) && again.songs[i].path.contains("home-") } }
+            send(mut again, .House { to: .Leave { jelly: true } })
+            assert again.songs.len() == 2 && again.home_line(true) == "Off" && read_text(at, "kept/jellyfin-songs") == "" && again.home_line(false) == "2 songs"
+            send(mut again, .House { to: .Leave { jelly: false } })
+            assert again.songs.len() == 0 && read_text(at, "kept/subsonic") == ""
+        }
+    }
+}

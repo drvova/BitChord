@@ -31,8 +31,8 @@ struct Server {
 }
 priv const MOST_FOLDERS: u64 = 3000
 priv const MOST_FILES: u64 = 10000
-priv const FAR_PART: u64 = 4 << 20
-priv const FAR_TRIES: u64 = 3
+const FAR_PART: u64 = 4 << 20
+const FAR_TRIES: u64 = 3
 /// How much of the server's music stays on this device.
 priv const FAR_KEPT: u64 = 1 << 30
 
@@ -63,7 +63,7 @@ pub fn State.server_part(s: State) -> f32 { if s.server.size == 0 { 0.0 } else {
 priv fn kept_at(s: State, url: str) -> str {
     std.path.join(beside(s, "server"), "${bitchord.lastfm.md5(url)}.${bitchord.dav.ending(url)}")
 }
-priv fn here(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.stat(path)?.kind == .File } catch { std.sys.IoError { .. } => false } }
+fn here(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.stat(path)?.kind == .File } catch { std.sys.IoError { .. } => false } }
 
 /// Where who it is is kept, and with "-songs" behind it what was there the last time.
 priv fn shelf_file(s: State, share: bool) -> str { beside(s, if share { "smb" } else { "webdav" }) }
@@ -142,6 +142,7 @@ priv fn turns_away(why: str) -> bool { for w in [bitchord.smb.Why.Stranger, .Unn
 
 /// Looks through the folders there again.
 fn look_there(mut s: State) {
+    look_home(mut s)
     if s.server.looking { return }
     let_try(mut s)
     for i in 0..s.server.shelves.len() { let one = s.server.shelves[i].address.clone(); look_in(mut s, one) }
@@ -251,6 +252,7 @@ fn fetched(mut s: State, song: u64) -> bool needs { std.sys.Fs } {
     let far = s.songs[song].far.clone()
     if far.is_empty() || here(s.songs[song].path) { return true }
     if of_addon(far) { return addon_fetched(mut s, song) }
+    if bitchord.home.of_home(far) && s.server.lost == far { return false }
     if s.server.url == far || s.server.lost == far { return false }
     if s.server.on(shared(far)) is .Some(i) && s.server.shelves[i].refused { s.server.lost = far; return false }
     // Only one comes at a time, and the one that is waited for goes first.
@@ -262,11 +264,13 @@ fn fetched(mut s: State, song: u64) -> bool needs { std.sys.Fs } {
     s.server.size = 0
     if s.server.on(shared(far)) is .Some(i) { for f in s.server.shelves[i].files { if f.url == far { s.server.size = f.size } } }
     s.server.path = s.songs[song].path.clone()
-    if s.server.size == 0 || s.server.size > MOST_KEPT { s.server.lost = far; s.server.url = ""; return false }
+    // One that knows its songs says it with the first part.
+    if !bitchord.home.of_home(far) && (s.server.size == 0 || s.server.size > MOST_KEPT) { s.server.lost = far; s.server.url = ""; return false }
     s.server.url = far
     false
 }
 priv fn bring_on(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
+    if bitchord.home.of_home(s.server.url) { bring_home(mut s); return }
     let at = s.server.bytes.len()
     let to = std.num.min(at + FAR_PART, s.server.size)
     if s.server.fetching == 0 {
@@ -291,20 +295,32 @@ priv fn bring_on(mut s: State) needs { bitchord.net.Net, std.sys.Fs } {
         s.server.bytes.append_cloned(body)
         s.server.failed = 0
         if s.server.bytes.len() < s.server.size { return }
-        make_room(s, s.server.size)
-        let done = try { std.sys.Fs.make_dir_all(beside(s, "server"))?; std.sys.Fs.write_atomic(s.server.path, s.server.bytes)?; true } catch { std.sys.IoError { .. } => false }
-        let path = s.server.path.clone()
-        if !done { s.server.lost = s.server.url.clone() }
-        s.server.url = ""
-        s.server.bytes = []
-        if !done { return }
-        // Now its tags and its cover can be read.
-        for i in 0..s.songs.len() { if s.songs[i].path == path { tag(mut s.songs[i]); s.gallery.look_again(i, path) } }
-        filter(mut s)
+        let _ = landed(mut s)
         return
     }
     s.server.failed += 1
-    if s.server.failed >= FAR_TRIES { s.server.lost = s.server.url.clone(); s.server.url = ""; s.server.bytes = [] }
+    if s.server.failed >= FAR_TRIES { s.server.lost = s.server.url.clone(); stop_bringing(mut s) }
+}
+/// Nobody waits any more for the one on its way.
+fn stop_bringing(mut s: State) {
+    if s.server.fetching != 0 { s.online.dropped.push(s.server.fetching) }
+    s.server.fetching = 0
+    s.server.url = ""
+    s.server.bytes = []
+}
+/// All of it is here, and is written down.
+fn landed(mut s: State) -> bool needs { std.sys.Fs } {
+    make_room(s, s.server.size)
+    let done = try { std.sys.Fs.make_dir_all(beside(s, "server"))?; std.sys.Fs.write_atomic(s.server.path, s.server.bytes)?; true } catch { std.sys.IoError { .. } => false }
+    let path = s.server.path.clone()
+    if !done { s.server.lost = s.server.url.clone() }
+    s.server.url = ""
+    s.server.bytes = []
+    if !done { return false }
+    // Now its tags and its cover can be read.
+    for i in 0..s.songs.len() { if s.songs[i].path == path { if bitchord.home.of_home(s.songs[i].far) { s.songs[i].gain = read_tags(path).gain } else { tag(mut s.songs[i]) }; s.gallery.look_again(i, path) } }
+    filter(mut s)
+    true
 }
 /// Removes the ones brought longest ago, until there is room for `more` bytes.
 priv fn make_room(s: State, more: u64) needs { std.sys.Fs } {

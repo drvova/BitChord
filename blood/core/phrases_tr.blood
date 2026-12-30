@@ -226,6 +226,7 @@ Stereo
 {} · {}-bit
 {} · {} kbps
 Ekolayzır
+Kulaklığıma göre ayarla
 Uzamsal ses
 Tüm şarkılarda aynı ses yüksekliği
 Oynatma hızı
@@ -242,6 +243,7 @@ Kanallar
 Uygulama içinde
 48 kHz · 32-bit float
 {} → 48 kHz · 32-bit float
+Şuna göre ayarlı:
 Ses yüksekliği
 Her bit DAC'a dosyadaki haliyle ulaşır
 Neden bit-perfect değil
@@ -425,6 +427,24 @@ En çok çalınanlar
 Dinledikleriniz
 1 çalınma
 {} çalınma
+Sunucu
+Jellyfin
+Subsonic
+şu ana kadar {} şarkı
+Bir ad ve parola gerekiyor
+Bağlanılıyor…
+Şarkıları kitaplıktan çıkarıldı
+Bağlandı. Şarkıları yolda
+Sunucuda {} bulundu
+Sunucunuzda
+sunucusu artık bağlı değil
+sunucu yanıt vermiyor
+dosya çok büyük
+Sunucunuzdan
+Bağlan
+Şarkıları ve çalma listeleri kitaplığınıza katılır, her şarkı çalınmadan önce buraya gelir. Parolanız sunucuya bir kez gider ve saklanmaz. https olmadan yalnızca evdeki bir sunucu için.
+Navidrome, Gonic, Airsonic, Ampache ve Subsonic konuşan diğerleri için. Şarkıları ve çalma listeleri kitaplığınıza katılır, her şarkı çalınmadan önce buraya gelir. Size bir API anahtarı verdiyse adı boş bırakın. https olmadan yalnızca evdeki bir sunucu için.
+Parola
 #ffffff
 {2} şarkıdan {1} tanesi burada
 İnceleniyor: {}…
@@ -454,6 +474,28 @@ Dosya çalmak için partiden ayrılın
 Bu bağlantı açılamadı
 Burada paylaşmanın bir yolu yok
 QR kodu olarak davet
+Dosyayı müzik klasörüne koyun, burada görünür
+Zaten bir içe aktarma sürüyor
+BitChord bu tür dosyaları okuyamıyor
+Bu dosya okunamıyor
+Bu dosyada şarkı yok
+Bunlar {2} şarkının ilk {1} tanesi
+İçinde şarkı yok
+Müzik klasörüne {}{} olarak kaydedildi
+çalma listesi
+Çalma listesi dosyası içe aktar
+Dosya seçmeniz bekleniyor
+CSV, M3U, XSPF, JSPF ya da XML
+Dosya olarak dışa aktar
+YouTube Music bağlantıları da eklenir
+Dosya seç
+Müzik klasöründe
+E-tablolar ve çalma listesi taşıyan hizmetler için
+Çoğu oynatıcı için
+VLC ve diğer açık oynatıcılar için
+ListenBrainz için
+Diğer her şey için
+Kalan şarkıları gelince
 ve {} tane daha
 YouTube Music'te bulunamadı: {}{}
 Bu bir Spotify çalma listesi bağlantısı değil
@@ -534,7 +576,6 @@ YouTube Music'te oluştur
 ListenBrainz
 Kullanıcı jetonunuzu listenbrainz.org/settings sayfasından kopyalayın. Bundan sonra çaldığınız şarkılar, kendi dosyalarınız dahil, oradaki herkese açık listenize gider.
 Kullanıcı jetonu
-Bağlan
 Last.fm
 Last.fm her uygulama için bir anahtar ister. last.fm/api/account/create adresinde ücretsiz bir tane oluşturun, sonra tarayıcıda onaylayın. Çaldığınız şarkılar oradaki herkese açık listenize gider.
 API anahtarı
@@ -544,7 +585,6 @@ Adres
 Kullan
 Sunucudaki müzikler
 Nextcloud ve çoğu ağ sürücüsü gibi WebDAV konuşan bir sunucudaki klasör. Şarkıları kitaplığınıza katılır ve her biri çalınmadan önce buraya gelir. https olmadan yalnızca evdeki sunucu için.
-Parola
 Paylaşılan klasördeki müzikler
 Windows bilgisayarın ya da evdeki ağ sürücüsünün paylaşılan klasörü. Şarkıları kitaplığınıza katılır ve her biri çalınmadan önce buraya gelir. Konuk olarak girmek için adı boş bırakın.
 DAC şarkıları olduğu gibi alır
@@ -603,7 +643,6 @@ Bilgisayarınızda BitChord, Cihazlar, Telefon eşleştir yolunu açın ve kodu 
 BitChord burada açıkken kendiliğinden yeniden bağlanır. Müzik oraya çıkışların olduğu panelden gider.
 Chromecast
 Ağınızda
-Bağlanılıyor…
 Çalıyor, birkaç saniye geriden
 Tarayıcıda onaylayın
 Anahtar 32 harf ve rakamdır, gizli anahtar da öyle
@@ -618,10 +657,8 @@ GitHub yanıt vermiyor
 Bu en yeni sürüm
 Proxy yok
 Her şey proxy üzerinden geçer
-şu ana kadar {} şarkı
 smb://server/share/folder biçiminde yazın
 Sunucu yanıt vermiyor ya da sizi içeri almıyor
-Sunucuda {} bulundu
 Bu şarkıdan sonra
 1 dakika içinde
 {} dakika içinde
@@ -667,7 +704,7 @@ SUNUCUDAKİ MÜZİKLER
 WebDAV
 SMB
 Orada yeni şarkı ara
-Şarkıları kitaplığınıza katılır. Son bir gigabaytlık kısmı bu cihazda kalır. SMB, Windows'un ve ağ sürücülerinin klasör paylaşmak için kullandığı şeydir.
+Şarkıları kitaplığınıza katılır. Bunların son bir gigabaytı bu cihazda kalır. Subsonic, Navidrome ve daha birçoğunun konuştuğu dildir. SMB ise Windows'un ve ağ sürücülerinin klasör paylaştığı yoldur.
 WEAR OS İÇİN BITCHORD
 Güncelle
 YEDEK
@@ -684,7 +721,6 @@ Ay
 Yıl
 Tekli
 İstemci kimliği 32 harf ve rakamdır
-Zaten bir içe aktarma sürüyor
 Spotify'da beğenilenler
 Spotify bağlantısı kesildi
 Spotify'ın döneceği adresi başka bir program kullanıyor
@@ -807,6 +843,26 @@ Hâlâ kullanılıyorsa o yeni bir ad alır
 Kaldır
 Dinledikleriniz bu cihazda kalır
 Hâlâ kullanılıyorsa geri gelir
+Kulaklık kaydedilemiyor
+AutoEq listesine ulaşılamıyor
+Bu kulaklık alınamıyor
+{} için ayarlı
+Kulaklığınız
+AutoEq listesine bakılıyor…
+Düzeltmesi alınıyor…
+Bu adla bir şey yok. Daha az kelime deneyin
+İlk {} sonuç. Daha çok kelime sonucu azaltır
+Sizinkini seçin
+Ölçüm: {}
+Başkalarını ara
+Markayı ve modeli ya da bir kısmını yazın. Düzeltmeler, yaklaşık 6.000 kulaküstü ve kulak içi kulaklığı kapsayan ücretsiz bir proje olan AutoEq'ten GitHub üzerinden gelir.
+HD 600 ya da AirPods Pro gibi
+Ara
+KULAKLIK
+Kulaklığınızı seçin
+Bunu unut
+Kulaklığınızın sese yaptığını dengeler. Ekolayzır açıkken de kapalıyken de çalışır.
+Ölçüm: {}, düzeltme: AutoEq. Yer açmak için ses biraz daha kısıktır. Hoparlör ve başka kulaklıklar için kapatın: uygulama hangisinin takılı olduğunu bilmez.
 Yükleme durdu
 Sunucunuza yükleniyor
 Sunucunuza {} şarkı yükleniyor
@@ -862,6 +918,7 @@ Gizle
 YouTube Music'te {2} şarkıdan {1}. aranıyor
 Şarkılar okunuyor
 Durdur
+Başka bir dosya içe aktar
 Bir çalma listesi bağlantısı yapıştırın
 Çalma listesi herkese açık olmalı. Şarkıları YouTube Music'te aranır ve liste bu cihazda tutulur.
 İçe aktar
@@ -885,7 +942,6 @@ Parti başlat
 Ya da birine katılın
 Kod ya da davet
 Katıl
-Sunucu
 Sunucu adı, şarkıları ve bu cihazın adresini görür. Partideki herkes aynı sunucuyu kullanmalı.
 Ara
 Şarkılar ve sanatçılar
@@ -1014,4 +1070,10 @@ Saat bunu çalamıyor: {}
 BitChord bunu açamıyor
 Saat erişim dışında
 Orada çalınamaz
+https://server biçiminde, evdeki sunucu için http:// ve bir numara yazın
+Sunucu bu adı ve parolayı kabul etmiyor
+Sunucu yanıt vermiyor
+Bu sunucu kendisine sorulanı anlamıyor
+Sunucunun sertifikası güvenilir değil
+Sunucu API anahtarı istiyor: adı boş bırakın ve parola yerine anahtarı girin
 "#

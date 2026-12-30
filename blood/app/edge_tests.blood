@@ -194,3 +194,19 @@ test "app: what the output sheet leads to is one block of keys, round only at it
         assert faces[1].y > faces[0].y && faces[2].y - faces[0].y < 2.0 * 58.0 + 12.0
     }
 }
+
+test "app: the numbers of the sleep timer, the speed and the crossfade stand on keys of three to a line" {
+    assert bitchord.app.apart_number("5 minutes") == ("5", "minutes") && bitchord.app.apart_number("0.75×").0 == "0.75"
+    assert bitchord.app.apart_number("Noch 15 Minuten") == ("15", "Noch Minuten") && bitchord.app.apart_number("Normal") == ("", "Normal")
+    let s = bitchord.app.State.new("/nowhere", "")
+    s.menu.on = true
+    for (part, names, wide) in [(bitchord.app.Part.Sleep, ["5", "15", "30", "45", "60", "90"], "End of this song"), (.Speed, ["0.5×", "0.75×", "1.25×", "1.5×", "1.75×", "2×"], "Normal"), (.Fade, ["2", "4", "6", "8", "10", "12"], "Off, songs join without a gap")] {
+        s.menu.part = part
+        let scene = drawn(s, (390.0, 844.0))
+        let at: Vec<ui.Rect> = []
+        for n in names { at.push(place_of_text(scene, n)) }
+        assert at[0].y == at[2].y && at[3].y == at[5].y && at[3].y > at[0].y + 60.0
+        assert at[0].x < at[1].x && at[1].x < at[2].x
+        assert place_of_text(scene, wide).y > at[5].y + 30.0
+    }
+}

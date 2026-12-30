@@ -176,7 +176,7 @@ test "app: a finger takes hold of the equalizer's curve" {
 
 test "app: what is in a menu begins where its name does" {
     let s = sliding_phone().state
-    for (part, first) in [(bitchord.app.Part.Song, "Like"), (.Speed, "Normal")] {
+    for (part, first) in [(bitchord.app.Part.Song, "Like"), (.OrderOwn, "By artist")] {
         s.menu = bitchord.app.Menu { on: true, song: .Some(5), part }
         let scene = drawn(s, (390.0, 844.0))
         let title = ui.key("root").child("menu").child("foot").child("drawer").child("head").child("text").child("title")

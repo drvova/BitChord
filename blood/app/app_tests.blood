@@ -262,7 +262,7 @@ test "app: home fills in, a card opens a page, and a failed page can be tried ag
         // The two pages that go under it have the same shelf, and it is there once.
         assert s.page().load == .Ready && s.page().shelves.len() == 1 && !s.online.busy()
         let item = s.page().shelves[0].items[0].clone()
-        send(mut s, .Along { shelf: 0, to: 9 })
+        send(mut s, .Along { shelf: 0, rail: bitchord.app.cards_rail(20, 390.0), to: 9 })
         assert s.page().along == [0]
         send(mut s, .Follow { item })
         for _ in 0..3 { send(mut s, .Tick) }

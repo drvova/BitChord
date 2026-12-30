@@ -262,3 +262,43 @@ test "app: swipes on the page itself: along a shelf, up over one, a tap, and a w
         }
     }
 }
+
+test "app: the buttons over a shelf have it glide, and a second push goes on from there" {
+    provide { std.sys.Host } {
+        let s = shelved()
+        let r = twelve()
+        s.slide.lively = true
+        bitchord.app.stride(mut s, 0, r, 4, 1000)
+        assert s.gliding() && x_of(s) == 0.0 && s.heading_for(0, r, 0) == 4
+        bitchord.app.tend_glide(mut s, 1100)
+        let early = x_of(s)
+        assert early > 100.0 && early < 500.0
+        // Pushed again on the way: no jump, and on to the next.
+        bitchord.app.stride(mut s, 0, r, 8, 1100)
+        assert x_of(s) == early && s.heading_for(0, r, 0) == 8
+        bitchord.app.tend_glide(mut s, 1116)
+        assert x_of(s) > early + 20.0
+        let _ = settles(mut s, 1116, 200.0)
+        assert x_of(s) == 1408.0 && s.online.home.along[0] == 8 && !s.gliding()
+        bitchord.app.stride(mut s, 0, r, 0, 5000)
+        let _ = settles(mut s, 5000, 200.0)
+        assert x_of(s) == 0.0 && s.online.home.along[0] == 0
+        // Whoever wants less motion gets there at once.
+        s.sway.calm = true
+        bitchord.app.stride(mut s, 0, r, 4, 9000)
+        assert x_of(s) == 704.0 && !s.gliding()
+    }
+}
+
+test "app: a card gives way under a finger, and comes back when it goes elsewhere" {
+    let s = shelved()
+    s.slide.lively = true
+    let _ = bitchord.app.swipe(mut s, 0, twelve(), bitchord.app.Touch { does: .Down, x: 100.0, y: 60.0 }, 1000)
+    bitchord.app.sink(mut s, 0, 1, .Down, 1000)
+    bitchord.app.tend_glide(mut s, 1900)
+    assert std.f32.abs(s.pressed_to(0, 1) - 0.95) < 0.001 && s.pressed_to(0, 2) == 1.0
+    let _ = bitchord.app.swipe(mut s, 0, twelve(), bitchord.app.Touch { does: .Move, x: 130.0, y: 60.0, dx: 30.0 }, 1910)
+    bitchord.app.sink(mut s, 0, 1, .Move, 1910)
+    bitchord.app.tend_glide(mut s, 2800)
+    assert s.pressed_to(0, 1) == 1.0
+}

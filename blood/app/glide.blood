@@ -25,8 +25,8 @@ enum Push {
     Rolled { ms: i64 }
     /// A fling that slows down to `to`, and is there after `span` seconds.
     Thrown { from: f32, to: f32, ms: i64, span: f32, bend: f32 }
-    /// A spring to `to`, from the speed it has.
-    Drawn { from: f32, to: f32, ms: i64, speed: f32 }
+    /// A spring to `to`, from the speed it has: the square of `pull` is how stiff it is.
+    Drawn { from: f32, to: f32, ms: i64, speed: f32, pull: f32 }
 }
 
 /// A shelf that isn't at rest, and which page's it is.
@@ -57,6 +57,10 @@ struct Glide {
     page: f32 = 0.0
     /// What a wheel's notches left over.
     notch: f32 = 0.0
+    /// How far the card under a finger has given way, from 0 to 1, and which shelf and card that is.
+    sunk: Slip = Slip {}
+    spot: u64 = 0
+    card: u64 = 0
 }
 
 /// Points a finger may stray and still tap: Blood's Android host has the same.
@@ -72,6 +76,12 @@ priv const QUIET: i64 = 150
 /// `StiffnessMediumLow` is 400, the square of this, and the seconds until such a spring is at rest.
 priv const PULL: f32 = 20.0
 priv const SPRING_SPAN: f32 = 0.55
+/// The softer spring of a whole screen of cards, for a button.
+priv const STRIDE: f32 = 13.0
+/// Room over the cards.
+priv const SPARE: f32 = 4.0
+/// How much smaller a card's cover is under a finger.
+priv const SINKS: f32 = 0.05
 /// How much of the way past an end is followed.
 priv const GIVE: f32 = 0.3
 /// Points of a wheel for one card. A notch is 24 on Linux.
@@ -116,7 +126,7 @@ fn State.sweeping(s: State) -> bool { if s.glide.finger is .Some(f) { f.lane != 
 /// A shelf goes on without being touched, and wants to be drawn again.
 fn State.gliding(s: State) -> bool {
     for l in s.glide.loose { if l.push != .Held { return true } }
-    false
+    s.glide.sunk.moves
 }
 
 /// Has every shelf be where its page says.
@@ -203,7 +213,7 @@ priv fn rest(mut s: State, shelf: u64, r: Rail, x: f32, v: f32, now: i64) {
         let v = std.f32.abs(v)
         let bend = std.f32.clamp(v * long / d, 2.0, 4.0)
         .Thrown { from: x, to, ms: now, span: bend * d / v, bend }
-    } else { .Drawn { from: x, to, ms: now, speed: if quick { 0.0 } else { v } } }
+    } else { .Drawn { from: x, to, ms: now, speed: if quick { 0.0 } else { v }, pull: PULL } }
     put_loose(mut s, Loose { page: page_list(s), shelf, rail: r, x, push })
 }
 
@@ -215,11 +225,11 @@ priv fn Push.now(p: Push, x: f32, now: i64) -> (f32, bool) {
             let t = std.f32.clamp((now - ms).to_f32() / 1000.0 / span, 0.0, 1.0)
             (to - (to - from) * std.f32.pow(1.0 - t, bend), t >= 1.0)
         }
-        .Drawn { from, to, ms, speed } => {
+        .Drawn { from, to, ms, speed, pull } => {
             let t = std.f32.max((now - ms).to_f32() / 1000.0, 0.0)
-            if t >= SPRING_SPAN { return (to, true) }
+            if t * pull >= SPRING_SPAN * PULL { return (to, true) }
             let a = from - to
-            (to + (a + (speed + PULL * a) * t) * std.f32.exp(-PULL * t), false)
+            (to + (a + (speed + pull * a) * t) * std.f32.exp(-pull * t), false)
         }
     }
 }
@@ -239,21 +249,59 @@ fn roll(mut s: State, shelf: u64, r: Rail, by: f32, fine: bool, now: i64) {
     if std.f32.abs(s.glide.notch) < NOTCH { return }
     s.glide.notch = 0.0
     // From where it is going already.
-    let on = r.box(x)
-    let going: f32 = 0.0
-    for l in s.glide.loose { if l.shelf == shelf && l.page == page { if l.push is .Drawn { to, .. } {
-        on = r.box(to)
-        let (later, _) = l.push.now(x, now + 1)
-        let (then, _) = l.push.now(x, now)
-        if then != to { going = (later - then) * 1000.0 }
-        x = then
-    } } }
+    let on = r.box(s.bound_for(shelf) ?? x)
+    let (x, going) = s.under_way(shelf, x, now)
     let next = if by > 0.0 { std.num.min(on + 1, r.last()) } else if on > 0 { on - 1 } else { 0 }
-    if r.at(next) != x { put_loose(mut s, Loose { page, shelf, rail: r, x, push: .Drawn { from: x, to: r.at(next), ms: now, speed: going } }) }
+    if r.at(next) != x { put_loose(mut s, Loose { page, shelf, rail: r, x, push: .Drawn { from: x, to: r.at(next), ms: now, speed: going, pull: PULL } }) }
 }
+
+/// Where a shelf that goes by itself will rest.
+priv fn State.bound_for(s: State, shelf: u64) -> Option<f32> {
+    let page = page_list(s)
+    for l in s.glide.loose { if l.shelf == shelf && l.page == page { match l.push {
+        .Drawn { to, .. } | .Thrown { to, .. } => return .Some(to)
+        _ => ()
+    } } }
+    .None
+}
+/// The first entry that will be on show once the shelf is at rest, which the buttons over it go by.
+fn State.heading_for(s: State, shelf: u64, r: Rail, along: u64) -> u64 { if s.bound_for(shelf) is .Some(to) { r.box(to) * r.unit } else { r.along(along) } }
+/// Where a shelf is at `now`, `x` if it stands still, and how fast it goes.
+priv fn State.under_way(s: State, shelf: u64, x: f32, now: i64) -> (f32, f32) {
+    let page = page_list(s)
+    for l in s.glide.loose { if l.shelf == shelf && l.page == page { match l.push {
+        .Drawn { .. } | .Thrown { .. } => {
+            let (then, done) = l.push.now(x, now)
+            if done { return (then, 0.0) }
+            let (later, _) = l.push.now(x, now + 1)
+            return (then, (later - then) * 1000.0)
+        }
+        _ => ()
+    } } }
+    (x, 0.0)
+}
+
+/// Sends a shelf to its entry `to`, for the buttons over it: from where it is, and as fast as it goes already.
+fn stride(mut s: State, shelf: u64, r: Rail, to: u64, now: i64) {
+    if !s.lively() || shelf >= s.page().along.len() { still(mut s); along(mut s, shelf, to); return }
+    let (x, speed) = s.under_way(shelf, s.slid(shelf, r, s.page().along[shelf]), now)
+    let goal = r.at(r.along(to) / r.unit)
+    if goal != x { put_loose(mut s, Loose { page: page_list(s), shelf, rail: r, x, push: .Drawn { from: x, to: goal, ms: now, speed, pull: STRIDE } }) }
+}
+
+/// The card under a finger gives way until the finger lets go or goes elsewhere.
+fn sink(mut s: State, shelf: u64, at: u64, does: Contact, now: i64) {
+    if !s.lively() { return }
+    if does == .Down { s.glide.spot = shelf; s.glide.card = at; s.glide.sunk.send(1.0, true, now); return }
+    let on = if s.glide.finger is .Some(f) { f.lane == .Open } else { false }
+    if !on && s.glide.sunk.to != 0.0 { s.glide.sunk.send(0.0, false, now) }
+}
+/// How large the cover of a shelf's entry `at` is drawn.
+fn State.pressed_to(s: State, shelf: u64, at: u64) -> f32 { if s.glide.spot == shelf && s.glide.card == at { 1.0 - SINKS * s.glide.sunk.at } else { 1.0 } }
 
 /// Moves on what goes by itself. What is at rest is where its page says.
 fn tend_glide(mut s: State, now: i64) {
+    let _ = s.glide.sunk.pass(now)
     let page = page_list(s)
     let left: Vec<Loose> = []
     let all = std.mem.replace(mut s.glide.loose, [])
@@ -306,7 +354,8 @@ priv fn rolling(s: State, mut v: ui.View<Msg>, shelf: u64, r: Rail, along: u64, 
         to = std.num.max(to, first.1)
     } }
     let clip = v.style(ui.Style { clip_children: true })
-    v.row("cards", ui.Box { style: clip }) { mut v =>
+    // Room over the cards for the edge of one that has the focus, taken from the heading.
+    v.row("cards", ui.Box { style: clip, pad: ui.Insets { left: 0.0, top: SPARE, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
         // As wide as it reaches to the right, and drawn from there: what is off to the left hangs over that edge.
         let right = r.lead + (to - 1).to_f32() * r.step + r.item - x
         v.row("run", ui.Box { w: .Fixed { pt: std.f32.max(right, 1.0) }, gap: r.step - r.item, justify: .End }) { mut v => for i in from..to { body(mut v, i) } }

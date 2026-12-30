@@ -55,7 +55,7 @@ pub enum Msg {
     /// Goes back from an opened page.
     Leave
     /// Moves a shelf to its card `to`.
-    Along { shelf: u64, to: u64 }
+    Along { shelf: u64, rail: Rail, to: u64 }
     /// A finger on a shelf's entry `at`, or on the button at its end, and a wheel or trackpad over the shelf.
     Swipe { shelf: u64, rail: Rail, at: u64, more: bool, touch: Touch }
     Roll { shelf: u64, rail: Rail, by: f32, fine: bool }
@@ -664,10 +664,15 @@ priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, 
             forget_next(mut s)
             keep(s)
         }
-        .Along { shelf, to } => { still(mut s); along(mut s, shelf, to) }
-        .Swipe { shelf, rail, at, more, touch } => if swipe(mut s, shelf, rail, touch, bitchord.net.Line.now()) && shelf < s.page().shelves.len() && at < s.page().shelves[shelf].items.len() {
-            let item = s.page().shelves[shelf].items[at].clone()
-            return update(mut s, if more { .RowMenu { item, shelf, at } } else { .Follow { item } })
+        .Along { shelf, rail, to } => stride(mut s, shelf, rail, to, bitchord.net.Line.now())
+        .Swipe { shelf, rail, at, more, touch } => {
+            let now = bitchord.net.Line.now()
+            let tapped = swipe(mut s, shelf, rail, touch, now)
+            if !more { sink(mut s, shelf, at, touch.does, now) }
+            if tapped && shelf < s.page().shelves.len() && at < s.page().shelves[shelf].items.len() {
+                let item = s.page().shelves[shelf].items[at].clone()
+                return update(mut s, if more { .RowMenu { item, shelf, at } } else { .Follow { item } })
+            }
         }
         .Roll { shelf, rail, by, fine } => roll(mut s, shelf, rail, by, fine, bitchord.net.Line.now())
         .Turned { shelf, to, item, cards } => {

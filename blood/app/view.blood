@@ -621,7 +621,7 @@ priv fn contents(s: State, mut v: ui.View<Msg>, p: Page, width: f32, headed: boo
                 let from: u64 = 0
                 while from < shelf.items.len() {
                     v.row_ix(from, ui.Box { gap: CARD_GAP, pad: sides(GUTTER, 0.0) }) { mut v =>
-                        for at in from..std.num.min(from + across, shelf.items.len()) { let x = s.item_at(i, at); card(s, mut v, x, shelf.items[x], side, (.None, .None)) }
+                        for at in from..std.num.min(from + across, shelf.items.len()) { let x = s.item_at(i, at); card(s, mut v, x, shelf.items[x], side, 1.0, (.None, .None)) }
                     }
                     gap(mut v, "after$from", 18.0)
                     from += across
@@ -637,9 +637,9 @@ priv fn row_of_cards(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.cata
     let step = std.num.max(((width - GUTTER) / (CARD + CARD_GAP)).to_u64(), 1)
     let r = cards_rail(shelf.items.len(), width)
     let on = r.along(along)
-    shelf_heading(s, mut v, i, shelf, on, step, r.most > 0.0, width)
+    shelf_heading(s, mut v, i, shelf, r, s.heading_for(i, r, along), step, width)
     rolling(s, mut v, i, r, on, width) { mut v, at =>
-        card(s, mut v, at, shelf.items[at], CARD, turning(i, shelf, on, step, at, true))
+        card(s, mut v, at, shelf.items[at], CARD, s.pressed_to(i, at), turning(i, shelf, on, step, at, true))
         swiped(s, mut v, i, r, at, false)
     }
 }
@@ -648,7 +648,7 @@ priv fn columns(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.S
     let n = shelf.items.len()
     let r = tracks_rail(n, width)
     let on = r.along(along)
-    shelf_heading(s, mut v, i, shelf, on, TRACKS, r.most > 0.0, width)
+    shelf_heading(s, mut v, i, shelf, r, s.heading_for(i, r, along), TRACKS, width)
     rolling(s, mut v, i, r, on, width) { mut v, c =>
         v.col_ix(c, ui.Box { w: .Fixed { pt: r.item } }) { mut v =>
             let to = std.num.min((c + 1) * TRACKS, n)
@@ -678,9 +678,10 @@ priv fn turns(mut v: ui.View<Msg>, turn: (Option<Msg>, Option<Msg>)) {
 priv const TRACKS: u64 = 4
 
 /// A shelf's name, and the buttons that move it along `step` at a time when not all of it is on show.
-priv fn shelf_heading(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.Shelf, along: u64, step: u64, longer: bool, width: f32) {
+priv fn shelf_heading(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.catalog.Shelf, r: Rail, along: u64, step: u64, width: f32) {
+    let longer = r.most > 0.0
     let more = longer && along + step < shelf.items.len()
-    v.row("head", ui.Box { h: .Fixed { pt: if !s.tv && longer { 58.0 } else { 46.0 } }, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
+    v.row("head", ui.Box { h: .Fixed { pt: if !s.tv && longer { 58.0 } else { 46.0 } - SPARE }, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
         v.row("title", ui.Box { align: .Center }) { mut v =>
             one_line(mut v, "text", s.tr(shelf.title), 20.0, SEMIBOLD, white(s, 1.0), width - 2.0 * GUTTER - 100.0)
             v.describe_heading()
@@ -689,27 +690,36 @@ priv fn shelf_heading(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.cat
         if !s.tv && longer {
             block(s, mut v, "acts", 88.0, 42.0) { mut v, whole =>
                 let k = Key { w: whole / 2.0, h: 42.0 }
-                block_key(s, mut v, "before", "Earlier in ${shelf.title}", Key { place: -1.0, ..k }, .Along { shelf: i, to: if along > step { along - step } else { 0 } }) { mut v => signed_with(s, mut v, .Before, k, if along > 0 { 0.92 } else { 0.25 }) }
-                block_key(s, mut v, "after", "More of ${shelf.title}", Key { place: 1.0, ..k }, .Along { shelf: i, to: if more { along + step } else { along } }) { mut v => signed_with(s, mut v, .Chevron, k, if more { 0.92 } else { 0.25 }) }
+                block_key(s, mut v, "before", "Earlier in ${shelf.title}", Key { place: -1.0, ..k }, .Along { shelf: i, rail: r, to: if along > step { along - step } else { 0 } }) { mut v => signed_with(s, mut v, .Before, k, if along > 0 { 0.92 } else { 0.25 }) }
+                block_key(s, mut v, "after", "More of ${shelf.title}", Key { place: 1.0, ..k }, .Along { shelf: i, rail: r, to: if more { along + step } else { along } }) { mut v => signed_with(s, mut v, .Chevron, k, if more { 0.92 } else { 0.25 }) }
             }
         }
     }
 }
 
-/// `ShelfCard`.
-priv fn card(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item, side: f32, turn: (Option<Msg>, Option<Msg>)) {
+/// `ShelfCard`. Its cover answers a finger: it gives way to `sunk` of its size, with a white edge close round the picture.
+priv fn card(s: State, mut v: ui.View<Msg>, at: u64, item: bitchord.catalog.Item, side: f32, sunk: f32, turn: (Option<Msg>, Option<Msg>)) {
     // Room inside for the edge, on a television.
     let pad: f32 = if s.tv { 7.0 } else { 0.0 }
     let plain = ui.Style { radius: 12.0 + pad, pressed_bg: if s.tv { .Some(white(s, 0.08)) } else { .None } }
     // Moved, not pressed.
-    let edge = v.style(if s.sweeping() { ui.Style { border: .Some(ui.Color.clear()), border_w: if s.handset { 0.0 } else { 2.0 }, ..plain } } else { edged(s, plain) })
+    let style = v.style(if !s.tv { plain } else if s.sweeping() { ui.Style { border: .Some(ui.Color.clear()), border_w: 2.0, ..plain } } else { edged(s, plain) })
     let inner = side - 2.0 * pad
-    v.col_ix(at, ui.Box { w: .Fixed { pt: side }, style: edge, pad: ui.Insets.all(pad) }) { mut v =>
+    v.col_ix(at, ui.Box { w: .Fixed { pt: side }, style, pad: ui.Insets.all(pad) }) { mut v =>
         turns(mut v, turn)
         v.on_click(.Follow { item: item.clone() })
         if is_song(item) { v.on_right_click(.RowMenu { item: item.clone(), shelf: 0, at: std.u64.MAX }) }
         v.describe_label("${item.title}, ${item.subtitle}")
-        art(s, mut v, s.online.picture(item.art), inner, 12.0)
+        // A keyboard's focus goes round the picture as well, not round the words under it.
+        let whole = v.scope_id()
+        v.stack("front", ui.Box { w: .Fixed { pt: inner }, h: .Fixed { pt: inner }, style: v.style(ui.Style { radius: 12.0, scale: sunk, focus_for: if s.tv { ui.NO_KEY } else { whole } }) }) { mut v =>
+            art(s, mut v, s.online.picture(item.art), inner, 12.0)
+            if !s.tv && !s.sweeping() {
+                let clear = ui.Color.clear()
+                let edge = v.style(ui.Style { radius: 12.0, inherit_hover: true, border: .Some(clear), hover_border: .Some(ui.Color.srgb(255, 255, 255, if s.handset { 0.0 } else { 0.35 })), pressed_border: .Some(ui.Color.srgb(255, 255, 255, 1.0)), border_w: 2.5 })
+                v.rect("edge", ui.Box { w: .Fixed { pt: inner }, h: .Fixed { pt: inner }, style: edge })
+            }
+        }
         gap(mut v, "under", 10.0)
         one_line(mut v, "title", item.title, 16.0, MEDIUM, white(s, 1.0), inner)
         one_line(mut v, "subtitle", item.subtitle, 14.0, REGULAR, muted(s), inner)

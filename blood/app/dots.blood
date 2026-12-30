@@ -50,22 +50,31 @@ pub fn stand_in(seed: u64, side: u32) -> image.Image {
     for y in 0..ACROSS { for x in 0..ACROSS { sizes.push(std.f32.clamp(drawn_dot(k, dot_at(x, ACROSS), dot_at(y, ACROSS)), 0.0, 1.0)) } }
     dotted(sizes, ACROSS, side, ground, ink, .Some((REDS[k][0].to_f32(), REDS[k][1].to_f32())), spot)
 }
-/// The star of Liked Songs.
+/// The star of Liked Songs, white on red lit from above.
 pub fn starred(side: u32) -> image.Image {
-    let sizes: Vec<f32> = []
-    for y in 0u64..15 { for x in 0u64..15 {
-        let dx = dot_at(x, 15)
-        let dy = dot_at(y, 15) - 0.06
+    let n = side.to_u64()
+    let half = side.to_f32() / 2.0
+    let w = std.f32.PI / 5.0
+    let out: Vec<u8> = Vec.with_capacity(n * n * 4)
+    for y in 0..n { for x in 0..n {
+        let dx = (x.to_f32() + 0.5 - half) / half
+        let dy = (y.to_f32() + 0.5 - half) / half - 0.03
         // How far its edge is that way: straight from a point to the notch beside it.
-        let w = std.f32.PI / 5.0
         let a = std.f32.atan2(dx, -dy) + 2.0 * std.f32.PI
         let in_two = std.f32.fract(a / (2.0 * w)) * 2.0 * w
         let off = std.f32.min(in_two, 2.0 * w - in_two)
-        let edge = 0.98 * 0.46 * std.f32.sin(w) / (0.46 * std.f32.sin(w - off) + 0.98 * std.f32.sin(off))
-        sizes.push(if std.f32.sqrt(dx * dx + dy * dy) <= edge { 0.95 } else { 0.05 })
+        let edge = 0.56 * 0.27 * std.f32.sin(w) / (0.27 * std.f32.sin(w - off) + 0.56 * std.f32.sin(off))
+        let there = std.f32.clamp((edge - std.f32.sqrt(dx * dx + dy * dy)) * half * 0.8 + 0.5, 0.0, 1.0)
+        let down = y.to_f32() / side.to_f32()
+        for c in 0u64..3 {
+            let was = [238.0f32, 40.0, 54.0][c] + ([186.0f32, 14.0, 28.0][c] - [238.0f32, 40.0, 54.0][c]) * down
+            out.push(byte(was + (255.0 - was) * there))
+        }
+        out.push(255)
     } }
-    dotted(sizes, 15, side, RED, WHITE, .None, WHITE)
+    image.Image { w: side, h: side, pixels: move out }
 }
+
 priv fn dot_at(i: u64, across: u64) -> f32 { (i.to_f32() + 0.5) / across.to_f32() * 2.0 - 1.0 }
 
 priv fn dotted(sizes: Vec<f32>, across: u64, side: u32, ground: [u8; 3], ink: [u8; 3], spot: Option<(f32, f32)>, of: [u8; 3]) -> image.Image {

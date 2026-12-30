@@ -53,7 +53,7 @@ fn State.rise(s: State, high: f32) -> f32 { if s.desk() { high - DOCK } else { h
 /// How high a row with a cover is, and the cover.
 fn State.row_high(s: State) -> f32 { if s.desk() { 52.0 } else { 60.0 } }
 /// Where the line between two of them starts.
-fn State.row_rule(s: State) -> f32 { GUTTER + s.row_art() + 16.0 }
+fn State.row_rule(s: State) -> f32 { GUTTER + s.row_art() + 14.0 }
 fn State.row_art(s: State) -> f32 { if s.desk() { 40.0 } else { 52.0 } }
 
 /// Learns how wide the window is, and where a menu was asked for. True when that changes what is drawn.
@@ -150,7 +150,7 @@ priv fn side(s: State, mut v: ui.View<Msg>, height: f32) {
             for i in 0..s.lists.len() {
                 let l = s.lists[i]
                 place_with(s, mut v, "list ${l.key}", s.tr(l.name), s.tr(many_songs(l.items.len())), 48.0, on == "$LOCAL${l.key}", .OpenList { at: i }) { mut v =>
-                    if l.key == LIKED || l.items.len() == 0 { tile_face(s, mut v, 36.0, if l.key == LIKED { .StarFill } else { .RowQueue }) } else {
+                    if l.key == LIKED { star_face(s, mut v, 36.0, 6.0) } else if l.items.len() == 0 { tile_face(s, mut v, 36.0, .RowQueue) } else {
                         let pictures: Vec<ui.ImageId> = []
                         for at in faces_of(s, l.items) { pictures.push(face(s, l.items[at])) }
                         if pictures.len() == 0 { pictures.push(s.blank(l.name)) }
@@ -354,7 +354,7 @@ priv fn gauge(s: State, mut v: ui.View<Msg>, width: f32, at: f32) {
                 c.line(ui.canvas.Pt.new(to, GAUGE / 2.0 - half), ui.canvas.Pt.new(to, GAUGE / 2.0 + half), ui.canvas.StrokeStyle { width: 1.75, ink: white(s, if to <= x { 0.9 } else { 0.22 }), caps: ui.CAP_ROUND })
             }
         }
-        sunk(s, mut v, width)
+        sunk(s, mut v, width, GAUGE)
         let x = 12.0 + (width - 24.0) * at
         if !s.gallery.metal.glow.is_none() { v.col("lit", ui.Box { pad: ui.Insets { left: x - 12.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v => v.image_styled("glow", ui.Size { w: 24.0, h: GAUGE }, s.gallery.metal.glow, v.style(ui.Style { opacity: if s.bright() { 0.6 } else { 0.85 } })) } }
         v.canvas_static("needle", ui.Size { w: width, h: GAUGE }) { mut c => c.line(ui.canvas.Pt.new(x, 6.5), ui.canvas.Pt.new(x, GAUGE - 5.0), ui.canvas.StrokeStyle { width: 2.5, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0), caps: ui.CAP_ROUND }) }

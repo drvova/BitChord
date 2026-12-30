@@ -29,10 +29,3 @@ The pages are in `pages` in `main.blood`. A new menu or sheet needs a line there
 
 `look/metal/metal.sh OUT` renders what light does to the place for a finger in a key, to the volume's knob, to the caps of the faders, to the
 window of the song's scale with its glass and its needle, and to the coat of the plate they are in, with Baku, once, and writes the pictures down as numbers: `app/metal_art.blood`, drawn by `app/metal.blood`.
-
-## The panel of dots
-
-The pages with nothing on them yet have a round panel of lights on which something turns: `app/panel.blood`.
-`look/panel/panel.sh OUT` renders the headphones, the tape, the radio and the pair of rings from 36 sides with Baku, a
-headless Blender, and writes down how bright each of the 56 by 56 lights is: `app/panel_art.blood`. The app draws the dots.
-Covers for songs without one are dots as well, and drawn by the app alone: `app/dots.blood`.

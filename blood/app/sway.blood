@@ -71,8 +71,7 @@ fn State.sways(s: State) -> bool { s.handset && !s.tv && !s.sway.calm && s.has(.
 fn tend_sway(mut s: State, host: u64) -> i64 needs { ui.WindowHost, bitchord.audio.Player } {
     let may = s.sways()
     if may && s.open && s.gallery.deepen(host) { return 1 }
-    let hangs = may && !s.panelled().is_none()
-    let seen = hangs || may && s.open && s.panel == .Cover && !s.gallery.stage.front.is_none() && s.film_now(true) is .None && !clip_wanted(s)
+    let seen = may && s.open && s.panel == .Cover && !s.gallery.stage.front.is_none() && s.film_now(true) is .None && !clip_wanted(s)
     if !seen {
         rest_sway(mut s)
         return if s.sway.go(0.0, 0.0) { MOVING_MS } else { 0 }

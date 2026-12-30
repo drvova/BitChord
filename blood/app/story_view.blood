@@ -34,8 +34,9 @@ priv fn replay(s: State, mut v: ui.View<Msg>, width: f32) {
     v.col("spans", ui.Box { pad: sides(GUTTER, 8.0) }) { mut v => choices(s, mut v, "keys", room, 44.0, [all[0].tab(), all[1].tab(), all[2].tab(), all[3].tab()], at) { i => .Story { to: .Page { span: all[i] } } } }
     if r.sum.empty() {
         v.col("empty", ui.Box { gap: 8.0, align: .Center, pad: sides(0.0, 24.0) }) { mut v =>
-            let side = board_side(width, v.height())
-            lit_board(s, mut v, side)
+            over_board(mut v)
+            emblem(s, mut v, .RowDisc)
+            gap(mut v, "under emblem", 10.0)
             v.col("say", ui.Box { gap: 8.0, align: .Center, pad: sides(30.0, 0.0) }) { mut v =>
                 words(mut v, "title", s.tr(if r.span == .All { "Your Replay starts here" } else { "Nothing here yet" }), 21.0, BOLD, white(s, 1.0))
                 words(mut v, "line", s.tr(if s.keeps { "Listen a little more and BitChord will turn your history into a Replay." } else { "Turn on \"Remember what I play\" in the settings, and BitChord will turn it into a Replay." }), 15.0, REGULAR, muted(s))

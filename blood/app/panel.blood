@@ -1,36 +1,23 @@
-/// A round panel of lights on the pages with nothing on them yet: something turns on it, white with one part in red.
-/// Its lights are dots, so it is as sharp on any screen. The turning things: `look/panel`.
+/// What stands on the pages with nothing on them yet: a key with a sign on it, or on Radio a tuner that looks for a station.
 namespace bitchord.app
 
 @derive(Copy, Eq, Show)
 pub enum Shown { Phones, Tape, Radio, Pair }
 
-/// So many lights across, and so many pictures for once round.
-priv const LIGHTS: u64 = 56
-priv const ROUND: u64 = 36
-/// So many pixels for a light.
-priv const LIGHT_PX: u64 = 10
-priv const PANEL_MS: i64 = 33
-/// It lights up from the middle, turns twice, slower and slower, and stops.
-priv const LIT_MS: f32 = 800.0
-priv const TURNS_MS: f32 = 15000.0
-priv const RESTS_AT: f32 = 3.0
-/// The phone's tilt turns it so many pictures further.
-priv const TILTED: f32 = 6.0
-priv const PANEL_RED: [u8; 3] = [235, 34, 48]
+priv const TUNE_MS: i64 = 16
+/// The needle swings past the station twice, less each time, and stops on it.
+priv const FOUND_MS: f32 = 6500.0
+priv const STATION: f32 = 0.62
 priv const STAR_PX: u64 = 156
 
 priv struct Board {
     on: Option<Shown> = .None
-    ink: bool = false
-    picture: ui.ImageId = ui.ImageId { raw: 0 }
     went: f32 = 0.0
-    at: f32 = -1.0
     /// What stands on the library's row of Liked Songs.
     star: ui.ImageId = ui.ImageId { raw: 0 }
 }
 
-/// What the panel shows, if the page on show has one.
+/// What the page on show has on it, if it has nothing else.
 pub fn State.panelled(s: State) -> Option<Shown> {
     if s.welcome != .No { return .Some(.Phones) }
     if (s.open && !s.lifted()) || s.story.told() { return .None }
@@ -40,104 +27,80 @@ pub fn State.panelled(s: State) -> Option<Shown> {
     .None
 }
 
-/// Which picture it is at after `ms`.
-pub fn turned_to(ms: f32) -> f32 {
-    let left = 1.0 - std.f32.clamp(ms / TURNS_MS, 0.0, 1.0)
-    RESTS_AT + 2.0 * ROUND.to_f32() * (1.0 - std.f32.pow(left, 2.4))
+/// Where the needle is after `ms`, from 0 to 1.
+pub fn tuned_to(ms: f32) -> f32 {
+    if ms >= FOUND_MS { return STATION }
+    let t = ms / 1000.0
+    STATION - (STATION - 0.04) * std.f32.exp(0.0 - t * 0.85) * std.f32.cos(t * 2.1) * (1.0 - ms / FOUND_MS)
 }
 
-/// How bright a light is, and whether it is a red one: `look/panel/pack.py`.
-priv fn told_light(c: u8) -> (f32, bool) {
-    let n = if c >= 97 { c - 87 } else { c - 48 }
-    ((n % 8).to_f32() / 7.0, n >= 8)
-}
-/// The panel with `at` on it, `lit` of the way from its middle to its edge: dots of `ink` with nothing behind them.
-pub fn lights_of(x: Shown, at: f32, lit: f32, ink: u8) -> Vec<u8> {
-    let all = std.bytes.of_str(match x { .Phones => TURN_PHONES, .Tape => TURN_TAPE, .Radio => TURN_RADIO, .Pair => TURN_PAIR })
-    let side = LIGHTS * LIGHT_PX
-    let out: Vec<u8> = Vec.filled(side * side * 4, 0)
-    let round = ROUND.to_f32()
-    let at = at - std.f32.floor(at / round) * round
-    let from = at.to_u64() % ROUND
-    let much = std.f32.fract(at)
-    let next = (from + 1) % ROUND
-    let mid = LIGHTS.to_f32() * 0.5
-    let half = LIGHT_PX.to_f32() * 0.5
-    for y in 0..LIGHTS { for x in 0..LIGHTS {
-        let dx = x.to_f32() + 0.5 - mid
-        let dy = y.to_f32() + 0.5 - mid
-        let far = std.f32.sqrt(dx * dx + dy * dy) / mid
-        if far > 1.0 || far > lit { continue }
-        let i = y * LIGHTS + x
-        let (a, ra) = told_light(all[from * LIGHTS * LIGHTS + i])
-        let (b, rb) = told_light(all[next * LIGHTS * LIGHTS + i])
-        // The front of the wave that lights it.
-        let flash = if lit < 1.0 { std.f32.max(1.0 - (lit - far) * 7.0, 0.0) } else { 0.0 }
-        let light = std.f32.max(a + (b - a) * much, flash * 0.7)
-        let on = light > 0.07
-        let red = on && (if much < 0.5 { ra && a > 0.0 || a == 0.0 && rb } else { rb && b > 0.0 || b == 0.0 && ra })
-        // Dark dots on white look smaller than white ones on black.
-        let dark = ink < 128
-        let r = LIGHT_PX.to_f32() * if on { if dark { 0.21 } else { 0.15 } + (if dark { 0.25 } else { 0.29 }) * std.f32.pow(light, 0.7) } else { 0.12 }
-        let alpha = 255.0 * if red { 0.6 + 0.4 * light } else if on { if dark { 0.68 + 0.32 * light } else { 0.45 + 0.55 * light } } else if dark { 0.20 } else { 0.13 }
-        for v in 0..LIGHT_PX { for u in 0..LIGHT_PX {
-            let du = u.to_f32() + 0.5 - half
-            let dv = v.to_f32() + 0.5 - half
-            let cover = std.f32.clamp(r + 0.5 - std.f32.sqrt(du * du + dv * dv), 0.0, 1.0)
-            if cover <= 0.0 { continue }
-            let to = ((y * LIGHT_PX + v) * side + x * LIGHT_PX + u) * 4
-            for c in 0u64..3 { out[to + c] = if red { PANEL_RED[c] } else { ink } }
-            out[to + 3] = std.f32.round(cover * alpha).to_u8()
-        } }
-    } }
-    out
-}
-
-/// Turns what is on the panel. Says how soon it wants to be called again, or 0.
+/// Moves the needle. Says how soon it wants to be called again, or 0.
 fn tend_panel(mut s: State, host: u64) -> i64 needs { ui.WindowHost } {
     if host == 0 { return 0 }
     let on = s.panelled()
-    let ink = !s.bright()
-    if on != s.panel_of.on || ink != s.panel_of.ink {
-        s.gallery.release(s.panel_of.picture)
-        let same = on == s.panel_of.on
-        s.panel_of = Board { on, ink, star: s.panel_of.star, went: if same { s.panel_of.went } else { 0.0 } }
-    }
+    if on != s.panel_of.on { s.panel_of = Board { on, star: s.panel_of.star } }
     let star = tend_star(mut s, host)
     if star > 0 { return star }
-    let .Some(x) = on else { return 0 }
+    if on != .Some(.Radio) { return 0 }
     // Who wants nothing to move finds it as it is in the end.
-    if s.sway.calm { s.panel_of.went = TURNS_MS }
-    let lit = std.f32.min(s.panel_of.went / LIT_MS, 1.0)
-    let at = turned_to(s.panel_of.went) + s.sway.x * TILTED
-    if lit < 1.0 || std.f32.abs(at - s.panel_of.at) > 0.04 || s.panel_of.picture.is_none() {
-        s.panel_of.at = at
-        let side = LIGHTS * LIGHT_PX
-        let raw = ui.WindowHost.image(host, s.panel_of.picture.raw.to_u64(), lights_of(x, at, lit, if ink { 255 } else { 14 }), side, side)
-        s.panel_of.picture = ui.ImageId { raw: raw.to_u32() }
-    }
-    if s.panel_of.went >= TURNS_MS { return 0 }
-    s.panel_of.went = std.f32.min(s.panel_of.went + PANEL_MS.to_f32(), TURNS_MS)
-    PANEL_MS
+    if s.sway.calm { s.panel_of.went = FOUND_MS }
+    if s.panel_of.went >= FOUND_MS { return 0 }
+    s.panel_of.went = std.f32.min(s.panel_of.went + TUNE_MS.to_f32(), FOUND_MS)
+    TUNE_MS
 }
 
-/// The star of Liked Songs, once the library is looked at.
+/// The star of Liked Songs, once a list with it is looked at.
 priv fn tend_star(mut s: State, host: u64) -> i64 needs { ui.WindowHost } {
-    if s.tab != .Library || s.online.opened.len() > 0 || !s.panel_of.star.is_none() { return 0 }
+    if (s.tab != .Library && !s.desk()) || !s.panel_of.star.is_none() { return 0 }
     s.panel_of.star = put(host, bitchord.cover.starred(STAR_PX.to_u32()))
     if s.panel_of.star.is_none() { 0 } else { 1 }
 }
-
-/// How large it is on a page `width` wide: what the words, the button and the bars leave, and 0 where that is too little.
-pub fn board_side(width: f32, height: f32) -> f32 {
-    let side = std.f32.min(std.f32.min(width - 2.0 * GUTTER, height - 470.0), 380.0)
-    if side < 140.0 { 0.0 } else { side }
+priv fn star_face(s: State, mut v: ui.View<Msg>, side: f32, radius: f32) {
+    if s.panel_of.star.is_none() { tile_face(s, mut v, side, .StarFill) } else { faces(s, mut v, [s.panel_of.star], side, radius) }
 }
 
-/// It keeps its place until it is lit.
-priv fn lit_board(s: State, mut v: ui.View<Msg>, side: f32) {
-    if side <= 0.0 { return }
-    v.row("panel", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
-        if !s.panel_of.picture.is_none() { v.image("lights", ui.Size { w: side, h: side }, s.panel_of.picture) }
+/// The room over it, more on a tall page.
+priv fn over_board(mut v: ui.View<Msg>) { let high = std.f32.clamp(v.height() * 0.24 - 90.0, 0.0, 130.0); gap(mut v, "over board", high) }
+
+priv const EMBLEM: f32 = 92.0
+/// A key with `glyph` on it, larger than any one can press.
+priv fn emblem(s: State, mut v: ui.View<Msg>, glyph: Icon) {
+    let day = s.bright()
+    let (from, to) = if day { (ui.Color.srgb(253, 253, 254, 1.0), ui.Color.srgb(232, 232, 236, 1.0)) } else { (ui.Color.srgb(40, 40, 42, 1.0), ui.Color.srgb(24, 24, 26, 1.0)) }
+    let look = v.style(ui.Style { radius: 24.0, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: if day { 0.0 } else { 0.1 } }), border: .Some(white(s, if day { 0.10 } else { 0.06 })), border_w: 0.5, shadow_blur: 22.0, shadow_dy: 10.0, shadow_alpha: if day { 0.14 } else { 0.5 } })
+    v.stack("emblem", ui.Box { w: .Fixed { pt: EMBLEM }, h: .Fixed { pt: EMBLEM }, style: look }) { mut v =>
+        dish(s, mut v, EMBLEM, EMBLEM, 33.0, if day { 2 } else { 0 })
+        v.row("sign", ui.Box { w: .Fixed { pt: EMBLEM }, h: .Fixed { pt: EMBLEM }, align: .Center, justify: .Center }) { mut v => v.image("icon", ui.Size { w: 36.0, h: 36.0 }, s.gallery.icon(glyph)) }
+    }
+}
+
+priv const TUNER: f32 = 64.0
+priv const TUNER_EDGE: f32 = 26.0
+priv const BAND: [str; 6] = ["88", "92", "96", "100", "104", "108"]
+/// The window of the song's scale in a plate of its own, twice as high, with a band to go along. The marks light up round the needle.
+priv fn tuner(s: State, mut v: ui.View<Msg>, page: f32) {
+    let round: f32 = 14.0
+    let width = std.f32.min(page - 2.0 * GUTTER, 460.0) - 2.0 * round
+    let along = width - 2.0 * TUNER_EDGE
+    let x = TUNER_EDGE + along * tuned_to(s.panel_of.went)
+    v.col("tuner", ui.Box { w: .Fixed { pt: width + 2.0 * round }, gap: 10.0, style: v.style(ui.Style { radius: 28.0, shadow_blur: 22.0, shadow_dy: 10.0, shadow_alpha: if s.bright() { 0.10 } else { 0.4 }, ..plate(s) }), pad: ui.Insets.all(round) }) { mut v =>
+        v.stack("window", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: TUNER }, style: v.style(ui.Style { radius: 18.0, border: .None, border_w: 0.0, ..well(s) }) }) { mut v =>
+            v.canvas_static("marks", ui.Size { w: width, h: TUNER }) { mut c =>
+                for i in 0u64..51 {
+                    let to = TUNER_EDGE + along * i.to_f32() / 50.0
+                    let half: f32 = if i % 10 == 0 { 13.0 } else if i % 5 == 0 { 9.0 } else { 5.5 }
+                    let near = std.f32.clamp(1.0 - std.f32.abs(to - x) / 90.0, 0.0, 1.0)
+                    c.line(ui.canvas.Pt.new(to, TUNER / 2.0 - half), ui.canvas.Pt.new(to, TUNER / 2.0 + half), ui.canvas.StrokeStyle { width: 1.75, ink: white(s, 0.24 + 0.68 * near * near), caps: ui.CAP_ROUND })
+                }
+            }
+            sunk(s, mut v, width, TUNER)
+            if !s.gallery.metal.glow.is_none() { v.col("lit", ui.Box { pad: ui.Insets { left: x - 24.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v => v.image_styled("glow", ui.Size { w: 48.0, h: TUNER }, s.gallery.metal.glow, v.style(ui.Style { opacity: if s.bright() { 0.6 } else { 0.85 } })) } }
+            v.canvas_static("needle", ui.Size { w: width, h: TUNER }) { mut c => c.line(ui.canvas.Pt.new(x, 11.0), ui.canvas.Pt.new(x, TUNER - 9.0), ui.canvas.StrokeStyle { width: 3.0, ink: ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0), caps: ui.CAP_ROUND }) }
+            if !s.gallery.metal.glass.is_none() { v.image_styled("glass", ui.Size { w: width, h: TUNER }, s.gallery.metal.glass, v.style(ui.Style { radius: 18.0 })) }
+        }
+        let each = along / 5.0
+        v.row("band", ui.Box { pad: ui.Insets { left: std.f32.max(TUNER_EDGE - each / 2.0, 0.0), top: 0.0, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+            for i in 0u64..6 { v.row_ix(i, ui.Box { w: .Fixed { pt: if i == 0 && TUNER_EDGE < each / 2.0 { TUNER_EDGE + each / 2.0 } else { each } }, justify: if i == 0 && TUNER_EDGE < each / 2.0 { .Start } else { .Center }, pad: if i == 0 && TUNER_EDGE < each / 2.0 { ui.Insets { left: TUNER_EDGE - 7.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } } else { ui.Insets.unset() } }) { mut v => words(mut v, "at", BAND[i], 12.0, MEDIUM, muted(s)) } }
+        }
     }
 }

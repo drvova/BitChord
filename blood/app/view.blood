@@ -226,32 +226,36 @@ fn clearance(s: State) -> f32 { if s.desk() { return 28.0 }; (if s.tv { TV_EDGE 
 
 priv fn library(s: State, mut v: ui.View<Msg>, width: f32) {
     v.row("head", ui.Box { h: .Fixed { pt: 64.0 }, gap: 8.0, align: .Center, pad: sides(GUTTER, 0.0) }) { mut v =>
-        title(s, mut v, "Library", width - 2.0 * GUTTER - 3.0 * (HEAD + 4.0) - 8.0)
-        block(s, mut v, "acts", 3.0 * (HEAD + 4.0), HEAD) { mut v, whole =>
-            let k = Key { w: whole / 3.0, h: HEAD }
-            icon_key(s, mut v, "tune", "Settings", .Settings, Key { place: -1.0, ..k }, .Show { tab: .Settings })
-            icon_key(s, mut v, "shuffle", "Shuffle everything", .Shuffle, Key { place: 0.0, ..k }, .PlayAll { shuffled: true })
+        // A computer has the settings at the side.
+        let n: f32 = if s.desk() { 2.0 } else { 3.0 }
+        title(s, mut v, "Library", width - 2.0 * GUTTER - n * (HEAD + 4.0) - 8.0)
+        block(s, mut v, "acts", n * (HEAD + 4.0), HEAD) { mut v, whole =>
+            let k = Key { w: whole / n, h: HEAD }
+            if !s.desk() { icon_key(s, mut v, "tune", "Settings", .Settings, Key { place: -1.0, ..k }, .Show { tab: .Settings }) }
+            icon_key(s, mut v, "shuffle", "Shuffle everything", .Shuffle, Key { place: if s.desk() { -1.0 } else { 0.0 }, ..k }, .PlayAll { shuffled: true })
             play_key(s, mut v, "Play everything", Key { place: 1.0, ..k }, .PlayAll { shuffled: false })
         }
     }
     v.scroll("list", ui.Box { h: .Fill }) { mut v =>
         // What there is comes before the way to more.
         if s.who.on() { account(s, mut v, width) }
-        section(s, mut v, "lists", "Playlists")
-        v.col("kept", ui.Box {}) { mut v =>
-            playlists(s, mut v)
-            tile_row(s, mut v, s.lists.len() + 1, .Icon { glyph: .Add }, "New playlist", "", .MenuPart { part: .Name { fresh: true } })
-            rule(s, mut v, s.lists.len() + 1, s.row_rule())
-            let coming = s.import.busy()
-            tile_row(s, mut v, s.lists.len(), .Icon { glyph: .Save }, if coming { "Importing${progress(s.import)}" } else { "Import a playlist" }, "", if coming { .Import { on: true } } else { .Pick { part: .Bring } })
+        if s.desk() { library_tiles(s, mut v, width); kept_lists(s, mut v); home_lists(s, mut v) } else {
+            section(s, mut v, "lists", "Playlists")
+            v.col("kept", ui.Box {}) { mut v =>
+                for w in playlists(s) { tile_row(s, mut v, w.at, w.face, w.label, w.detail, w.msg.clone()); rule(s, mut v, w.at, s.row_rule()) }
+                tile_row(s, mut v, s.lists.len() + 1, .Icon { glyph: .Add }, "New playlist", "", .MenuPart { part: .Name { fresh: true } })
+                rule(s, mut v, s.lists.len() + 1, s.row_rule())
+                let coming = s.import.busy()
+                tile_row(s, mut v, s.lists.len(), .Icon { glyph: .Save }, if coming { "Importing${progress(s.import)}" } else { "Import a playlist" }, "", if coming { .Import { on: true } } else { .Pick { part: .Bring } })
+            }
+            gap(mut v, "after lists", 14.0)
+            kept_lists(s, mut v)
+            home_lists(s, mut v)
+            if !s.who.on() { account(s, mut v, width) }
+            section(s, mut v, "together", "Listen Together")
+            v.col("party", ui.Box {}) { mut v => tile_row(s, mut v, 0, .Icon { glyph: .RowTogether }, party_line(s), "", .Together { on: true }) }
+            gap(mut v, "after party", 14.0)
         }
-        gap(mut v, "after lists", 14.0)
-        kept_lists(s, mut v)
-        home_lists(s, mut v)
-        if !s.who.on() { account(s, mut v, width) }
-        section(s, mut v, "together", "Listen Together")
-        v.col("party", ui.Box {}) { mut v => tile_row(s, mut v, 0, .Icon { glyph: .RowTogether }, party_line(s), "", .Together { on: true }) }
-        gap(mut v, "after party", 14.0)
         let sorts = s.shown.len() > 1
         v.row("own", ui.Box { h: .Fixed { pt: 54.0 }, align: .Center, pad: ui.Insets { left: 0.0, top: 0.0, right: GUTTER, bottom: 0.0, specified: true } }) { mut v =>
             v.row("name", ui.Box {}) { mut v => section(s, mut v, "head", "On This Device") }
@@ -431,7 +435,7 @@ priv fn party_body(s: State, mut v: ui.View<Msg>, inner: f32) {
         pill(s, mut v, "leave", "Leave", inner, .LeaveParty)
         return
     }
-    if v.height() > 700.0 { v.row("above", ui.Box { justify: .Center }) { mut v => lit_board(s, mut v, 190.0) } }
+    if v.height() > 700.0 { v.row("above", ui.Box { justify: .Center, pad: sides(0.0, 14.0) }) { mut v => emblem(s, mut v, .RowTogether) } }
     party_field(s, mut v, "name", "Your name, as others see it", r.name) { move text => .PartyName { text } }
     pill(s, mut v, "start", if r.busy() { "One moment…" } else { "Start a party" }, inner, .StartParty)
     words(mut v, "or", s.tr("Or join one"), 13.0, REGULAR, muted(s))
@@ -518,15 +522,15 @@ priv fn feed(s: State, mut v: ui.View<Msg>, width: f32, name: str) {
     v.scroll("list", ui.Box { h: .Fill }) { mut v =>
         if s.tab == .Radio && !s.who.on() {
             v.col("sign", ui.Box { gap: 14.0, align: .Center, pad: sides(0.0, 24.0) }) { mut v =>
-                let side = board_side(width, v.height())
-                lit_board(s, mut v, side)
+                over_board(mut v)
+                tuner(s, mut v, width)
                 v.col("say", ui.Box { align: .Center, pad: sides(22.0, 0.0) }) { mut v => words(mut v, "text", s.tr(if s.signing == .Asking { "Signing in…" } else if s.note.is_empty() { "Sign in for mixes made from what you play" } else { s.note }), 16.0, REGULAR, muted(s)) }
                 if s.signing != .Asking { pill(s, mut v, "in", "Sign in", 124.0, .SignIn) }
             }
             return
         }
         if s.tab == .Radio && p.load == .Ready && p.shelves.len() == 0 {
-            v.col("sign", ui.Box { gap: 14.0, align: .Center, pad: sides(0.0, 24.0) }) { mut v => let side = board_side(width, v.height()); lit_board(s, mut v, side); v.col("say", ui.Box { align: .Center, pad: sides(22.0, 0.0) }) { mut v => words(mut v, "text", s.tr("No mixes yet. Keep listening and they will come."), 16.0, REGULAR, muted(s)) } }
+            v.col("sign", ui.Box { gap: 14.0, align: .Center, pad: sides(0.0, 24.0) }) { mut v => over_board(mut v); tuner(s, mut v, width); v.col("say", ui.Box { align: .Center, pad: sides(22.0, 0.0) }) { mut v => words(mut v, "text", s.tr("No mixes yet. Keep listening and they will come."), 16.0, REGULAR, muted(s)) } }
             return
         }
         if s.tab == .Home && !s.story.season.is_empty() { season(s, mut v, width) }
@@ -696,8 +700,8 @@ priv fn shelf_heading(s: State, mut v: ui.View<Msg>, i: u64, shelf: bitchord.cat
             v.describe_heading()
         }
         // A remote goes along the entries themselves: `turning`.
-        if !s.tv && longer {
-            // Only for who has no wheel that goes sideways, so they keep quiet.
+        if s.desk() && longer {
+            // Only for who has no wheel that goes sideways, so they keep quiet. A finger pushes the row itself.
             v.row("acts", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
                 control(s, mut v, "before", "Earlier in ${shelf.title}", .Before, 34.0, if along > 0 { 0.6 } else { 0.16 }, .Along { shelf: i, rail: r, to: if along > step { along - step } else { 0 } })
                 control(s, mut v, "after", "More of ${shelf.title}", .Chevron, 34.0, if more { 0.6 } else { 0.16 }, .Along { shelf: i, rail: r, to: if more { along + step } else { along } })
@@ -759,7 +763,7 @@ priv fn online_row(s: State, mut v: ui.View<Msg>, shelf: u64, at: u64, item: bit
         if song { more_button(s, mut v, item.title, turn.1.clone(), .RowMenu { item: item.clone(), shelf, at }, if slides is .Some(r) { .Some((shelf, r, at)) } else { .None }) }
     }
     if slides is .Some(r) { swiped(s, mut v, shelf, r, at, false) }
-    if divided { rule(s, mut v, at, GUTTER + if pictured { 68.0 } else { 0.0 }) }
+    if divided { rule(s, mut v, at, if pictured { s.row_rule() } else { GUTTER }) }
 }
 
 /// Grey tiles where the page will be: `feedSkeleton` and `ExploreSkeletonRows`, standing still.

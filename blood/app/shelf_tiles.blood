@@ -1,0 +1,47 @@
+/// The library's playlists in a window on a computer: tiles beside each other, so that the songs under them are in sight.
+namespace bitchord.app
+
+/// One line of the library that leads somewhere, or its tile. `at` tells it from the others of its part.
+priv struct Lead { at: u64, face: Face, label: str, detail: str = "", msg: Msg }
+
+/// As many beside each other as are 230 wide.
+priv fn tiles(s: State, mut v: ui.View<Msg>, key: str, all: Vec<Lead>, width: f32) {
+    let room = width - 2.0 * GUTTER + CARD_GAP
+    let across = std.num.max((room / (230.0 + CARD_GAP)).to_u64(), 1)
+    let each = room / across.to_f32() - CARD_GAP
+    v.col(key, ui.Box { gap: CARD_GAP, pad: sides(GUTTER, 0.0) }) { mut v =>
+        let from: u64 = 0
+        while from < all.len() {
+            v.row_at("line", from, ui.Box { gap: CARD_GAP }) { mut v => for i in from..std.num.min(from + across, all.len()) { tile(s, mut v, all[i], each) } }
+            from += across
+        }
+    }
+}
+priv fn tile(s: State, mut v: ui.View<Msg>, way: Lead, width: f32) {
+    let side = BACK_TILE - 16.0
+    v.row_ix(way.at, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: BACK_TILE }, gap: 12.0, align: .Center, style: v.style(back_plate(s)), pad: sides(8.0, 0.0) }) { mut v =>
+        let label = s.tr(way.label)
+        v.on_click(way.msg.clone())
+        v.describe_label(label)
+        way_face(s, mut v, way.face, label, side, 6.0)
+        let room = width - 16.0 - side - 12.0
+        v.col("text", ui.Box { gap: 2.0 }) { mut v =>
+            one_line(mut v, "title", label, 14.0, MEDIUM, white(s, 1.0), room)
+            if !way.detail.is_empty() { one_line(mut v, "detail", s.tr(way.detail), 13.0, REGULAR, muted(s), room) }
+        }
+    }
+}
+
+/// What the library has over its songs there.
+priv fn library_tiles(s: State, mut v: ui.View<Msg>, width: f32) {
+    let all = playlists(s)
+    all.push(Lead { at: 2000, face: .Icon { glyph: .Add }, label: "New playlist", msg: .MenuPart { part: .Name { fresh: true } } })
+    let coming = s.import.busy()
+    all.push(Lead { at: 2001, face: .Icon { glyph: .Save }, label: if coming { "Importing${progress(s.import)}" } else { "Import a playlist" }, msg: if coming { .Import { on: true } } else { .Pick { part: .Bring } } })
+    if !s.who.on() { all.push(Lead { at: 2002, face: .Icon { glyph: .RowPerson }, label: if s.signing == .Asking { "Signing in…" } else { "Sign in" }, detail: "YouTube Music", msg: if s.signing == .Asking { .Nothing } else { .SignIn } }) }
+    all.push(Lead { at: 2003, face: .Icon { glyph: .RowTogether }, label: party_line(s), detail: "Listen Together", msg: .Together { on: true } })
+    section(s, mut v, "lists", "Playlists")
+    if !s.who.on() && !s.note.is_empty() { v.col("note", ui.Box { pad: sides(GUTTER, 6.0) }) { mut v => words(mut v, "text", s.note, 14.0, REGULAR, muted(s)) } }
+    tiles(s, mut v, "kept", all, width)
+    gap(mut v, "after lists", 14.0)
+}

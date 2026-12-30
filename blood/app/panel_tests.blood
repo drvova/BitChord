@@ -1,36 +1,19 @@
 namespace bitchord.app_tests
 
-test "app: what is on the panel turns twice, slower and slower, and stops" {
-    let before = bitchord.app.turned_to(0.0)
-    let step: f32 = 99.0
+test "app: the needle of Radio stays in its window, never jumps, and stops on a station" {
+    let before = bitchord.app.tuned_to(0.0)
+    let most: f32 = 0.0
     for i in 1..500 {
-        let at = bitchord.app.turned_to(i.to_f32() * 33.0)
-        // Always forwards, never a jump, and never faster than before.
-        assert at >= before && at - before < 0.5 && at - before <= step + 0.001
-        step = at - before
+        let at = bitchord.app.tuned_to(i.to_f32() * 16.0)
+        assert at > 0.02 && at < 0.98 && std.f32.abs(at - before) < 0.03
+        most = std.f32.max(most, at)
         before = at
     }
-    assert before == bitchord.app.turned_to(99999.0) && std.f32.abs(before - bitchord.app.turned_to(0.0) - 72.0) < 0.01
+    // It goes past it first.
+    assert most > before + 0.02 && before == bitchord.app.tuned_to(99999.0)
 }
 
-test "app: the panel lights up from its middle, and everything on it has a red part" {
-    for x in [bitchord.app.Shown.Phones, .Tape, .Radio, .Pair] {
-        for at in [3.0f32, 12.5, 35.5] {
-            let p = bitchord.app.lights_of(x, at, 1.0, 255)
-            assert p.len() == 560 * 560 * 4 && p[3] == 0
-            let red: u64 = 0
-            let white: u64 = 0
-            for i in 0u64..313600 { if p[i * 4 + 3] > 150 { if p[i * 4 + 1] < 100 { red += 1 } else { white += 1 } } }
-            assert white > 8000 && red > 60
-        }
-    }
-    // Early on, only the middle.
-    let p = bitchord.app.lights_of(.Radio, 3.0, 0.3, 255)
-    assert p[(280 * 560 + 20) * 4 + 3] == 0
-    for i in 0u64..560 { assert p[(100 * 560 + i) * 4 + 3] == 0 }
-}
-
-test "app: a page with nothing on it has the panel, and one that has something doesn't" {
+test "app: a page with nothing on it has a sign, and one that has something doesn't" {
     let s = bitchord.app.State.new("/nowhere", "")
     s.tab = .Radio
     assert s.panelled() == .Some(.Radio)
@@ -38,13 +21,4 @@ test "app: a page with nothing on it has the panel, and one that has something d
     assert s.panelled() is .None
     s.welcome = .Name
     assert s.panelled() == .Some(.Phones)
-}
-
-test "app: the panel leaves room for the words and the button under it" {
-    assert bitchord.app.board_side(844.0, 390.0) == 0.0
-    let small = bitchord.app.board_side(320.0, 640.0)
-    assert small >= 140.0 && small <= 180.0
-    let usual = bitchord.app.board_side(390.0, 844.0)
-    assert usual > 340.0 && usual < 390.0
-    assert bitchord.app.board_side(1280.0, 1000.0) == 380.0
 }

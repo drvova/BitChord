@@ -267,7 +267,8 @@ fn home_choices(s: State) -> Vec<Choice> {
 }
 
 /// The library's playlists: the pinned ones, and then the others of this device.
-priv fn playlists(s: State, mut v: ui.View<Msg>) {
+priv fn playlists(s: State) -> Vec<Lead> {
+    let out: Vec<Lead> = []
     let row: u64 = 0
     for p in s.shelving.kept.pins {
         let msg: Msg = .Follow { item: p.clone() }
@@ -280,16 +281,15 @@ priv fn playlists(s: State, mut v: ui.View<Msg>) {
         let of: Vec<bitchord.catalog.Item> = []
         for l in s.lists { if p.browse == "$LOCAL${l.key}" { of = l.items.clone() } }
         let count = of.len()
-        tile_row(s, mut v, 1000 + row, if of.len() > 0 { .Covers { of } } else { .Icon { glyph: .Pin } }, p.title, if count > 0 { many_songs(count) } else { "" }, move msg)
-        rule(s, mut v, 1000 + row, s.row_rule())
+        out.push(Lead { at: 1000 + row, face: if count > 0 { .Covers { of } } else { .Icon { glyph: .Pin } }, label: p.title.clone(), detail: if count > 0 { many_songs(count) } else { "" }, msg })
         row += 1
     }
     for i in 0..s.lists.len() {
         if s.pinned("$LOCAL${s.lists[i].key}") { continue }
         let l = s.lists[i]
-        tile_row(s, mut v, i, if l.key == LIKED { .Star } else if l.items.len() > 0 { .Covers { of: l.items.clone() } } else { .Icon { glyph: .RowQueue } }, l.name, many_songs(l.items.len()), .OpenList { at: i })
-        rule(s, mut v, i, s.row_rule())
+        out.push(Lead { at: i, face: if l.key == LIKED { .Star } else if l.items.len() > 0 { .Covers { of: l.items.clone() } } else { .Icon { glyph: .RowQueue } }, label: l.name.clone(), detail: many_songs(l.items.len()), msg: .OpenList { at: i } })
     }
+    out
 }
 
 fn State.save_orders(s: State) -> str {

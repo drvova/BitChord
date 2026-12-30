@@ -299,10 +299,20 @@ priv fn told(s: State, mut v: ui.View<Msg>, p: Page, room: f32) {
     }
 }
 
-/// The liked songs' own colour.
-priv const ROSE: [f32; 3] = [0.93, 0.22, 0.36]
 /// What stands before a row of the library.
 priv enum Face { Icon { glyph: Icon }, Covers { of: Vec<bitchord.catalog.Item> }, Star }
+priv fn way_face(s: State, mut v: ui.View<Msg>, face_: Face, label: str, side: f32, radius: f32) {
+    match face_ {
+        .Covers { of } => {
+            let pictures: Vec<ui.ImageId> = []
+            for at in faces_of(s, of) { pictures.push(face(s, of[at])) }
+            if pictures.len() == 0 { pictures.push(s.blank(label)) }
+            faces(s, mut v, pictures, side, radius)
+        }
+        .Icon { glyph } => tile_face(s, mut v, side, glyph)
+        .Star => star_face(s, mut v, side, radius)
+    }
+}
 /// A row of the library that leads somewhere, as tall as a song's and with a picture where it has one.
 priv fn tile_row(s: State, mut v: ui.View<Msg>, i: u64, face_: Face, label: str, detail: str, move msg: Msg) {
     let label = s.tr(label)
@@ -310,23 +320,7 @@ priv fn tile_row(s: State, mut v: ui.View<Msg>, i: u64, face_: Face, label: str,
     v.row_ix(i, ui.Box { h: .Fixed { pt: s.row_high() }, gap: 14.0, align: .Center, style, pad: ends_on(.Chevron) }) { mut v =>
         v.on_click(move msg)
         v.describe_label(label)
-        match face_ {
-            .Covers { of } => {
-                let pictures: Vec<ui.ImageId> = []
-                for at in faces_of(s, of) { pictures.push(face(s, of[at])) }
-                if pictures.len() == 0 { pictures.push(s.blank(label)) }
-                faces(s, mut v, pictures, s.row_art(), 8.0)
-            }
-            .Icon { glyph } => {
-                tile_face(s, mut v, s.row_art(), glyph)
-            }
-            .Star => {
-                if s.panel_of.star.is_none() {
-                    let tile = v.style(ui.Style { radius: 8.0, bg: .Some(tinted(if s.bright() { washed(ROSE, 0.36) } else { dimmed(ROSE, 0.13) })) })
-                    v.row("glyph", ui.Box { w: .Fixed { pt: s.row_art() }, h: .Fixed { pt: s.row_art() }, align: .Center, justify: .Center, style: tile }) { mut v => icon(s, mut v, .StarFill, 1.0) }
-                } else { faces(s, mut v, [s.panel_of.star], s.row_art(), 8.0) }
-            }
-        }
+        way_face(s, mut v, face_, label, s.row_art(), 8.0)
         v.col("text", ui.Box { gap: 2.0 }) { mut v =>
             if detail.is_empty() { words(mut v, "label", label, 16.0, MEDIUM, white(s, 1.0)); return }
             one_line(mut v, "label", label, 16.0, MEDIUM, white(s, 1.0), s.column(v.width()) - 2.0 * GUTTER - 66.0 - 34.0)

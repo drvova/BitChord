@@ -276,3 +276,29 @@ test "app: a list on a computer has columns with heads that sort, and a right cl
         }
     }
 }
+
+test "app: a computer's library has its playlists as tiles, with the songs in sight under them, and a tile opens what it says" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-desk")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        note(dir, "ms", "1000")
+        provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
+            let p = seated(1440.0)
+            p.state.shown = []
+            for i in 0..30u64 { p.state.shown.push(i) }
+            let scene = ui.Scene.open<bitchord.app.Msg>(1024, 1440.0, 900.0)
+            scene.prefer(.Instant)
+            shows(mut p, mut scene)
+            let list = at(["page", "column", "list"])
+            let tiles = rect(scene, list.child("kept"))
+            assert tiles.h > 60.0 && tiles.h < 240.0 && tiles.x == 232.0 && tiles.w == 1208.0
+            assert rect(scene, list.index(p.state.shown[4])).y < 804.0
+            let line = list.child("kept").child("line").index(0)
+            // They fill the page from margin to margin.
+            assert std.f32.abs(rect(scene, line.index(2000)).x - 248.0) < 0.6
+            clicks(mut p, mut scene, dir, line.index(2003))
+            assert p.state.room.sheet && p.state.panelled() == .Some(.Pair)
+        }
+    }
+}

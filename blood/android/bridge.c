@@ -354,6 +354,10 @@ static bool choose(JNIEnv *env, const char *text) {
     return way && (*env)->CallBooleanMethod(env, activity, way) && !(*env)->ExceptionCheck(env);
 }
 bool bitchord_choose(void) { return with_java(choose, ""); }
+// Whether a finger has hold of something that slides up and down: read in native_activity.c.
+_Atomic bool bitchord_held;
+void bitchord_hold(bool on) { bitchord_held = on; }
+
 void bitchord_bars(bool light) { with_java(bars, light ? "1" : "0"); }
 
 #include "chromecast.h"

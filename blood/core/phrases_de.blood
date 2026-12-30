@@ -204,7 +204,6 @@ Karaoke wirkt nicht auf der Uhr
 Karaoke konnte diesen Song nicht lesen
 Kein Modell kann das hören, daher wird stattdessen die Mitte des Mixes leiser
 Gesang wird vorbereitet
-Schließen
 Karaoke
 Gesang leiser stellen
 Modell-Download stoppen, bei {} %
@@ -220,6 +219,12 @@ Fläche des Covers füllen
 Ist ein Song von YouTube Music ein Video, laufen dessen Bilder anstelle des Covers. Das Menü des laufenden Songs sucht nach seinem Video.
 Video wird gesucht
 Keine Videoversion zu diesem Song gefunden
+Position
+Live
+Vorheriger Song
+Pause
+Wiedergabe
+Nächster Song
 Mono
 Stereo
 {} Kanäle
@@ -259,9 +264,11 @@ Dein Discord-Konto ist nicht mehr verknüpft. Schalte dies ein, um es neu zu ver
 Dein Discord-Konto wurde nicht verknüpft.
 Discord bittet dich, zuerst dein Konto zu verknüpfen.
 Dein Discord-Konto ist verknüpft. Ausschalten hebt die Verknüpfung auf.
+Punkte
 Farben
 Weichgezeichnetes Cover
 Schwebende Lichter
+Schwarz oder weiß, und der Song auf einer Skala aus Punkten
 Die Farben des Covers laufen darunter weiter
 Eine sanfte Unschärfe des Covers
 Vier Lichter in seinen Farben, die sich bei jedem neuen Song bewegen
@@ -421,6 +428,7 @@ Animiertes Cover
 Animiertes Cover bei mobilen Daten abspielen
 Zeigt statt des Standbilds das Loop-Video, das wenige Songs haben, aus einer von Hand gepflegten Liste. Wer so ein Video hostet, sieht, wann es erstmals abgerufen wird.
 Auf diesem Computer stehen Cover still. Bewegte brauchen Linux oder einen Mac mit installiertem ffmpeg.
+
 ListenBrainz kennt dieses Token nicht
 Mit ListenBrainz verbunden als {}
 ListenBrainz akzeptiert das Token nicht mehr
@@ -775,6 +783,7 @@ Woche
 Monat
 Jahr
 Single
+Schließen
 Eine Client-ID hat 32 Buchstaben und Ziffern
 Auf Spotify geliked
 Von Spotify getrennt
@@ -1006,15 +1015,12 @@ Noch keine Mixe. Hör weiter, dann kommen sie.
 Zurück
 Playlist ändern
 Mehr
-Wiedergabe
 Erneut versuchen
 Zuvor in {}
 Mehr von {}
 Lädt
 Unbekannter Künstler
 Player öffnen
-Pause
-Nächster Song
 Kommt von deinem Server, {} %
 Live auf YouTube Music
 Wiedergabe von YouTube Music
@@ -1026,9 +1032,6 @@ Song liken
 Mehr zum Song
 {}. In YouTube Music öffnen
 Songtext zeigen
-Position
-Live
-Vorheriger Song
 Tonausgabe
 Warteschlange
 Dieser Fernseher

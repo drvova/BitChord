@@ -184,7 +184,7 @@ test "app: every page and panel draws at phone and window size, with controls a 
             s.panel = panel
             let scene = drawn(s, size)
             let wide = size.0 >= 700.0
-            let column = if wide { root.child("player").child("halves").child("left") } else { root.child("player").child("deck") }
+            let column = if wide { bitchord.app.player_id().child("halves").child("left") } else { bitchord.app.player_id().child("deck") }
             let .Some(row) = scene.rect_of(column.child("actions")) else { assert false; return }
             assert row.y >= 0.0 && row.y + row.h <= size.1 && row.h >= 44.0
         }
@@ -1319,7 +1319,10 @@ test "app: lyrics are translated while they are looked at, and a watch can like 
         assert again.tongue == "de" && !again.bright()
         send(mut again, .Theme)
         assert again.bright()
+        // The dots are black on white then, and the colours stay dark.
         again.open = true
+        assert again.bright()
+        send(mut again, .Wear { cloth: .Colours })
         assert !again.bright()
         let dark = bitchord.app.State.new(dir.path(), at)
         send(mut dark, .Open)

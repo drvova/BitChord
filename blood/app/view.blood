@@ -3,7 +3,7 @@
 namespace bitchord.app
 
 /// Whether what is on screen is black on white. The player keeps its cover's dark colours, and a television is dark.
-pub fn State.bright(s: State) -> bool { s.light && !s.open && !s.tv }
+pub fn State.bright(s: State) -> bool { s.light && (!s.open || s.dotted()) && !s.tv }
 
 /// `BitChordDarkScheme`: white on black, with greys between. `BitChordLightScheme` is the other way round.
 priv fn white(s: State, alpha: f32) -> ui.Color { if s.bright() { ui.Color.srgb(0, 0, 0, faint(alpha)) } else { ui.Color.srgb(255, 255, 255, seen(alpha)) } }
@@ -28,8 +28,8 @@ priv fn outline(s: State) -> ui.Color { if s.bright() { ui.Color.srgb(229, 229, 
 priv fn muted(s: State) -> ui.Color { if s.bright() { ui.Color.srgb(110, 110, 115, 1.0) } else if s.tv { ui.Color.srgb(178, 178, 184, 1.0) } else { ui.Color.srgb(142, 142, 147, 1.0) } }
 /// A floating bar: what is under it, frosted by `frost.blood`, with `GLASS_EDGE_COLOR` round it. `i`
 /// is its place in `State.panes`. Solid until the first frame has been read.
-priv fn glass(s: State, mut v: ui.View<Msg>, i: u64, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
-    let under = v.style(ui.Style { radius: h / 2.0, clip_children: true, bg: .Some(if s.bright() { ui.Color.srgb(247, 247, 249, 1.0) } else { ui.Color.srgb(18, 18, 20, 1.0) }) })
+priv fn glass(s: State, mut v: ui.View<Msg>, i: u64, w: f32, h: f32, seen: f32, body: |mut ui.View<Msg>| -> ()) {
+    let under = v.style(ui.Style { opacity: seen, radius: h / 2.0, clip_children: true, bg: .Some(if s.bright() { ui.Color.srgb(247, 247, 249, 1.0) } else { ui.Color.srgb(18, 18, 20, 1.0) }) })
     let round = v.style(ui.Style { radius: h / 2.0 })
     let edge = v.style(ui.Style { corners: .Capsule, border: .Some(white(s, 0.10)), border_w: 0.5 })
     v.stack(BARS[i], ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: under }) { mut v =>
@@ -47,7 +47,7 @@ fn tab_name(tab: Tab) -> str {
 }
 fn tab_id(tab: Tab) -> ui.Id { bar_id(0).child("row").child(tab_name(tab)) }
 /// The wide player's button to play and pause.
-fn toggle_id() -> ui.Id { ui.key("root").child("player").child("halves").child("right").child("transport").child("toggle") }
+fn toggle_id() -> ui.Id { player_id().child("halves").child("right").child("transport").child("toggle") }
 /// What scrolls on an online page.
 fn page_list(s: State) -> ui.Id { ui.key("root").child("page").child("column").child(if s.online.opened.len() > 0 { "page${s.online.opened.len()}" } else { "list" }) }
 
@@ -157,9 +157,17 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     v.stack("root", ui.Box { h: .Fill, style: root }) { mut v =>
         arrows(mut v)
         if s.open && s.song() is .Some(song) {
-            v.key(.Escape, ui.Mods {}, .Fold)
-            if s.clip.full && s.clip_now() is .Some(_) { clip_full(s, mut v, width, height) }
-            else if width >= WIDE && width > height { wide_player(s, mut v, song, width, height) } else { tall_player(s, mut v, song, width, height) }
+            // What it stands on is dark on a white page too, but the icons are only ever one of both.
+            if s.lifted() && s.bright() == s.light { glow(s, mut v, width); page(s, mut v, width); fall(s, mut v, width) }
+            else if s.lifted() { v.rect("blank", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.srgb(255, 255, 255, 1.0)) }) }) }
+            if s.lifted() {
+                let dark = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.6 * (1.0 - s.slide.player.at))) })
+                v.col("dim", ui.Box { h: .Fill, style: dark }) { mut v => v.on_click(.Nothing) }
+            }
+            v.key(.Escape, ui.Mods {}, .Away { on: .Player })
+            risen(s, mut v, song, width, height)
+            // The finger that pulls the player out of its bar still holds that one.
+            if s.lifted() && (s.slide.player.held || s.slide.player.at > 0.4) { bars(s, mut v, width) }
             if s.card.sheet { card_sheet(s, mut v, width) } else if s.choir.sheet { choir_sheet(s, mut v, width) } else if s.sheet { output_sheet(s, mut v, width) }
         } else if s.welcome != .No {
             greeting(s, mut v, width)
@@ -171,7 +179,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             glow(s, mut v, width)
             page(s, mut v, width)
             // They float over everything, also over the buttons of what is shared.
-            if !s.story.share { if !s.tv { fall(s, mut v, width) }; bars(s, mut v, width) }
+            if !s.story.share { if !s.tv { fall(s, mut v, width) }; bars(s, mut v, width); edge(s, mut v, height) }
             if s.menu.on { () } else if s.signing == .Paste { cookie_sheet(s, mut v, width) } else if s.import.sheet { import_sheet(s, mut v, width) } else if s.room.sheet { party_sheet(s, mut v, width) }
         }
         if s.story.share && !s.open { share_sheet(s, mut v, width) }
@@ -184,7 +192,12 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
 
 priv fn page(s: State, mut v: ui.View<Msg>, full: f32) {
     let width = std.num.min(if s.tv { full - 2.0 * (TV_SIDE - GUTTER) } else { full }, PAGE_MAX)
-    v.col("page", ui.Box { h: .Fill, align: .Center }) { mut v =>
+    // It steps back while the player comes, and aside for the next one.
+    let back = if s.open { 1.0 - s.slide.player.at } else { 0.0 }
+    let aside = s.slide.page.at
+    let look = v.style(ui.Style { scale: 1.0 - 0.07 * std.f32.clamp(back, 0.0, 1.0), opacity: std.f32.clamp(1.0 - std.f32.abs(aside) * if s.slide.page.held { 0.6 } else { 3.6 }, 0.0, 1.0) })
+    let by = 2.0 * aside * full
+    v.col("page", ui.Box { h: .Fill, align: .Center, style: look, pad: ui.Insets { left: std.f32.max(by, 0.0), top: 0.0, right: std.f32.max(-by, 0.0), bottom: 0.0, specified: true } }) { mut v =>
         v.col("column", ui.Box { w: .Fixed { pt: width }, h: .Fill }) { mut v =>
             gap(mut v, "top", if s.tv { TV_EDGE + TAB_BAR + 4.0 } else { s.above })
             if s.online.opened.len() > 0 { opened(s, mut v, width) } else {
@@ -204,6 +217,12 @@ priv fn page(s: State, mut v: ui.View<Msg>, full: f32) {
 
 /// `displayLarge`, at the top of a page.
 /// The name of a page, smaller where a language needs more than `room` for it.
+/// The left edge of a page, to pull it away by. Android has that everywhere already.
+priv fn edge(s: State, mut v: ui.View<Msg>, height: f32) {
+    if !s.handset || !s.lively() || s.online.opened.len() == 0 || !(s.lock_may is .None) { return }
+    v.col("edge", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: height } }) { mut v => grabbed(s, mut v, .Edge, height) }
+}
+
 priv fn title(s: State, mut v: ui.View<Msg>, text: str, room: f32) {
     let text = s.tr(text)
     v.row("title", ui.Box { align: .Center }) { mut v =>
@@ -296,13 +315,13 @@ pub fn cookie_id() -> ui.Id { ui.key("root").child("paste").child("card").child(
 
 /// Signing in where there is no web page to show.
 priv fn cookie_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
-    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.7)), overlay: true })
+    let shade = v.style(ui.Style { bg: .Some(shade_of(s, 0.7)), overlay: true })
     v.col("paste", ui.Box { h: .Fill, align: .Center, justify: .Center, style: shade }) { mut v =>
         v.key(.Escape, ui.Mods {}, .Unsign)
         arrows(mut v)
         v.on_click(.Nothing)
         let width = std.num.min(full - 2.0 * GUTTER, 520.0)
-        let box = v.style(ui.Style { bg: .Some(raised(s)), radius: 24.0 })
+        let box = v.style(s.arriving(ui.Style { bg: .Some(raised(s)), radius: 24.0 }))
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
             card_head(s, mut v, "Sign in to YouTube Music", "Cancel", width - 40.0, .Unsign)
             for i in 0..STEPS.len { v.col_ix(i, ui.Box {}) { mut v => words(mut v, "text", s.tr("${i + 1}. ${STEPS[i]}"), 15.0, REGULAR, white(s, 0.85)) } }
@@ -326,13 +345,13 @@ priv fn progress(i: Import) -> str { if i.phase == .Matching { " ${i.done} of ${
 pub fn link_id() -> ui.Id { ui.key("root").child("import").child("card").child("link") }
 
 priv fn import_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
-    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.7)), overlay: true })
+    let shade = v.style(ui.Style { bg: .Some(shade_of(s, 0.7)), overlay: true })
     v.col("import", ui.Box { h: .Fill, align: .Center, justify: .Center, style: shade }) { mut v =>
         v.key(.Escape, ui.Mods {}, .Import { on: false })
         arrows(mut v)
         v.on_click(.Nothing)
         let width = std.num.min(full - 2.0 * GUTTER, 520.0)
-        let box = v.style(ui.Style { bg: .Some(raised(s)), radius: 24.0 })
+        let box = v.style(s.arriving(ui.Style { bg: .Some(raised(s)), radius: 24.0 }))
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
             card_head(s, mut v, if s.import.file { "Import a playlist file" } else { "Import from Spotify" }, if s.import.busy() { "Hide" } else { "Close" }, width - 40.0, .Import { on: false })
             if s.import.busy() {
@@ -373,7 +392,7 @@ priv fn party_field(s: State, mut v: ui.View<Msg>, key: str, hint: str, text: st
 }
 
 priv fn party_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
-    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.7)), overlay: true })
+    let shade = v.style(ui.Style { bg: .Some(shade_of(s, 0.7)), overlay: true })
     let r = s.room
     v.col("party", ui.Box { h: .Fill, align: .Center, justify: .Center, style: shade }) { mut v =>
         v.key(.Escape, ui.Mods {}, .Together { on: false })
@@ -381,7 +400,7 @@ priv fn party_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
         v.on_click(.Nothing)
         let width = std.num.min(full - 2.0 * GUTTER, 520.0)
         let inner = width - 40.0
-        let box = v.style(ui.Style { bg: .Some(raised(s)), radius: 24.0 })
+        let box = v.style(s.arriving(ui.Style { bg: .Some(raised(s)), radius: 24.0 }))
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 12.0, style: box, pad: ui.Insets.all(20.0) }) { mut v =>
             card_head(s, mut v, "Listen Together", if r.on() { "Hide" } else { "Close" }, width - 40.0, .Together { on: false })
             // On a phone lying on its side there is more than fits.
@@ -864,12 +883,17 @@ priv fn bars(s: State, mut v: ui.View<Msg>, full: f32) {
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.col("bars", ui.Box { h: .Fill, gap: 8.0, align: .Center, justify: if s.tv { .Start } else { .End }, style: over }) { mut v =>
         if s.tv { gap(mut v, "lift", TV_EDGE) }
-        else if s.song() is .Some(song) { glass(s, mut v, 1, width, MINI) { mut v => mini(s, mut v, song, width) } }
-        glass(s, mut v, 0, width, TAB_BAR) { mut v =>
+        else if s.song() is .Some(song) { glass(s, mut v, 1, width, MINI, if s.lifted() { std.f32.clamp(s.slide.player.at * 5.0 - 4.0, 0.0, 1.0) } else { 1.0 }) { mut v => mini(s, mut v, song, width) } }
+        glass(s, mut v, 0, width, TAB_BAR, if s.lifted() { std.f32.clamp(s.slide.player.at * 2.5 - 1.5, 0.0, 1.0) } else { 1.0 }) { mut v =>
+            // The light under the tab on show goes over to the next one.
+            let each = (width - 8.0) / TABS.len.to_f32()
+            let lit = v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.14)) })
+            let over = v.style(ui.Style { blocks_input: false })
+            v.row("lit", ui.Box { h: .Fill, style: over, pad: ui.Insets { left: 4.0 + each * s.slide.tab.at, top: 4.0, right: 0.0, bottom: 4.0, specified: true } }) { mut v => v.rect("light", ui.Box { w: .Fixed { pt: each }, h: .Fill, style: lit }) }
             v.row("row", ui.Box { h: .Fill, pad: ui.Insets.all(4.0) }) { mut v =>
                 for t in TABS {
                     let on = s.tab == t.0 || ((s.tab == .Equalizer || s.tab == .Settings) && t.0 == .Library)
-                    let pill = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(white(s, if on { 0.14 } else { 0.0 })), hover_bg: .Some(white(s, if on { 0.14 } else { 0.06 })) }))
+                    let pill = v.style(edged(s, ui.Style { corners: .Capsule, bg: .Some(white(s, 0.0)), hover_bg: .Some(white(s, if on { 0.0 } else { 0.06 })) }))
                     v.col(t.2, ui.Box { h: .Fill, gap: 1.0, align: .Center, justify: .Center, style: pill }) { mut v =>
                         v.on_click(.Show { tab: t.0 })
                         v.describe_label(s.tr(t.2))
@@ -881,7 +905,7 @@ priv fn bars(s: State, mut v: ui.View<Msg>, full: f32) {
         }
         if s.tv { if s.song() is .Some(song) {
             gap(mut v, "between", v.height() - 2.0 * TV_EDGE - TAB_BAR - MINI - 24.0)
-            glass(s, mut v, 1, width, MINI) { mut v => mini(s, mut v, song, width) }
+            glass(s, mut v, 1, width, MINI, if s.lifted() { std.f32.clamp(s.slide.player.at * 5.0 - 4.0, 0.0, 1.0) } else { 1.0 }) { mut v => mini(s, mut v, song, width) }
         } } else { gap(mut v, "lift", 15.0 + s.under) }
     }
 }
@@ -892,6 +916,7 @@ priv fn mini(s: State, mut v: ui.View<Msg>, song: u64, width: f32) {
         v.row("open", ui.Box { h: .Fill, gap: 10.0, align: .Center, style: edge, pad: sides(10.0, 0.0) }) { mut v =>
             v.on_click(.Expand)
             v.describe_label(s.tr("Open the player"))
+            let high = v.height(); grabbed(s, mut v, .Mini, high - 15.0 - s.under - TAB_BAR - 8.0 - MINI)
             art(s, mut v, s.gallery.stage.thumb, 34.0, 6.0)
             let room = width - 14.0 - 34.0 - 20.0 - 96.0
             v.col("text", ui.Box { gap: 0.0 }) { mut v =>
@@ -927,11 +952,11 @@ priv fn fill(mut v: ui.View<Msg>, key: str, picture: ui.ImageId, w: f32, h: f32)
 }
 
 /// The cover, cropped to a box, with the song's own colours coming over its edge.
-priv fn hero(s: State, mut v: ui.View<Msg>, w: f32, h: f32, over: ui.ImageId) {
+priv fn hero(s: State, mut v: ui.View<Msg>, w: f32, h: f32, over: ui.ImageId, radius: f32) {
     let side = std.num.max(w, h)
     let front = s.gallery.stage.front
     let deep = !front.is_none() && s.sways()
-    let clip = v.style(ui.Style { clip_children: true })
+    let clip = v.style(ui.Style { clip_children: true, radius })
     v.stack("hero", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: clip }) { mut v =>
         v.col("crop", ui.Box { h: .Fill, align: .Center, justify: .Start }) { mut v =>
             let cover = s.gallery.stage.hero
@@ -957,7 +982,7 @@ priv fn handle(s: State, mut v: ui.View<Msg>) {
     let from = if !addon.is_empty() { addon } else if s.server.awaited is .Some(_) { "Coming from your server, ${(s.server_part() * 100.0).to_u64()}%" } else if s.loading || s.now.waiting { "Loading" } else if s.now.live { "Live on YouTube Music" } else if online { "Playing from YouTube Music" } else { "Playing from Library" }
     v.col("fold", ui.Box { h: .Fixed { pt: 44.0 }, gap: 8.0, align: .Center, style: v.style(edged(s, ui.Style { radius: 12.0 })), pad: sides(0.0, 9.0) }) { mut v =>
         // A remote has Back for that.
-        if !s.tv { v.on_click(.Fold); v.describe_label(s.tr("Close the player")) }
+        if !s.tv { v.on_click(.Away { on: .Player }); v.describe_label(s.tr("Close the player")); let high = v.height(); grabbed(s, mut v, .Handle, high - 15.0 - s.under - TAB_BAR - 8.0 - MINI) }
         let grip = v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.5)) })
         if !s.has(.NoHandle) || s.tv { v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: grip }) }
         let nerds = s.nerd_line()
@@ -974,7 +999,7 @@ priv fn tall_player(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height:
     if s.panel == .Cover {
         let seam = std.num.min(full, height * 0.62)
         v.col("scene", ui.Box { h: .Fill }) { mut v =>
-            hero(s, mut v, full, seam, stage.below)
+            hero(s, mut v, full, seam, stage.below, 0.0)
             fill(mut v, "field", stage.field, full, height - seam)
         }
     } else { fill(mut v, "field", stage.field, full, height) }
@@ -988,7 +1013,7 @@ priv fn tall_player(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height:
                 name(s, mut v, song, width, true)
                 panel(s, mut v, width)
             }
-            controls(s, mut v, width, false)
+            controls(s, mut v, width, false, !s.has(.NoVolume))
             actions(s, mut v)
             gap(mut v, "end", 18.0 + s.under)
         }
@@ -1004,7 +1029,7 @@ priv fn wide_player(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height:
     let seam = full / 2.0 + gutter
     let stage = s.gallery.stage
     v.row("scene", ui.Box { h: .Fill }) { mut v =>
-        hero(s, mut v, seam, height, stage.beside)
+        hero(s, mut v, seam, height, stage.beside, 0.0)
         fill(mut v, "right", stage.right, full - seam, height)
     }
     v.col("player", ui.Box { h: .Fill, align: .Center }) { mut v =>
@@ -1016,7 +1041,7 @@ priv fn wide_player(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height:
                 if s.panel == .Cover {
                     name(s, mut v, song, width, false)
                     strip(s, mut v, width)
-                    controls(s, mut v, width, low)
+                    controls(s, mut v, width, low, !s.has(.NoVolume))
                 } else { panel(s, mut v, width) }
                 gap(mut v, "end", if low { 8.0 } else { 20.0 })
             }
@@ -1031,7 +1056,8 @@ priv fn name(s: State, mut v: ui.View<Msg>, song: u64, width: f32, small: bool) 
         if small {
             v.on_click(.Turn { panel: s.panel })
             v.describe_label(s.tr("Back to the cover"))
-            art(s, mut v, s.gallery.stage.thumb, THUMB, 8.0)
+            // In the dots the large cover has come here itself.
+            if s.dotted() { v.spacer("cover", .Fixed { pt: THUMB }, .Fixed { pt: THUMB }) } else { art(s, mut v, s.gallery.stage.thumb, THUMB, 8.0) }
         }
         let room = width - if small { THUMB + 12.0 + if s.panel == .Lyrics { if s.lyrics.len() > 0 { 112.0 } else { 56.0 } } else { 0.0 } } else { 92.0 }
         let size: f32 = if small { 17.0 } else { 20.0 }
@@ -1072,31 +1098,6 @@ priv fn strip(s: State, mut v: ui.View<Msg>, width: f32) {
     }
 }
 
-/// `PlayerScrubber`, `TransportRow` and `VolumeRow`.
-priv fn controls(s: State, mut v: ui.View<Msg>, width: f32, low: bool) {
-    let through = if s.now.live { 1.0 } else if s.now.duration > 0.0 { (s.now.position / s.now.duration).to_f32() } else { 0.0 }
-    slider(s, mut v, "seek", "Position", through, width, 32.0, 7.0) { to => .Seek { to } }
-    v.row("clocks", ui.Box { h: .Fixed { pt: 14.0 }, justify: .SpaceBetween }) { mut v =>
-        words(mut v, "at", bitchord.library.clock(s.now.position), 12.0, MEDIUM, white(s, 0.84))
-        words(mut v, "left", s.tr(if s.now.live { "Live" } else if s.has(.WholeLength) { bitchord.library.clock(s.now.duration) } else { "-${bitchord.library.clock(s.now.duration - s.now.position)}" }), 12.0, MEDIUM, white(s, 0.84))
-    }
-    gap(mut v, "a", if low { 0.0 } else { 8.0 })
-    v.row("transport", ui.Box { h: .Fixed { pt: 92.0 }, align: .Center, justify: .SpaceAround }) { mut v =>
-        control(s, mut v, "back", "Previous song", .Back, 72.0, 1.0, .Back)
-        control(s, mut v, "toggle", if s.now.playing { "Pause" } else { "Play" }, if s.now.playing { .Pause } else { .Play }, 92.0, 1.0, .Toggle)
-        control(s, mut v, "next", "Next song", .Next, 72.0, if s.queue.next_at(true) is .Some(_) { 1.0 } else { 0.35 }, .Next)
-    }
-    if low { return }
-    if s.has(.NoVolume) { gap(mut v, "b", 6.0); return }
-    gap(mut v, "b", 12.0)
-    v.row("volume", ui.Box { h: .Fixed { pt: 32.0 }, gap: 10.0, align: .Center }) { mut v =>
-        icon(s, mut v, .Quiet, 0.7)
-        if s.straight() { own_volume(s, mut v) } else { slider(s, mut v, "level", "Volume", s.loudness(), width - 60.0, 32.0, 6.0) { to => .Volume { to } } }
-        icon(s, mut v, .Loud, 0.7)
-    }
-    gap(mut v, "c", 6.0)
-}
-
 /// `PlayerActionRow`: a button that is on sits on a light tile.
 priv fn actions(s: State, mut v: ui.View<Msg>) {
     v.row("actions", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center, justify: .SpaceAround }) { mut v =>
@@ -1125,55 +1126,43 @@ priv fn named(s: State, o: bitchord.audio.Output) -> str { if s.handset && o.mai
 
 /// `AudioOutputSheet`: a drawer over the player with every output, the volume, and the way to the equalizer.
 priv fn output_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
-    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.5)) })
+    let shade = v.style(ui.Style { bg: .Some(shade_of(s, 0.5)) })
     v.stack("sheet", ui.Box { h: .Fill, style: shade }) { mut v =>
-        v.key(.Escape, ui.Mods {}, .Outputs)
+        v.key(.Escape, ui.Mods {}, .Away { on: .Drawer })
         arrows(mut v)
-        let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
-        v.button_box("away", "", .Fill, .Fill, clear, .Outputs)
-        v.describe_label(s.tr("Close"))
-        v.col("foot", ui.Box { h: .Fill, align: .Center, justify: .End }) { mut v =>
-            let width = std.num.min(full, 640.0)
-            let drawer = v.style(ui.Style { bg: .Some(raised(s)), radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }) })
-            v.col("drawer", ui.Box { w: .Fixed { pt: width }, gap: 6.0, style: drawer, pad: ui.Insets { left: 20.0, top: 10.0, right: 20.0, bottom: 22.0 + s.under, specified: true } }) { mut v =>
-                // A touch between the rows is not one on the page behind.
-                v.on_click(.Nothing)
-                v.row("handle", ui.Box { h: .Fixed { pt: 5.0 }, justify: .Center }) { mut v =>
-                    v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.3)) }) })
-                }
-                v.row("title", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center }) { mut v =>
-                    words(mut v, "text", s.tr("Audio output"), 20.0, SEMIBOLD, white(s, 1.0))
-                    v.describe_heading()
-                }
-                if s.outputs.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center }) { mut v => words(mut v, "text", s.tr("No sound output found"), 16.0, REGULAR, muted(s)) } }
-                if s.exact.on && s.exact.now.there { sheet_row(s, mut v, 40, .Headphones, s.exact.now.name, if s.straight() { s.straight_name()[s.exact.now.name.len() + 4..s.straight_name().len()].clone() } else { "Songs as they are" }, s.straight(), .Exact { on: true }) }
-                for i in 0..std.num.min(s.outputs.len(), 6) {
-                    let o = s.outputs[i]
-                    let name = named(s, o)
-                    let glyph: Icon = if s.handset && o.main { .Output } else if worn(name) { .Headphones } else { .Speaker }
-                    sheet_row(s, mut v, i, glyph, name, if o.on && !s.on_speaker() && !s.lent() && !s.straight() { "Playing" } else { "" }, o.on && !s.on_speaker() && !s.lent() && !s.straight(), .UseOutput { index: i.to_u32() })
-                }
-                let watch: u64 = if s.watch_name().is_empty() { 0 } else { 1 }
-                if watch == 1 { sheet_row(s, mut v, 19, .Clock, s.watch_name(), if s.on_watch() { "Playing" } else { "Play on your watch's speaker or headphones" }, s.on_watch(), .OnWatch) }
-                let pcs = s.pcs()
-                for i in 0..std.num.min(pcs.len(), 2) { sheet_row(s, mut v, 60 + i, .Speaker, pcs[i].1, s.pc_line(pcs[i].0), pcs[i].2, .Pc { to: .Use { at: pcs[i].0 } }); watch += 1 }
-                let speakers = s.speakers()
-                // As many as there is room for.
-                for i in 0..std.num.min(speakers.len(), std.num.max(8, watch + 1 + std.num.min(s.outputs.len(), 6)) - 1 - watch - std.num.min(s.outputs.len(), 6)) {
-                    sheet_row(s, mut v, 20 + i, .Speaker, speakers[i].0, s.about_speaker(i), speakers[i].1, .Cast { at: i })
-                }
-                if speakers.len() == 0 && s.looks_for_speakers() { v.row("looking", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v => words(mut v, "text", s.tr("Looking for speakers on your network"), 13.0, REGULAR, muted(s)) } }
-                gap(mut v, "a", 8.0)
-                v.row("volume", ui.Box { h: .Fixed { pt: 32.0 }, gap: 10.0, align: .Center }) { mut v =>
-                    icon(s, mut v, .Quiet, 0.7)
-                    if s.straight() { own_volume(s, mut v) } else { slider(s, mut v, "level", "Volume", s.loudness(), width - 100.0, 32.0, 6.0) { to => .Volume { to } } }
-                    icon(s, mut v, .Loud, 0.7)
-                }
-                gap(mut v, "b", 8.0)
-                sheet_row(s, mut v, 98, .RowTogether, "Listen Together", if s.room.on() { party_line(s) } else { "" }, s.room.on(), .Together { on: true })
-                sheet_row(s, mut v, 99, .RowTune, "Equalizer", if s.straight() { "Off for the DAC" } else if s.eq_on { "On" } else { "Off" }, false, .Show { tab: .Equalizer })
-                sheet_row(s, mut v, 97, .Settings, "Playback settings", "", false, .Show { tab: .Settings })
+        drawer(s, mut v, full, true, ui.Box { gap: 6.0, pad: ui.Insets { left: 20.0, top: 10.0, right: 20.0, bottom: 22.0, specified: true } }) { mut v, width =>
+            v.row("title", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center }) { mut v =>
+                words(mut v, "text", s.tr("Audio output"), 20.0, SEMIBOLD, white(s, 1.0))
+                v.describe_heading()
             }
+            if s.outputs.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center }) { mut v => words(mut v, "text", s.tr("No sound output found"), 16.0, REGULAR, muted(s)) } }
+            if s.exact.on && s.exact.now.there { sheet_row(s, mut v, 40, .Headphones, s.exact.now.name, if s.straight() { s.straight_name()[s.exact.now.name.len() + 4..s.straight_name().len()].clone() } else { "Songs as they are" }, s.straight(), .Exact { on: true }) }
+            for i in 0..std.num.min(s.outputs.len(), 6) {
+                let o = s.outputs[i]
+                let name = named(s, o)
+                let glyph: Icon = if s.handset && o.main { .Output } else if worn(name) { .Headphones } else { .Speaker }
+                sheet_row(s, mut v, i, glyph, name, if o.on && !s.on_speaker() && !s.lent() && !s.straight() { "Playing" } else { "" }, o.on && !s.on_speaker() && !s.lent() && !s.straight(), .UseOutput { index: i.to_u32() })
+            }
+            let watch: u64 = if s.watch_name().is_empty() { 0 } else { 1 }
+            if watch == 1 { sheet_row(s, mut v, 19, .Clock, s.watch_name(), if s.on_watch() { "Playing" } else { "Play on your watch's speaker or headphones" }, s.on_watch(), .OnWatch) }
+            let pcs = s.pcs()
+            for i in 0..std.num.min(pcs.len(), 2) { sheet_row(s, mut v, 60 + i, .Speaker, pcs[i].1, s.pc_line(pcs[i].0), pcs[i].2, .Pc { to: .Use { at: pcs[i].0 } }); watch += 1 }
+            let speakers = s.speakers()
+            // As many as there is room for.
+            for i in 0..std.num.min(speakers.len(), std.num.max(8, watch + 1 + std.num.min(s.outputs.len(), 6)) - 1 - watch - std.num.min(s.outputs.len(), 6)) {
+                sheet_row(s, mut v, 20 + i, .Speaker, speakers[i].0, s.about_speaker(i), speakers[i].1, .Cast { at: i })
+            }
+            if speakers.len() == 0 && s.looks_for_speakers() { v.row("looking", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v => words(mut v, "text", s.tr("Looking for speakers on your network"), 13.0, REGULAR, muted(s)) } }
+            gap(mut v, "a", 8.0)
+            v.row("volume", ui.Box { h: .Fixed { pt: 32.0 }, gap: 10.0, align: .Center }) { mut v =>
+                icon(s, mut v, .Quiet, 0.7)
+                if s.straight() { own_volume(s, mut v) } else { slider(s, mut v, "level", "Volume", s.loudness(), width - 100.0, 32.0, 6.0) { to => .Volume { to } } }
+                icon(s, mut v, .Loud, 0.7)
+            }
+            gap(mut v, "b", 8.0)
+            sheet_row(s, mut v, 98, .RowTogether, "Listen Together", if s.room.on() { party_line(s) } else { "" }, s.room.on(), .Together { on: true })
+            sheet_row(s, mut v, 99, .RowTune, "Equalizer", if s.straight() { "Off for the DAC" } else if s.eq_on { "On" } else { "Off" }, false, .Show { tab: .Equalizer })
+            sheet_row(s, mut v, 97, .Settings, "Playback settings", "", false, .Show { tab: .Settings })
         }
     }
 }
@@ -1219,7 +1208,11 @@ priv fn action(s: State, mut v: ui.View<Msg>, key: str, label: str, off: Icon, l
 
 priv fn panel(s: State, mut v: ui.View<Msg>, width: f32) {
     gap(mut v, "under", 14.0)
-    if s.panel == .Queue { queue(s, mut v, width) } else if s.card.picking { pick_lines(s, mut v, width) } else { lyrics(s, mut v, width) }
+    v.col("panel", ui.Box { h: .Fill }) { mut v =>
+        // It scrolls, and a finger on it isn't one that pulls the player.
+        v.on_click(.Nothing)
+        if s.panel == .Queue { queue(s, mut v, width) } else if s.card.picking { pick_lines(s, mut v, width) } else { lyrics(s, mut v, width) }
+    }
     gap(mut v, "over", 8.0)
 }
 
@@ -1337,7 +1330,7 @@ priv fn sung(s: State, mut v: ui.View<Msg>, line: bitchord.lyrics.Line, ms: u64,
         }
         if blur > 0.0 {
             // Each copy lets most of the light through; where all nine lie the line is as bright as `faded`.
-            let ink = ui.Color.srgb(255, 255, 255, 1.0 - std.f32.pow(1.0 - seen(faded), 1.0 / 9.0))
+            let ink = if s.bright() { ui.Color.srgb(0, 0, 0, 1.0 - std.f32.pow(1.0 - faint(faded), 1.0 / 9.0)) } else { ui.Color.srgb(255, 255, 255, 1.0 - std.f32.pow(1.0 - seen(faded), 1.0 / 9.0)) }
             let text = ""
             for w in from..to { text.push(if w > from { " ${texts[w]}" } else { texts[w] }) }
             v.stack_ix(from, ui.Box { h: .Fixed { pt: LYRIC_LINE } }) { mut v =>

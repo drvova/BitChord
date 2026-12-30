@@ -204,7 +204,6 @@ Karaoke doesn't reach the watch
 Karaoke couldn't read this song
 No model can hear this, so what is in the middle of the mix is turned down instead
 Getting the vocals ready
-Close
 Karaoke
 Turn the vocals down
 Stop fetching the model, at {}%
@@ -220,6 +219,12 @@ Fill the place of the cover
 When a song from YouTube Music is a video, its pictures play in place of the cover. The menu of the playing song looks for its video.
 Looking for the video
 No video version found for this song
+Position
+Live
+Previous song
+Pause
+Play
+Next song
 Mono
 Stereo
 {} channels
@@ -259,9 +264,11 @@ Your Discord account isn't linked any more. Switch this on to link it again.
 Your Discord account wasn't linked.
 Discord asks you to link your account first.
 Your Discord account is linked. Switching this off unlinks it.
+Dots
 Colours
 Blurred cover
 Drifting lights
+Black or white, and the song on a dial of dots
 The cover's own colours go on below it
 A soft blur of the cover
 Four lights in its colours, that move when a song starts
@@ -421,6 +428,7 @@ Animated cover art
 Play animated cover over cellular
 Plays the looping video a few songs have instead of a still sleeve, from a list that people keep by hand. Whoever hosts such a video sees when it is first fetched.
 Covers stand still on this computer. Moving ones take Linux or a Mac with the ffmpeg program installed.
+own {}
 ListenBrainz doesn't know that token
 Connected to ListenBrainz as {}
 ListenBrainz doesn't take the token any more
@@ -775,6 +783,7 @@ Week
 Month
 Year
 Single
+Close
 A client ID has 32 letters and digits
 Liked on Spotify
 Disconnected from Spotify
@@ -1006,15 +1015,12 @@ No mixes yet. Keep listening and they will come.
 Back
 Change this playlist
 More
-Play
 Try again
 Earlier in {}
 More of {}
 Loading
 Unknown artist
 Open the player
-Pause
-Next song
 Coming from your server, {}%
 Live on YouTube Music
 Playing from YouTube Music
@@ -1026,9 +1032,6 @@ Like this song
 More for this song
 {}. Open it in YouTube Music
 Show the lyrics
-Position
-Live
-Previous song
 Audio output
 Queue
 This TV

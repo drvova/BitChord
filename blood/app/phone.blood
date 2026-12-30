@@ -16,6 +16,7 @@ pub struct Phone {
 
 pub fn Phone.new(music_dir: str, settings: str) -> Phone {
     let p = Phone { state: State.new(music_dir, settings), inbox: [.Open] }
+    p.state.slide.lively = true
     p.state.handset = true
     move p
 }

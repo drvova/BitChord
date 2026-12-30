@@ -204,7 +204,6 @@ Karaoke når inte klockan
 Karaoke kunde inte läsa den här låten
 Ingen modell kan höra den här, så mitten av mixen dämpas i stället
 Förbereder sången
-Stäng
 Karaoke
 Sänk sången
 Sluta hämta modellen, vid {} %
@@ -220,6 +219,12 @@ Fyll omslagets plats
 När en låt från YouTube Music är en video spelas bilden i stället för omslaget. Menyn för låten som spelas letar efter dess video.
 Letar efter videon
 Ingen videoversion hittades för den här låten
+Position
+Live
+Föregående låt
+Pausa
+Spela
+Nästa låt
 Mono
 Stereo
 {} kanaler
@@ -259,9 +264,11 @@ Ditt Discord-konto är inte länkat längre. Slå på det här för att länka d
 Ditt Discord-konto länkades inte.
 Discord ber dig länka ditt konto först.
 Ditt Discord-konto är länkat. Stänger du av det här tas länken bort.
+Prickar
 Färger
 Suddigt omslag
 Drivande ljus
+Svart eller vitt, och låten på en skala av prickar
 Omslagets egna färger fortsätter nedanför
 En mjuk oskärpa av omslaget
 Fyra ljus i dess färger, som rör sig när en låt börjar
@@ -421,6 +428,7 @@ Animerat omslag
 Spela animerat omslag över mobilnät
 Spelar den loopande video som några få låtar har i stället för ett stilla omslag, från en lista som folk sköter för hand. Den som lagrar videon ser när den hämtas första gången.
 Omslagen står stilla på den här datorn. Rörliga kräver Linux eller en Mac med programmet ffmpeg installerat.
+
 ListenBrainz känner inte till den token
 Ansluten till ListenBrainz som {}
 ListenBrainz godtar inte token längre
@@ -775,6 +783,7 @@ Vecka
 Månad
 År
 Singel
+Stäng
 Ett klient-ID har 32 bokstäver och siffror
 Gillade på Spotify
 Frånkopplad från Spotify
@@ -1006,15 +1015,12 @@ Inga mixar än. Fortsätt lyssna så kommer de.
 Tillbaka
 Ändra spellistan
 Mer
-Spela
 Försök igen
 Tidigare i {}
 Mer av {}
 Laddar
 Okänd artist
 Öppna spelaren
-Pausa
-Nästa låt
 Kommer från din server, {} %
 Live på YouTube Music
 Spelas från YouTube Music
@@ -1026,9 +1032,6 @@ Gilla låten
 Mer för låten
 {}. Öppna i YouTube Music
 Visa låttexten
-Position
-Live
-Föregående låt
 Ljudutgång
 Kö
 Den här tv:n

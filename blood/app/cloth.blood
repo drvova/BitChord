@@ -1,12 +1,12 @@
-/// What the player stands on, `PlayerTheme`: the cover's colours, a blur of it, or four lights that drift.
+/// What the player stands on, `PlayerTheme`: nothing, with a dial of dots on it, or the cover's colours, a blur of it, or four lights that drift.
 namespace bitchord.cover
 
 @derive(Copy, Eq, Show)
-pub enum Cloth { Colours, Blur, Lights }
+pub enum Cloth { Dots, Colours, Blur, Lights }
 
 /// The colours for it, as `mesh` has them. `drift` moves the lights.
 pub fn cloth(kind: Cloth, source: image.Image, seed: u64, drift: f32) -> Vec<f32> {
-    calmed(match kind { .Colours => mesh(source, seed), .Blur => blurred(source), .Lights => lit(lights(source), drift) })
+    calmed(match kind { .Dots | .Colours => mesh(source, seed), .Blur => blurred(source), .Lights => lit(lights(source), drift) })
 }
 
 /// How light the player's ground may get, as relative luminance: white on it then has a contrast of nearly 6 to 1.

@@ -22,6 +22,17 @@ layer Offline: bitchord.net.Net needs { std.sys.Fs, std.sys.Env } {
     fn open(_url: str) -> bool { false }
     fn sign_in() -> bool { false }
 }
+/// The clock of a reel, which goes on by a file.
+layer ReelClock(at: str): bitchord.net.Line needs { std.sys.Fs } {
+    fn dial(_url: str, _token: str) -> bool { false }
+    fn hang_up() {}
+    fn tone() -> bitchord.net.Tone { .Down }
+    fn say(_text: str) {}
+    fn hear() -> Option<(str, i64)> { .None }
+    fn now() -> i64 { try { std.num.parse_i64(std.sys.Fs.read_text("$at/ms")?)? } catch { _ => 0 } }
+    fn date() -> i64 { 1700000000 }
+    fn fresh() -> str { "d1" }
+}
 /// No party to call, and always the same day.
 layer Alone: bitchord.net.Line {
     fn dial(_url: str, _token: str) -> bool { false }
@@ -48,7 +59,7 @@ priv fn pages(tv: bool) -> Vec<(str, Vec<bitchord.app.Msg>)> {
         ("home", [.Show { tab: .Home }]), ("explore", [.Show { tab: .Explore }]), ("radio", [.Show { tab: .Radio }])
         ("library", [.Show { tab: .Library }]), ("search", [.Show { tab: .Search }]), ("search-found", [.Show { tab: .Search }, .Search { text: "over" }])
         ("settings", [.Show { tab: .Settings }]), ("equalizer", [.Show { tab: .Equalizer }])
-        ("player", [.Expand]), ("player-lyrics", [.Expand, .Turn { panel: .Lyrics }]), ("player-queue", [.Expand, .Turn { panel: .Queue }])
+        ("player", [.Expand]), ("player-colours", [.Wear { cloth: .Colours }, .Expand]), ("player-lyrics", [.Expand, .Turn { panel: .Lyrics }]), ("player-queue", [.Expand, .Turn { panel: .Queue }])
         ("list", [.Show { tab: .Library }, .OpenList { at: 0 }])
         ("list-menu", [.Show { tab: .Library }, .OpenList { at: 0 }, .ListMenu])
         ("song-menu", [.Show { tab: .Library }, .Menu { song: 3, from: .Library }])
@@ -148,7 +159,79 @@ priv fn dress(mut shell: ui.Window, s: bitchord.app.State) needs { std.sys.Env, 
 
 priv fn points(x: str) -> f32 { try { std.num.parse_u64(x)?.to_f32() } catch { _ => 390.0 } }
 
-pub fn main() -> u8 { provide { std.sys.Host } { provide { bitchord.audio.Player, Offline, Alone, ui.WindowHost, bitchord.ink.Ink, bitchord.ink.Reel } { walk() } } }
+/// `look reel FOLDER LANGUAGE W H THEME DEVICE NAME`: a picture every 32 ms of fingers on the app. A step is a finger from one place
+/// to another in so many pictures, one that rests there when both are the same, or no finger at all.
+priv const SHOWS: [(str, [(u64, f32, f32, f32, f32); 16]); 3] = [
+    ("player", [(6, 0.0, 0.0, 0.0, 0.0), (9, 195.0, 710.0, 195.0, 330.0), (22, 0.0, 0.0, 0.0, 0.0), (14, 195.0, 260.0, 195.0, 430.0), (6, 195.0, 430.0, 195.0, 430.0), (18, 0.0, 0.0, 0.0, 0.0), (7, 195.0, 260.0, 195.0, 560.0), (24, 0.0, 0.0, 0.0, 0.0), (1, 150.0, 710.0, 150.0, 710.0), (24, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0)])
+    ("deck", [(1, 150.0, 710.0, 150.0, 710.0), (24, 0.0, 0.0, 0.0, 0.0), (7, 300.0, 300.0, 90.0, 305.0), (22, 0.0, 0.0, 0.0, 0.0), (1, 195.0, 658.0, 195.0, 658.0), (18, 0.0, 0.0, 0.0, 0.0), (1, 195.0, 658.0, 195.0, 658.0), (14, 0.0, 0.0, 0.0, 0.0), (1, 85.0, 768.0, 85.0, 768.0), (24, 0.0, 0.0, 0.0, 0.0), (1, 85.0, 768.0, 85.0, 768.0), (24, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0)])
+    ("drawer", [(1, 150.0, 710.0, 150.0, 710.0), (24, 0.0, 0.0, 0.0, 0.0), (1, 195.0, 768.0, 195.0, 768.0), (22, 0.0, 0.0, 0.0, 0.0), (12, 195.0, 420.0, 195.0, 300.0), (16, 0.0, 0.0, 0.0, 0.0), (10, 195.0, 420.0, 195.0, 620.0), (22, 0.0, 0.0, 0.0, 0.0), (1, 351.0, 467.0, 351.0, 467.0), (24, 0.0, 0.0, 0.0, 0.0), (1, 195.0, 60.0, 195.0, 60.0), (20, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, 0.0, 0.0)])
+]
+priv fn reel(args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, bitchord.ink.Ink, bitchord.ink.Reel, ui.WindowHost } {
+    let folder = args[1].clone()
+    let w = points(args[3])
+    let h = points(args[4])
+    let light = args[5] == "light"
+    let _ = bitchord.audio.Player.open(false)
+    let shell = ui.Window.open(w, h, "look", .Dark, .Standard {})
+    if !shell.is_open() { return 2 }
+    defer shell.close()
+    let host = shell.host_handle()
+    let s = fresh(folder, args[2], light, args[6] == "phone", args[6] == "tv", std.sys.Env.var("LOOK_COVERS") ?? "/nowhere")
+    dress(mut shell, s)
+    let _ = bitchord.app.update(mut s, .Show { tab: .Library })
+    s.slide.lively = true
+    let p = bitchord.app.phone_with(move s)
+    let scene = ui.Scene.new<bitchord.app.Msg>(w, h)
+    let ms: i64 = 1000
+    let shots: u64 = 0
+    // Once round before anything is filmed, for the pictures to be there.
+    for film in [false, true] {
+        for (name, steps) in SHOWS {
+            if name != args[7] { continue }
+            for (n, x0, y0, x1, y1) in steps {
+                let n = if film { n } else { 0 }
+                for i in 0..n {
+                    ms += 32
+                    let _ = try { std.sys.Fs.write("$folder/ms", std.bytes.of_str("$ms"))?; true } catch { _ => false }
+                    let part = if n > 1 { i.to_f32() / (n - 1).to_f32() } else { 1.0 }
+                    let x = x0 + (x1 - x0) * part
+                    let y = y0 + (y1 - y0) * part
+                    if x0 > 0.0 {
+                        if i == 0 { touch(mut p, mut scene, .Down { x: x0, y: y0 }) }
+                        if n > 1 { touch(mut p, mut scene, .Move { x, y }) }
+                        if i + 1 == n { touch(mut p, mut scene, .Up { x, y }) }
+                    }
+                    frame(mut p, mut scene, mut shell, host)
+                    shots += 1
+                    let no = if shots < 10 { "00$shots" } else if shots < 100 { "0$shots" } else { "$shots" }
+                    if !shell.screenshot("$folder/f$no.png") { std.sys.Stdio.eprintln("no picture"); return 1 }
+                }
+            }
+        }
+        if !film { for _ in 0..40u64 { frame(mut p, mut scene, mut shell, host) } }
+    }
+    0
+}
+priv fn touch(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>, ev: ui.Input) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    scene.input_with(mut p, ev, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
+    let all = std.mem.replace(mut p.inbox, [])
+    for m in all { let _ = bitchord.app.update(mut p.state, m.clone()) }
+}
+priv fn frame(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>, mut shell: ui.Window, host: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, bitchord.ink.Ink, bitchord.ink.Reel, std.sys.Fs, ui.WindowHost } {
+    let _ = bitchord.app.update(mut p.state, .Paint)
+    // There is no sound behind it that would know how far the song is.
+    if p.state.now.duration == 0.0 { p.state.now.position = 74.0; p.state.now.duration = 251.0 }
+    let _ = p.state.tend(host)
+    scene.invalidate()
+    let kind = scene.step_host_with(p, mut shell, bitchord.app.Phone.draw)
+    let _ = shell.present(mut scene, kind, false)
+    let _ = p.state.look(mut scene, shell.core.fb, host)
+}
+
+pub fn main() -> u8 { provide { std.sys.Host } {
+    let args = std.os.args()
+    if args.len() > 7 && args[0] == "reel" { return provide { bitchord.audio.Player, Offline, ReelClock(args[1].clone()), ui.WindowHost, bitchord.ink.Ink, bitchord.ink.Reel } { reel(args) } }
+    provide { bitchord.audio.Player, Offline, Alone, ui.WindowHost, bitchord.ink.Ink, bitchord.ink.Reel } { walk() } } }
 priv fn walk() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, bitchord.ink.Ink, bitchord.ink.Reel, ui.WindowHost } {
     let args = std.os.args()
     if args.len() > 1 && args[0] == "crop" { return crops(args) }

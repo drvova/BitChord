@@ -1,0 +1,323 @@
+/// What slides: the player over the page, the drawers, a page that comes or goes, the cover on its way to a small one and to
+/// the next song's. Each is a spring that a finger can take hold of at any time, and that goes on at the finger's speed.
+namespace bitchord.app
+
+/// What a finger has hold of.
+@derive(Copy, Eq, Show)
+pub enum Grab {
+    /// The bar the player comes out of.
+    Mini
+    /// The player: down puts it away, sideways goes to another song. The handle does so on a tap too.
+    Player
+    Handle
+    Drawer
+    /// The left edge of a page, on phones that have no gesture of their own for going back.
+    Edge
+}
+
+/// A number on a spring: 0 is where it belongs.
+@derive(Copy, Eq, Show)
+pub struct Slip {
+    pub at: f32 = 0.0
+    priv from: f32 = 0.0
+    pub to: f32 = 0.0
+    priv speed: f32 = 0.0
+    priv ms: i64 = 0
+    /// Without going past where it is bound for.
+    priv firm: bool = true
+    pub moves: bool = false
+    pub held: bool = false
+}
+
+/// A half swing's time of 0.42 and 0.36 seconds, as numbers in radians a second, and how much of it is damped.
+priv const LOOSE: f32 = 14.5
+priv const FIRM: f32 = 17.5
+priv const DAMPED: f32 = 0.82
+/// It has come to rest after so long.
+priv const RESTS: f32 = 0.75
+/// How far ahead of a finger that lets go it is looked, in seconds.
+priv const AHEAD_SEC: f32 = 0.16
+
+/// Sends it to `to`, from where it is and as fast as it goes.
+pub fn Slip.send(mut p: Slip, to: f32, firm: bool, now: i64) {
+    let speed = if p.moves { p.rate(now) } else { p.speed }
+    p = Slip { at: p.at, from: p.at, to, speed, ms: now, firm, moves: true }
+}
+/// Puts it at `at` and has it go home from there.
+pub fn Slip.start(mut p: Slip, at: f32, firm: bool, now: i64) { p = Slip { at, from: at, to: 0.0, ms: now, firm, moves: true } }
+pub fn Slip.put(mut p: Slip, at: f32) { p = Slip { at, from: at, to: at } }
+pub fn Slip.where_at(p: Slip, now: i64) -> f32 {
+    let t = std.f32.max((now - p.ms).to_f32() / 1000.0, 0.0)
+    if t >= RESTS { return p.to }
+    let a = p.from - p.to
+    if p.firm { return p.to + (a + (p.speed + FIRM * a) * t) * std.f32.exp(-FIRM * t) }
+    let w = LOOSE * std.f32.sqrt(1.0 - DAMPED * DAMPED)
+    p.to + (a * std.f32.cos(w * t) + (p.speed + DAMPED * LOOSE * a) / w * std.f32.sin(w * t)) * std.f32.exp(-DAMPED * LOOSE * t)
+}
+priv fn Slip.rate(p: Slip, now: i64) -> f32 { if p.moves { (p.where_at(now + 2) - p.where_at(now)) * 500.0 } else { 0.0 } }
+/// Moves it on. True when it has just come to rest.
+pub fn Slip.pass(mut p: Slip, now: i64) -> bool {
+    if !p.moves { return false }
+    p.at = p.where_at(now)
+    if (now - p.ms).to_f32() / 1000.0 < RESTS { return false }
+    p.put(p.to)
+    true
+}
+priv fn Slip.hold(mut p: Slip, at: f32) { p = Slip { at, from: at, to: at, held: true } }
+
+/// Past its end it follows less and less.
+pub fn stretched(x: f32) -> f32 { x * 0.35 / (1.0 + std.f32.abs(x) * 0.9) }
+
+priv struct Hand {
+    on: Grab
+    /// Whether it goes sideways, once that can be told.
+    lane: Option<bool> = .None
+    base: f32 = 0.0
+    marks: Vec<Mark> = []
+}
+
+/// What was on show before something happened.
+@derive(Copy, Eq)
+priv struct Standing { open: bool, drawer: u64, panel: Panel, song: Option<u64>, tab: Tab, depth: u64, playing: bool }
+
+pub struct Slide {
+    /// The shells switch it on. Without it everything is where it belongs at once, as in the tests.
+    pub lively: bool = false
+    /// 0 is the open player, 1 the bar it comes out of.
+    pub player: Slip = Slip {}
+    /// 0 is an open drawer, 1 one that is out of sight. It is `tall` points high, 0 while nobody has looked.
+    pub drawer: Slip = Slip {}
+    pub tall: f32 = 0.0
+    /// 0 is the large cover, 1 the small one over the lyrics and the queue.
+    pub turn: Slip = Slip {}
+    /// How far aside the cover is, in widths of the screen.
+    pub aside: Slip = Slip {}
+    /// 1 is a paused song.
+    pub pause: Slip = Slip {}
+    /// How far aside a page is, in its widths, and which tab the light is on.
+    pub page: Slip = Slip {}
+    pub tab: Slip = Slip {}
+    priv hand: Option<Hand> = .None
+}
+
+/// Nothing slides for who wants less motion, nor on a television.
+fn State.lively(s: State) -> bool { s.slide.lively && !s.sway.calm && !s.tv }
+fn State.sliding(s: State) -> bool { let x = s.slide; x.player.moves || x.drawer.moves || x.turn.moves || x.aside.moves || x.pause.moves || x.page.moves || x.tab.moves }
+/// The page is to be seen beside the open player.
+pub fn State.lifted(s: State) -> bool { s.open && (s.slide.player.at > 0.0 || s.slide.player.held) }
+
+/// Which drawer is out, 0 for none. The cards in the middle count too: they come the same way.
+pub fn State.drawer(s: State) -> u64 {
+    if s.menu.on { 1 } else if s.story.share && !s.open { 5 }
+    else if s.open { if s.card.sheet { 4 } else if s.choir.sheet { 3 } else if s.sheet { 2 } else { 0 } }
+    else if s.signing == .Paste { 6 } else if s.import.sheet { 7 } else if s.room.sheet { 8 } else { 0 }
+}
+/// What puts it away.
+priv fn shuts(drawer: u64) -> Msg {
+    match drawer { 1 => .CloseMenu, 2 => .Outputs, 3 => .Choir { to: .Sheet }, 4 => .Verse { to: .Close }, 5 => .Story { to: .Unshare }, _ => .Nothing }
+}
+fn tab_at(tab: Tab) -> f32 {
+    for i in 0..TABS.len { if TABS[i].0 == tab { return i.to_f32() } }
+    3.0
+}
+
+fn State.stands(s: State) -> Standing { Standing { open: s.open, drawer: s.drawer(), panel: s.panel, song: s.song(), tab: s.tab, depth: s.online.opened.len(), playing: s.now.playing || s.loading } }
+
+/// Sends off whatever is no longer where it was. `back` is for a song before the last one.
+fn pose_anew(mut s: State, was: Standing, back: bool, now: i64) {
+    let is = s.stands()
+    if is == was { return }
+    if !s.lively() {
+        s.slide = Slide { lively: s.slide.lively }
+        s.slide.turn.put(if s.panel == .Cover { 0.0 } else { 1.0 })
+        s.slide.pause.put(if is.playing { 0.0 } else { 1.0 })
+        s.slide.tab.put(tab_at(s.tab))
+        return
+    }
+    if is.open != was.open {
+        let hand = s.slide.player.held
+        if is.open && !hand { s.slide.player.start(1.0, false, now) } else if !is.open { s.slide.player.put(0.0) }
+        s.slide.turn.put(if is.panel == .Cover { 0.0 } else { 1.0 })
+        s.slide.pause.put(if is.playing { 0.0 } else { 1.0 })
+        s.slide.aside.put(0.0)
+    } else if is.open {
+        if (is.panel == .Cover) != (was.panel == .Cover) { s.slide.turn.send(if is.panel == .Cover { 0.0 } else { 1.0 }, false, now) }
+        if is.playing != was.playing { s.slide.pause.send(if is.playing { 0.0 } else { 1.0 }, false, now) }
+        if is.song != was.song { s.slide.aside.start(if back { -1.0 } else { 1.0 }, true, now) }
+    }
+    if is.drawer != was.drawer {
+        s.slide.tall = 0.0
+        if is.drawer > 0 { s.slide.drawer.start(1.0, false, now) } else { s.slide.drawer.put(0.0) }
+        if s.slide.hand is .Some(h) { if h.on == .Drawer { s.slide.hand = .None } }
+    }
+    if is.tab != was.tab { s.slide.tab.send(tab_at(is.tab), false, now) }
+    if !is.open && !was.open {
+        if is.depth > was.depth { s.slide.page.start(0.25, true, now) } else if is.depth < was.depth { s.slide.page.start(-0.25, true, now) }
+        else if is.tab != was.tab { s.slide.page.start(if tab_at(is.tab) > tab_at(was.tab) { 0.06 } else { -0.06 }, true, now) }
+    }
+}
+
+/// Whether a finger has hold of something: Android's host would have the page scroll for one that goes up or down.
+pub fn State.held(s: State) -> bool { s.slide.hand is .Some(_) }
+
+/// Moves on what slides. Gives back what is to be done where something has come to rest.
+fn pass_slide(mut s: State, now: i64) -> Option<Msg> {
+    let out: Option<Msg> = .None
+    if s.slide.player.pass(now) && s.slide.player.at > 0.5 { s.slide.player.put(0.0); out = .Some(.Fold) }
+    if s.slide.drawer.pass(now) && s.slide.drawer.at > 0.5 { out = .Some(shuts(s.drawer())) }
+    let _ = s.slide.turn.pass(now)
+    let _ = s.slide.aside.pass(now)
+    let _ = s.slide.pause.pass(now)
+    let _ = s.slide.page.pass(now)
+    let _ = s.slide.tab.pass(now)
+    out
+}
+
+/// Has the player or the drawer slide out of sight, and only then go.
+fn slide_away(mut s: State, on: Grab, now: i64) -> Option<Msg> {
+    if on == .Drawer {
+        if !s.lively() { return .Some(shuts(s.drawer())) }
+        s.slide.drawer.send(1.0, true, now)
+    } else {
+        if !s.lively() { return .Some(.Fold) }
+        s.slide.player.send(1.0, true, now)
+    }
+    .None
+}
+
+/// Follows a finger. `span` is how many points the whole way down is, and `wide` the one across. Gives back what it did, if it did something.
+fn slide_by(mut s: State, on: Grab, ev: Touch, span: f32, wide: f32, now: i64) -> Option<Msg> {
+    let span = std.f32.max(if on == .Drawer && s.slide.tall > 0.0 { s.slide.tall } else { span }, 1.0)
+    if ev.does == .Down {
+        // Whatever is on its way stops under the finger.
+        let base = match on { .Drawer => s.slide.drawer.at, .Edge => 0.0, .Mini => if s.open { s.slide.player.at } else { 1.0 }, _ => s.slide.player.at }
+        if on == .Drawer && s.slide.drawer.moves { s.slide.drawer.hold(base) }
+        if (on == .Player || on == .Handle) && s.slide.player.moves { s.slide.player.hold(base) }
+        s.slide.hand = .Some(Hand { on, base, marks: [Mark { ms: now, x: ev.y }] })
+        return .None
+    }
+    let .Some(h) = std.mem.replace(mut s.slide.hand, .None) else { return .None }
+    if h.on != on { return .None }
+    if h.lane is .None && ev.does != .Lost && std.f32.max(std.f32.abs(ev.dx), std.f32.abs(ev.dy)) > SLOP {
+        let across = std.f32.abs(ev.dx) > std.f32.abs(ev.dy)
+        h.lane = .Some(across)
+        h.marks = [Mark { ms: now, x: if across { ev.x } else { ev.y } }]
+    }
+    let across = h.lane ?? false
+    let span = if across { std.f32.max(wide, 1.0) } else { span }
+    let way = if across { ev.dx } else { ev.dy }
+    // From under the finger, not with a jump.
+    let gone = (way - if way < 0.0 { -SLOP } else { SLOP }) / span
+    if h.lane is .Some(_) && ev.does != .Lost {
+        let last = if across { ev.x } else { ev.y }
+        if ev.does != .Up || last != h.marks[h.marks.len() - 1].x { h.marks.push(Mark { ms: now, x: last }) }
+    }
+    let quick = if h.lane is .Some(_) && ev.does == .Up { speed(h.marks, now) / span } else { 0.0 }
+    let done = ev.does == .Up || ev.does == .Lost
+    let tapped = ev.does == .Up && h.lane is .None
+    match on {
+        .Drawer => {
+            if h.lane == .Some(false) {
+                let at = h.base + gone
+                s.slide.drawer.hold(if at < 0.0 { stretched(at) } else { at })
+            }
+            if done && (s.slide.drawer.held || h.lane == .Some(false)) { return released(mut s, on, quick, now) }
+        }
+        .Handle | .Player if across => {
+            s.slide.aside.hold(gone)
+            if done {
+                let aim = s.slide.aside.at + quick * AHEAD_SEC
+                let on = ev.does == .Up && std.f32.abs(aim) > 0.16
+                let more = if aim < 0.0 { s.queue.next_at(true) is .Some(_) } else { true }
+                s.slide.aside.speed = quick
+                if on && more { return .Some(if aim < 0.0 { .Next } else { .Back }) }
+                s.slide.aside.send(0.0, false, now)
+            }
+        }
+        .Handle | .Player => {
+            if h.lane == .Some(false) { s.slide.player.hold(std.f32.clamp(h.base + gone, 0.0, 1.0)) }
+            if tapped && on == .Handle { return slide_away(mut s, on, now) }
+            if done && s.slide.player.held { return released(mut s, on, quick, now) }
+        }
+        .Mini => {
+            if tapped { return .Some(.Expand) }
+            if h.lane == .Some(false) && (s.open || way < 0.0) {
+                s.slide.player.hold(std.f32.clamp(h.base + gone, 0.0, 1.0))
+                if done { if s.open { return released(mut s, on, quick, now) }; s.slide.player.put(0.0); return .None }
+                if !s.open { s.slide.hand = .Some(move h); return .Some(.Expand) }
+            } else if done && s.slide.player.held { return released(mut s, on, quick, now) }
+        }
+        .Edge => {
+            if h.lane == .Some(true) { s.slide.page.hold(std.f32.clamp(gone, 0.0, 1.0)) }
+            if done && s.slide.page.held {
+                let aim = s.slide.page.at + quick * AHEAD_SEC
+                s.slide.page.held = false
+                if ev.does == .Up && aim > 0.35 { return .Some(.Leave) }
+                s.slide.page.speed = quick
+                s.slide.page.send(0.0, true, now)
+            }
+        }
+    }
+    if !done { s.slide.hand = .Some(move h) }
+    .None
+}
+/// Lets the player or the drawer go at a speed: it goes on to whichever end that takes it.
+priv fn released(mut s: State, on: Grab, quick: f32, now: i64) -> Option<Msg> {
+    let p = if on == .Drawer { s.slide.drawer } else { s.slide.player }
+    let away = p.at + quick * AHEAD_SEC > if on == .Mini { 0.72 } else { 0.32 }
+    p.held = false
+    p.speed = quick
+    p.send(if away { 1.0 } else { 0.0 }, away, now)
+    if on == .Drawer { s.slide.drawer = p } else { s.slide.player = p }
+    .None
+}
+
+/// Learns how high the drawer on show is.
+fn look_at_drawer(mut s: State, scene: ui.Scene<Msg>) {
+    let name = match s.drawer() { 1 => "menu", 2 => "sheet", 3 => "choir", 4 => "card", 5 => "share", _ => return }
+    if scene.rect_of(ui.key("root").child(name).child("foot").child("drawer")) is .Some(r) { s.slide.tall = r.h }
+}
+
+/// Lets a finger take hold of what was just opened.
+priv fn grabbed(s: State, mut v: ui.View<Msg>, on: Grab, span: f32) {
+    if !s.lively() { return }
+    let wide = v.width()
+    v.on_drag { ev =>
+        let does: Contact = match ev.kind { .Start => .Down, .Move => .Move, .End => .Up, .Cancel => .Lost }
+        .Some(.Slide { on, touch: Touch { does, x: ev.x, y: ev.y, dx: ev.dx, dy: ev.dy }, tall: span, wide })
+    }
+}
+
+// The drawers. All of them come from the bottom, over a page that gets darker.
+
+/// How many points it is down, and how much of the way it has come.
+fn State.sunk(s: State, height: f32) -> f32 { std.f32.max(s.slide.drawer.at, 0.0) * if s.slide.tall > 0.0 { s.slide.tall } else { height } }
+fn State.come(s: State) -> f32 { std.f32.clamp(1.0 - s.slide.drawer.at, 0.0, 1.0) }
+priv fn shade_of(s: State, dark: f32) -> ui.Color { ui.Color.srgb(0, 0, 0, dark * s.come()) }
+/// Pulled further up than it goes, it gets longer.
+fn State.longer(s: State) -> f32 { std.f32.max(-s.slide.drawer.at, 0.0) * s.slide.tall }
+
+/// `body` in a drawer at the foot of the screen, which a finger can pull anywhere (`whole`), or only where the body says when it scrolls.
+priv fn drawer(s: State, mut v: ui.View<Msg>, full: f32, whole: bool, box: ui.Box, body: |mut ui.View<Msg>, f32| -> ()) {
+    let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
+    v.button_box("away", "", .Fill, .Fill, clear, .Away { on: .Drawer })
+    v.describe_label(s.tr("Close"))
+    let height = v.height()
+    v.col("foot", ui.Box { h: .Fixed { pt: height + s.sunk(height) }, align: .Center, justify: .End }) { mut v =>
+        let width = std.num.min(full, 640.0)
+        let style = v.style(ui.Style { bg: .Some(raised(s)), radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }) })
+        let pad = ui.Insets { bottom: box.pad.bottom + s.under + s.longer(), ..box.pad }
+        v.col("drawer", ui.Box { w: .Fixed { pt: width }, style, pad, ..box }) { mut v =>
+            // A touch between the rows is not one on the page behind.
+            v.on_click(.Nothing)
+            if whole { grabbed(s, mut v, .Drawer, height) }
+            v.row("handle", ui.Box { h: .Fixed { pt: 5.0 }, justify: .Center }) { mut v =>
+                if !whole { grabbed(s, mut v, .Drawer, height) }
+                v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.3)) }) })
+            }
+            body(mut v, width)
+        }
+    }
+}
+/// The cards in the middle grow into their place.
+fn State.arriving(s: State, look: ui.Style) -> ui.Style { ui.Style { scale: 1.0 - 0.08 * std.f32.max(s.slide.drawer.at, 0.0), opacity: s.come(), ..look } }

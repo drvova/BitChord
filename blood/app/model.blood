@@ -233,6 +233,9 @@ pub enum Msg {
     Hold { band: u64 }
     /// Back on a television, where it closes nothing.
     Retreat
+    /// A finger on something that slides, and what has it slide out of sight: `slide.blood`.
+    Slide { on: Grab, touch: Touch, tall: f32, wide: f32 }
+    Away { on: Grab }
     /// A touch that is only there to be stopped.
     Nothing
 }
@@ -290,6 +293,7 @@ pub struct State {
     totals: Totals = Totals {}
     story: Story = Story {}
     card: Leaf = Leaf {}
+    pub slide: Slide = Slide {}
     fitting: WatchInstall = WatchInstall {}
     away: Away = Away {}
     arrival: Arrival = Arrival {}
@@ -476,6 +480,21 @@ priv const MAX_DEPTH: u64 = 6
 /// Handles one message. True asks for a `Tick` in `TICK_MS`, which goes on while a song plays; a
 /// silent app does no work.
 pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    let was = s.stands()
+    let now = bitchord.net.Line.now()
+    let then: Option<Msg> = match msg {
+        .Slide { on, touch, tall, wide } => slide_by(mut s, on, touch, tall, wide, now)
+        .Away { on } => slide_away(mut s, on, now)
+        .Paint => pass_slide(mut s, now)
+        _ => .None
+    }
+    let back = msg == .Back || then == .Some(.Back)
+    let again = act(mut s, move msg)
+    if then is .Some(m) { if act(mut s, move m) { again = true } }
+    pose_anew(mut s, was, back, now)
+    again
+}
+priv fn act(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
     s.seed += 1
     let felt = s.feel_of(msg)
     if !permitted(mut s, msg) || on_wrist(mut s, msg) || on_computer(mut s, msg) { return wake(mut s) }
@@ -583,7 +602,7 @@ pub fn update(mut s: State, move msg: Msg) -> bool needs { bitchord.audio.Player
         }
         .Leave => s.online.back()
         .Car { id } => car_play(mut s, id)
-        .Nothing => ()
+        .Slide { .. } | .Away { .. } | .Nothing => ()
         .SignIn => sign_in(mut s)
         .SignOut => sign_out(mut s)
         .Unsign => { s.signing = .Idle; s.cookie = "" }
@@ -790,7 +809,7 @@ pub fn State.tend(mut s: State, host: u64) -> bool needs { ui.WindowHost, std.sy
     let art = tend_art(mut s, host) || tend_sleeve(mut s, host)
     // One decoder for both, and never both on show.
     let film = if clip_wanted(s) { roll_clip(mut s, host) } else { roll_film(mut s, host) }
-    let glide = tend_glow(mut s, host) || s.gliding()
+    let glide = tend_glow(mut s, host) || s.gliding() || s.sliding()
     // Their steps are the same whoever else has something to show.
     let lights = drift_lights(mut s, host)
     if lights && !film { s.film.nap = LIGHTS_MS }

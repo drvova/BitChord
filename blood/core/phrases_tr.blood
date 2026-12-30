@@ -204,7 +204,6 @@ Karaoke saate ulaşmaz
 Karaoke bu şarkıyı okuyamadı
 Bunu duyabilen model yok, bu yüzden miksin ortasındaki sesler kısılıyor
 Vokal hazırlanıyor
-Kapat
 Karaoke
 Vokali kıs
 Model indirmeyi durdur, %{}
@@ -220,6 +219,12 @@ Kapağın yerini doldur
 YouTube Music'ten bir şarkı video ise kapağın yerinde görüntüsü oynar. Çalan şarkının menüsü videosunu arar.
 Video aranıyor
 Bu şarkının video sürümü bulunamadı
+Konum
+Canlı
+Önceki şarkı
+Duraklat
+Çal
+Sonraki şarkı
 Mono
 Stereo
 {} kanal
@@ -259,9 +264,11 @@ Discord hesabınız artık bağlı değil. Yeniden bağlamak için bunu açın.
 Discord hesabınız bağlanmadı.
 Discord önce hesabınızı bağlamanızı istiyor.
 Discord hesabınız bağlı. Bunu kapatmak bağlantıyı kaldırır.
+Noktalar
 Renkler
 Bulanık kapak
 Süzülen ışıklar
+Siyah ya da beyaz; şarkı noktalardan bir kadranda
 Kapağın kendi renkleri altında devam eder
 Kapağın yumuşak bulanık hali
 Kapak renklerinde, şarkı başlayınca hareket eden dört ışık
@@ -421,6 +428,7 @@ Hareketli kapak resmi
 Mobil veri ile hareketli kapağı oynat
 Birkaç şarkıda bulunan döngü videosunu, elle tutulan bir listeden alıp sabit kapak yerine oynatır. Videoyu barındıran, ilk indirildiği anı görür.
 Bu bilgisayarda kapaklar hareketsizdir. Hareketli kapaklar için Linux ya da ffmpeg yüklü bir Mac gerekir.
+
 ListenBrainz bu jetonu tanımıyor
 ListenBrainz'e bağlanıldı: {}
 ListenBrainz artık jetonu kabul etmiyor
@@ -775,6 +783,7 @@ Hafta
 Ay
 Yıl
 Tekli
+Kapat
 İstemci kimliği 32 harf ve rakamdır
 Spotify'da beğenilenler
 Spotify bağlantısı kesildi
@@ -1006,15 +1015,12 @@ Henüz miks yok. Dinlemeye devam edin, gelecektir.
 Geri
 Bu listeyi değiştir
 Daha fazla
-Çal
 Tekrar dene
 Daha önce: {}
 Daha fazlası: {}
 Yükleniyor
 Bilinmeyen sanatçı
 Oynatıcıyı aç
-Duraklat
-Sonraki şarkı
 Sunucunuzdan geliyor, %{}
 YouTube Music'te canlı
 YouTube Music'ten çalıyor
@@ -1026,9 +1032,6 @@ Bu şarkıyı beğen
 Bu şarkı için daha fazla
 {}. YouTube Music'te aç
 Sözleri göster
-Konum
-Canlı
-Önceki şarkı
 Ses çıkışı
 Sıra
 Bu TV

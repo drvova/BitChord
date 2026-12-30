@@ -204,7 +204,6 @@ O karaokê não chega ao relógio
 O karaokê não conseguiu ler esta música
 Nenhum modelo consegue ouvir isto, então o que está no meio da mixagem é abaixado
 Preparando a voz
-Fechar
 Karaokê
 Abaixar os vocais
 Parar de baixar o modelo, em {}%
@@ -220,6 +219,12 @@ Preencher o lugar da capa
 Quando uma música do YouTube Music é um vídeo, as imagens aparecem no lugar da capa. O menu da música em reprodução procura o vídeo dela.
 Procurando o vídeo
 Nenhum vídeo encontrado para esta música
+Posição
+Ao vivo
+Música anterior
+Pausar
+Tocar
+Próxima música
 Mono
 Estéreo
 {} canais
@@ -259,9 +264,11 @@ Sua conta do Discord não está mais vinculada. Ative isto para vinculá-la de n
 Sua conta do Discord não foi vinculada.
 O Discord pede que você vincule sua conta primeiro.
 Sua conta do Discord está vinculada. Desativar isto a desvincula.
+Pontos
 Cores
 Capa desfocada
 Luzes flutuantes
+Preto ou branco, e a música num mostrador de pontos
 As cores da própria capa continuam abaixo dela
 Um desfoque suave da capa
 Quatro luzes nas cores dela, que se movem quando uma música começa
@@ -421,6 +428,7 @@ Capa animada
 Reproduzir capa animada com dados móveis
 Exibe o vídeo em loop que algumas músicas têm no lugar da capa parada, a partir de uma lista mantida à mão. Quem hospeda esse vídeo vê quando ele é buscado pela primeira vez.
 Neste computador as capas ficam paradas. Capas animadas exigem Linux ou um Mac com o programa ffmpeg instalado.
+
 O ListenBrainz não conhece esse token
 Conectado ao ListenBrainz como {}
 O ListenBrainz não aceita mais o token
@@ -775,6 +783,7 @@ Semana
 Mês
 Ano
 Single
+Fechar
 Um ID de cliente tem 32 letras e dígitos
 Curtidas no Spotify
 Desconectado do Spotify
@@ -1006,15 +1015,12 @@ Ainda não há mixes. Continue ouvindo e eles virão.
 Voltar
 Alterar esta playlist
 Mais
-Tocar
 Tentar novamente
 Antes em {}
 Mais de {}
 Carregando
 Artista desconhecido
 Abrir o player
-Pausar
-Próxima música
 Vindo do seu servidor, {}%
 Ao vivo no YouTube Music
 Tocando do YouTube Music
@@ -1026,9 +1032,6 @@ Curtir esta música
 Mais sobre esta música
 {}. Abrir no YouTube Music
 Mostrar a letra
-Posição
-Ao vivo
-Música anterior
 Saída de áudio
 Fila
 Esta TV

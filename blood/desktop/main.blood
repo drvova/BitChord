@@ -66,6 +66,7 @@ pub fn main() -> u8 {
     provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket, bitchord.net.DeskSocket, bitchord.net.ToDiscord, ui.WindowHost, bitchord.ink.Ink, bitchord.ink.Reel } {
         if bitchord.audio.Player.open(true) != 0 { std.sys.Stdio.eprintln("bitchord: no sound output found") }
         let state = bitchord.app.State.new(music_dir(), settings())
+        state.slide.lively = true
         // Linux, and not macOS or Windows.
         state.one_way = try { std.sys.Fs.exists("/proc/version")? } catch { std.sys.IoError { .. } => false }
         state.hears(bitchord.net.tongue())

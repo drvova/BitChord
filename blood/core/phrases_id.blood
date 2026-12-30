@@ -204,7 +204,6 @@ Karaoke tidak menjangkau jam tangan
 Karaoke tidak dapat membaca lagu ini
 Tidak ada model yang bisa mendengar ini, jadi bagian tengah mix yang dikecilkan
 Menyiapkan vokal
-Tutup
 Karaoke
 Kecilkan vokal
 Berhenti mengambil model, di {}%
@@ -220,6 +219,12 @@ Penuhi tempat sampul
 Jika lagu dari YouTube Music berupa video, gambarnya diputar menggantikan sampul. Menu lagu yang sedang diputar akan mencari videonya.
 Mencari video
 Versi video lagu ini tidak ditemukan
+Posisi
+Langsung
+Lagu sebelumnya
+Jeda
+Putar
+Lagu berikutnya
 Mono
 Stereo
 {} kanal
@@ -259,9 +264,11 @@ Akun Discord Anda tidak tertaut lagi. Aktifkan ini untuk menautkannya lagi.
 Akun Discord Anda tidak ditautkan.
 Discord meminta Anda menautkan akun terlebih dahulu.
 Akun Discord Anda tertaut. Menonaktifkan ini akan melepas tautannya.
+Titik
 Warna
 Sampul buram
 Cahaya melayang
+Hitam atau putih, dan lagunya pada skala titik-titik
 Warna sampul berlanjut di bawahnya
 Buram lembut dari sampul
 Empat cahaya dengan warnanya, yang bergerak saat lagu dimulai
@@ -421,6 +428,7 @@ Sampul animasi
 Putar sampul animasi lewat data seluler
 Memutar video berulang yang dimiliki beberapa lagu sebagai ganti sampul diam, dari daftar yang dikelola secara manual. Penyedia video tersebut melihat saat video pertama kali diambil.
 Sampul diam saja di komputer ini. Sampul bergerak memerlukan Linux atau Mac dengan program ffmpeg terpasang.
+
 ListenBrainz tidak mengenal token itu
 Terhubung ke ListenBrainz sebagai {}
 ListenBrainz tidak menerima token itu lagi
@@ -775,6 +783,7 @@ Minggu
 Bulan
 Tahun
 Single
+Tutup
 ID klien berisi 32 huruf dan angka
 Disukai di Spotify
 Terputus dari Spotify
@@ -1006,15 +1015,12 @@ Belum ada mix. Terus dengarkan, nanti akan muncul.
 Kembali
 Ubah playlist ini
 Lainnya
-Putar
 Coba lagi
 Sebelumnya di {}
 Lainnya dari {}
 Memuat
 Artis tidak dikenal
 Buka pemutar
-Jeda
-Lagu berikutnya
 Berasal dari server Anda, {}%
 Siaran langsung di YouTube Music
 Diputar dari YouTube Music
@@ -1026,9 +1032,6 @@ Sukai lagu ini
 Lainnya untuk lagu ini
 {}. Buka di YouTube Music
 Tampilkan lirik
-Posisi
-Langsung
-Lagu sebelumnya
 Output audio
 Antrean
 TV ini

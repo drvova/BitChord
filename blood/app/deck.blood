@@ -1,0 +1,308 @@
+/// The player: black or paper white, the cover standing free on it, a dial of dots with a red needle, the time in dots, and
+/// keys like a machine's. What the player stands on otherwise, `dress.blood`, has the same controls.
+namespace bitchord.app
+
+fn State.dotted(s: State) -> bool { s.cloth() == .Dots }
+
+/// The only colour there is.
+priv const NEEDLE: [u8; 3] = [235, 34, 48]
+/// On a cover's colours, which can be red themselves, it is white.
+priv fn needle(s: State) -> ui.Color { if s.dotted() { red() } else { white(s, 1.0) } }
+priv fn red() -> ui.Color { ui.Color.srgb(NEEDLE[0], NEEDLE[1], NEEDLE[2], 1.0) }
+
+priv const DIAL: f32 = 48.0
+/// So many lights in a column of the dial, and so many points from one column to the next at least.
+priv const DEEP: u64 = 5
+priv const PITCH: f32 = 7.5
+priv const DOTS_HIGH: f32 = 28.0
+priv const KEYS: f32 = 72.0
+
+/// Digits of five by seven lights, a row each, the leftmost light in the highest of five bits.
+priv const DIGITS: [[u8; 7]; 10] = [
+    [14, 17, 19, 21, 25, 17, 14], [4, 12, 4, 4, 4, 4, 14], [14, 17, 1, 2, 4, 8, 31], [31, 2, 4, 2, 1, 17, 14], [2, 6, 10, 18, 31, 2, 2]
+    [31, 16, 30, 1, 1, 17, 14], [6, 8, 16, 30, 17, 17, 14], [31, 1, 2, 4, 8, 8, 8], [14, 17, 17, 14, 17, 17, 14], [14, 17, 17, 15, 1, 2, 12]
+]
+/// How wide `text` is in lights `by` points apart.
+pub fn dots_wide(text: str, by: f32) -> f32 {
+    let n: f32 = 0.0
+    for c in std.bytes.of_str(text) { n += if c == 58 { 2.0 } else if c == 45 { 4.0 } else { 6.0 } }
+    std.f32.max(n - 1.0, 0.0) * by
+}
+priv fn light_dot(mut c: ui.canvas.Ctx, x: f32, y: f32, width: f32, ink: ui.Color) {
+    c.line(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + 0.05, y), ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND })
+}
+/// A time in lights, `by` points from one to the next.
+priv fn dot_clock(s: State, mut v: ui.View<Msg>, key: str, text: str, by: f32, alpha: f32) {
+    let size = by * 0.86
+    v.canvas_static(key, ui.Size { w: dots_wide(text, by), h: by * 7.0 }) { mut c =>
+        let x = by / 2.0
+        for b in std.bytes.of_str(text) {
+            if b == 58 {
+                for y in [2.0f32, 4.0] { light_dot(mut c, x, (y + 0.5) * by, size, white(s, alpha)) }
+                x += 2.0 * by
+            } else if b == 45 {
+                for i in 0..3u64 { light_dot(mut c, x + i.to_f32() * by, 3.5 * by, size, white(s, alpha)) }
+                x += 4.0 * by
+            } else if b >= 48 && b < 58 {
+                for row in 0..7u64 { for col in 0..5u64 {
+                    if (DIGITS[(b - 48).to_u64()][row] >> (4 - col).to_u8()) & 1 == 1 { light_dot(mut c, x + col.to_f32() * by, (row.to_f32() + 0.5) * by, size, white(s, alpha)) }
+                } }
+                x += 6.0 * by
+            }
+        }
+    }
+}
+
+/// How many of a column's lights are on: all where there is singing, one where there is none, three when nobody knows.
+pub fn sung_much(lines: Vec<bitchord.lyrics.Line>, from_ms: u64, to_ms: u64) -> u64 {
+    if lines.len() == 0 { return 3 }
+    let said: u64 = 0
+    for i in 0..lines.len() {
+        let l = lines[i]
+        if l.text.trim().is_empty() { continue }
+        if l.time_ms >= to_ms { break }
+        // A line is sung until the next one, and not for longer than it takes.
+        let ends = std.num.min(if i + 1 < lines.len() { lines[i + 1].time_ms } else { l.time_ms + 5000 }, l.time_ms + 900 + l.text.len() * 90)
+        let a = std.num.max(l.time_ms, from_ms)
+        let b = std.num.min(ends, to_ms)
+        if b > a { said += b - a }
+    }
+    let part = said.to_f32() / std.num.max(to_ms - from_ms, 1).to_f32()
+    if part > 0.72 { 5 } else if part > 0.4 { 4 } else if part > 0.12 { 3 } else if part > 0.0 { 2 } else { 1 }
+}
+
+/// Where the song is, and a hold on it.
+priv fn dial(s: State, mut v: ui.View<Msg>, width: f32) {
+    let through = std.f32.clamp(if s.now.live { 1.0 } else if s.now.duration > 0.0 { (s.now.position / s.now.duration).to_f32() } else { 0.0 }, 0.0, 1.0)
+    let n = std.num.clamp((width / PITCH).to_u64(), 12, 50)
+    let step = width / n.to_f32()
+    let whole = (s.now.duration * 1000.0).to_u64()
+    v.stack("seek", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: DIAL } }) { mut v =>
+        grip(s, mut v, "Position", through, true, true, .Seek { to: through }) { to => .Seek { to } }
+        v.canvas_static("lights", ui.Size { w: width, h: DIAL }) { mut c =>
+            let size = std.f32.min(step * 0.52, 4.6)
+            let apart = std.f32.min(step, 7.5)
+            let at = width * through
+            for i in 0..n {
+                let x = (i.to_f32() + 0.5) * step
+                let much = if s.now.live || whole == 0 { 3 } else { sung_much(s.lyrics, whole * i / n, whole * (i + 1) / n) }
+                let past = x <= at
+                for j in 0..DEEP {
+                    let away = if j > 2 { j - 2 } else { 2 - j }
+                    // From the middle outwards: 1, 2 and 3, 4 and 5 lights.
+                    let on = much >= [1u64, 2, 4][away] || (away == 1 && much == 2 && j < 2)
+                    let y = DIAL / 2.0 + (j.to_f32() - 2.0) * apart
+                    if std.f32.abs(x - at) < step * 0.45 { continue }
+                    light_dot(mut c, x, y, if on { size } else { size * 0.42 }, white(s, if on { if past { 1.0 } else { 0.36 } } else { 0.22 }))
+                }
+            }
+            let x = std.f32.clamp(at, 1.5, width - 1.5)
+            c.line(ui.canvas.Pt.new(x, 5.0), ui.canvas.Pt.new(x, DIAL - 5.0), ui.canvas.StrokeStyle { width: 3.0, ink: needle(s), caps: ui.CAP_ROUND })
+        }
+    }
+    gap(mut v, "under dial", 6.0)
+    let at = bitchord.library.clock(s.now.position)
+    let left = if s.has(.WholeLength) { bitchord.library.clock(s.now.duration) } else { "-${bitchord.library.clock(s.now.duration - s.now.position)}" }
+    v.row("clocks", ui.Box { h: .Fixed { pt: DOTS_HIGH }, justify: .SpaceBetween, align: .End }) { mut v =>
+        dot_clock(s, mut v, "at", at, 4.0, 1.0)
+        if s.now.live { words(mut v, "left", s.tr("Live"), 13.0, SEMIBOLD, needle(s)) } else { dot_clock(s, mut v, "left", left, 3.0, 0.6) }
+    }
+}
+
+/// How loud it is, in lights.
+priv fn loud_dots(s: State, mut v: ui.View<Msg>, width: f32) {
+    let at = std.f32.clamp(s.loudness(), 0.0, 1.0)
+    v.stack("level", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 32.0 } }) { mut v =>
+        grip(s, mut v, "Volume", at, true, true, .Volume { to: at }) { to => .Volume { to } }
+        v.canvas_static("lights", ui.Size { w: width, h: 32.0 }) { mut c =>
+            let n = std.num.clamp((width / 9.0).to_u64(), 8, 48)
+            let step = width / n.to_f32()
+            for i in 0..n {
+                let on = (i.to_f32() + 0.5) / n.to_f32() <= at
+                light_dot(mut c, (i.to_f32() + 0.5) * step, 16.0, if on { 4.6 } else { 2.2 }, white(s, if on { 0.85 } else { 0.36 }))
+            }
+        }
+    }
+}
+
+priv fn hard_key(s: State, mut v: ui.View<Msg>, name: str, label: str, on: bool, w: f32, h: f32, alpha: f32, move msg: Msg) {
+    let ground = laid(s, if s.bright() { 0.06 } else { 0.12 })
+    let style = v.style(edged(s, ui.Style { radius: h / 2.0, bg: .Some(ground), hover_bg: .Some(laid(s, 0.18)), pressed_bg: .Some(laid(s, 0.26)) }))
+    v.row(name, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center, style }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(s.tr(label))
+        // Two rounded triangles, as heavy as the bars of the key beside it.
+        v.canvas_static("glyph", ui.Size { w: 34.0, h: 34.0 }) { mut c =>
+            let ink = white(s, alpha)
+            let line = ui.canvas.StrokeStyle { width: 3.0, ink, caps: ui.CAP_ROUND }
+            for from in [5.0f32, 17.5] {
+                let root = if on { from } else { 34.0 - from }
+                let a = ui.canvas.Pt.new(root, 10.0)
+                let b = ui.canvas.Pt.new(root, 24.0)
+                let tip = ui.canvas.Pt.new(if on { root + 11.0 } else { root - 11.0 }, 17.0)
+                for l in [(a, b), (a, tip), (b, tip)] { c.line(l.0, l.1, line) }
+                c.tri_solid(a, tip, b, ink, 0)
+            }
+        }
+    }
+}
+
+/// Back, the wide one that plays, and on. A song that plays has a squarer key; its bars and its triangle turn into each other.
+priv fn keys(s: State, mut v: ui.View<Msg>, width: f32, high: f32) {
+    let side = std.f32.min(86.0, width * 0.27)
+    v.row("transport", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: high }, gap: 10.0, align: .Center }) { mut v =>
+        hard_key(s, mut v, "back", "Previous song", false, side, high, 1.0, .Back)
+        let rest = std.f32.clamp(s.slide.pause.at, 0.0, 1.0)
+        let mid = width - 2.0 * side - 20.0
+        let around = if s.handset && !s.tv { ui.Color.clear() } else { red() }
+        let style = v.style(ui.Style { pressed_border: .Some(around), ..edged(s, ui.Style { radius: 22.0 + (high / 2.0 - 22.0) * rest, bg: .Some(white(s, 1.0)), pressed_opacity: if s.handset && !s.tv { .Some(0.72) } else { .None } }) })
+        v.row("toggle", ui.Box { w: .Fixed { pt: mid }, h: .Fixed { pt: high }, align: .Center, justify: .Center, style }) { mut v =>
+            v.on_click(.Toggle)
+            v.describe_label(s.tr(if s.now.playing { "Pause" } else { "Play" }))
+            v.canvas_static("glyph", ui.Size { w: 34.0, h: 34.0 }) { mut c =>
+                let ink = black(s)
+                // Two bars that lean together into a triangle.
+                let bar = ui.canvas.StrokeStyle { width: 7.0 - 3.0 * rest, ink, caps: ui.CAP_ROUND }
+                if rest < 0.5 {
+                    let k = rest * 2.0
+                    c.line(ui.canvas.Pt.new(11.0, 7.0), ui.canvas.Pt.new(11.0, 27.0), bar)
+                    c.line(ui.canvas.Pt.new(23.0, 7.0 + 6.0 * k), ui.canvas.Pt.new(23.0, 27.0 - 6.0 * k), bar)
+                } else {
+                    let k = rest * 2.0 - 1.0
+                    let a = ui.canvas.Pt.new(11.0, 7.0)
+                    let b = ui.canvas.Pt.new(11.0, 27.0)
+                    let up = ui.canvas.Pt.new(23.0 + 4.0 * k, 13.0 + 4.0 * k)
+                    let down = ui.canvas.Pt.new(23.0 + 4.0 * k, 21.0 - 4.0 * k)
+                    for l in [(a, b), (a, up), (up, down), (down, b)] { c.line(l.0, l.1, bar) }
+                    c.tri_solid(a, up, b, ink, 0)
+                    c.tri_solid(b, up, down, ink, 0)
+                }
+            }
+        }
+        hard_key(s, mut v, "next", "Next song", true, side, high, if s.queue.next_at(true) is .Some(_) { 1.0 } else { 0.35 }, .Next)
+    }
+}
+
+/// How high the controls are, as `controls` draws them.
+fn controls_high(s: State, low: bool, loud: bool) -> f32 { DIAL + 6.0 + DOTS_HIGH + if low { 10.0 + 60.0 } else { 16.0 + KEYS + if loud { 12.0 + 32.0 + 8.0 } else { 14.0 } } }
+
+/// The dial, the keys and the volume.
+priv fn controls(s: State, mut v: ui.View<Msg>, width: f32, low: bool, loud: bool) {
+    dial(s, mut v, width)
+    gap(mut v, "a", if low { 10.0 } else { 16.0 })
+    keys(s, mut v, width, if low { 60.0 } else { KEYS })
+    if low { return }
+    if !loud { gap(mut v, "b", 14.0); return }
+    gap(mut v, "b", 12.0)
+    v.row("volume", ui.Box { h: .Fixed { pt: 32.0 }, gap: 10.0, align: .Center }) { mut v =>
+        icon(s, mut v, .Quiet, 0.7)
+        if s.straight() { own_volume(s, mut v) } else { loud_dots(s, mut v, width - 60.0) }
+        icon(s, mut v, .Loud, 0.7)
+    }
+    gap(mut v, "c", 8.0)
+}
+
+/// The cover standing free: `t` of the way from its large place to its small one.
+priv fn standing(s: State, mut v: ui.View<Msg>, x: f32, y: f32, side: f32, radius: f32, full: f32, height: f32) {
+    if side < 1.0 { return }
+    let still = v.style(ui.Style { blocks_input: false })
+    let aside = s.slide.aside.at * full
+    let look = v.style(ui.Style { opacity: std.f32.max(1.0 - std.f32.abs(s.slide.aside.at) * 0.8, 0.0) })
+    // Twice as wide as the screen and about its middle, so that it can go off to either side.
+    v.row("standing", ui.Box { w: .Fixed { pt: full }, h: .Fixed { pt: height }, justify: .Center, style: still }) { mut v =>
+        v.row("run", ui.Box { w: .Fixed { pt: full * 4.0 }, h: .Fixed { pt: height }, style: still, pad: ui.Insets { left: full * 1.5 + x + aside, top: y, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+            v.row("look", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, style: look }) { mut v => hero(s, mut v, side, side, ui.ImageId.none(), radius) }
+        }
+    }
+}
+priv fn between(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+/// Upright: the cover over the controls, or small beside the title over the lyrics and the queue.
+priv fn tall_deck(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height: f32) {
+    let width = std.num.min(full, DECK_MAX + 2.0 * DECK_GUTTER) - 2.0 * DECK_GUTTER
+    let top = s.above + 44.0
+    let line: f32 = if s.problem is .Some(_) { 34.0 } else if s.lyrics.len() == 0 || s.has(.NoLine) { 14.0 } else { 36.0 }
+    let rest = HEADER + line + 60.0 + 18.0 + s.under
+    // A small screen would rather have a cover than the volume, which has keys of its own.
+    let loud = !s.has(.NoVolume) && height - top - rest - controls_high(s, false, true) >= 170.0
+    let room = height - top - rest - controls_high(s, false, loud)
+    let t = std.f32.clamp(s.slide.turn.at, 0.0, 1.0)
+    let whole = std.f32.max(std.f32.min(width, room - 16.0), 0.0)
+    let side = if whole < 90.0 { 0.0 } else { whole * (1.0 - 0.07 * s.slide.pause.at) }
+    let seen = if s.panel == .Cover { 1.0 - t } else { t }
+    let look = v.style(ui.Style { opacity: seen })
+    v.col("player", ui.Box { h: .Fill, align: .Center }) { mut v =>
+        handle(s, mut v)
+        v.col("deck", ui.Box { w: .Fixed { pt: width }, h: .Fill, justify: .End }) { mut v =>
+            v.col("changes", ui.Box { h: if s.panel == .Cover { .Hug } else { .Fill }, style: look }) { mut v =>
+                name(s, mut v, song, width, s.panel != .Cover)
+                if s.panel == .Cover { strip(s, mut v, width) } else { panel(s, mut v, width) }
+            }
+            controls(s, mut v, width, false, loud)
+            actions(s, mut v)
+            gap(mut v, "end", 18.0 + s.under)
+        }
+    }
+    let at = between(side, THUMB, t)
+    standing(s, mut v, between((full - side) / 2.0, (full - width) / 2.0, t), between(top + (room - side) / 2.0, top + (HEADER - THUMB) / 2.0, t), at, between(26.0, 8.0, t), full, height)
+}
+
+/// Sideways and on large screens: the cover on the left, the rest on the right.
+priv fn wide_deck(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height: f32) {
+    let low = height < 440.0
+    let gutter: f32 = if low { 20.0 } else { DECK_GUTTER }
+    let row = std.num.min(full, 1100.0)
+    let half = row / 2.0
+    let top = s.above + 44.0
+    let foot = 60.0 + if low { 8.0 } else { 20.0 }
+    let room = height - top - foot
+    let whole = std.f32.max(std.f32.min(half - 2.0 * gutter, room - if low { 10.0 } else { 28.0 }), 0.0)
+    let side = whole * (1.0 - 0.07 * s.slide.pause.at)
+    let t = std.f32.clamp(s.slide.turn.at, 0.0, 1.0)
+    let look = v.style(ui.Style { opacity: if s.panel == .Cover { 1.0 - t } else { t } })
+    v.col("player", ui.Box { h: .Fill, align: .Center }) { mut v =>
+        handle(s, mut v)
+        v.row("halves", ui.Box { w: .Fixed { pt: row }, h: .Fill }) { mut v =>
+            v.col("left", ui.Box { w: .Fixed { pt: half }, h: .Fill, justify: .End, pad: sides(gutter, 0.0) }) { mut v => actions(s, mut v); gap(mut v, "end", if low { 8.0 } else { 20.0 + std.f32.max((room - whole) / 2.0 - 14.0, 0.0) }) }
+            let width = half - 2.0 * gutter
+            v.col("right", ui.Box { w: .Fixed { pt: half }, h: .Fill, justify: .Center, pad: sides(gutter, 0.0), style: look }) { mut v =>
+                if s.panel == .Cover {
+                    name(s, mut v, song, width, false)
+                    strip(s, mut v, width)
+                    controls(s, mut v, width, low, !s.has(.NoVolume))
+                } else { panel(s, mut v, width) }
+                gap(mut v, "end", if low { 8.0 } else { 20.0 })
+            }
+        }
+    }
+    standing(s, mut v, (full - row) / 2.0 + (half - side) / 2.0, top + (room - side) / 2.0, side, if low { 16.0 } else { 26.0 }, full, height)
+}
+
+/// The player, in its place or on its way between that and the bar it comes out of.
+priv fn risen(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height: f32) {
+    let k = std.f32.clamp(s.slide.player.at, 0.0, 1.0)
+    let bar = std.num.min(full - 38.0, 440.0)
+    let below = 15.0 + s.under + TAB_BAR + 8.0
+    let x = (full - bar) / 2.0 * k
+    let y = (height - below - MINI) * k
+    let w = full - 2.0 * x
+    let h = height - y - below * k
+    // The corners are the bar's at first, then the screen's, and none when it fills that.
+    let radius = between(44.0, MINI / 2.0, k) * std.f32.min(k * 14.0, 1.0)
+    let ground = black(s)
+    let card = v.style(ui.Style { radius, clip_children: true, bg: .Some(ground), opacity: std.f32.min((1.0 - k) * 5.0, 1.0), border: .Some(white(s, if k > 0.0 { 0.16 } else { 0.0 })), border_w: 0.5 })
+    v.col("lift", ui.Box { w: .Fixed { pt: full }, h: .Fixed { pt: height }, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        v.row("body", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, justify: .Center, style: card }) { mut v =>
+            v.stack("hold", ui.Box { w: .Fixed { pt: full }, h: .Fixed { pt: height } }) { mut v =>
+                if s.clip.full && s.clip_now() is .Some(_) { clip_full(s, mut v, full, height); return }
+                // Under everything, so that what scrolls keeps its own fingers.
+                v.col("grab", ui.Box { h: .Fill }) { mut v => grabbed(s, mut v, .Player, height - below - MINI) }
+                let wide = full >= WIDE && full > height
+                if s.dotted() { if wide { wide_deck(s, mut v, song, full, height) } else { tall_deck(s, mut v, song, full, height) } }
+                else if wide { wide_player(s, mut v, song, full, height) } else { tall_player(s, mut v, song, full, height) }
+            }
+        }
+    }
+}
+/// Where the player's own parts are.
+pub fn player_id() -> ui.Id { ui.key("root").child("lift").child("body").child("hold").child("player") }

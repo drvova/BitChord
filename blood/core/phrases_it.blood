@@ -204,7 +204,6 @@ Il karaoke non arriva all'orologio
 Il karaoke non è riuscito a leggere questo brano
 Nessun modello può sentire questo, quindi viene abbassato ciò che sta al centro del mix
 Preparazione della voce
-Chiudi
 Karaoke
 Abbassa la voce
 Interrompi il download del modello, al {}%
@@ -220,6 +219,12 @@ Occupa il posto della copertina
 Quando un brano di YouTube Music è un video, le sue immagini appaiono al posto della copertina. Il menu del brano in riproduzione cerca il suo video.
 Ricerca del video
 Nessuna versione video per questo brano
+Posizione
+In diretta
+Brano precedente
+Pausa
+Riproduci
+Brano successivo
 Mono
 Stereo
 {} canali
@@ -259,9 +264,11 @@ Il tuo account Discord non è più collegato. Attiva questa opzione per ricolleg
 Il tuo account Discord non è stato collegato.
 Discord ti chiede prima di collegare il tuo account.
 Il tuo account Discord è collegato. Disattivando lo scolleghi.
+Punti
 Colori
 Copertina sfocata
 Luci fluttuanti
+Nero o bianco, e il brano su una scala di punti
 I colori della copertina proseguono sotto
 Una leggera sfocatura della copertina
 Quattro luci nei suoi colori, che si muovono quando inizia un brano
@@ -421,6 +428,7 @@ Copertina animata
 Riproduci copertina animata con dati mobili
 Riproduce il video in loop che alcuni brani hanno al posto della copertina fissa, da un elenco curato a mano. Chi ospita il video vede quando viene scaricato la prima volta.
 Su questo computer le copertine restano ferme. Per quelle animate servono Linux o un Mac con il programma ffmpeg installato.
+
 ListenBrainz non riconosce quel token
 Collegato a ListenBrainz come {}
 ListenBrainz non accetta più il token
@@ -775,6 +783,7 @@ settimana
 Mese
 Anno
 Singolo
+Chiudi
 Un ID client ha 32 lettere e cifre
 Mi piace su Spotify
 Scollegato da Spotify
@@ -1006,15 +1015,12 @@ Ancora nessun mix. Continua ad ascoltare e arriveranno.
 Indietro
 Modifica questa playlist
 Altro
-Riproduci
 Riprova
 Precedenti in {}
 Altro di {}
 Caricamento
 Artista sconosciuto
 Apri il player
-Pausa
-Brano successivo
 In arrivo dal tuo server, {}%
 In diretta su YouTube Music
 In riproduzione da YouTube Music
@@ -1026,9 +1032,6 @@ Metti Mi piace al brano
 Altro per questo brano
 {}. Aprilo in YouTube Music
 Mostra il testo
-Posizione
-In diretta
-Brano precedente
 Uscita audio
 Coda
 Questa TV

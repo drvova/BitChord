@@ -204,7 +204,6 @@ Le karaoké n'atteint pas la montre
 Le karaoké n'a pas pu lire ce morceau
 Aucun modèle ne peut entendre ceci : c'est donc le centre du mixage qui est atténué
 Préparation des voix
-Fermer
 Karaoké
 Baisser les voix
 Arrêter le téléchargement du modèle, à {} %
@@ -220,6 +219,12 @@ Occuper la place de la pochette
 Quand un morceau de YouTube Music est une vidéo, ses images remplacent la pochette. Le menu du morceau en cours cherche sa vidéo.
 Recherche de la vidéo
 Aucune version vidéo trouvée pour ce titre
+Position
+En direct
+Titre précédent
+Pause
+Lecture
+Titre suivant
 Mono
 Stéréo
 {} canaux
@@ -259,9 +264,11 @@ Votre compte Discord n'est plus associé. Activez ceci pour l'associer à nouvea
 Votre compte Discord n'a pas été associé.
 Discord vous demande d'abord d'associer votre compte.
 Votre compte Discord est associé. Désactiver ceci le dissocie.
+Points
 Couleurs
 Pochette floutée
 Lumières flottantes
+Noir ou blanc, et le titre sur un cadran de points
 Les couleurs de la pochette se prolongent en dessous
 Un flou léger de la pochette
 Quatre lumières à ses couleurs, qui bougent quand un morceau commence
@@ -421,6 +428,7 @@ Pochette animée
 Lire la pochette animée avec les données mobiles
 Lit la vidéo en boucle que certains morceaux ont à la place d'une pochette fixe, d'après une liste tenue à la main. L'hébergeur d'une telle vidéo voit quand elle est chargée pour la première fois.
 Les pochettes restent fixes sur cet ordinateur. Pour les animer, il faut Linux ou un Mac avec le programme ffmpeg installé.
+
 ListenBrainz ne reconnaît pas ce jeton
 Connecté à ListenBrainz en tant que {}
 ListenBrainz n'accepte plus le jeton
@@ -775,6 +783,7 @@ semaine
 Mois
 Année
 Single
+Fermer
 Un ID client compte 32 lettres et chiffres
 Aimés sur Spotify
 Déconnecté de Spotify
@@ -1006,15 +1015,12 @@ Pas encore de mix. Continuez d'écouter, ils viendront.
 Retour
 Modifier cette playlist
 Plus
-Lecture
 Réessayer
 Précédents dans {}
 Plus de {}
 Chargement
 Artiste inconnu
 Ouvrir le lecteur
-Pause
-Titre suivant
 Arrive de votre serveur, {} %
 En direct sur YouTube Music
 Lecture depuis YouTube Music
@@ -1026,9 +1032,6 @@ Aimer ce titre
 Plus pour ce titre
 {}. L'ouvrir dans YouTube Music
 Afficher les paroles
-Position
-En direct
-Titre précédent
 Sortie audio
 File d'attente
 Cette télé

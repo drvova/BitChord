@@ -2,15 +2,15 @@
 /// type is, and the icon on the home screen.
 namespace bitchord.app
 
-fn State.cloth(s: State) -> bitchord.cover.Cloth { if s.has(.BlurCloth) { .Blur } else if s.has(.LightsCloth) { .Lights } else { .Colours } }
+fn State.cloth(s: State) -> bitchord.cover.Cloth { if s.has(.BlurCloth) { .Blur } else if s.has(.LightsCloth) { .Lights } else if s.has(.ColourCloth) { .Colours } else { .Dots } }
 fn wear_cloth(mut s: State, to: bitchord.cover.Cloth) needs { std.sys.Fs } {
     // One of them at most is on.
-    for (c, kind) in [(Switch.BlurCloth, bitchord.cover.Cloth.Blur), (Switch.LightsCloth, bitchord.cover.Cloth.Lights)] { if s.has(c) != (to == kind) { flip(mut s, c) } }
+    for (c, kind) in [(Switch.BlurCloth, bitchord.cover.Cloth.Blur), (Switch.LightsCloth, bitchord.cover.Cloth.Lights), (Switch.ColourCloth, bitchord.cover.Cloth.Colours)] { if s.has(c) != (to == kind) { flip(mut s, c) } }
 }
-fn cloth_name(c: bitchord.cover.Cloth) -> str { match c { .Colours => "Colours", .Blur => "Blurred cover", .Lights => "Drifting lights" } }
+fn cloth_name(c: bitchord.cover.Cloth) -> str { match c { .Dots => "Dots", .Colours => "Colours", .Blur => "Blurred cover", .Lights => "Drifting lights" } }
 fn cloth_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
-    for (c, detail) in [(bitchord.cover.Cloth.Colours, "The cover's own colours go on below it"), (.Blur, "A soft blur of the cover"), (.Lights, "Four lights in its colours, that move when a song starts")] {
+    for (c, detail) in [(bitchord.cover.Cloth.Dots, "Black or white, and the song on a dial of dots"), (.Colours, "The cover's own colours go on below it"), (.Blur, "A soft blur of the cover"), (.Lights, "Four lights in its colours, that move when a song starts")] {
         out.push(Choice { glyph: if s.cloth() == c { .Check } else { .Sun }, label: cloth_name(c), detail: detail.clone(), msg: .Wear { cloth: c } })
     }
     out

@@ -204,7 +204,6 @@ Karaoke nie działa na zegarku
 Karaoke nie mogło odczytać tego utworu
 Żaden model tego nie słyszy, więc zamiast tego ściszany jest środek miksu
 Przygotowywanie wokalu
-Zamknij
 Karaoke
 Ścisz wokal
 Przerwij pobieranie modelu, {}%
@@ -220,6 +219,12 @@ Wypełnij miejsce okładki
 Gdy utwór z YouTube Music jest filmem, jego obraz wyświetla się zamiast okładki. Menu odtwarzanego utworu szuka jego wideo.
 Szukanie wideo
 Nie znaleziono teledysku do tego utworu
+Pozycja
+Na żywo
+Poprzedni utwór
+Wstrzymaj
+Odtwórz
+Następny utwór
 Mono
 Stereo
 Kanały: {}
@@ -259,9 +264,11 @@ Twoje konto Discord nie jest już połączone. Włącz to, aby połączyć je po
 Nie połączono konta Discord.
 Discord prosi, aby najpierw połączyć konto.
 Konto Discord jest połączone. Wyłączenie go rozłączy.
+Kropki
 Kolory
 Rozmyta okładka
 Dryfujące światła
+Czerń albo biel, a utwór na skali z kropek
 Kolory okładki przechodzą niżej
 Miękkie rozmycie okładki
 Cztery światła w jej kolorach, poruszające się przy starcie utworu
@@ -421,6 +428,7 @@ Animowana okładka
 Odtwarzaj animowaną okładkę w sieci komórkowej
 Zamiast nieruchomej okładki odtwarza zapętlone wideo, które ma kilka utworów, z ręcznie prowadzonej listy. Ten, kto hostuje takie wideo, widzi, kiedy jest ono pierwszy raz pobierane.
 Na tym komputerze okładki są nieruchome. Ruchome wymagają Linuksa lub Maca z zainstalowanym programem ffmpeg.
+
 ListenBrainz nie zna tego tokenu
 Połączono z ListenBrainz jako {}
 ListenBrainz nie przyjmuje już tokenu
@@ -775,6 +783,7 @@ Tydzień
 Miesiąc
 Rok
 Singiel
+Zamknij
 ID klienta ma 32 litery i cyfry
 Polubione w Spotify
 Odłączono od Spotify
@@ -1006,15 +1015,12 @@ Nie ma jeszcze miksów. Słuchaj dalej, a się pojawią.
 Wstecz
 Zmień playlistę
 Więcej
-Odtwórz
 Spróbuj ponownie
 Wcześniej w {}
 Więcej z {}
 Wczytywanie
 Nieznany wykonawca
 Otwórz odtwarzacz
-Wstrzymaj
-Następny utwór
 Z Twojego serwera, {}%
 Na żywo w YouTube Music
 Odtwarzanie z YouTube Music
@@ -1026,9 +1032,6 @@ Polub utwór
 Więcej o utworze
 {}. Otwórz w YouTube Music
 Pokaż tekst
-Pozycja
-Na żywo
-Poprzedni utwór
 Wyjście dźwięku
 Kolejka
 Ten telewizor

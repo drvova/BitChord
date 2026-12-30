@@ -20,6 +20,8 @@ priv extern service Device {
     fn is_tv() -> bool = "bitchord_is_tv"
     /// Has the clock and the gesture bar drawn in black, for a white page.
     fn bars(light: bool) = "bitchord_bars"
+    /// A finger has hold of the player or a drawer, so one that goes up or down doesn't scroll.
+    fn hold(on: bool) = "bitchord_hold"
 }
 
 priv struct App {
@@ -60,6 +62,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         if !app.phone.opened { let _ = try { std.sys.Fs.make_dir_all(MUSIC)?; true } catch { std.sys.IoError { .. } => false } }
         app.phone.handle(mut app.surface.inner.window, handle)
         if app.bright != app.phone.state.bright() { app.bright = app.phone.state.bright(); provide { Device } { Device.bars(app.bright) } }
+        if kind == ui.engine.EV_DOWN || kind == ui.engine.EV_UP { let held = app.phone.state.held(); provide { Device } { Device.hold(held) } }
         if kind == ui.engine.EV_TICK || kind == ui.engine.EV_RESIZE {
             app.surface.frame_with(app.phone, handle, bitchord.app.Phone.draw)
             app.phone.look(mut app.surface.inner.window, app.surface.inner.shell.core.fb, handle)

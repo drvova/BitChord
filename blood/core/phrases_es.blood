@@ -204,7 +204,6 @@ El karaoke no llega al reloj
 El karaoke no ha podido leer esta canción
 Ningún modelo puede escuchar esto, así que se atenúa lo que está en el centro de la mezcla
 Preparando las voces
-Cerrar
 Karaoke
 Bajar las voces
 Detener la descarga del modelo, al {}%
@@ -220,6 +219,12 @@ Ocupar el lugar de la portada
 Cuando una canción de YouTube Music es un vídeo, sus imágenes se muestran en lugar de la portada. El menú de la canción en curso busca su vídeo.
 Buscando el vídeo
 No hay versión en vídeo de esta canción
+Posición
+En directo
+Canción anterior
+Pausar
+Reproducir
+Canción siguiente
 Mono
 Estéreo
 {} canales
@@ -259,9 +264,11 @@ Tu cuenta de Discord ya no está vinculada. Activa esto para volver a vincularla
 No se ha vinculado tu cuenta de Discord.
 Discord te pide que vincules antes tu cuenta.
 Tu cuenta de Discord está vinculada. Si desactivas esto, se desvincula.
+Puntos
 Colores
 Portada difuminada
 Luces flotantes
+Negro o blanco, y la canción en un dial de puntos
 Los colores de la portada continúan por debajo
 Un desenfoque suave de la portada
 Cuatro luces con sus colores que se mueven al empezar una canción
@@ -421,6 +428,7 @@ Portada animada
 Reproducir portada animada con datos móviles
 Muestra el vídeo en bucle que tienen algunas canciones en lugar de la portada fija, a partir de una lista mantenida a mano. Quien aloje el vídeo ve cuándo se descarga por primera vez.
 En este ordenador las portadas no se mueven. Para las animadas se necesita Linux o un Mac con el programa ffmpeg instalado.
+
 ListenBrainz no reconoce ese token
 Conectado a ListenBrainz como {}
 ListenBrainz ya no acepta el token
@@ -775,6 +783,7 @@ semana
 Mes
 Año
 Sencillo
+Cerrar
 Un ID de cliente tiene 32 letras y cifras
 Me gusta de Spotify
 Desconectado de Spotify
@@ -1006,15 +1015,12 @@ Aún no hay mixes. Sigue escuchando y llegarán.
 Volver
 Modificar esta lista
 Más
-Reproducir
 Intentar de nuevo
 Anteriores en {}
 Más de {}
 Cargando
 Artista desconocido
 Abrir el reproductor
-Pausar
-Canción siguiente
 Llega desde tu servidor, {}%
 En directo en YouTube Music
 Sonando desde YouTube Music
@@ -1026,9 +1032,6 @@ Me gusta esta canción
 Más sobre esta canción
 {}. Abrirla en YouTube Music
 Mostrar la letra
-Posición
-En directo
-Canción anterior
 Salida de audio
 Cola
 Este televisor

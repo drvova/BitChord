@@ -1,0 +1,140 @@
+namespace bitchord.app_tests
+
+/// A phone with a song on and enough of everything to scroll.
+priv fn sliding_phone() -> bitchord.app.Phone {
+    let p = bitchord.app.phone_with(shelved())
+    p.state.slide.lively = true
+    p.state.handset = true
+    p.state.songs = []
+    for i in 0..30u64 { p.state.songs.push(bitchord.library.Song { path: "/nowhere/$i.mp3", title: "Song $i", artist: "Band" }) }
+    let order: Vec<u64> = []
+    for i in 0..30u64 { order.push(i) }
+    p.state.queue.replace(order, 3, 1)
+    p.state.now = bitchord.audio.Now { position: 20.0, duration: 200.0, playing: true }
+    move p
+}
+/// A finger from one place to another, over `n` pictures of 16 ms.
+priv fn pulls(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>, dir: str, a: (f32, f32), b: (f32, f32), n: u64) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    points(mut p, mut scene, dir, .Down { x: a.0, y: a.1 })
+    for i in 1..n + 1 { let k = i.to_f32() / n.to_f32(); points(mut p, mut scene, dir, .Move { x: a.0 + (b.0 - a.0) * k, y: a.1 + (b.1 - a.1) * k }) }
+}
+priv fn slides(mut p: bitchord.app.Phone, mut scene: ui.Scene<bitchord.app.Msg>, dir: str) needs { bitchord.audio.Player, bitchord.net.Net, bitchord.net.Line, std.sys.Fs } {
+    for _ in 0..80 {
+        note(dir, "ms", "${bitchord.net.Line.now() + 16}")
+        let _ = bitchord.app.update(mut p.state, .Paint)
+        shows(mut p, mut scene)
+        if !p.state.sliding() { break }
+    }
+    assert !p.state.sliding()
+}
+
+test "app: the player and the drawers follow a finger, and go where it throws them" {
+    provide { std.sys.Host } {
+        let kept = std.r#test.TempDir.with_prefix("bitchord-slide")?
+        defer { let _ = try { std.r#test.TempDir.close(move kept)? } catch { _ => () } }
+        let dir = kept.path().clone()
+        note(dir, "ms", "1000")
+        provide { bitchord.audio.Player, ShelfClock(dir.clone()), Offline } {
+            let p = sliding_phone()
+            let scene = ui.Scene.open<bitchord.app.Msg>(512, 390.0, 844.0)
+            scene.prefer(.Instant)
+            shows(mut p, mut scene)
+            let .Some(mini) = scene.rect_of(ui.key("root").child("bars").child("mini")) else { assert false; return }
+            let y = mini.y + mini.h / 2.0
+            // Out of its bar, under the finger, and up.
+            pulls(mut p, mut scene, dir, (150.0, y), (150.0, y - 300.0), 12)
+            assert p.state.open && p.state.slide.player.held && p.state.slide.player.at > 0.4 && p.state.slide.player.at < 0.7
+            points(mut p, mut scene, dir, .Up { x: 150.0, y: y - 300.0 })
+            slides(mut p, mut scene, dir)
+            assert p.state.open && p.state.slide.player.at == 0.0 && !p.state.lifted()
+            // A little way down slowly, and it comes back.
+            pulls(mut p, mut scene, dir, (195.0, 250.0), (195.0, 330.0), 40)
+            points(mut p, mut scene, dir, .Up { x: 195.0, y: 330.0 })
+            slides(mut p, mut scene, dir)
+            assert p.state.open
+            // Thrown down it goes.
+            pulls(mut p, mut scene, dir, (195.0, 250.0), (195.0, 370.0), 5)
+            points(mut p, mut scene, dir, .Up { x: 195.0, y: 370.0 })
+            assert p.state.open
+            slides(mut p, mut scene, dir)
+            assert !p.state.open && p.state.slide.player.at == 0.0
+
+            // A finger on the queue is one that scrolls it, and the player stays.
+            let _ = bitchord.app.update(mut p.state, .Expand)
+            slides(mut p, mut scene, dir)
+            let _ = bitchord.app.update(mut p.state, .Turn { panel: .Queue })
+            slides(mut p, mut scene, dir)
+            pulls(mut p, mut scene, dir, (150.0, 420.0), (150.0, 300.0), 5)
+            assert !p.state.held() && !scene.is_dragging()
+            points(mut p, mut scene, dir, .Up { x: 150.0, y: 300.0 })
+            let before = texts_at(scene, "Song 8")
+            assert before > 0.0
+            scene.input_with(mut p, .Wheel { x: 150.0, y: 400.0, dy: 60.0, precise: true }, bitchord.app.Phone.draw, bitchord.app.Phone.keep)
+            shows(mut p, mut scene)
+            assert std.f32.abs(before - texts_at(scene, "Song 8") - 60.0) < 1.0
+            pulls(mut p, mut scene, dir, (150.0, 300.0), (150.0, 420.0), 5)
+            points(mut p, mut scene, dir, .Up { x: 150.0, y: 420.0 })
+            slides(mut p, mut scene, dir)
+            assert p.state.open
+
+            // A drawer by its head: up it gives a little, down it goes.
+            let _ = bitchord.app.update(mut p.state, .Menu { song: 3, from: .Library })
+            shows(mut p, mut scene)
+            bitchord.app.look_at_drawer(mut p.state, scene)
+            slides(mut p, mut scene, dir)
+            let place = ui.key("root").child("menu").child("foot").child("drawer")
+            let .Some(r) = scene.rect_of(place) else { assert false; return }
+            assert std.f32.abs(r.y + r.h - 844.0) < 0.5 && p.state.slide.tall == r.h
+            pulls(mut p, mut scene, dir, (195.0, r.y + 30.0), (195.0, r.y - 70.0), 10)
+            let .Some(up) = scene.rect_of(place) else { assert false; return }
+            assert up.y < r.y - 5.0 && up.y > r.y - 60.0 && up.y + up.h >= 843.5
+            points(mut p, mut scene, dir, .Up { x: 195.0, y: r.y - 70.0 })
+            slides(mut p, mut scene, dir)
+            assert p.state.menu.on
+            pulls(mut p, mut scene, dir, (195.0, r.y + 30.0), (195.0, r.y + 200.0), 5)
+            points(mut p, mut scene, dir, .Up { x: 195.0, y: r.y + 200.0 })
+            assert p.state.menu.on
+            slides(mut p, mut scene, dir)
+            assert !p.state.menu.on && p.state.slide.drawer.at == 0.0
+
+            // Who wants less motion gets none.
+            p.state.sway.calm = true
+            let _ = bitchord.app.update(mut p.state, .Away { on: .Player })
+            assert !p.state.open && !p.state.sliding()
+        }
+    }
+}
+/// How far down a text is, or -1.
+priv fn texts_at(scene: ui.Scene<bitchord.app.Msg>, what: str) -> f32 {
+    let d = scene.slab.v.decl
+    for i in 0..d.len() {
+        if d.text_len[i] == 0 { continue }
+        let from = d.text_at[i].to_u64()
+        if (d.bytes.slice(from, from + d.text_len[i].to_u64()).to_str() ?? "") == what { return scene.slab.shown.presented[i].y }
+    }
+    -1.0
+}
+
+test "app: a spring keeps the speed it is let go with, and comes to rest" {
+    let p = bitchord.app.State.new("", "").slide.drawer
+    p.start(1.0, true, 0)
+    let last: f32 = 1.0
+    for i in 1i64..60 { let _ = p.pass(i * 16); assert p.at <= last && p.at >= 0.0; last = p.at }
+    assert p.at == 0.0 && !p.moves
+    // Turned round halfway it doesn't jump, and goes on for a moment.
+    p.start(1.0, false, 0)
+    let _ = p.pass(96)
+    let at = p.at
+    p.send(1.0, true, 96)
+    assert std.f32.abs(p.where_at(96) - at) < 0.001 && p.where_at(112) < at
+    assert p.pass(2000) && p.at == 1.0
+    assert bitchord.app.stretched(-1.0) > -0.3 && bitchord.app.stretched(-0.1) < -0.02
+}
+
+test "app: the dial has as many lights as there is singing" {
+    let l = bitchord.lyrics.parse("[00:10.00]A line that takes a while to sing\n[00:13.00]\n[00:20.00]Short")
+    assert bitchord.app.sung_much([], 0, 5000) == 3
+    assert bitchord.app.sung_much(l, 0, 5000) == 1 && bitchord.app.sung_much(l, 10000, 13000) == 5 && bitchord.app.sung_much(l, 14000, 19000) == 1
+    assert bitchord.app.sung_much(l, 19000, 24000) == 3
+    assert bitchord.app.dots_wide("1:14", 4.0) == 76.0
+}

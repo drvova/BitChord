@@ -78,6 +78,9 @@ _Static_assert(
     BLOOD_ANDROID_REQ_DRAGGING < (1u << BLOOD_ANDROID_EDITOR_BYTES_SHIFT),
     "BLOOD_ANDROID_REQ_DRAGGING must fit below editor byte budget shift");
 
+// BitChord: set in bridge.c while a finger has hold of something that slides up and down.
+extern _Atomic bool bitchord_held;
+
 typedef struct BloodAndroidRetiredNode {
     BloodAndroidRenderer           *renderer;
     ANativeWindow                  *window;
@@ -1590,7 +1593,8 @@ static bool blood_android_track_touch(
         hypotf(dx_dp, dy_dp) > BLOOD_ANDROID_DRAG_SLOP_DP) {
         // A sideways drag on a grabbed View.on_drag control belongs to the control;
         // a vertical drag (or any drag on a non-draggable control) scrolls the list.
-        if (host->grabbed && fabsf(dx_dp) > fabsf(dy_dp)) {
+        // BitChord: unless the app says that what is grabbed goes up and down itself.
+        if (host->grabbed && (bitchord_held || fabsf(dx_dp) > fabsf(dy_dp))) {
             host->sliding = true;
         } else {
             host->dragging = true;

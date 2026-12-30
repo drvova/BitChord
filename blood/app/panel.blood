@@ -33,7 +33,7 @@ priv struct Board {
 /// What the panel shows, if the page on show has one.
 pub fn State.panelled(s: State) -> Option<Shown> {
     if s.welcome != .No { return .Some(.Phones) }
-    if s.open || s.story.told() { return .None }
+    if (s.open && !s.lifted()) || s.story.told() { return .None }
     if s.room.sheet { return if s.room.on() { .None } else { .Some(.Pair) } }
     if s.replaying() { return if s.story.sum.empty() { .Some(.Tape) } else { .None } }
     if s.tab == .Radio && s.online.opened.len() == 0 && (!s.who.on() || (s.page().load == .Ready && s.page().shelves.len() == 0)) { return .Some(.Radio) }

@@ -146,7 +146,7 @@ pub fn frosted(fb: ui.engine.FrameBuffers, g: Gallery, bar: ui.Rect, bright: boo
 
 /// Frosts the bars from the frame just drawn. True when they changed.
 priv fn frost(mut s: State, scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) -> bool needs { ui.WindowHost } {
-    if host == 0 || s.open { return false }
+    if host == 0 || (s.open && !s.lifted()) { return false }
     let changed = false
     for i in 0..2 {
         let .Some(r) = scene.rect_of(bar_id(i)) else { continue }
@@ -166,6 +166,7 @@ priv fn frost(mut s: State, scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, ho
 /// Looks at the frame just drawn: frosts the bars, and notes what is on screen. True asks for a
 /// `Paint` now, to show the bars or to load the pictures that came into view.
 pub fn State.look(mut s: State, mut scene: ui.Scene<Msg>, fb: ui.engine.FrameBuffers, host: u64) -> bool needs { ui.WindowHost } {
+    look_at_drawer(mut s, scene)
     let moved = look(mut s, scene)
     let shown = look_at_sleeve(mut s, scene)
     let named = look_at_name(mut s, scene)

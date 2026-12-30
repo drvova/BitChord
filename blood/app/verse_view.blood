@@ -48,40 +48,32 @@ priv fn half(s: State, mut v: ui.View<Msg>, key: str, name: str, width: f32, on:
 
 /// `LyricsShareSheet`.
 priv fn card_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
-    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.6)) })
+    let shade = v.style(ui.Style { bg: .Some(shade_of(s, 0.6)) })
     v.stack("card", ui.Box { h: .Fill, style: shade }) { mut v =>
-        v.key(.Escape, ui.Mods {}, .Verse { to: .Close })
+        v.key(.Escape, ui.Mods {}, .Away { on: .Drawer })
         arrows(mut v)
-        let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
-        v.button_box("away", "", .Fill, .Fill, clear, .Verse { to: .Close })
-        v.describe_label(s.tr("Close"))
-        v.col("foot", ui.Box { h: .Fill, align: .Center, justify: .End }) { mut v =>
-            let width = std.num.min(full, 640.0)
+        drawer(s, mut v, full, true, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets { left: 20.0, top: 10.0, right: 20.0, bottom: 18.0, specified: true } }) { mut v, width =>
             let inner = std.num.min(width - 40.0, 420.0)
-            let drawer = v.style(ui.Style { bg: .Some(raised(s)), radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }) })
-            v.col("drawer", ui.Box { w: .Fixed { pt: width }, gap: 12.0, align: .Center, style: drawer, pad: ui.Insets { left: 20.0, top: 18.0, right: 20.0, bottom: 18.0 + s.under, specified: true } }) { mut v =>
-                v.on_click(.Nothing)
-                words(mut v, "title", s.tr("Share lyrics"), 20.0, SEMIBOLD, white(s, 1.0))
-                v.describe_heading()
-                let moves = s.card.verse.ms > 0
-                if moves { either(s, mut v, "kind", inner, ["Video", "Image"], s.card.film, .Verse { to: .Film { on: true } }, .Verse { to: .Film { on: false } }) }
-                either(s, mut v, "shape", inner, ["Story", "Card"], s.card.tall, .Verse { to: .Tall { on: true } }, .Verse { to: .Tall { on: false } })
-                let high = std.f32.min(std.f32.max(v.height() - 360.0 - s.under - s.above, 160.0), 560.0)
-                let ratio = s.card.w.to_f32() / std.f32.max(s.card.h.to_f32(), 1.0)
-                let h = std.f32.min(high, inner / std.f32.max(ratio, 0.01))
-                let edge = v.style(ui.Style { radius: 18.0, bg: .Some(white(s, 0.08)), clip_children: true })
-                // The room stays the same, so that nothing moves away from under a finger.
-                v.col("room", ui.Box { h: .Fixed { pt: high }, align: .Center, justify: .Center }) { mut v =>
-                    v.stack("preview", ui.Box { w: .Fixed { pt: h * ratio }, h: .Fixed { pt: h }, style: edge }) { mut v =>
-                        if !s.card.preview.is_none() { v.image_styled("picture", ui.Size { w: h * ratio, h }, s.card.preview, v.style(ui.Style { radius: 18.0 })) }
-                    }
+            words(mut v, "title", s.tr("Share lyrics"), 20.0, SEMIBOLD, white(s, 1.0))
+            v.describe_heading()
+            let moves = s.card.verse.ms > 0
+            if moves { either(s, mut v, "kind", inner, ["Video", "Image"], s.card.film, .Verse { to: .Film { on: true } }, .Verse { to: .Film { on: false } }) }
+            either(s, mut v, "shape", inner, ["Story", "Card"], s.card.tall, .Verse { to: .Tall { on: true } }, .Verse { to: .Tall { on: false } })
+            let high = std.f32.min(std.f32.max(v.height() - 360.0 - s.under - s.above, 160.0), 560.0)
+            let ratio = s.card.w.to_f32() / std.f32.max(s.card.h.to_f32(), 1.0)
+            let h = std.f32.min(high, inner / std.f32.max(ratio, 0.01))
+            let edge = v.style(ui.Style { radius: 18.0, bg: .Some(white(s, 0.08)), clip_children: true })
+            // The room stays the same, so that nothing moves away from under a finger.
+            v.col("room", ui.Box { h: .Fixed { pt: high }, align: .Center, justify: .Center }) { mut v =>
+                v.stack("preview", ui.Box { w: .Fixed { pt: h * ratio }, h: .Fixed { pt: h }, style: edge }) { mut v =>
+                    if !s.card.preview.is_none() { v.image_styled("picture", ui.Size { w: h * ratio, h }, s.card.preview, v.style(ui.Style { radius: 18.0 })) }
                 }
-                v.col("logo", ui.Box { w: .Fixed { pt: inner } }) { mut v => switch_line(s, mut v, "row", "Show BitChord on it", .RowMic, s.card.logo, 0.0, .Verse { to: .Logo }) }
-                let busy = s.card.making is .Some(_)
-                v.row("do", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
-                    pill(s, mut v, "keep", if busy { s.verse_line() } else { "Save" }, 150.0, .Verse { to: .Make { keep: true } })
-                    if s.handset { pill(s, mut v, "send", "Share", 150.0, .Verse { to: .Make { keep: false } }) }
-                }
+            }
+            v.col("logo", ui.Box { w: .Fixed { pt: inner } }) { mut v => switch_line(s, mut v, "row", "Show BitChord on it", .RowMic, s.card.logo, 0.0, .Verse { to: .Logo }) }
+            let busy = s.card.making is .Some(_)
+            v.row("do", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
+                pill(s, mut v, "keep", if busy { s.verse_line() } else { "Save" }, 150.0, .Verse { to: .Make { keep: true } })
+                if s.handset { pill(s, mut v, "send", "Share", 150.0, .Verse { to: .Make { keep: false } }) }
             }
         }
     }

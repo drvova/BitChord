@@ -161,40 +161,29 @@ fn State.choir_says(s: State) -> str {
 }
 
 priv fn choir_sheet(s: State, mut v: ui.View<Msg>, full: f32) {
-    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.5)) })
+    let shade = v.style(ui.Style { bg: .Some(shade_of(s, 0.5)) })
     v.stack("choir", ui.Box { h: .Fill, style: shade }) { mut v =>
-        v.key(.Escape, ui.Mods {}, .Choir { to: .Sheet })
+        v.key(.Escape, ui.Mods {}, .Away { on: .Drawer })
         arrows(mut v)
-        let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
-        v.button_box("away", "", .Fill, .Fill, clear, .Choir { to: .Sheet })
-        v.describe_label(s.tr("Close"))
-        v.col("foot", ui.Box { h: .Fill, align: .Center, justify: .End }) { mut v =>
-            let width = std.num.min(full, 640.0)
-            let drawer = v.style(ui.Style { bg: .Some(raised(s)), radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }) })
-            v.col("drawer", ui.Box { w: .Fixed { pt: width }, gap: 6.0, style: drawer, pad: ui.Insets { left: 20.0, top: 10.0, right: 20.0, bottom: 22.0 + s.under, specified: true } }) { mut v =>
-                v.on_click(.Nothing)
-                v.row("handle", ui.Box { h: .Fixed { pt: 5.0 }, justify: .Center }) { mut v =>
-                    v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(white(s, 0.3)) }) })
-                }
-                v.row("title", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center }) { mut v =>
-                    words(mut v, "text", s.tr("Karaoke"), 20.0, SEMIBOLD, white(s, 1.0))
-                    v.describe_heading()
-                }
-                switch_row(s, mut v, "on", "Turn the vocals down", .RowMic, s.sing, .Sing)
-                let says = s.choir_says()
-                if !says.is_empty() { v.col("says", ui.Box { pad: sides(GUTTER, 4.0) }) { mut v => words(mut v, "text", s.tr(says), 13.0, REGULAR, muted(s)) } }
-                for i in 0..if s.choir.four() { 4u64 } else { 1u64 } { part_row(s, mut v, i, width - 40.0) }
-                gap(mut v, "a", 4.0)
-                if s.choir.fetching {
-                    row_to(s, mut v, 90, .Bin, "Stop fetching the model, at ${s.choir.got.len() * 100 / MODEL_SIZE}%", .Choir { to: .Drop })
-                } else if s.choir.whole {
-                    if s.choir.slow { v.col("slow", ui.Box { pad: sides(GUTTER, 4.0) }) { mut v => words(mut v, "text", s.tr("This device is too slow to tell the drums, the bass and the instruments apart while a song plays."), 13.0, REGULAR, muted(s)) } }
-                    row_to(s, mut v, 91, .Bin, "Delete the model for drums, bass and instruments (27 MB)", .Choir { to: .Drop })
-                } else if s.choir.strong {
-                    row_to(s, mut v, 92, .Save, "Drums, bass and instruments too (27 MB)", .Choir { to: .Fetch })
-                }
-                gap(mut v, "b", 8.0)
+        drawer(s, mut v, full, true, ui.Box { gap: 6.0, pad: ui.Insets { left: 20.0, top: 10.0, right: 20.0, bottom: 22.0, specified: true } }) { mut v, width =>
+            v.row("title", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center }) { mut v =>
+                words(mut v, "text", s.tr("Karaoke"), 20.0, SEMIBOLD, white(s, 1.0))
+                v.describe_heading()
             }
+            switch_row(s, mut v, "on", "Turn the vocals down", .RowMic, s.sing, .Sing)
+            let says = s.choir_says()
+            if !says.is_empty() { v.col("says", ui.Box { pad: sides(GUTTER, 4.0) }) { mut v => words(mut v, "text", s.tr(says), 13.0, REGULAR, muted(s)) } }
+            for i in 0..if s.choir.four() { 4u64 } else { 1u64 } { part_row(s, mut v, i, width - 40.0) }
+            gap(mut v, "a", 4.0)
+            if s.choir.fetching {
+                row_to(s, mut v, 90, .Bin, "Stop fetching the model, at ${s.choir.got.len() * 100 / MODEL_SIZE}%", .Choir { to: .Drop })
+            } else if s.choir.whole {
+                if s.choir.slow { v.col("slow", ui.Box { pad: sides(GUTTER, 4.0) }) { mut v => words(mut v, "text", s.tr("This device is too slow to tell the drums, the bass and the instruments apart while a song plays."), 13.0, REGULAR, muted(s)) } }
+                row_to(s, mut v, 91, .Bin, "Delete the model for drums, bass and instruments (27 MB)", .Choir { to: .Drop })
+            } else if s.choir.strong {
+                row_to(s, mut v, 92, .Save, "Drums, bass and instruments too (27 MB)", .Choir { to: .Fetch })
+            }
+            gap(mut v, "b", 8.0)
         }
     }
 }

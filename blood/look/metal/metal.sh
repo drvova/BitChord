@@ -13,5 +13,5 @@ one() {
 }
 one dish 384 384 128 & one glass 1024 64 96 & one upright 320 192 128 & wait
 one lying 192 320 128 & one pit 1056 288 128 & one glow 240 320 256 & one grain 320 240 64 & wait
-one knob 384 384 256 & one switch 256 256 128 & wait
+one bead 256 256 192 & one knob 384 384 256 & one switch 256 256 128 & wait
 "${PYTHON:-python3}" "$here/pack.py" "$out" "$here/../../app"

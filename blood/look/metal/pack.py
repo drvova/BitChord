@@ -29,7 +29,7 @@ glass[glass < 0.012] = 0
 def grey(name, w, h):
     x = got(name, w, h)
     return np.stack([np.where(x[..., 3] > 0, x[..., :3].mean(2), 0), x[..., 3]], 2)
-upright, lying, switch = grey("upright", 80, 48), grey("lying", 48, 80), grey("switch", 48, 48)
+upright, lying, switch, bead = grey("upright", 80, 48), grey("lying", 48, 80), grey("switch", 48, 48), grey("bead", 64, 64)
 
 # The plate around the window is 128; darker and lighter than it are less and more. Its left end, and one line of what is between the ends.
 pit = got("pit", 264, 72)[..., :3].mean(2)
@@ -56,5 +56,5 @@ g[:, :16] = g[:, :16] * np.sqrt(over) + g[:, 128:144] * np.sqrt(1 - over)
 g[:16] = g[:16] * np.sqrt(over)[:, None] + g[96:112] * np.sqrt(1 - over)[:, None]
 grain = np.clip(g[:96, :128] / g.std() * 0.16 + 128 / 255, 0, 1)
 
-all_ = (("DISH", dish), ("KNOB", knob), ("GLASS", glass), ("UPRIGHT", upright), ("LYING", lying), ("SWITCH", switch), ("PIT", pit), ("GLOW", glow), ("GRAIN", grain))
+all_ = (("DISH", dish), ("KNOB", knob), ("GLASS", glass), ("UPRIGHT", upright), ("LYING", lying), ("SWITCH", switch), ("BEAD", bead), ("PIT", pit), ("GLOW", glow), ("GRAIN", grain))
 (app / "metal_art.blood").write_text("/// Written by `look/metal/metal.sh`: do not edit.\nnamespace bitchord.app\n" + "".join(f'priv const METAL_{n}: str = "{hexed(x)}"\n' for n, x in all_))

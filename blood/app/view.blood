@@ -1314,12 +1314,17 @@ priv fn sheet_row(s: State, mut v: ui.View<Msg>, i: u64, glyph: Icon, name: str,
     }
 }
 
+/// The inside of something that begins where the rows' plates do, and whose words begin with theirs.
+priv fn past_lane(lane: f32) -> ui.Insets { ui.Insets { left: lane, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }
+
+/// On a computer it begins `LANE` further left than it is told, for the plates of the queue.
 priv fn panel(s: State, mut v: ui.View<Msg>, width: f32) {
+    let lane = if s.desk() { LANE } else { 0.0 }
     gap(mut v, "under", 14.0)
     v.stack("panel", ui.Box { h: .Fill }) { mut v =>
         // It scrolls, and a finger on it isn't one that pulls the player.
         v.on_click(.Nothing)
-        v.col("held", ui.Box { h: .Fill }) { mut v => if s.panel == .Queue { queue(s, mut v, width) } else if s.card.picking { pick_lines(s, mut v, width) } else { lyrics(s, mut v, width) } }
+        v.col("held", ui.Box { h: .Fill, pad: past_lane(if s.panel == .Queue { 0.0 } else { lane }) }) { mut v => if s.panel == .Queue { queue(s, mut v, width) } else if s.card.picking { pick_lines(s, mut v, width) } else { lyrics(s, mut v, width) } }
         // What goes on below fades out rather than being cut off.
         if s.plain() {
             let day = s.bright()
@@ -1333,7 +1338,8 @@ priv fn panel(s: State, mut v: ui.View<Msg>, width: f32) {
 
 /// `PlayerQueue`: how the queue plays, then what is coming.
 priv fn queue(s: State, mut v: ui.View<Msg>, width: f32) {
-    block(s, mut v, "modes", width, NAMED) { mut v, whole =>
+    let lane = if s.desk() { LANE } else { 0.0 }
+    v.row("how", ui.Box { h: .Fixed { pt: NAMED }, pad: past_lane(lane) }) { mut v => block(s, mut v, "modes", width, NAMED) { mut v, whole =>
         let k = Key { w: whole / 4.0, h: NAMED }
         named_key(s, mut v, "shuffle", "Shuffle", "Shuffle", .Shuffle, kept(k, -1.0, s.queue.shuffled), .Shuffle)
         let (label, glyph) = match s.queue.repeat {
@@ -1344,19 +1350,19 @@ priv fn queue(s: State, mut v: ui.View<Msg>, width: f32) {
         named_key(s, mut v, "repeat", "Repeat", label, glyph, kept(k, 0.0, s.queue.repeat != .Off), .Repeat)
         named_key(s, mut v, "mix", "Automix", "Automix between songs", .Mix, kept(k, 0.0, s.blend), .Blend)
         named_key(s, mut v, "radio", "Radio", "Similar songs at the end", .Radio, kept(k, 1.0, s.radio), .Radio)
-    }
+    } }
     gap(mut v, "under modes", 8.0)
-    v.row("heading", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v => 
+    v.row("heading", ui.Box { w: .Fixed { pt: lane + width }, h: .Fixed { pt: 44.0 }, align: .Center, pad: past_lane(lane) }) { mut v =>
         words(mut v, "text", s.tr("Continue Playing"), 20.0, SEMIBOLD, white(s, 1.0))
         if s.now.armed && !s.mix.is_empty() { v.row("mix", ui.Box { justify: .End }) { mut v => words(mut v, "how", s.tr("Automix: ${s.mix}"), 14.0, REGULAR, white(s, 0.84)) } }
     }
-    v.scroll("queue", ui.Box { w: .Fixed { pt: width + overhang(.More, s.dots()) }, h: .Fill }) { mut v =>
+    v.scroll("queue", ui.Box { w: .Fixed { pt: lane + width + overhang(.More, s.dots()) }, h: .Fill, gap: if s.desk() { 2.0 } else { 0.0 } }) { mut v =>
         let from = s.queue.at + 1
-        if from >= s.queue.order.len() { words(mut v, "none", s.tr("Nothing after this song"), 14.0, REGULAR, white(s, 0.84)) }
+        if from >= s.queue.order.len() { v.row("empty", ui.Box { pad: past_lane(lane) }) { mut v => words(mut v, "none", s.tr("Nothing after this song"), 14.0, REGULAR, white(s, 0.84)) } }
         // The end of a very long queue can wait.
         for at in from..std.num.min(s.queue.order.len(), from + 200) {
             let song = s.queue.order[at]
-            let style = v.style(ui.Style { radius: 8.0, hover_bg: .Some(white(s, 0.06)), pressed_bg: .Some(white(s, 0.06)) })
+            let style = v.style(ui.Style { radius: 10.0, hover_bg: .Some(laid(s, 0.06)), pressed_bg: .Some(laid(s, 0.14)), pad: past_lane(lane) })
             v.row_ix(at, ui.Box { h: .Fixed { pt: 56.0 }, gap: 12.0, align: .Center, style }) { mut v =>
                 v.on_click(.Jump { at })
                 v.on_right_click(.Menu { song, from: .Queue { at } })

@@ -48,7 +48,7 @@ test "app: a window on a computer has its pages on the left, the player along it
             clicks(mut p, mut scene, dir, bitchord.app.dock_id().child("parts").child("right").child("acts").child("block").child("queue"))
             assert p.state.panel == .Queue && !p.state.open
             assert rect(scene, at(["aside", "sheet"])).x == 903.0 && rect(scene, at(["page", "column"])).w == 671.0
-            clicks(mut p, mut scene, dir, at(["aside", "sheet", "in", "head", "close"]))
+            clicks(mut p, mut scene, dir, at(["aside", "sheet", "in", "head", "end", "close"]))
             assert p.state.panel == .Cover && scene.rect_of(at(["aside", "sheet"])) is .None && rect(scene, at(["page", "column"])).w == 1011.0
             // Another page from the left, and the settings no wider than they are read well.
             clicks(mut p, mut scene, dir, at(["side", "settings"]))

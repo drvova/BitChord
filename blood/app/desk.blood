@@ -261,11 +261,11 @@ priv fn aside(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
         let ground = v.style(ui.Style { bg: .Some(black(s)) })
         v.stack("sheet", ui.Box { w: .Fixed { pt: ASIDE }, h: .Fill, style: ground }) { mut v =>
             v.on_click(.Nothing)
-            v.col("in", ui.Box { h: .Fill, pad: ui.Insets { left: 20.0, top: 0.0, right: 20.0, bottom: 0.0, specified: true } }) { mut v =>
+            v.col("in", ui.Box { h: .Fill, pad: ui.Insets { left: 20.0 - LANE, top: 0.0, right: 20.0 - free(s), bottom: 0.0, specified: true } }) { mut v =>
                 if s.panel == .Cover { return }
-                v.row("head", ui.Box { h: .Fixed { pt: 60.0 }, align: .Center }) { mut v =>
+                v.row("head", ui.Box { h: .Fixed { pt: 60.0 }, align: .Center, pad: past_lane(LANE) }) { mut v =>
                     v.row("title", ui.Box {}) { mut v => words(mut v, "text", s.tr(if s.panel == .Queue { "Queue" } else { "Lyrics" }), 20.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
-                    control(s, mut v, "close", "Close", .Cross, 36.0, 0.7, .Turn { panel: s.panel })
+                    v.row("end", ui.Box { justify: .End }) { mut v => icon_key(s, mut v, "close", "Close", .Cross, Key { w: SMALL, h: SMALL }, .Turn { panel: s.panel }) }
                 }
                 panel(s, mut v, ASIDE - 40.0)
             }

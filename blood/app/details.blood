@@ -135,6 +135,12 @@ fn detail_rows(s: State) -> Vec<Choice> {
     if s.details.page != 0 || s.details.said != 0 { out.push(Choice { glyph: .Again, label: "Looking on YouTube Music…", msg: .Nothing }) }
     out
 }
+/// The rows of the open sheet with a line over them, for the tests.
+pub fn State.parted(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    for c in menu_rows(s) { if c.apart { out.push(c.label.clone()) } }
+    out
+}
 /// The rows of the open sheet, for the tests: "label=value".
 pub fn State.sheet(s: State) -> Vec<str> {
     let out: Vec<str> = []

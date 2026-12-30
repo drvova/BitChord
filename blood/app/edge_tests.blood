@@ -141,3 +141,37 @@ test "app: in a window a row is a plate inside the margins, and its words stay w
     assert std.f32.abs(cover.x - whole.x - 16.0) < 0.1 && dots.w == 32.0
     assert std.f32.abs(ink(scene, row.child("more").child("dots"), .More) - (whole.x + whole.w - 16.0)) < 0.6
 }
+
+test "app: beside the big cover the queue's plates reach past the words over them, and the covers stand under those" {
+    let s = bitchord.app.State.new("/nowhere", "")
+    for n in ["One", "Two", "Three"] { s.songs.push(bitchord.library.Song { path: "/nowhere/$n.mp3", title: n.clone(), artist: "Ann" }) }
+    s.queue.order = [0, 1, 2]
+    s.open = true
+    s.panel = .Queue
+    s.slide.turn.at = 1.0
+    s.desk.on = true
+    s.desk.across = 1440.0
+    let scene = drawn(s, (1440.0, 900.0))
+    let inside = ui.key("root").child("theatre").child("beside").child("in")
+    let held = inside.child("panel").child("held")
+    let .Some(title) = scene.rect_of(inside.child("head").child("title")) else { assert false; return }
+    let .Some(row) = scene.rect_of(held.child("queue").index(1)) else { assert false; return }
+    let .Some(cover) = scene.rect_of(held.child("queue").index(1).child("art")) else { assert false; return }
+    let .Some(keys) = scene.rect_of(held.child("how").child("modes").child("block")) else { assert false; return }
+    assert std.f32.abs(title.x - cover.x) < 0.1 && std.f32.abs(cover.x - row.x - 8.0) < 0.1 && std.f32.abs(keys.x + 3.0 - cover.x) < 0.1
+    // As far past the dots as past the cover, or a little less.
+    assert row.x + row.w > keys.x + keys.w
+}
+
+test "app: a song's menu has a line between what is for now, what keeps it and what is told about it" {
+    let s = bitchord.app.State.new("/nowhere", "")
+    for n in ["One", "Two"] { s.songs.push(bitchord.library.Song { path: "/nowhere/$n.mp3", title: n.clone(), artist: "Ann" }) }
+    s.queue.order = [0, 1]
+    s.menu.on = true
+    s.menu.song = .Some(0)
+    let parted = s.parted()
+    assert parted.len() == 3 && parted[0] == "Sleep timer" && parted[1] == "Add to playlist" && parted[2] == "What you hear"
+    // Nothing over the first row of any menu.
+    s.menu.part = .Speed
+    assert s.parted().len() == 0
+}

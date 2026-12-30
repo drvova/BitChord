@@ -45,16 +45,17 @@ priv fn theatre(s: State, mut v: ui.View<Msg>, song: u64, full: f32, height: f32
             let look = v.style(ui.Style { opacity: t })
             // They come in from the right.
             let from = words_x + 60.0 * (1.0 - t)
-            v.col("beside", ui.Box { h: .Fill, style: look, pad: ui.Insets { left: from, top: s.above + HALVES_TOP + sunk, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
-                v.col("in", ui.Box { w: .Fixed { pt: wide }, h: .Fill }) { mut v => beside_head(s, mut v); panel(s, mut v, wide) }
+            v.col("beside", ui.Box { h: .Fill, style: look, pad: ui.Insets { left: from - LANE, top: s.above + HALVES_TOP + sunk, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                v.col("in", ui.Box { w: .Fixed { pt: LANE + wide }, h: .Fill }) { mut v => beside_head(s, mut v, wide); panel(s, mut v, wide) }
             }
         }
     }
     flying(s, mut v, full, height, k, (x, y + 28.0 * k, side))
     v.col("over", ui.Box { h: .Fill, style: v.style(ui.Style { blocks_input: false }) }) { mut v => dock(s, mut v, song, full) }
 }
-priv fn beside_head(s: State, mut v: ui.View<Msg>) {
-    v.row("head", ui.Box { h: .Fixed { pt: SMALL }, gap: 12.0, align: .Center }) { mut v =>
+/// A key stands as far out as the keys under it.
+priv fn beside_head(s: State, mut v: ui.View<Msg>, wide: f32) {
+    v.row("head", ui.Box { w: .Fixed { pt: LANE + wide + free(s) }, h: .Fixed { pt: SMALL }, gap: 12.0, align: .Center, pad: past_lane(LANE) }) { mut v =>
         v.row("title", ui.Box {}) { mut v => words(mut v, "text", s.tr(if s.panel == .Queue { "Queue" } else { "Lyrics" }), 24.0, SEMIBOLD, white(s, 1.0)); v.describe_heading() }
         if s.panel == .Lyrics && !s.card.picking {
             let both = s.lyrics.len() > 0

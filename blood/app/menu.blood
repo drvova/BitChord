@@ -35,15 +35,16 @@ priv fn menu(s: State, mut v: ui.View<Msg>, full: f32, height: f32) {
         arrows(mut v)
         let each = menu_line(s, rows.any(|c| !c.detail.is_empty()))
         // As much of it as fits, and the rest scrolls.
-        let tall = std.num.min(rows.len().to_f32() * each, std.f32.floor((height - s.above - s.under - 130.0) / each) * each)
-        let fits = tall >= rows.len().to_f32() * each
+        let whole = rows.len().to_f32() * each + rows.count(|c| c.apart).to_f32() * PARTED
+        let tall = std.num.min(whole, std.f32.floor((height - s.above - s.under - 130.0) / each) * each)
+        let fits = tall >= whole
         drawer(s, mut v, full, fits, ui.Box { pad: ui.Insets { left: MENU_SIDE, top: 10.0, right: MENU_SIDE, bottom: 14.0, specified: true } }) { mut v, width =>
             menu_head(s, mut v, width - 2.0 * MENU_SIDE)
             if rows.len() == 0 { v.row("none", ui.Box { h: .Fixed { pt: each }, align: .Center, pad: sides(MENU_IN, 0.0) }) { mut v => words(mut v, "text", s.tr("Nothing here"), 16.0, REGULAR, muted(s)) } }
             let picks = s.menu.part.picks()
             let slot = if s.heads_picture() { 48.0 } else { 28.0 }
             v.scroll("rows", ui.Box { h: .Fixed { pt: tall } }) { mut v =>
-                for i in 0..rows.len() { menu_row(s, mut v, i, rows[i], width - 2.0 * MENU_SIDE, each, picks, slot) }
+                for i in 0..rows.len() { if rows[i].apart { v.row_at("parting", i, ui.Box { h: .Fixed { pt: PARTED }, align: .Center, pad: sides(MENU_IN, 0.0) }) { mut v => v.rect("line", ui.Box { h: .Fixed { pt: 1.0 }, style: v.style(ui.Style { bg: .Some(white(s, 0.08)) }) }) } }; menu_row(s, mut v, i, rows[i], width - 2.0 * MENU_SIDE, each, picks, slot) }
             }
         }
     }
@@ -115,7 +116,11 @@ priv fn menu_head(s: State, mut v: ui.View<Msg>, width: f32) {
     }
 }
 
-priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg, plain: bool = false, raise: Option<Msg> = .None }
+priv struct Choice { glyph: Icon, label: str, detail: str = "", msg: Msg, plain: bool = false, raise: Option<Msg> = .None, apart: bool = false }
+/// What was added since there were `from` is of another kind than what is over it: a line goes between.
+priv fn part_from(mut out: Vec<Choice>, from: u64) { if from > 0 && from < out.len() { out[from].apart = true } }
+/// As much as such a line takes.
+priv const PARTED: f32 = 11.0
 
 priv fn menu_rows(s: State) -> Vec<Choice> {
     let out: Vec<Choice> = []
@@ -182,8 +187,10 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
             upload_choices(s, mut out, .None)
             file_choices(s, mut out)
             if !s.editable() { return out }
+            let own = out.len()
             out.push(Choice { glyph: .Pencil, label: "Rename", msg: .MenuPart { part: .Name { fresh: false } } })
             out.push(Choice { glyph: .Bin, label: "Delete", msg: .MenuPart { part: .Sure } })
+            part_from(mut out, own)
         }
         .Lists => {
             let .Some(song) = s.menu.song else { return out }
@@ -213,6 +220,7 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
                 if at + 1 < s.queue.order.len() { out.push(Choice { glyph: .Down, label: "Move down", msg: .Reorder { at, up: false } }) }
                 out.push(Choice { glyph: .TakeOut, label: "Remove from queue", msg: .Dequeue { at } })
             }
+            let how = out.len()
             if playing {
                 out.push(Choice { glyph: .Moon, label: "Sleep timer", detail: if s.sleep == .Off { "" } else { s.sleep_line() }, msg: .Pick { part: .Sleep } })
                 if !s.now.live && !s.room.on() { out.push(Choice { glyph: .Speed, label: "Playback speed", detail: if s.speed == 1.0 { "" } else { pace_name(s.speed) }, msg: .Pick { part: .Speed } }) }
@@ -221,6 +229,8 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
             if playing && s.lyrics.len() > 0 { out.push(Choice { glyph: .Lyrics, label: "Translate lyrics", detail: bitchord.translate.name(s.tongue), msg: .Pick { part: .Tongue } }) }
             if playing && s.lyrics.len() > 0 { out.push(Choice { glyph: .Clock, label: "Lyrics timing", detail: if s.words.shift == 0 { "" } else { s.shift_name() }, msg: .Pick { part: .Shift } }) }
             if playing && !s.now.live && !s.words.video.is_empty() { out.push(Choice { glyph: .TabSearch, label: "Choose lyrics", detail: if s.words.from is .Some(x) { "From ${x.name()}" } else { "" }, msg: .Pick { part: .Words } }) }
+            part_from(mut out, how)
+            let keep = out.len()
             out.push(Choice { glyph: .AddTo, label: "Add to playlist", msg: .MenuPart { part: .Lists } })
             if s.menu.from is .Page { shelf, at } { if s.editable() && shelf < s.page().shelves.len() && at < s.page().shelves[shelf].items.len() {
                 if s.can_shift(true) { out.push(Choice { glyph: .Up, label: "Move up", msg: .Shift { up: true } }) }
@@ -243,8 +253,11 @@ priv fn menu_rows(s: State) -> Vec<Choice> {
             addon_choices(s, song, mut out)
             homestead_choices(s, song, mut out)
             upload_choices(s, mut out, .Some(song))
+            part_from(mut out, keep)
+            let about = out.len()
             if !number(s.songs[song]).is_empty() && !(playing && s.now.live) { out.push(Choice { glyph: .Info, label: "Song details", msg: .MenuPart { part: .Details } }) }
             if playing { out.push(Choice { glyph: .RowTune, label: "What you hear", detail: "From the file to the output", msg: .Pick { part: .Sound } }) }
+            part_from(mut out, about)
         }
     }
     out

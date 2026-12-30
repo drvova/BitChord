@@ -13,6 +13,12 @@ test "app: the needle of Radio stays in its window, never jumps, and stops on a 
     assert most > before + 0.02 && before == bitchord.app.tuned_to(99999.0)
 }
 
+test "app: the wall of keys on the first page comes from its middle outwards, and all of it is there in the end" {
+    assert bitchord.app.wall_come(0.0, 200.0) > bitchord.app.wall_come(1.0, 200.0)
+    assert bitchord.app.wall_come(2.0, 200.0) == 0.0
+    for far in [0.0f32, 1.0, 2.24, 4.5] { assert bitchord.app.wall_come(far, bitchord.app.WALL_MS) == 1.0 }
+}
+
 test "app: a page with nothing on it has a sign, and one that has something doesn't" {
     let s = bitchord.app.State.new("/nowhere", "")
     s.tab = .Radio

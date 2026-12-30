@@ -41,11 +41,11 @@ fn tend_panel(mut s: State, host: u64) -> i64 needs { ui.WindowHost } {
     if on != s.panel_of.on { s.panel_of = Board { on, star: s.panel_of.star } }
     let star = tend_star(mut s, host)
     if star > 0 { return star }
-    if on != .Some(.Radio) { return 0 }
+    let most = match on { .Some(.Radio) => FOUND_MS, .Some(.Phones) => WALL_MS, _ => return 0 }
     // Who wants nothing to move finds it as it is in the end.
-    if s.sway.calm { s.panel_of.went = FOUND_MS }
-    if s.panel_of.went >= FOUND_MS { return 0 }
-    s.panel_of.went = std.f32.min(s.panel_of.went + TUNE_MS.to_f32(), FOUND_MS)
+    if s.sway.calm || s.tv { s.panel_of.went = most }
+    if s.panel_of.went >= most { return 0 }
+    s.panel_of.went = std.f32.min(s.panel_of.went + TUNE_MS.to_f32(), most)
     TUNE_MS
 }
 

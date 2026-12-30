@@ -23,14 +23,75 @@ fn welcome_on(mut s: State) needs { std.sys.Fs } {
 
 pub fn hello_id() -> ui.Id { ui.key("root").child("welcome").child("card").child("name") }
 
+/// The keys of the wall: how far one is from the next, how high its side is, and how round its corners.
+priv const WALL_KEY: f32 = 88.0
+priv const WALL_LIP: f32 = 4.0
+priv const WALL_ROWS: u64 = 3
+/// From this height on, a page has room for it.
+priv const WALLED: f32 = 700.0
+/// How long the wall takes to come, and one of its keys.
+pub const WALL_MS: f32 = 1100.0
+priv const WALL_KEY_MS: f32 = 420.0
+priv const WALL_SIGNS: [[Icon; 9]; 3] = [
+    [.Pin, .Moon, .Film, .Radio, .Lyrics, .Queue, .Star, .Fade, .Lock]
+    [.Clock, .Speed, .Shuffle, .Back, .Headphones, .Next, .Repeat, .Level, .Wifi]
+    [.Sun, .Save, .Mix, .RowDisc, .RowTune, .RowMic, .Output, .Share, .Torch]
+]
+/// How far a key `far` keys from the middle has come, `ms` after the first: 0 is not at all and 1 is all the way.
+pub fn wall_come(far: f32, ms: f32) -> f32 {
+    let t = std.f32.clamp((ms - far * 130.0) / WALL_KEY_MS, 0.0, 1.0)
+    1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t)
+}
+/// Keys that nobody can press, over both edges of the page and darker the further out they are, round a red one.
+priv fn wall(s: State, mut v: ui.View<Msg>, full: f32) {
+    let day = s.bright()
+    let cols = std.num.min(((full / WALL_KEY).to_u64() + 1) / 2 * 2 + 1, 9)
+    let first = (9 - cols) / 2
+    let wide = cols.to_f32() * WALL_KEY
+    // What is outside the page is cut off, and so is as much on the left as on the right.
+    let room = std.f32.min(full, wide)
+    v.stack("wall", ui.Box { w: .Fixed { pt: room }, h: .Fixed { pt: WALL_ROWS.to_f32() * WALL_KEY }, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        for r in 0..WALL_ROWS { for c in 0..cols {
+            let x = c.to_f32() - (cols - 1).to_f32() / 2.0
+            let y = r.to_f32() - 1.0
+            let far = std.f32.sqrt(x * x + y * y)
+            wall_key(s, mut v, r * 9 + c, (room - WALL_KEY) / 2.0 + x * WALL_KEY, r.to_f32() * WALL_KEY, WALL_SIGNS[r][first + c], far, day)
+        } }
+    }
+}
+priv fn wall_key(s: State, mut v: ui.View<Msg>, n: u64, x: f32, y: f32, glyph: Icon, far: f32, day: bool) {
+    let hot = far < 0.5
+    let come = wall_come(far, s.panel_of.went)
+    // It comes up out of the page.
+    let down = (1.0 - come) * 10.0
+    let side = WALL_KEY - 3.0
+    let (top, foot, under) = if hot { (ui.Color.srgb(236, 40, 52, 1.0), ui.Color.srgb(206, 22, 34, 1.0), ui.Color.srgb(116, 8, 16, 1.0)) } else if day { (even(252.0), even(232.0), even(176.0)) } else { (even(40.0), even(25.0), even(8.0)) }
+    let seen = come * std.f32.clamp(1.12 - far * 0.36, 0.0, 1.0)
+    if seen <= 0.0 { return }
+    let whole = v.style(ui.Style { opacity: seen })
+    v.col_at("key", n, ui.Box { pad: ui.Insets { left: x + 1.5, top: y + down, right: 0.0, bottom: 0.0, specified: true } }) { mut v => v.stack("one", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, style: whole }) { mut v =>
+        v.col("side", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, style: v.style(ui.Style { bg: .Some(under), radius: 15.0 }) }) { mut _v => }
+        let high = side - WALL_LIP
+        let face = v.style(ui.Style { bg: .Some(top), gradient: .Some(ui.Gradient { from: top, to: foot, vertical: true, rim_alpha: if day && !hot { 0.0 } else { 0.1 } }), radius: 15.0 })
+        v.stack("face", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: high }, style: face }) { mut v =>
+            dish(s, mut v, side, high, 31.0, if hot { 1 } else if day { 2 } else { 0 })
+            v.row("sign", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: high }, align: .Center, justify: .Center }) { mut v =>
+                v.image_styled("icon", ui.Size { w: 28.0, h: 28.0 }, if hot && day { s.gallery.flipped(glyph) } else { s.gallery.icon(glyph) }, v.style(ui.Style { opacity: if hot { 1.0 } else { 0.8 } }))
+            }
+        }
+    } }
+}
+
 priv fn greeting(s: State, mut v: ui.View<Msg>, full: f32) {
     let width = std.num.min(full - 48.0, 420.0)
+    let walled = v.height() >= WALLED
     v.col("welcome", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
         arrows(mut v)
         // Not while a keyboard is up, nor on a phone lying on its side.
         let tall = v.height()
+        if walled { wall(s, mut v, full); gap(mut v, "under wall", 26.0) }
         v.col("card", ui.Box { w: .Fixed { pt: width }, gap: 14.0 }) { mut v =>
-            if tall > 600.0 { emblem(s, mut v, .Headphones); gap(mut v, "under emblem", 12.0) }
+            if tall > 600.0 && !walled { emblem(s, mut v, .Headphones); gap(mut v, "under emblem", 12.0) }
             if s.welcome == .Name {
                 welcome_title(s, mut v, width, "Millions of songs, stream on BitChord")
                 gap(mut v, "after title", 14.0)

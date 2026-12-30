@@ -60,7 +60,8 @@ test "cover: the mesh meets the cover at its bottom edge, and the fade ends soli
     let last = (bitchord.cover.MESH - 1) * bitchord.cover.MESH * 3
     assert m[last] > 180.0 && m[last + 2] < 60.0
     let fade = bitchord.cover.below_cover(m)
-    assert fade.pixels[3] == 0 && fade.pixels[fade.pixels.len() - 1] == 255
+    // Dark at the top for the words there, clear in the middle.
+    assert fade.pixels[0] == 0 && fade.pixels[3] > 120 && fade.pixels[48 * bitchord.cover.MESH * 4 + 3] == 0 && fade.pixels[fade.pixels.len() - 1] == 255
     let across = bitchord.cover.beside_cover(m)
-    assert across.pixels[3] == 0 && across.pixels[95 * 4 + 3] == 255
+    assert across.pixels[3] > 120 && across.pixels[16 * 96 * 4 + 3] == 0 && across.pixels[95 * 4 + 3] == 255
 }

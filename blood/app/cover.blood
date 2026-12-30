@@ -283,6 +283,10 @@ priv fn blur(m: Vec<f32>, stride: u64) -> Vec<f32> {
 /// How far the cover fades into its colours: `HERO_FADE_FRACTION`.
 priv const FADE: f32 = 0.42
 
+/// The dark at the top of a cover, for the white words there: even down to below them, then gone.
+priv const SHADE: f32 = 0.74
+priv fn shade(t: f32) -> f32 { SHADE * (1.0 - smooth((t - 0.08) / 0.40)) }
+
 /// `smootherStep`, over the last `FADE` of the way.
 priv fn fading(t: f32) -> f32 {
     let x = std.f32.clamp((t - (1.0 - FADE)) / FADE, 0.0, 1.0)
@@ -302,8 +306,9 @@ pub fn field(m: Vec<f32>, from: u64, to: u64) -> image.Image {
 pub fn below_cover(m: Vec<f32>) -> image.Image {
     let out: Vec<u8> = []
     for y in 0..96u64 { for x in 0..MESH {
-        for c in 0..3u64 { out.push(byte(m[x * 3 + c])) }
-        out.push(byte(fading(y.to_f32() / 95.0) * 255.0))
+        let top = shade(y.to_f32() / 95.0)
+        for c in 0..3u64 { out.push(if top > 0.0 { 0 } else { byte(m[x * 3 + c]) }) }
+        out.push(byte(std.f32.max(top, fading(y.to_f32() / 95.0)) * 255.0))
     } }
     image.Image { w: MESH.to_u32(), h: 96, pixels: move out }
 }
@@ -314,8 +319,12 @@ pub fn beside_cover(m: Vec<f32>) -> image.Image {
         // Evened out along the row, so the fade is finer than the mesh.
         let f = i.to_f32() / 95.0 * (MESH / 2 - 1).to_f32()
         let a = f.to_u64()
-        for c in 0..3u64 { out.push(byte(std.f32.lerp(m[(y * MESH + a) * 3 + c], m[(y * MESH + a + 1) * 3 + c], f - a.to_f32()))) }
-        out.push(byte(fading(i.to_f32() / 95.0) * 255.0))
+        // The shade at the top, under those colours.
+        let top = shade(y.to_f32() / (MESH - 1).to_f32())
+        let own = fading(i.to_f32() / 95.0)
+        let all = own + top * (1.0 - own)
+        for c in 0..3u64 { out.push(byte(if all > 0.0 { std.f32.lerp(m[(y * MESH + a) * 3 + c], m[(y * MESH + a + 1) * 3 + c], f - a.to_f32()) * own / all } else { 0.0 })) }
+        out.push(byte(all * 255.0))
     } }
     image.Image { w: 96, h: MESH.to_u32(), pixels: move out }
 }

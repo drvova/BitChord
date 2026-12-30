@@ -6,8 +6,28 @@ pub enum Cloth { Colours, Blur, Lights }
 
 /// The colours for it, as `mesh` has them. `drift` moves the lights.
 pub fn cloth(kind: Cloth, source: image.Image, seed: u64, drift: f32) -> Vec<f32> {
-    match kind { .Colours => mesh(source, seed), .Blur => blurred(source), .Lights => lit(lights(source), drift) }
+    calmed(match kind { .Colours => mesh(source, seed), .Blur => blurred(source), .Lights => lit(lights(source), drift) })
 }
+
+/// How light the player's ground may get, as relative luminance: white on it then has a contrast of nearly 6 to 1.
+const CALM: f32 = 0.13
+
+/// The same colours, none of them too light for the white that stands on them. Dark ones stay as they are.
+fn calmed(move m: Vec<f32>) -> Vec<f32> {
+    for i in 0..m.len() / 3 {
+        let l = 0.2126 * linear(m[i * 3]) + 0.7152 * linear(m[i * 3 + 1]) + 0.0722 * linear(m[i * 3 + 2])
+        let knee = CALM * 0.6
+        if l > knee {
+            // Lighter still is lighter here too, only less and less.
+            let to = knee + (CALM - knee) * (1.0 - std.f32.exp((knee - l) / (CALM - knee)))
+            for c in 0..3u64 { m[i * 3 + c] = shown(linear(m[i * 3 + c]) * to / l) }
+        }
+    }
+    m
+}
+/// Light from what a pixel says, 0 to 255, and the other way.
+fn linear(x: f32) -> f32 { let c = x / 255.0; if c <= 0.04045 { c / 12.92 } else { std.f32.pow((c + 0.055) / 1.055, 2.4) } }
+priv fn shown(l: f32) -> f32 { 255.0 * if l <= 0.0031308 { l * 12.92 } else { 1.055 * std.f32.pow(l, 1.0 / 2.4) - 0.055 } }
 
 /// `FullArtworkBlurBackdrop`. It is upside down, so that it goes on from the lower edge of the cover over it.
 fn blurred(source: image.Image) -> Vec<f32> {

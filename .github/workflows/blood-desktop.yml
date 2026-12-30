@@ -83,6 +83,13 @@ jobs:
           "$app" target/music --headless-render target/seen/start.png --frames 20
           test -s target/seen/start.png
 
+      - name: Open it as a person does
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          BITCHORD_RELAY: http://127.0.0.1:9
+        run: ./desktop/opens.ps1 target/ship/BitChord target/seen
+
       # What is uploaded loses which file may be run, and a Mac's app needs that: so it goes in a zip of its own.
       - name: Zip the Mac app
         if: runner.os == 'macOS'

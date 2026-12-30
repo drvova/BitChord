@@ -59,6 +59,7 @@ priv fn act(mut s: bitchord.app.State, move msg: bitchord.app.Msg) -> bool needs
 
 pub fn main() -> u8 {
     provide { std.sys.Host } { provide { bitchord.audio.Player, bitchord.net.Worker, bitchord.net.Threads, bitchord.net.Speaker, bitchord.net.Socket, bitchord.net.DeskSocket, bitchord.net.ToDiscord, ui.WindowHost, bitchord.ink.Ink, bitchord.ink.Reel } {
+        bitchord.audio.Player.door(0)
         if bitchord.audio.Player.open(true) != 0 { std.sys.Stdio.eprintln("bitchord: no sound output found") }
         let state = bitchord.app.State.new(music_dir(), settings())
         state.slide.lively = true
@@ -68,8 +69,14 @@ pub fn main() -> u8 {
         // For a computer under a television, and for trying it out.
         state.tv = std.sys.Env.var("BITCHORD_TV") is .Some(_)
         let shell = ui.Window.open(1080.0, 720.0, "BitChord", .Dark, .Standard {})
-        if !shell.is_open() { return 2 }
+        if !shell.is_open() {
+            bitchord.audio.Player.door(1)
+            shell = ui.Window.open(1080.0, 720.0, "BitChord", .Dark, .Standard {})
+        }
+        if !shell.is_open() { bitchord.audio.Player.door(2); return 2 }
         defer shell.close()
+        bitchord.audio.Player.door(3)
+        if !(try { std.sys.Fs.exists("${bitchord.audio.home()}fonts")? } catch { std.sys.IoError { .. } => true }) { bitchord.audio.Player.door(4) }
         dress(mut shell, state.spoken(), state.faces())
         let spoken = state.spoken()
         let heavy = state.faces()[1].1.clone()
@@ -109,6 +116,7 @@ pub fn main() -> u8 {
             }
         }
         bitchord.audio.Player.exact_quit()
+        bitchord.audio.Player.door(5)
         0
     } }
 }

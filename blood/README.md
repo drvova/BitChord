@@ -424,6 +424,10 @@ tests and casts to speakers that aren't there. The apps are at the end of each r
 `desktop/pack.sh target/desktop target/ship` makes it into `BitChord.app` on a Mac, and on Windows into a folder that also has Microsoft's
 runtime. Neither is signed, so both systems warn the first time.
 
+On Windows the app writes how it opened, and what went wrong, to `%LOCALAPPDATA%\BitChord\log.txt` (`log-before.txt` is the time before). If it
+can't open its window with the graphics card it tries without, and so it does the next five times after it broke down within its first
+seconds. When nothing helps it says so instead of just not being there. `desktop/opens.ps1` tries this on GitHub.
+
 Keep the `fonts` folder beside the program, or in `Contents/Resources` of the Mac app. Without it, text is in the system's typeface.
 
 Automix's models go into `models` beside it, and ONNX Runtime, which the build fetches from its makers and checks, next to the program.

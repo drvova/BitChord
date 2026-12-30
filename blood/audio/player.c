@@ -965,6 +965,7 @@ void bc_audio_facts(uint32_t *out, size_t n) {
 uint32_t bc_audio_home(uint8_t *out, size_t cap) {
     return cap && beside_program((char *)out, cap, "") ? (uint32_t)strlen((char *)out) : 0;
 }
+#include "door.h"
 #include "hear.h"
 
 // Studying a song takes a second or a few, so it has a thread of its own, for one song at a time.

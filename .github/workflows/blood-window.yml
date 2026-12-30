@@ -1,0 +1,20 @@
+# Tries, on a real Windows, the line a person pastes into Command Prompt to find out why the app doesn't open.
+name: Blood window
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/blood-window.yml"]
+permissions: { contents: read, actions: read }
+jobs:
+  open:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: BitChord-windows-x64, run-id: 52815867765, github-token: "${{ github.token }}", path: app }
+      - shell: cmd
+        working-directory: app/BitChord
+        run: |
+          powershell -NoProfile -Command "$o = & { 'size ' + (Get-Item bitchord.exe).Length; 'graphics ' + ((Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name + ' ' + $_.DriverVersion }) -join ', '); foreach ($w in '0','1') { $env:BLOOD_UI_PREFER_WARP = $w; $p = Start-Process (Join-Path $PWD 'bitchord.exe') -PassThru -NoNewWindow -RedirectStandardError why.txt; $null = $p.Handle; Start-Sleep 8; $p.Refresh(); if ($p.HasExited) { 'try ' + $w + ': closed, code ' + $p.ExitCode.ToString('X8') } else { 'try ' + $w + ': open, window ' + $p.MainWindowTitle; Stop-Process $p; $p.WaitForExit() }; Get-Content why.txt }; Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddHours(-3) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'bitchord' } | Select-Object -First 2 | ForEach-Object { $_.Message } } | Out-String; $o; Set-Clipboard $o"
+          echo ==== copied
+          powershell -NoProfile -Command "Get-Clipboard"
